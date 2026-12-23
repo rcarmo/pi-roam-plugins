@@ -2,6 +2,16 @@
 
 Exports recorded Pi Roam token, prompt-cache, and API-equivalent cost metrics over Carbon TCP to VictoriaMetrics or Graphite, and visualises 7-day token and prompt-cache charts across **This instance** or **All instances** in a splittable **Telemetry** session pane.
 
+## Sample charts
+
+Select **All instances** in the **Telemetry** pane to compare daily usage across instances. Both screenshots use synthetic data for the same week, with fictional providers and models.
+
+[![Weekly token usage: 11.37 million tokens across three demo instances, split by FauxpenAI’s Chat Geppetto, Anthropickle’s Clawed Haiku and Noogle’s Gem-in-Eye.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telemetry-tokens.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telemetry-tokens.png)
+
+The prompt cache served 73.9% of prompt tokens in this example. On 9 December, `demo.luna` reported no data, so its hit-rate line has a gap. The asterisk marks the current UTC day.
+
+[![Weekly prompt caching: 7.73 million of 10.46 million prompt tokens came from the cache. Daily hit rates range from 52% to 85%.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telemetry-cache.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/telemetry-cache.png)
+
 ## Features
 
 - **Weekly token and prompt-cache charts (`~side/rcarmo.telemetry.pane`):** Queries 7 UTC days of raw `<prefix>.<instance>.usage.<provider>.<model>.*` series from VictoriaMetrics (`/api/v1/export`, falling back automatically to Graphite `/render?format=json` on **Query HTTP port** `8086`) to render a stacked provider/model token chart, a prompt-token reuse and `0–100%` hit-rate chart, and shared-scale per-instance small multiples. Series colours derive directly from Pi Roam's active `--semantic-color-*` theme tokens and extrapolate extra routes in perceptual OKLCH space.
