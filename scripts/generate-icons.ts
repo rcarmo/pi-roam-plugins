@@ -179,6 +179,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("usage"),
 	},
 	{
+		slug: "allowances",
+		title: "Allowances",
+		pluginName: "rcarmo.allowances",
+		issueNumber: 30,
+		tier: "tier2",
+		tierLabel: "OBS",
+		roamManifestIcon: "dock_to_right",
+		subtitle: "Subscription & Credit Meters",
+		summary: "Kintsugi and PiClaw subscription windows, pace markers, reset forecasts, and multi-account credit balances.",
+		...itemPaths("allowances"),
+	},
+	{
 		slug: "telemetry",
 		title: "Telemetry",
 		pluginName: "rcarmo.telemetry",
@@ -239,6 +251,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("images"),
 	},
 	{
+		slug: "themes",
+		title: "Themes",
+		pluginName: "rcarmo.themes",
+		issueNumber: null,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "visibility",
+		subtitle: "56 Palettes & Accent Tint",
+		summary: "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
+		...itemPaths("themes"),
+	},
+	{
 		slug: "powertoys",
 		title: "PowerToys",
 		pluginName: "rcarmo.powertoys",
@@ -246,8 +270,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tier: "tier3",
 		tierLabel: "STUDIO",
 		roamManifestIcon: "build",
-		subtitle: "UX Tweaks & Shell Polish",
-		summary: "Modular opt-in client UX tweaks, dynamic tab title/favicon status updates, HTML/shell refinements, and shortcuts.",
+		subtitle: "Composer Resize & UX Tweaks",
+		summary: "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
 		...itemPaths("powertoys"),
 	},
 	{
@@ -581,6 +605,52 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			},
 		],
 	},
+	allowances: {
+		wire: [
+			`<rect x="14" y="15" width="36" height="34" rx="4"/>`,
+			`<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>`,
+		],
+		groups: [
+			{
+				originX: 17.5,
+				originY: 20,
+				cellSize: 4.5,
+				cells: [
+					[0, 0, "blue"],
+					[1, 0, "cyan"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 18.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "green"],
+					[0, 2, "cyan"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 28.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "yellow"],
+					[0, 2, "coral"],
+				],
+			},
+			{
+				originX: 29,
+				originY: 38.5,
+				cellSize: 4.4,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "cyan"],
+				],
+			},
+		],
+	},
 	telemetry: {
 		wire: [`<rect x="14" y="15" width="36" height="34" rx="4"/>`, `<line x1="20" y1="15" x2="20" y2="49"/>`],
 		groups: [
@@ -677,6 +747,31 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[1, 4, "yellow"],
 					[2, 3, "coral"],
 					[2, 4, "yellow"],
+				],
+			},
+		],
+	},
+	themes: {
+		wire: [
+			`<rect x="14" y="15" width="36" height="34" rx="5"/>`,
+			`<path d="M14 23H50"/>`,
+			`<circle cx="19" cy="19" r="1.2"/>`,
+		],
+		groups: [
+			{
+				originX: 20,
+				originY: 26.5,
+				cellSize: 6.2,
+				cells: [
+					[0, 0, "coral"],
+					[0, 1, "yellow"],
+					[0, 2, "green"],
+					[1, 0, "blue"],
+					[1, 1, "cyan"],
+					[1, 2, "violet"],
+					[2, 0, "claw"],
+					[2, 1, "yellow"],
+					[2, 2, "blue"],
 				],
 			},
 		],
