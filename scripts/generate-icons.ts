@@ -1045,6 +1045,22 @@ export function renderMosaicIconInner(slug: string, scheme: IconColorScheme = "a
 }
 
 /**
+ * Renders only the inner wireframe + mosaic cells (no outer squircle pill outline or corner ticks),
+ * used at small icon sizes (`<= 24px`) with `viewBox="8 8 48 48"` so small icons match native UI icons.
+ */
+export function renderMosaicGlyphInner(slug: string, scheme: IconColorScheme = "adaptive"): string {
+	const spec = ICON_SPECS[slug];
+	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
+	const colors = resolveColorMap(scheme);
+	return [
+		`  <g stroke="${colors.wireStroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">`,
+		...spec.wire.map((w) => `    ${w}`),
+		`  </g>`,
+		renderCellsXml(spec, colors.cell, "  "),
+	].join("\n");
+}
+
+/**
  * Renders a complete standalone `<svg>` document.
  * `"adaptive"` embeds the `:root` / `@media (prefers-color-scheme: dark)` token block;
  * `"light"` and `"dark"` emit pure static attribute-only SVGs.
@@ -1086,12 +1102,15 @@ export interface ${componentName}Props extends SVGProps<SVGSVGElement> {
 
 export function ${componentName}({ size = 20, ...props }: ${componentName}Props) {
 	const named = props["aria-label"] != null || props["aria-labelledby"] != null;
+	const rawSize = props.width ?? size;
+	const numericSize = typeof rawSize === "number" ? rawSize : Number.parseFloat(String(rawSize));
+	const compact = Number.isFinite(numericSize) && numericSize <= 24;
 	return (
 		<svg
 			{...props}
 			xmlns="http://www.w3.org/2000/svg"
-			viewBox="0 0 64 64"
-			width={props.width ?? size}
+			viewBox={compact ? "8 8 48 48" : "0 0 64 64"}
+			width={rawSize}
 			height={props.height ?? size}
 			fill="none"
 			role={props.role ?? (named ? "img" : undefined)}
@@ -1099,25 +1118,33 @@ export function ${componentName}({ size = 20, ...props }: ${componentName}Props)
 			focusable={props.focusable ?? "false"}
 			data-${slug}-icon=""
 		>
-			<rect
-				x="2"
-				y="2"
-				width="60"
-				height="60"
-				rx="14"
-				fill="var(--pmw-bg, var(--semantic-color-background-surface, ${LIGHT_ICON_THEME.tileBg}))"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
-				strokeWidth="1.5"
-			/>
-			<path
-				d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
-				stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
-				strokeWidth="1.2"
-				strokeLinecap="round"
-			/>
+			{compact ? null : (
+				<>
+					<rect
+						x="2"
+						y="2"
+						width="60"
+						height="60"
+						rx="14"
+						fill="var(--pmw-bg, var(--semantic-color-background-surface, ${LIGHT_ICON_THEME.tileBg}))"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
+						strokeWidth="1.5"
+					/>
+					<path
+						d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, ${LIGHT_ICON_THEME.tileStroke}))"
+						strokeWidth="1.2"
+						strokeLinecap="round"
+					/>
+				</>
+			)}
 			<g
-				stroke="var(--pmw-wire, var(--semantic-color-text-primary, ${LIGHT_ICON_THEME.wireStroke}))"
-				strokeWidth="1.8"
+				stroke={
+					compact
+						? "var(--pmw-wire, currentColor)"
+						: "var(--pmw-wire, var(--semantic-color-text-primary, ${LIGHT_ICON_THEME.wireStroke}))"
+				}
+				strokeWidth={compact ? "2.2" : "1.8"}
 				strokeLinecap="round"
 				strokeLinejoin="round"
 				fill="none"
@@ -1161,6 +1188,7 @@ export function renderContactSheet(): string {
 		const y = startY + row * (cardH + gapY);
 		const darkInner = renderMosaicIconInner(item.slug, "dark");
 		const lightInner = renderMosaicIconInner(item.slug, "light");
+		const smallGlyphInner = renderMosaicGlyphInner(item.slug, "light");
 		const accent = LIGHT_ICON_THEME.cells[TIER_COLOR_TOKEN[item.tier]];
 		const issueText = item.issueNumber !== null ? `#${item.issueNumber}` : item.slug === "brand" ? "REPO" : "v0.1";
 
@@ -1176,8 +1204,8 @@ ${darkInner}
     <svg x="119" y="30" width="52" height="52" viewBox="0 0 64 64" fill="none">
 ${lightInner}
     </svg>
-    <svg x="176" y="60" width="22" height="22" viewBox="0 0 64 64" fill="none">
-${lightInner}
+    <svg x="176" y="60" width="22" height="22" viewBox="8 8 48 48" fill="none">
+${smallGlyphInner}
     </svg>
     <rect x="14" y="108" width="46" height="16" rx="4" fill="${accent}" fill-opacity="0.15"/>
     <text x="37" y="119" font-size="9" font-weight="600" fill="${accent}" text-anchor="middle" letter-spacing="0.07em" font-family="system-ui, -apple-system, BlinkMacSystemFont, sans-serif">${escapeXml(item.tierLabel)}</text>
@@ -1235,6 +1263,11 @@ if (import.meta.main) {
 			if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 			if (ICON_SPECS[entry.name]) {
 				writeFileSync(join(pluginsDir, entry.name, "icon.svg"), renderMosaicIcon(entry.name, "adaptive"), "utf8");
+				const tsxPath = join(pluginsDir, entry.name, "icon.tsx");
+				if (existsSync(tsxPath)) {
+					const compName = `${entry.name[0]!.toUpperCase()}${entry.name.slice(1)}Icon`;
+					writeFileSync(tsxPath, renderPluginIconTsx(entry.name, compName), "utf8");
+				}
 			}
 		}
 	}

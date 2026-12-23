@@ -1,4 +1,4 @@
-/* Unlayered PowerToys compose-box thumb dragger and height override (wins over `@layer elanor`). */
+/* Unlayered PowerToys compose-box thumb dragger, height override, and solo Invite chip suppression. */
 
 [data-powertoys-composer-handle] {
 	position: absolute;
@@ -58,6 +58,25 @@
 	[data-composer-field][data-powertoys-resized] > :has([data-message]) {
 		max-block-size: min(45dvh, 520px);
 	}
+}
+
+/* Hide the solo "Invite people to this session" chip (`[data-coding-here-share]`) above the compose box,
+ * collapsing `.dockLine` and `--transcript-dock-overlap` when no subagent bar or collaborator chip is present. */
+:root[data-powertoys-hide-invite] [data-coding-here-share] {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite]
+	[data-main-foot]
+	> :has(> [data-coding-here-share]):not(:has(> :not(:empty, [data-coding-here-share]))) {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite]
+	:has(> * [data-main-foot] > [data-coding-here-share]):not(
+		:has([data-subagents-bar], [data-coding-here]:not([data-coding-here-share]))
+	) {
+	--transcript-dock-overlap: 0px;
 }
 
 @media (forced-colors: active) {

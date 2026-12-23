@@ -1,11 +1,9 @@
-// Server facet for `rcarmo.powertoys`: serves the seeded PowerToys settings Thing and composer-resize preference.
+// Server facet for `rcarmo.powertoys`: registers personal PowerToys preferences.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { ComposerResizePreference, PowertoysSettingsKind } from "./contract.ts";
+import { ComposerResizePreference, FocusTitlePreference, HideInvitePreference } from "./contract.ts";
 
-export default defineFacet((host, self) => {
-	thingServer(host, PowertoysSettingsKind, { implement: () => ({}) });
-	self.contribute(Preferences, [ComposerResizePreference]);
+export default defineFacet((_host, self) => {
+	self.contribute(Preferences, [ComposerResizePreference, HideInvitePreference, FocusTitlePreference]);
 });

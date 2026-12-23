@@ -6,7 +6,6 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import { readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
-import { ThingKinds } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { testPlugin } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -16,7 +15,8 @@ import {
 	COMPOSER_MIN_HEIGHT_MOBILE,
 	ComposerResizePreference,
 	clampComposerHeight,
-	PowertoysSettingsKind,
+	FocusTitlePreference,
+	HideInvitePreference,
 	readStoredComposerHeight,
 	writeStoredComposerHeight,
 } from "../contract.ts";
@@ -50,7 +50,7 @@ it("clamps manual composer heights to responsive desktop and mobile bounds and p
 	assert.equal(readStoredComposerHeight(fakeStorage, { width: 1280, height: 900 }), null);
 });
 
-it("builds and loads the server facet, registering the PowerToys settings Thing and preference", async () => {
+it("builds and loads the server facet, registering all three PowerToys preferences", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-isolated-"));
 	await cp(ROOT, join(isolated, "powertoys"), { recursive: true });
 	const tested = await testPlugin(
@@ -59,13 +59,13 @@ it("builds and loads the server facet, registering the PowerToys settings Thing 
 		context,
 	);
 	try {
-		const kinds = (await tested.host.registry(ThingKinds, context)).value;
-		assert.ok(kinds.has(PowertoysSettingsKind.name), "registers PowertoysSettingsKind");
-
 		const declared = (await tested.host.registry(Preferences, context)).value;
 		assert.equal(declared.get(ComposerResizePreference.name)?.value.default, true);
+		assert.equal(declared.get(HideInvitePreference.name)?.value.default, true);
+		assert.equal(declared.get(FocusTitlePreference.name)?.value.default, true);
 		assert.equal(readPreferenceValue(ComposerResizePreference, { version: 1, value: false }), false);
-		assert.equal(readPreferenceValue(ComposerResizePreference, { version: 1, value: "bad" }), true);
+		assert.equal(readPreferenceValue(HideInvitePreference, { version: 1, value: false }), false);
+		assert.equal(readPreferenceValue(FocusTitlePreference, { version: 1, value: false }), false);
 	} finally {
 		await tested.close(context);
 		await rm(isolated, { recursive: true, force: true });

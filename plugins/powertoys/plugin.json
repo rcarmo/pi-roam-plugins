@@ -1,10 +1,10 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.powertoys",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "PowerToys",
-	"description": "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
+	"description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
 	"icon": "build",
-	"requires": ["pi.chrome", "pi.preferences", "pi.transcript"],
+	"requires": ["pi.chrome", "pi.commands", "pi.preferences", "pi.sessions", "pi.transcript"],
 	"default": "off"
 }

@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-powertoys",
-	"version": "0.1.0",
-	"description": "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
+	"version": "0.2.0",
+	"description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/",
@@ -23,8 +23,8 @@
 		"tags": [
 			"powertoys",
 			"composer",
-			"ux",
-			"ergonomics"
+			"title",
+			"ux"
 		]
 	}
 }

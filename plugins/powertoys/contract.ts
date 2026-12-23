@@ -1,7 +1,6 @@
-// Plugin settings Thing kind, personal preferences, and clamp constants for `rcarmo.powertoys`.
+// Personal preferences and helper exports for `rcarmo.powertoys`.
 
-import { bool, obj, viewer } from "@earendil-works/pi-roam/v1";
-import { messages } from "./messages.ts";
+import { bool } from "@earendil-works/pi-roam/v1";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -14,19 +13,32 @@ export {
 	readStoredComposerHeight,
 	writeStoredComposerHeight,
 } from "./resize.ts";
-
-/** Seeded Global settings Thing for PowerToys (`Settings -> PowerToys`). */
-export const PowertoysSettingsKind = powertoysPlugin.thing("settings", {
-	version: 1,
-	seed: { name: "PowerToys", input: {} },
-	input: obj({}),
-	ticks: {
-		view: { label: messages.message("settingsTitle"), atLeast: viewer, for: "people", gives: [] },
-	},
-});
+export {
+	formatFocusDocumentTitle,
+	readFocusedPaneTitle,
+	readModalTitle,
+	readMountedSessionId,
+	readScreenTitle,
+	type SessionTitleFacts,
+	type SessionTurnStatus,
+} from "./title.ts";
 
 /** Enables the vertical thumb dragger on Pi Roam compose boxes when `rcarmo.powertoys` is active. */
 export const ComposerResizePreference = powertoysPlugin.preference<boolean>("composer-resize", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Hides the solo "Invite people to this session" chip above the compose box while keeping active collaborator chips visible. */
+export const HideInvitePreference = powertoysPlugin.preference<boolean>("hide-invite", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Updates `document.title` with the current session, focused pane, live turn status, and modal/view context. */
+export const FocusTitlePreference = powertoysPlugin.preference<boolean>("focus-title", {
 	version: 1,
 	schema: bool(),
 	default: true,

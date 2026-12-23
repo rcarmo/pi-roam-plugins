@@ -7,8 +7,8 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.1.0",
-      "description": "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
+      "version": "0.2.0",
+      "description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
       "default": "off",
@@ -19,13 +19,15 @@
       ],
       "requires": [
         "pi.chrome",
+        "pi.commands",
         "pi.preferences",
+        "pi.sessions",
         "pi.transcript"
       ],
       "tags": [
         "composer",
-        "ergonomics",
         "powertoys",
+        "title",
         "ux"
       ],
       "compatibleVersions": "^1.10.0",
@@ -80,7 +82,7 @@
       "pluginName": "rcarmo.themes",
       "packageName": "@rcarmo/pi-roam-plugin-themes",
       "title": "Themes",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Fifty-six UI, syntax, and terminal colour palettes adapted from PiClaw with custom Default accent tinting.",
       "icon": "visibility",
       "iconSvg": "plugins/themes/icon.svg",

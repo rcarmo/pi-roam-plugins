@@ -1,5 +1,5 @@
 // Web facet for `rcarmo.themes`: applies the person's chosen PiClaw palette and Default accent tint
-// across UI, Shiki code tokens, and Ghostty terminals, and exposes Preferences rows, a Swatch Gallery, and ⌘K commands.
+// across UI, Shiki code tokens, and Ghostty terminals, and exposes the Themes preference section and ⌘K commands.
 
 import "./effects.css";
 import { Button } from "@earendil-works/elanor-react";
@@ -21,19 +21,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	Theme as ChromeTheme,
-	messages as chromeMessages,
 	MeModalRoute,
 	rememberedTheme as rememberedChromeTheme,
 } from "@earendil-works/pi-roam/v1/web/chrome";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import {
-	PreferenceChoice,
-	type PreferenceControlProps,
-	preferenceSection,
-	preferenceView,
-	usePreference,
-} from "@earendil-works/pi-roam/v1/web/preferences";
+import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	DEFAULT_TINT_OPTIONS,
@@ -73,20 +66,6 @@ export default defineFacet((_host, self) => {
 	pageHold(self, ThemeAppearanceHold);
 	command(self, ChoosePaletteCommand);
 	command(self, OpenGalleryCommand);
-	preferenceView(self, {
-		preference: PalettePreference,
-		title: messages.message("paletteLabel"),
-		description: messages.message("paletteDescription"),
-		group: chromeMessages.message("appearance"),
-		component: PalettePickerRow,
-	});
-	preferenceView(self, {
-		preference: TintPreference,
-		title: messages.message("tintLabel"),
-		description: messages.message("tintDescription"),
-		group: chromeMessages.message("appearance"),
-		component: TintPickerRow,
-	});
 	preferenceSection(self, {
 		name: "themes",
 		title: messages.message("sectionTitle"),
@@ -178,7 +157,6 @@ export function ThemeAppearanceHold() {
 		const baseMode: ThemeMode = chromeTheme === "system" ? (systemDark ? "dark" : "light") : chromeTheme;
 		const effectiveMode: ThemeMode = preset.mode === "auto" ? baseMode : preset.mode;
 
-		// Clear previous inline custom properties written by the head script or an earlier tint.
 		for (const key of appliedInlineKeys.current) {
 			root.style.removeProperty(key);
 		}
@@ -272,41 +250,6 @@ function PaletteCommandPage() {
 				/>
 			))}
 		</CommandGroup>
-	);
-}
-
-function PalettePickerRow(named: PreferenceControlProps) {
-	const [palette, setPalette] = usePreference(PalettePreference);
-	const options = useMemo(() => WEB_THEME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })), []);
-	return (
-		<PreferenceChoice
-			data={{ "data-preference-choice": PalettePreference.name }}
-			onPick={setPalette}
-			options={options}
-			value={palette}
-			{...named}
-		/>
-	);
-}
-
-function TintPickerRow(named: PreferenceControlProps) {
-	const [tint, setTint] = usePreference(TintPreference);
-	const normalised = normaliseHexTint(tint);
-	const options = useMemo(() => {
-		const base: { readonly value: string; readonly label: string }[] = [...DEFAULT_TINT_OPTIONS];
-		if (normalised !== "" && !base.some((opt) => opt.value === normalised)) {
-			base.push({ value: normalised, label: `Custom (${normalised})` });
-		}
-		return base;
-	}, [normalised]);
-	return (
-		<PreferenceChoice
-			data={{ "data-preference-choice": TintPreference.name }}
-			onPick={setTint}
-			options={options}
-			value={normalised}
-			{...named}
-		/>
 	);
 }
 

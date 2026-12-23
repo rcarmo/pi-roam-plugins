@@ -46,12 +46,14 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		expect(validateMosaicSvg(darkPassedAsLight, "wrong-scheme.svg", "light").length).toBeGreaterThan(0);
 	});
 
-	test("generates theme-adaptive React TSX icon components using Elanor & PMW CSS tokens", () => {
+	test("generates theme-adaptive React TSX icon components that omit pill outlines and corner ticks at small sizes", () => {
 		const tsx = renderPluginIconTsx("sample", "SampleIcon");
 		expect(tsx).toContain("export function SampleIcon");
 		expect(tsx).toContain('data-sample-icon=""');
+		expect(tsx).toContain('compact ? "8 8 48 48" : "0 0 64 64"');
+		expect(tsx).toContain("numericSize <= 24");
 		expect(tsx).toContain("--semantic-color-background-surface");
-		expect(tsx).toContain("--semantic-color-text-primary");
+		expect(tsx).toContain("currentColor");
 		expect(tsx).not.toContain("stroke-linecap=");
 	});
 
