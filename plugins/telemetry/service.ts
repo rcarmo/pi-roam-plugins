@@ -214,15 +214,18 @@ export class TokenTelemetryService {
 					"Pending exports belong to the saved destination, prefix, and instance. Flush or discard them before changing those fields.",
 				);
 			}
+			const now = this.#now();
 			if (next.enabled && !current.enabled) {
-				const now = this.#now();
 				const nextEpoch = Number(db.state("epoch") ?? 0) + 1;
 				db.transaction(() => {
 					db.clearBaselines();
 					db.setState("epoch", String(nextEpoch));
 					db.setState("enabledAt", String(now));
 					db.setState("lastBatch", String(now));
+					db.trim(now);
 				});
+			} else {
+				db.transaction(() => db.trim(now));
 			}
 			await writeJsonAtomic(this.#configPath, next);
 			this.#configuration = next;
@@ -246,14 +249,15 @@ export class TokenTelemetryService {
 			// Drop stale worker reports generated before the latest enablement transition.
 			if (report.epoch !== activeEpoch) return;
 
+			const now = this.#now();
 			const resolveAll = async (items: readonly WorkerCounter[]) => {
 				const resolved: { id: string; provider: string; model: string; usage: WorkerCounter["usage"] }[] = [];
 				for (const item of items) {
-					let slug = db.providerSlug(item.providerRef);
+					let slug = db.providerSlug(item.providerRef, now);
 					if (!slug) {
 						slug = await resolveProvider(item);
 						if (slug && slug !== "unknown") {
-							db.saveProviderSlug(item.providerRef, slug);
+							db.saveProviderSlug(item.providerRef, slug, now);
 						}
 					}
 					resolved.push({
@@ -275,12 +279,12 @@ export class TokenTelemetryService {
 			db.transaction(() => {
 				if (!db.hasSource(sourceKey)) {
 					for (const record of baselineItems) {
-						db.counter(sourceKey, record, true);
+						db.counter(sourceKey, record, true, now);
 					}
-					db.markSource(sourceKey);
 				}
+				db.markSource(sourceKey, now);
 				for (const record of currentItems) {
-					db.counter(sourceKey, record, false);
+					db.counter(sourceKey, record, false, now);
 				}
 			});
 			if (db.pending() !== pendingBefore) {
@@ -372,16 +376,20 @@ export class TokenTelemetryService {
 	async start(): Promise<void> {
 		await this.#serialize(async () => {
 			const config = await this.config();
+			const now = this.#now();
 			if (config.enabled) {
 				const db = this.#database();
-				if (!db.state("enabledAt")) {
-					const now = this.#now();
-					db.transaction(() => {
+				db.transaction(() => {
+					if (!db.state("enabledAt")) {
 						if (!db.state("epoch")) db.setState("epoch", "1");
 						db.setState("enabledAt", String(now));
 						db.setState("lastBatch", String(now));
-					});
-				}
+					}
+					db.trim(now);
+				});
+			} else if (existsSync(this.#dbPath)) {
+				const db = this.#database();
+				db.transaction(() => db.trim(now));
 			}
 		});
 		this.#schedule();

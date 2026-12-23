@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,7 +20,14 @@ import {
 	type TokenUsage,
 } from "../contract.ts";
 import { providerSlugFromKind, sendCarbon, TokenTelemetryService } from "../service.ts";
-import { MAX_TELEMETRY_SPOOL_AGE_MS, MAX_TELEMETRY_SPOOL_BYTES, TokenTelemetryStore } from "../store.ts";
+import {
+	MAX_DEDUP_AGE_MS,
+	MAX_PROVIDER_CACHE_ROWS,
+	MAX_SOURCE_ROWS,
+	MAX_TELEMETRY_SPOOL_AGE_MS,
+	MAX_TELEMETRY_SPOOL_BYTES,
+	TokenTelemetryStore,
+} from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
@@ -305,6 +313,124 @@ it("persists deduplicated counters, guards destination changes, trims old spools
 	assert.ok(delivered.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 70 "));
 
 	await sendCarbon("127.0.0.1", carbon.port, "");
+});
+
+it("expires idle deduplication tables, enforces LRU caps, reclaims SQLite disk pages, and re-baselines expired sessions without backfill", async () => {
+	const dir = await tempDir("telemetry-expiry-");
+	const dbPath = join(dir, "telemetry", "usage.sqlite");
+	let clock = 1_700_000_000_000;
+
+	const store = new TokenTelemetryStore(dbPath);
+	// Fill ~5 MiB of queued batches and verify the SQLite file grows and then shrinks on disk after discard().
+	const chunk = `${"m".repeat(512 * 1024)}\n`;
+	for (let i = 0; i < 10; i++) {
+		store.db.prepare("INSERT INTO batches(created, payload) VALUES (?, ?)").run(clock, chunk);
+	}
+	const peakBytes = statSync(dbPath).size;
+	assert.ok(peakBytes >= 5 * 1024 * 1024, `expected >=5 MiB on disk, got ${peakBytes}`);
+
+	store.discard();
+	// Drain remaining freelist pages if >512 pages were freed in one shot.
+	store.db.exec("PRAGMA incremental_vacuum");
+	const shrunkBytes = statSync(dbPath).size;
+	assert.ok(shrunkBytes < peakBytes / 4, `expected SQLite file to shrink (<${peakBytes / 4}), got ${shrunkBytes}`);
+
+	// Populate more than MAX_PROVIDER_CACHE_ROWS and MAX_SOURCE_ROWS and verify LRU trimming.
+	store.transaction(() => {
+		for (let i = 0; i < MAX_PROVIDER_CACHE_ROWS + 40; i++) {
+			store.saveProviderSlug(`thing-${i}`, `slug-${i}`, clock + i);
+		}
+		for (let i = 0; i < MAX_SOURCE_ROWS + 25; i++) {
+			const src = `session:1:s-${i}`;
+			store.markSource(src, clock + i);
+			store.counter(
+				src,
+				{
+					id: "1:models:p/m",
+					provider: "openai",
+					model: "gpt-5.4",
+					usage: { input: 10, output: 5, total: 15 },
+				},
+				true,
+				clock + i,
+			);
+		}
+		store.trim(clock + MAX_SOURCE_ROWS + 50);
+	});
+
+	const countRows = (table: string) =>
+		Number((store.db.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number | bigint }).count);
+
+	assert.equal(countRows("providers"), MAX_PROVIDER_CACHE_ROWS);
+	assert.equal(countRows("sources"), MAX_SOURCE_ROWS);
+	assert.equal(countRows("counters"), MAX_SOURCE_ROWS);
+	store.close();
+
+	// End-to-end service check: after >30 days of inactivity, old session counters expire,
+	// and a waking session re-seeds from `report.baseline` without re-emitting historical tokens.
+	const delivered: string[] = [];
+	const service = new TokenTelemetryService({
+		dataDir: dir,
+		defaultInstance: "msr1",
+		now: () => clock,
+		send: async (_h, _p, payload = "") => {
+			if (payload) delivered.push(payload);
+		},
+	});
+	cleanups.push(() => service.close());
+	await service.start();
+	await service.configure({
+		enabled: true,
+		host: "127.0.0.1",
+		port: 2003,
+		prefix: "piroam",
+		instance: "msr1",
+		intervalMinutes: 15,
+	});
+	const epoch = await service.epoch();
+
+	// Day 0: session-old reports 100 -> 150 tokens (delta = 50) and flushes.
+	await service.ingestWorkerReport(
+		"session-old",
+		{
+			epoch,
+			baseline: [
+				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 70, output: 30, total: 100 } },
+			],
+			current: [
+				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 100, output: 50, total: 150 } },
+			],
+		},
+		async () => "openai",
+	);
+	clock += 16 * 60_000;
+	assert.equal(await service.flush(false), 1);
+	assert.ok(delivered[0]?.includes("piroam.msr1.usage.openai.gpt-5_4.tokens.total 50 "));
+
+	// Advance past 30-day deduplication TTL and run scheduled flush/trim.
+	clock += MAX_DEDUP_AGE_MS + 60_000;
+	await service.flush(false);
+
+	// Day 31: session-old wakes up with baseline = 150 (its stored UsageDoc total) and current = 165 (delta = 15).
+	await service.ingestWorkerReport(
+		"session-old",
+		{
+			epoch,
+			baseline: [
+				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 100, output: 50, total: 150 } },
+			],
+			current: [
+				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 110, output: 55, total: 165 } },
+			],
+		},
+		async () => "openai",
+	);
+	clock += 16 * 60_000;
+	assert.equal(await service.flush(false), 1);
+	assert.ok(
+		delivered[1]?.includes("piroam.msr1.usage.openai.gpt-5_4.tokens.total 15 "),
+		`expected only new 15-token delta after 30d expiry, got: ${delivered[1]}`,
+	);
 });
 
 it("loads via testPlugin and exports real session worker turns end-to-end without backfilling prior turns", async () => {

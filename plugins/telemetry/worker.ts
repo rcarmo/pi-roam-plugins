@@ -83,6 +83,7 @@ const COST_NUMBER_FIELDS = ["input", "output", "cacheRead", "cacheWrite", "total
 const SCAN_BATCH = 100;
 const DEBOUNCE_MS = 250;
 const RETRY_MS = 1_500;
+const MAX_TRACKED_TOOL_CALLS = 256;
 
 function addIntoStoredUsage(target: StoredUsage, usage: Usage): void {
 	for (const key of USAGE_NUMBER_FIELDS) {
@@ -264,6 +265,11 @@ export default defineFacet((host) => {
 								addIntoStoredUsage(toolSlot, usage);
 								state.byTool[call.name] = toolSlot;
 
+								const trackedKeys = Object.keys(state.calls);
+								while (trackedKeys.length >= MAX_TRACKED_TOOL_CALLS) {
+									const oldest = trackedKeys.shift();
+									if (oldest !== undefined) delete state.calls[oldest];
+								}
 								state.calls[callKey] = true;
 							}, BACKGROUND_CONTEXT)
 							.catch((err: unknown) => {
@@ -406,6 +412,11 @@ async function runReporter(
 				const baseline = await (baselinePromise ?? Promise.resolve([]));
 				const current = await readHarnessCounters(open.durable, heldKindsMap(held.value), context);
 				await feed.report({ epoch, baseline, current }, context);
+				if (baselineEpoch === epoch) {
+					// Advance the local baseline to the last acknowledged snapshot so that if the server
+					// later evicts idle deduplication rows (30-day TTL or LRU), the next report re-seeds cleanly.
+					baselinePromise = Promise.resolve(current);
+				}
 			} catch (error) {
 				if (context.abortSignal?.aborted) return;
 				dirty = true;
