@@ -1,38 +1,53 @@
-// Web facet for `rcarmo.telemetry`: exposes owner-only Graphite Carbon export configuration,
-// connection testing, manual flush, and live delivery queue status under `Your preferences -> Telemetry` and Cmd/Ctrl+K.
+// Web facet for `rcarmo.telemetry`: contributes the Graphite / VictoriaMetrics Telemetry session split pane
+// (`SessionParts`) with `This instance` vs `All instances` weekly queries, plus `Your preferences -> Telemetry`.
 
-import { Button, Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { Button, IconButton, Stack } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, defineFacet, Translations, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	type Command,
 	command,
+	DockToRightIcon,
 	ErrorLine,
 	type Held,
 	pageHold,
+	RefreshIcon,
 	RowHeading,
 	RowList,
 	RowNote,
+	SettingsIcon,
 	useAction,
 	useCommand,
 	useHeld,
 	useMe,
 	useMessages,
+	usePageSlot,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type FormEvent, useEffect, useState } from "react";
+import {
+	SessionParts,
+	type SideCommandsProps,
+	type SidePartProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { WeeklyCachingChart, WeeklyTokenChart } from "./charts.tsx";
 import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
 	DEFAULT_METRIC_PREFIX,
+	DEFAULT_QUERY_PORT,
 	TelemetryAdmin,
 	type TelemetryConfig,
+	type TelemetryQueryScope,
 	type TelemetryStatus,
+	type TelemetryWeekly,
 	telemetryMetricPrefix,
 } from "./contract.ts";
+import { TelemetryPane, TelemetryScopeSlot } from "./contract.web.ts";
 import { TelemetryIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { telemetryPlugin } from "./plugin.ts";
@@ -42,16 +57,55 @@ const STATUS_READ = ["status"] as const;
 const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
+export const OpenTelemetryPaneCommand: Command = {
+	id: telemetryPlugin.id("open-pane"),
+	title: messages.message("commandOpenPane"),
+	icon: TelemetryIcon,
+};
+
 export const OpenTelemetryCommand: Command = {
 	id: telemetryPlugin.id("open-settings"),
 	title: messages.message("commandOpenSettings"),
-	icon: TelemetryIcon,
+	icon: SettingsIcon,
 };
+
+let activePaneOpener: (() => void) | undefined;
+const paneOpenerListeners = new Set<() => void>();
+
+function setSessionPaneOpener(fn: (() => void) | undefined): void {
+	activePaneOpener = fn;
+	for (const listener of paneOpenerListeners) listener();
+}
+
+function useSessionPaneOpener(): (() => void) | undefined {
+	const [opener, setOpener] = useState<(() => void) | undefined>(() => activePaneOpener);
+	useEffect(() => {
+		const sync = () => setOpener(() => activePaneOpener);
+		paneOpenerListeners.add(sync);
+		sync();
+		return () => {
+			paneOpenerListeners.delete(sync);
+		};
+	}, []);
+	return opener;
+}
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	pageHold(self, TelemetryPageHold);
+	command(self, OpenTelemetryPaneCommand);
 	command(self, OpenTelemetryCommand);
+
+	self.contribute(SessionParts, [
+		sidePart({
+			token: TelemetryPane,
+			title: messages.message("paneTitle"),
+			icon: TelemetryIcon,
+			component: TelemetrySidePane,
+			commands: TelemetrySessionCommands,
+		}),
+	]);
+
 	preferenceSection(self, {
 		name: "telemetry",
 		title: messages.message("sectionTitle"),
@@ -65,6 +119,210 @@ function TelemetryPageHold() {
 	const signedIn = me?.kind === "person";
 	useCommand(OpenTelemetryCommand, signedIn ? () => openModalRoute(MeModalRoute, ["telemetry"]) : undefined);
 	return null;
+}
+
+function TelemetrySessionCommands({ open }: SideCommandsProps<undefined>) {
+	const me = useMe();
+	const isOwner = me?.kind === "person" && me.owner;
+	useCommand(OpenTelemetryPaneCommand, isOwner ? () => open() : undefined);
+
+	useEffect(() => {
+		if (!isOwner) return;
+		const handler = () => open();
+		setSessionPaneOpener(handler);
+		return () => {
+			if (activePaneOpener === handler) setSessionPaneOpener(undefined);
+		};
+	}, [isOwner, open]);
+
+	return null;
+}
+
+export function TelemetrySidePane(_props?: Partial<SidePartProps<undefined>>) {
+	const { t } = useMessages(messages);
+	const me = useMe();
+	const isOwner = me?.kind === "person" && me.owner;
+	const hold = useHeld(TelemetryAdmin, isOwner ? {} : undefined, STATUS_READ);
+
+	if (!isOwner || hold.kind === "unavailable") {
+		return (
+			<div className={styles.pane} data-telemetry-pane="unavailable">
+				<div className={styles.paneInner}>
+					<RowNote>{t("ownerOnly")}</RowNote>
+				</div>
+			</div>
+		);
+	}
+
+	if (hold.kind === "loading") {
+		return (
+			<div className={styles.pane} data-telemetry-pane="loading">
+				<div className={styles.paneInner}>
+					<RowNote>{t("sectionNote")}</RowNote>
+				</div>
+			</div>
+		);
+	}
+
+	if (hold.kind === "failed") {
+		return (
+			<div className={styles.pane} data-telemetry-pane="failed">
+				<div className={styles.paneInner}>
+					<ErrorLine text={hold.error} />
+				</div>
+			</div>
+		);
+	}
+
+	return <TelemetryChartsView held={hold.held} status={hold.held.data.status} />;
+}
+
+export function TelemetryChartsView({
+	held,
+	status,
+}: {
+	readonly held: Held<typeof TelemetryAdmin, typeof STATUS_READ>;
+	readonly status: TelemetryStatus;
+}) {
+	const { t } = useMessages(messages);
+	const [scope, setScope] = usePageSlot(TelemetryScopeSlot);
+	const [weekly, setWeekly] = useState<TelemetryWeekly | null>(null);
+	const [loading, setLoading] = useState(false);
+	const [queryError, setQueryError] = useState<string | null>(null);
+	const inflightRef = useRef<AbortController | null>(null);
+
+	const runQuery = useCallback(
+		(targetScope: TelemetryQueryScope, _triggerKey?: string) => {
+			inflightRef.current?.abort();
+			const controller = new AbortController();
+			inflightRef.current = controller;
+			setLoading(true);
+			setQueryError(null);
+			void held.plain
+				.queryWeekly({ scope: targetScope }, withAbortSignal(controller.signal, BACKGROUND_CONTEXT))
+				.then(
+					(result) => {
+						if (controller.signal.aborted) return;
+						setWeekly(result);
+						setLoading(false);
+					},
+					(err: unknown) => {
+						if (controller.signal.aborted) return;
+						setQueryError(err instanceof Error ? err.message : String(err));
+						setLoading(false);
+					},
+				);
+		},
+		[held.plain],
+	);
+
+	// Query when the pane mounts, when scope changes, or when host/queryPort/prefix/instance/lastSuccess updates.
+	const querySignature = `${status.config.host}|${status.config.queryPort}|${status.config.prefix}|${status.config.instance}|${status.lastSuccess ?? ""}`;
+	useEffect(() => {
+		runQuery(scope, querySignature);
+		return () => {
+			inflightRef.current?.abort();
+		};
+	}, [querySignature, runQuery, scope]);
+
+	const backendLabel =
+		weekly?.backend === "victoriametrics"
+			? `VictoriaMetrics · ${status.config.host}:${status.config.queryPort}`
+			: weekly?.backend === "graphite"
+				? `Graphite · ${status.config.host}:${status.config.queryPort}`
+				: status.config.host
+					? `${status.config.host}:${status.config.queryPort}`
+					: "Host not configured";
+
+	return (
+		<div aria-busy={loading} className={styles.pane} data-telemetry-pane="ready">
+			<div className={styles.paneInner}>
+				<header className={styles.paneHeader}>
+					<div className={styles.paneTitleGroup}>
+						<div className={styles.paneTitleRow}>
+							<h2 className={styles.paneTitle}>{t("paneTitle")}</h2>
+							<span className={styles.paneMeta} data-telemetry-backend="">
+								{backendLabel}
+							</span>
+						</div>
+					</div>
+					<div className={styles.paneControls}>
+						<fieldset aria-label="Instance scope" className={styles.scopeSwitch} style={{ margin: 0 }}>
+							<button
+								aria-pressed={scope === "instance"}
+								className={styles.scopeOption}
+								data-telemetry-scope="instance"
+								onClick={() => setScope("instance")}
+								title={`${status.config.prefix}.${status.config.instance}`}
+								type="button"
+							>
+								{t("scopeThisInstance")}
+							</button>
+							<button
+								aria-pressed={scope === "all"}
+								className={styles.scopeOption}
+								data-telemetry-scope="all"
+								onClick={() => setScope("all")}
+								type="button"
+							>
+								{t("scopeAllInstances")}
+							</button>
+						</fieldset>
+						<div className={styles.paneActions}>
+							<IconButton
+								aria-label={t("openSettingsAction")}
+								data-telemetry-open-settings=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => openModalRoute(MeModalRoute, ["telemetry"])}
+								title={t("openSettingsAction")}
+							>
+								<SettingsIcon />
+							</IconButton>
+							<IconButton
+								aria-label={t("refreshAction")}
+								data-telemetry-refresh-weekly=""
+								density="compact"
+								disabled={loading}
+								hierarchy="tertiary"
+								onClick={() => runQuery(scope)}
+								title={t("refreshAction")}
+							>
+								<RefreshIcon />
+							</IconButton>
+						</div>
+					</div>
+				</header>
+
+				{queryError ? <ErrorLine text={queryError} /> : null}
+
+				{!status.config.host && (!weekly || weekly.backend === "unconfigured") ? (
+					<div className={styles.unconfiguredCard} data-telemetry-unconfigured="">
+						<h3 className={styles.chartTitle}>{t("unconfiguredTitle")}</h3>
+						<RowNote>{t("unconfiguredNote")}</RowNote>
+						<Button
+							data-telemetry-configure=""
+							hierarchy="primary"
+							onClick={() => openModalRoute(MeModalRoute, ["telemetry"])}
+							type="button"
+						>
+							{t("configureButton")}
+						</Button>
+					</div>
+				) : weekly ? (
+					<>
+						<WeeklyTokenChart weekly={weekly} />
+						<WeeklyCachingChart weekly={weekly} />
+
+						<footer className={styles.paneFootnotes}>
+							<p className={styles.footnote}>{t("gapFootnote")}</p>
+							<p className={styles.footnote}>{t("accountingFootnote")}</p>
+						</footer>
+					</>
+				) : null}
+			</div>
+		</div>
+	);
 }
 
 function formatBytes(bytes: number): string {
@@ -112,6 +370,7 @@ function TelemetrySettingsForm({
 	readonly status: TelemetryStatus;
 }) {
 	const { t } = useMessages(messages);
+	const openPane = useSessionPaneOpener();
 	const saveAction = useAction(held);
 	const testAction = useAction(held);
 	const flushAction = useAction(held);
@@ -120,6 +379,7 @@ function TelemetrySettingsForm({
 	const [enabled, setEnabled] = useState(status.config.enabled);
 	const [host, setHost] = useState(status.config.host);
 	const [port, setPort] = useState(String(status.config.port || DEFAULT_CARBON_PORT));
+	const [queryPort, setQueryPort] = useState(String(status.config.queryPort || DEFAULT_QUERY_PORT));
 	const [prefix, setPrefix] = useState(status.config.prefix || DEFAULT_METRIC_PREFIX);
 	const [instance, setInstance] = useState(status.config.instance);
 	const [intervalMinutes, setIntervalMinutes] = useState(
@@ -134,6 +394,7 @@ function TelemetrySettingsForm({
 		setEnabled(status.config.enabled);
 		setHost(status.config.host);
 		setPort(String(status.config.port));
+		setQueryPort(String(status.config.queryPort));
 		setPrefix(status.config.prefix);
 		setInstance(status.config.instance);
 		setIntervalMinutes(String(status.config.intervalMinutes));
@@ -143,6 +404,7 @@ function TelemetrySettingsForm({
 		enabled,
 		host: host.trim(),
 		port: Number(port),
+		queryPort: Number(queryPort),
 		prefix: prefix.trim(),
 		instance: instance.trim(),
 		intervalMinutes: Number(intervalMinutes),
@@ -169,8 +431,8 @@ function TelemetrySettingsForm({
 	const handleTest = () => {
 		setNotice(null);
 		void testAction.run(async (ctx) => {
-			await held.plain.test(draftConfig(), ctx);
-			setNotice(t("testedNotice"));
+			const res = await held.plain.test(draftConfig(), ctx);
+			setNotice(res.queryBackend === "graphite" ? t("testedGraphiteNotice") : t("testedVmNotice"));
 		});
 	};
 
@@ -196,6 +458,15 @@ function TelemetrySettingsForm({
 	return (
 		<form className={styles.section} data-telemetry-settings="ready" onSubmit={handleSave}>
 			<RowNote>{t("sectionNote")}</RowNote>
+
+			{openPane ? (
+				<div className={styles.buttonRow}>
+					<Button data-telemetry-open-pane="" hierarchy="secondary" onClick={openPane} type="button">
+						<DockToRightIcon />
+						{t("openPaneAction")}
+					</Button>
+				</div>
+			) : null}
 
 			<RowList>
 				<CheckRow
@@ -248,6 +519,25 @@ function TelemetrySettingsForm({
 						required
 						type="number"
 						value={port}
+					/>
+				</label>
+
+				<label className={styles.field}>
+					<span className={styles.label}>{t("queryPortLabel")}</span>
+					<input
+						className={styles.input}
+						disabled={busy}
+						max={65535}
+						min={1}
+						name="queryPort"
+						onChange={(e) => {
+							setQueryPort(e.target.value);
+							setDirty(true);
+							setNotice(null);
+						}}
+						required
+						type="number"
+						value={queryPort}
 					/>
 				</label>
 

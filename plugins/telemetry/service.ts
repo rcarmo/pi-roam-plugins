@@ -1,5 +1,5 @@
-// Graphite Carbon TCP delivery and interval roll-up service for `rcarmo.telemetry`
-// (adapted from Kintsugi's `TokenTelemetry` under MIT license).
+// Graphite Carbon TCP delivery, SQLite WAL spooling, and VictoriaMetrics/Graphite weekly query service
+// for `rcarmo.telemetry` (cumulative ledger deltas, provider slug resolution, and Carbon TCP batch delivery).
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -11,14 +11,19 @@ import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
 	DEFAULT_METRIC_PREFIX,
+	DEFAULT_QUERY_PORT,
 	graphiteSegment,
 	parseTelemetryConfig,
+	type TelemetryBackend,
 	type TelemetryConfig,
+	type TelemetryQueryScope,
 	type TelemetryStatus,
+	type TelemetryWeekly,
 	telemetryMetricPrefix,
 } from "./contract.ts";
 import type { WorkerCounter, WorkerReportArgs } from "./own.ts";
 import { telemetryPlugin } from "./plugin.ts";
+import { type FetchLike, probeQueryBackend, queryWeeklyFromBackend } from "./query.ts";
 import { MAX_SEND_BYTES, TokenTelemetryStore } from "./store.ts";
 
 export type CarbonSender = (host: string, port: number, payload?: string) => Promise<void>;
@@ -30,17 +35,20 @@ const CONNECT_TIMEOUT_MS = 5_000;
 
 /**
  * Sends Carbon plaintext lines (`<path> <value> <epoch>\n`) over TCP.
- * Note: Carbon plaintext acknowledges TCP write completion, not Whisper disk persistence.
+ * Note: Carbon plaintext acknowledges TCP write completion, not backend storage persistence.
  */
 export async function sendCarbon(host: string, port: number, payload = ""): Promise<void> {
 	if (!host.trim()) {
-		throw new PluginError(telemetryPlugin.id("missing-host"), "Enter a Graphite host before testing the connection.");
+		throw new PluginError(
+			telemetryPlugin.id("missing-host"),
+			"Enter a Graphite or VictoriaMetrics host before testing the connection.",
+		);
 	}
 	if (Buffer.byteLength(payload) > MAX_SEND_BYTES) {
-		throw new PluginError(telemetryPlugin.id("batch-too-large"), "Graphite batch exceeds the 4 MiB transport limit.");
+		throw new PluginError(telemetryPlugin.id("batch-too-large"), "Carbon batch exceeds the 4 MiB transport limit.");
 	}
 	await new Promise<void>((resolve, reject) => {
-		const socket = createConnection({ host, port });
+		const socket = createConnection({ host: host.trim().replace(/^\[|\]$/g, ""), port });
 		let settled = false;
 		const finish = (err?: Error) => {
 			if (settled) return;
@@ -50,7 +58,7 @@ export async function sendCarbon(host: string, port: number, payload = ""): Prom
 			else resolve();
 		};
 		const timeout = setTimeout(() => {
-			const err = new Error("Graphite connection timed out after 5 seconds.");
+			const err = new Error("Carbon TCP connection timed out after 5 seconds.");
 			socket.destroy(err);
 			finish(err);
 		}, CONNECT_TIMEOUT_MS);
@@ -94,6 +102,7 @@ export interface TokenTelemetryOptions {
 	readonly defaultInstance?: string | undefined;
 	readonly now?: () => number;
 	readonly send?: CarbonSender;
+	readonly fetch?: FetchLike;
 	readonly tickMs?: number;
 	readonly onChange?: () => void;
 }
@@ -104,6 +113,7 @@ export class TokenTelemetryService {
 	readonly #dbPath: string;
 	readonly #now: () => number;
 	readonly #send: CarbonSender;
+	readonly #fetch: FetchLike;
 	readonly #tickMs: number;
 	readonly #onChange: (() => void) | undefined;
 	readonly #defaultInstance: string;
@@ -122,6 +132,7 @@ export class TokenTelemetryService {
 		this.#dbPath = join(options.dataDir, "telemetry", "usage.sqlite");
 		this.#now = options.now ?? Date.now;
 		this.#send = options.send ?? sendCarbon;
+		this.#fetch = options.fetch ?? fetch;
 		this.#tickMs = options.tickMs ?? TICK_INTERVAL_MS;
 		this.#onChange = options.onChange;
 		const candidate = options.defaultInstance ? graphiteSegment(options.defaultInstance) : "";
@@ -151,9 +162,9 @@ export class TokenTelemetryService {
 			this.#configurationLoad ??= (async () => {
 				try {
 					const raw = JSON.parse(await readFile(this.#configPath, "utf8")) as Record<string, unknown>;
-					// Upgrade configs written without an explicit prefix field.
-					if (raw && typeof raw === "object" && !("prefix" in raw)) {
-						raw.prefix = DEFAULT_METRIC_PREFIX;
+					if (raw && typeof raw === "object") {
+						if (!("prefix" in raw)) raw.prefix = DEFAULT_METRIC_PREFIX;
+						if (!("queryPort" in raw)) raw.queryPort = DEFAULT_QUERY_PORT;
 					}
 					this.#configuration = parseTelemetryConfig(raw);
 				} catch (error) {
@@ -164,6 +175,7 @@ export class TokenTelemetryService {
 						enabled: false,
 						host: "",
 						port: DEFAULT_CARBON_PORT,
+						queryPort: DEFAULT_QUERY_PORT,
 						prefix: DEFAULT_METRIC_PREFIX,
 						instance: this.#defaultInstance,
 						intervalMinutes: DEFAULT_INTERVAL_MINUTES,
@@ -197,6 +209,11 @@ export class TokenTelemetryService {
 		};
 	}
 
+	async queryWeekly(scope: TelemetryQueryScope): Promise<TelemetryWeekly> {
+		const cfg = await this.config();
+		return queryWeeklyFromBackend(cfg, scope, this.#now(), this.#fetch);
+	}
+
 	async configure(input: unknown): Promise<TelemetryStatus> {
 		const next = parseTelemetryConfig(input);
 		return this.#serialize(async () => {
@@ -211,7 +228,7 @@ export class TokenTelemetryService {
 			) {
 				throw new PluginError(
 					telemetryPlugin.id("pending-exports-locked"),
-					"Pending exports belong to the saved destination, prefix, and instance. Flush or discard them before changing those fields.",
+					"Pending exports belong to the saved host, Carbon port, prefix, and instance. Flush or discard them before changing those fields.",
 				);
 			}
 			const now = this.#now();
@@ -246,23 +263,25 @@ export class TokenTelemetryService {
 			if (!config.enabled) return;
 			const db = this.#database();
 			const activeEpoch = Number(db.state("epoch") ?? 1);
-			// Drop stale worker reports generated before the latest enablement transition.
 			if (report.epoch !== activeEpoch) return;
 
 			const now = this.#now();
+			const slugMemo = new Map<string, string>();
 			const resolveAll = async (items: readonly WorkerCounter[]) => {
 				const resolved: { id: string; provider: string; model: string; usage: WorkerCounter["usage"] }[] = [];
 				for (const item of items) {
-					let slug = db.providerSlug(item.providerRef, now);
+					let slug = slugMemo.get(item.providerRef) ?? db.providerSlug(item.providerRef, now);
 					if (!slug) {
 						slug = await resolveProvider(item);
 						if (slug && slug !== "unknown") {
 							db.saveProviderSlug(item.providerRef, slug, now);
 						}
 					}
+					const finalSlug = slug || graphiteSegment(item.providerRef);
+					slugMemo.set(item.providerRef, finalSlug);
 					resolved.push({
 						id: item.id,
-						provider: slug || graphiteSegment(item.providerRef),
+						provider: finalSlug,
 						model: item.model,
 						usage: item.usage,
 					});
@@ -300,7 +319,7 @@ export class TokenTelemetryService {
 			if (force && !config.host) {
 				throw new PluginError(
 					telemetryPlugin.id("missing-host"),
-					"Save a Graphite host before flushing pending metrics.",
+					"Save a Graphite or VictoriaMetrics host before flushing pending metrics.",
 				);
 			}
 			const db = this.#database();
@@ -331,9 +350,10 @@ export class TokenTelemetryService {
 		});
 	}
 
-	async test(input: unknown): Promise<void> {
+	async test(input: unknown): Promise<TelemetryBackend> {
 		const config = parseTelemetryConfig(input);
 		await this.#send(config.host, config.port, "");
+		return probeQueryBackend(config.host, config.queryPort, this.#fetch);
 	}
 
 	async discard(confirmed: boolean): Promise<TelemetryStatus> {

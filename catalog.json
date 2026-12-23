@@ -127,8 +127,8 @@
       "pluginName": "rcarmo.telemetry",
       "packageName": "@rcarmo/pi-roam-plugin-telemetry",
       "title": "Telemetry",
-      "version": "0.1.0",
-      "description": "Exports recorded Pi Roam token, prompt-cache, and cost metrics to a Graphite Carbon server.",
+      "version": "0.2.0",
+      "description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
       "icon": "steps",
       "iconSvg": "plugins/telemetry/icon.svg",
       "default": "off",
@@ -144,15 +144,19 @@
         "pi.harness",
         "pi.preferences",
         "pi.providers",
-        "pi.sessions"
+        "pi.sessions",
+        "pi.transcript"
       ],
       "tags": [
+        "cache",
         "carbon",
+        "charts",
         "finops",
         "graphite",
         "metrics",
         "telemetry",
-        "tokens"
+        "tokens",
+        "victoriametrics"
       ],
       "compatibleVersions": "^1.10.0",
       "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/telemetry/",

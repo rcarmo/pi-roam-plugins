@@ -63,11 +63,6 @@ type ModelToolUsageState = {
 	calls: Record<string, true>;
 };
 
-/**
- * Conversation-scoped model-tool ledger (`fork: "initial"` so forks start empty and never double-count parent calls).
- * Preserves the concrete `provider/model` identity of `classify` and `generate-images` calls that `UsageDoc.tools`
- * otherwise groups only by tool name.
- */
 export const ModelToolUsageDoc = defineDoc<ModelToolUsageState>({
 	kind: "rcarmo.telemetry.model-tool-usage",
 	version: 1,
@@ -413,8 +408,6 @@ async function runReporter(
 				const current = await readHarnessCounters(open.durable, heldKindsMap(held.value), context);
 				await feed.report({ epoch, baseline, current }, context);
 				if (baselineEpoch === epoch) {
-					// Advance the local baseline to the last acknowledged snapshot so that if the server
-					// later evicts idle deduplication rows (30-day TTL or LRU), the next report re-seeds cleanly.
 					baselinePromise = Promise.resolve(current);
 				}
 			} catch (error) {

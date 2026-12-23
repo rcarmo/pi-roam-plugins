@@ -1,18 +1,18 @@
 # Telemetry
 
-Exports recorded Pi Roam token, prompt-cache, and API-equivalent cost metrics to a Graphite Carbon server, configured by the Pi owner under **Your preferences -> Telemetry** (`?modal=pi.chrome.me/telemetry`) or from `Cmd+K` / `Ctrl+K`.
+Exports recorded Pi Roam token, prompt-cache, and API-equivalent cost metrics over Carbon TCP to VictoriaMetrics or Graphite, and visualises 7-day token and prompt-cache charts across **This instance** or **All instances** in a splittable **Telemetry** session pane.
 
 ## Features
 
-- **Per-provider and per-model interval sums:** Collects committed assistant turns, subagent runs, context compactions, prompt-cache refreshes, and `classify` / `generate-images` model-tool calls across active sessions, resolving `ModelProvider` Things to normalised vendor slugs.
-- **New-only accounting without historical backfill:** Enabling **Export token usage** baselines existing conversation counters first so prior history and turns run while disabled are excluded. Forked conversations start from zero and never double-count parent history.
-- **Weighted prompt-cache hit and write ratios:** Computes `tokens.prompt`, `cache.hit_percent`, and `cache.write_percent` from interval token sums only when every contributing record reports complete cache counters, omitting unknown counters and unknown catalogue costs rather than emitting misleading zeros.
-- **Bounded local SQLite spool and destination guard:** Buffers Carbon batches in a private `0600` SQLite store (`7 days` or `10 MiB` batch cap, `30-day` idle deduplication expiry with LRU row ceilings, and `auto_vacuum = INCREMENTAL` page reclamation on disk), blocks changing the host, port, prefix, or instance while exports remain queued until you run **Flush now** or **Discard pending exports**, and verifies TCP reachability via **Test connection** without writing metrics.
-- **Strict privacy boundary:** Only token counts, cache percentages, API-equivalent USD estimates, and normalised `<prefix>.<instance>.usage.<provider>.<model>` labels leave the server. Prompts, responses, tool output, workspace names, and credentials are never stored in telemetry or sent over Carbon.
+- **Weekly token and prompt-cache charts (`~side/rcarmo.telemetry.pane`):** Queries 7 UTC days of raw `<prefix>.<instance>.usage.<provider>.<model>.*` series from VictoriaMetrics (`/api/v1/export`, falling back automatically to Graphite `/render?format=json` on **Query HTTP port** `8086`) to render a stacked provider/model token chart, a prompt-token reuse and `0–100%` hit-rate chart, and shared-scale per-instance small multiples. Series colours derive directly from Pi Roam's active `--semantic-color-*` theme tokens and extrapolate extra routes in perceptual OKLCH space.
+- **Single-instance or fleet-wide scope:** Switch between **This instance** (`<prefix>.<instance>`) and **All instances** directly in the pane header to inspect every compatible `<prefix>.<instance>.usage.*` emitter stored on the backend, marking unobserved UTC days with `?` rather than misleading zeros.
+- **New-only Carbon export without historical backfill:** Enabling **Export token usage** under **Your preferences -> Telemetry** (`?modal=pi.chrome.me/telemetry`) baselines existing conversation counters first so prior history and turns run while disabled are excluded. Forked conversations start from zero and never double-count parent history.
+- **Bounded WAL SQLite spool and destination guard:** Buffers outbound Carbon batches in a private `0600` SQLite WAL store (`7 days` or `10 MiB` cap, 7-day deduplication TTL, and `auto_vacuum = INCREMENTAL` page reclamation), blocks changing the host, Carbon port, prefix, or instance while exports remain queued, and tests both Carbon TCP (`2003`) and HTTP query (`8086`) reachability in one click.
+- **Strict privacy boundary:** Only token counts, cache percentages, API-equivalent USD estimates, and normalised `<prefix>.<instance>.usage.<provider>.<model>` labels leave the server. Prompts, responses, tool output, workspace names, and credentials never enter telemetry.
 
 ## How it works
 
-Each session worker observes committed conversation usage ledgers and model-tool calls, sending cumulative counters to the Pi Roam server over an internal worker-only channel. The server resolves provider Thing IDs to vendor names, accumulates interval deltas in SQLite, and delivers plaintext Carbon lines over TCP on the configured schedule or when the owner clicks **Flush now**. Carbon plaintext TCP has no TLS or authentication, so point **Graphite host** only at a trusted local network or tunnel.
+Each session worker observes committed conversation usage ledgers and `classify` / `generate-images` model-tool calls, streaming cumulative counters over an internal worker-only channel. The server resolves provider Thing IDs to vendor slugs, spools interval sums in SQLite WAL for Carbon TCP delivery (`:2003`), and queries VictoriaMetrics or Graphite over HTTP (`:8086`) when the owner opens the **Telemetry** pane.
 
 ```mermaid
 ---
@@ -27,21 +27,21 @@ Turns and compactions`"]
     Tools["`**Model tools**
 Classify and images`"]
   end
-  Admin["`**Owner settings**
-Test · Flush · Discard`"]
   Spool["`**Pi Roam server**
-Provider lookup · SQLite spool`"]
-  Carbon["`**Graphite Carbon**
-Plaintext TCP :2003`"]
+7-day WAL spool · HTTP query`"]
+  Backend["`**VictoriaMetrics / Graphite**
+Carbon :2003 · Query :8086`"]
+  Pane["`**Telemetry pane**
+This instance · All instances`"]
   Turns --> Spool
   Tools --> Spool
-  Admin --> Spool
-  Spool -->|"Interval sums"| Carbon
+  Spool <-->|"Carbon TCP + HTTP"| Backend
+  Spool -->|"7-day charts"| Pane
 ```
 
 ## Metric schema
 
-Metrics are emitted under `<prefix>.<instance>.usage.<provider>.<model>` (default prefix `piroam`, port `2003`, interval `15` minutes). Segments are normalised to lower-case `[a-z0-9_-]`.
+Metrics are emitted and queried under `<prefix>.<instance>.usage.<provider>.<model>` (default prefix `piroam`, Carbon port `2003`, query port `8086`, interval `15` minutes). Segments are normalised to lower-case `[a-z0-9_-]`.
 
 | Suffix | Aggregation | Description |
 | --- | --- | --- |
