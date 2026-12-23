@@ -1,12 +1,13 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-telemetry",
-	"version": "0.1.0",
-	"description": "Exports recorded Pi Roam token, prompt-cache, and cost metrics to a Graphite Carbon server.",
+	"version": "0.2.0",
+	"description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/telemetry/",
 	"exports": {
-		"./contract": "./contract.ts"
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
 	},
 	"engines": {
 		"node": ">=26.15.1"
@@ -21,12 +22,15 @@
 		"owner": "rcarmo",
 		"contributors": [],
 		"tags": [
+			"cache",
 			"carbon",
+			"charts",
 			"finops",
 			"graphite",
 			"metrics",
 			"telemetry",
-			"tokens"
+			"tokens",
+			"victoriametrics"
 		]
 	}
 }

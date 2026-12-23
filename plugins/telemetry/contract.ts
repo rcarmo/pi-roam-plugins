@@ -1,9 +1,11 @@
-// Shared wire contract, validation, and Graphite metric helpers for `rcarmo.telemetry`.
+// Shared wire contract, validation, VictoriaMetrics/Graphite weekly chart schemas, and Carbon metric helpers.
 
 import {
+	arr,
 	bool,
 	checkValue,
 	int,
+	lit,
 	method,
 	nul,
 	num,
@@ -20,20 +22,30 @@ import { telemetryPlugin } from "./plugin.ts";
 export { messages } from "./messages.ts";
 
 export const DEFAULT_CARBON_PORT = 2003;
+export const DEFAULT_QUERY_PORT = 8086;
 export const DEFAULT_METRIC_PREFIX = "piroam";
 export const DEFAULT_INTERVAL_MINUTES = 15;
+export const WEEKLY_WINDOW_DAYS = 7;
+export const DAY_MS = 86_400_000;
 export const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER;
 
 export const TelemetryConfigSchema = obj({
 	enabled: bool(),
 	host: str({ max: 253 }),
 	port: int({ min: 1, max: 65535 }),
+	queryPort: int({ min: 1, max: 65535 }),
 	prefix: str({ min: 1, max: 64 }),
 	instance: str({ min: 1, max: 80 }),
 	intervalMinutes: int({ min: 1, max: 60 }),
 });
 
 export type TelemetryConfig = Static<typeof TelemetryConfigSchema>;
+
+export const TelemetryQueryScopeSchema = union([lit("instance"), lit("all")]);
+export type TelemetryQueryScope = Static<typeof TelemetryQueryScopeSchema>;
+
+export const TelemetryBackendSchema = union([lit("victoriametrics"), lit("graphite"), lit("unconfigured")]);
+export type TelemetryBackend = Static<typeof TelemetryBackendSchema>;
 
 export const TOKEN_FIELDS = ["input", "output", "cache_read", "cache_write", "reasoning", "total"] as const;
 export const ACCOUNTING_FIELDS = [...TOKEN_FIELDS, "cache_write_1h", "cost"] as const;
@@ -80,6 +92,173 @@ export const TelemetryStatusSchema = obj({
 
 export type TelemetryStatus = Static<typeof TelemetryStatusSchema>;
 
+export const WeeklyDayBucketSchema = obj({
+	day: str(),
+	partial: bool(),
+	observed: bool(),
+	batches: int({ min: 0 }),
+	cacheReportedBatches: int({ min: 0 }),
+	input: NonNegativeCount,
+	output: NonNegativeCount,
+	cacheRead: NonNegativeCount,
+	cacheWrite: NonNegativeCount,
+	reasoning: NonNegativeCount,
+	total: NonNegativeCount,
+	promptTokens: NonNegativeCount,
+	cost: NonNegativeCount,
+	hitRatePercent: union([num(), nul()]),
+	writeRatePercent: union([num(), nul()]),
+});
+
+export type WeeklyDayBucket = Static<typeof WeeklyDayBucketSchema>;
+
+export const WeeklyModelSeriesSchema = obj({
+	provider: str(),
+	model: str(),
+	batches: int({ min: 0 }),
+	input: NonNegativeCount,
+	output: NonNegativeCount,
+	cacheRead: NonNegativeCount,
+	cacheWrite: NonNegativeCount,
+	reasoning: NonNegativeCount,
+	total: NonNegativeCount,
+	promptTokens: NonNegativeCount,
+	cost: NonNegativeCount,
+	hitRatePercent: union([num(), nul()]),
+	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+});
+
+export type WeeklyModelSeries = Static<typeof WeeklyModelSeriesSchema>;
+
+export const WeeklyInstanceRouteSchema = obj({
+	routeKey: str(),
+	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+});
+
+export const WeeklyInstanceSummarySchema = obj({
+	id: str(),
+	prefix: str(),
+	instance: str(),
+	batches: int({ min: 0 }),
+	input: NonNegativeCount,
+	output: NonNegativeCount,
+	cacheRead: NonNegativeCount,
+	cacheWrite: NonNegativeCount,
+	total: NonNegativeCount,
+	promptTokens: NonNegativeCount,
+	cost: NonNegativeCount,
+	hitRatePercent: union([num(), nul()]),
+	observedDays: arr(bool(), { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	dailyHitRate: arr(union([num(), nul()]), { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	byRoute: arr(WeeklyInstanceRouteSchema),
+});
+
+export type WeeklyInstanceSummary = Static<typeof WeeklyInstanceSummarySchema>;
+
+export const WeeklyTotalsSchema = obj({
+	batches: int({ min: 0 }),
+	cacheReportedBatches: int({ min: 0 }),
+	input: NonNegativeCount,
+	output: NonNegativeCount,
+	cacheRead: NonNegativeCount,
+	cacheWrite: NonNegativeCount,
+	reasoning: NonNegativeCount,
+	total: NonNegativeCount,
+	promptTokens: NonNegativeCount,
+	cost: NonNegativeCount,
+	hitRatePercent: union([num(), nul()]),
+	writeRatePercent: union([num(), nul()]),
+});
+
+export type WeeklyTotals = Static<typeof WeeklyTotalsSchema>;
+
+export const TelemetryWeeklySchema = obj({
+	scope: TelemetryQueryScopeSchema,
+	backend: TelemetryBackendSchema,
+	queryEndpoint: union([str(), nul()]),
+	targetLabel: str(),
+	startDate: str(),
+	endDate: str(),
+	generatedAt: str(),
+	observedFirst: union([str(), nul()]),
+	observedLast: union([str(), nul()]),
+	days: arr(WeeklyDayBucketSchema, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	series: arr(WeeklyModelSeriesSchema),
+	instances: arr(WeeklyInstanceSummarySchema),
+	totals: WeeklyTotalsSchema,
+});
+
+export type TelemetryWeekly = Static<typeof TelemetryWeeklySchema>;
+
+/** Returns the 7 ordered UTC `YYYY-MM-DD` date keys ending on `now`'s UTC date. */
+export function utcWeekDays(now: number): string[] {
+	const endMidnight = Math.floor(now / DAY_MS) * DAY_MS;
+	const startMidnight = endMidnight - (WEEKLY_WINDOW_DAYS - 1) * DAY_MS;
+	const days: string[] = [];
+	for (let t = startMidnight; t <= endMidnight; t += DAY_MS) {
+		days.push(new Date(t).toISOString().slice(0, 10));
+	}
+	return days;
+}
+
+/** Builds an empty 7-day UTC report anchored at `now`. */
+export function emptyWeeklyReport(options?: {
+	readonly now?: number;
+	readonly scope?: TelemetryQueryScope;
+	readonly backend?: TelemetryBackend;
+	readonly queryEndpoint?: string | null;
+	readonly targetLabel?: string;
+}): TelemetryWeekly {
+	const now = options?.now ?? Date.now();
+	const dayKeys = utcWeekDays(now);
+	const today = dayKeys[dayKeys.length - 1]!;
+	return {
+		scope: options?.scope ?? "instance",
+		backend: options?.backend ?? "unconfigured",
+		queryEndpoint: options?.queryEndpoint ?? null,
+		targetLabel: options?.targetLabel ?? "piroam",
+		startDate: dayKeys[0]!,
+		endDate: today,
+		generatedAt: new Date(now).toISOString(),
+		observedFirst: null,
+		observedLast: null,
+		days: dayKeys.map((day) => ({
+			day,
+			partial: day === today,
+			observed: false,
+			batches: 0,
+			cacheReportedBatches: 0,
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			reasoning: 0,
+			total: 0,
+			promptTokens: 0,
+			cost: 0,
+			hitRatePercent: null,
+			writeRatePercent: null,
+		})),
+		series: [],
+		instances: [],
+		totals: {
+			batches: 0,
+			cacheReportedBatches: 0,
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			reasoning: 0,
+			total: 0,
+			promptTokens: 0,
+			cost: 0,
+			hitRatePercent: null,
+			writeRatePercent: null,
+		},
+	};
+}
+
 /** Normalises one Graphite path segment to lower-case `[a-z0-9_-]` bounded to 128 characters. */
 export function graphiteSegment(value: string): string {
 	return (
@@ -119,7 +298,7 @@ function invalidConfig(message: string): PluginError {
 /** Validates untrusted configuration input and rejects URL schemes, paths, whitespace, and Carbon line injection. */
 export function parseTelemetryConfig(value: unknown): TelemetryConfig {
 	if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-		const allowedKeys = new Set(["enabled", "host", "port", "prefix", "instance", "intervalMinutes"]);
+		const allowedKeys = new Set(["enabled", "host", "port", "queryPort", "prefix", "instance", "intervalMinutes"]);
 		for (const key of Object.keys(value)) {
 			if (!allowedKeys.has(key)) {
 				throw invalidConfig(`Unexpected telemetry setting "${key}".`);
@@ -129,15 +308,14 @@ export function parseTelemetryConfig(value: unknown): TelemetryConfig {
 	const issue = checkValue(TelemetryConfigSchema, value);
 	if (issue !== undefined) {
 		throw invalidConfig(
-			"Invalid telemetry settings: provide a host, port 1-65535, metric prefix, instance name, and interval of 1-60 minutes.",
+			"Invalid telemetry settings: provide a host, Carbon port 1-65535, query port 1-65535, metric prefix, instance name, and interval of 1-60 minutes.",
 		);
 	}
 	const typed = value as TelemetryConfig;
 	const host = typed.host.trim();
-	if (host && !/^[a-zA-Z0-9_.:-]+$/.test(host)) {
+	if (host && !/^[a-zA-Z0-9_.:[\]-]+$/.test(host)) {
 		throw invalidConfig("Enter a hostname or IP address without a URL scheme, path, or whitespace.");
 	}
-	// Reject schemes like `tcp://host` where `:` is followed by non-digits unless IPv6.
 	if (host.includes("://")) {
 		throw invalidConfig("Enter a hostname or IP address without a URL scheme.");
 	}
@@ -148,12 +326,13 @@ export function parseTelemetryConfig(value: unknown): TelemetryConfig {
 		throw invalidConfig("Enter an instance name containing letters or numbers.");
 	}
 	if (typed.enabled && !host) {
-		throw invalidConfig("A Graphite host is required when export is enabled.");
+		throw invalidConfig("A Graphite / VictoriaMetrics host is required when export is enabled.");
 	}
 	return {
 		enabled: typed.enabled,
-		host,
+		host: host.replace(/^\[|\]$/g, ""),
 		port: typed.port,
+		queryPort: typed.queryPort,
 		prefix: graphiteRoot(typed.prefix),
 		instance: graphiteSegment(typed.instance),
 		intervalMinutes: typed.intervalMinutes,
@@ -251,7 +430,7 @@ export function counterDelta(current: TokenUsage, previous: TokenUsage): TokenUs
 	return delta;
 }
 
-/** Owner-only remote contract for configuring Graphite export and inspecting live queue state. */
+/** Owner-only remote contract for Graphite/VictoriaMetrics settings, 7-day queries, and live queue status. */
 export const TelemetryAdmin = telemetryPlugin.remote("admin", {
 	version: 1,
 	params: {},
@@ -262,8 +441,9 @@ export const TelemetryAdmin = telemetryPlugin.remote("admin", {
 	},
 	methods: {
 		configure: method(TelemetryConfigSchema, TelemetryStatusSchema),
-		test: method(TelemetryConfigSchema, obj({ ok: bool() })),
+		test: method(TelemetryConfigSchema, obj({ ok: bool(), queryBackend: TelemetryBackendSchema })),
 		flushNow: method(obj({}), obj({ flushedBatches: int({ min: 0 }), status: TelemetryStatusSchema })),
 		discard: method(obj({ confirmed: bool() }), TelemetryStatusSchema),
+		queryWeekly: method(obj({ scope: TelemetryQueryScopeSchema }), TelemetryWeeklySchema),
 	},
 });

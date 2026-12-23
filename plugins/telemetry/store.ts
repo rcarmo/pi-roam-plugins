@@ -1,8 +1,8 @@
-// SQLite persistence for `rcarmo.telemetry` (adapted from Kintsugi's `TokenTelemetryStore` under MIT license).
-// Retains only token counts, estimated USD costs, provider slugs, and opaque deduplication keys; never conversation text.
-// Every table has an explicit TTL and/or row/byte ceiling, and `auto_vacuum = INCREMENTAL` reclaims freed pages on disk.
+// SQLite WAL persistence for `rcarmo.telemetry` (outbound Carbon spool and 7-day deduplication ledger).
+// Retains 7 days of deduplication state and up to 7 days / 10 MiB of queued Carbon batches, with covering indexes and
+// `auto_vacuum = INCREMENTAL` + WAL checkpoint page reclamation so the database never grows unboundedly on disk.
 
-import { chmodSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -10,15 +10,18 @@ import {
 	assertValidTokenUsage,
 	cacheUsageComplete,
 	counterDelta,
+	DAY_MS,
 	metricPoints,
 	type TelemetryConfig,
 	type TelemetryUsage,
 	type TokenUsage,
+	WEEKLY_WINDOW_DAYS,
 } from "./contract.ts";
 
+export const RETENTION_DAYS = WEEKLY_WINDOW_DAYS;
 export const MAX_TELEMETRY_SPOOL_BYTES = 10 * 1024 * 1024;
-export const MAX_TELEMETRY_SPOOL_AGE_MS = 7 * 24 * 60 * 60_000;
-export const MAX_DEDUP_AGE_MS = 30 * 24 * 60 * 60_000;
+export const MAX_TELEMETRY_SPOOL_AGE_MS = RETENTION_DAYS * DAY_MS;
+export const MAX_DEDUP_AGE_MS = RETENTION_DAYS * DAY_MS;
 export const MAX_PENDING_SERIES = 256;
 export const MAX_SOURCE_ROWS = 2_000;
 export const MAX_COUNTER_ROWS = 10_000;
@@ -37,22 +40,24 @@ export interface QueuedCarbonBatch {
 
 export class TokenTelemetryStore {
 	readonly db: DatabaseSync;
+	readonly #path: string;
 	#txDepth = 0;
 	#needsReclaim = false;
 
 	constructor(path: string) {
+		this.#path = path;
 		if (path !== ":memory:") {
 			mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
 		}
 		this.db = new DatabaseSync(path);
-		if (path !== ":memory:") {
-			chmodSync(path, 0o600);
-		}
+		this.#ensureIncrementalAutoVacuum();
 		this.db.exec(`
-			PRAGMA journal_mode = DELETE;
+			PRAGMA journal_mode = WAL;
+			PRAGMA synchronous = NORMAL;
+			PRAGMA wal_autocheckpoint = 1000;
 			PRAGMA busy_timeout = 2000;
 		`);
-		this.#ensureIncrementalAutoVacuum();
+		this.#chmodSidecars();
 		this.db.exec(`
 			CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 			CREATE TABLE IF NOT EXISTS sources (source TEXT PRIMARY KEY, updated INTEGER NOT NULL);
@@ -74,19 +79,33 @@ export class TokenTelemetryStore {
 			CREATE INDEX IF NOT EXISTS idx_counters_updated ON counters(updated);
 			CREATE INDEX IF NOT EXISTS idx_events_updated ON events(updated);
 			CREATE INDEX IF NOT EXISTS idx_providers_updated ON providers(updated);
+			CREATE INDEX IF NOT EXISTS idx_batches_created ON batches(created);
 		`);
+	}
+
+	#chmodSidecars(): void {
+		if (this.#path === ":memory:") return;
+		for (const candidate of [this.#path, `${this.#path}-wal`, `${this.#path}-shm`]) {
+			if (existsSync(candidate)) {
+				try {
+					chmodSync(candidate, 0o600);
+				} catch {
+					// Ignore transient journal file races.
+				}
+			}
+		}
 	}
 
 	#ensureIncrementalAutoVacuum(): void {
 		const row = this.db.prepare("PRAGMA auto_vacuum").get() as { auto_vacuum?: number } | undefined;
 		if (row?.auto_vacuum === 2) return;
-		this.db.exec("PRAGMA auto_vacuum = INCREMENTAL");
 		const tables = this.db.prepare("SELECT count(*) AS count FROM sqlite_master WHERE type = 'table'").get() as {
 			count: number | bigint;
 		};
 		if (Number(tables.count) > 0) {
-			// Existing DB created with `auto_vacuum = NONE`: rewrite header once so freed pages can be truncated.
-			this.db.exec("VACUUM");
+			this.db.exec("PRAGMA journal_mode = DELETE; PRAGMA auto_vacuum = INCREMENTAL; VACUUM;");
+		} else {
+			this.db.exec("PRAGMA auto_vacuum = INCREMENTAL");
 		}
 	}
 
@@ -103,7 +122,6 @@ export class TokenTelemetryStore {
 				this.db.prepare(`UPDATE ${table} SET updated = ? WHERE updated = 0`).run(now);
 			}
 		}
-		// Migrate any legacy `state` keys (`source:<key>`) into the bounded `sources` table.
 		const legacySources = this.db.prepare("SELECT key FROM state WHERE key LIKE 'source:%'").all() as {
 			key: string;
 		}[];
@@ -127,6 +145,10 @@ export class TokenTelemetryStore {
 		}
 		this.#needsReclaim = false;
 		this.db.exec(`PRAGMA incremental_vacuum(${Math.max(1, Math.trunc(pages))})`);
+		if (this.#path !== ":memory:") {
+			this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+			this.#chmodSidecars();
+		}
 	}
 
 	transaction<T>(run: () => T): T {
@@ -250,7 +272,6 @@ export class TokenTelemetryStore {
 		const delta = previous ? counterDelta(record.usage, previous) : record.usage;
 		this.#addPending(record.provider, record.model, delta);
 
-		// Keep maxima: a partial replay must never lower the deduplication baseline.
 		const stored: Record<string, unknown> = previous ? { ...previous } : { ...record.usage };
 		for (const key of ACCOUNTING_FIELDS) {
 			const val = record.usage[key];
@@ -371,9 +392,7 @@ export class TokenTelemetryStore {
 			deletedAny = true;
 		}
 
-		// 2. Deduplication sources & counters: 30-day inactivity TTL + whole-source LRU caps.
-		// Evicting a source as a unit ensures that if an idle session ever wakes up later,
-		// `hasSource()` is false and all of its counters re-seed cleanly from `report.baseline`.
+		// 2. Deduplication sources & counters: 7-day inactivity TTL + whole-source LRU caps.
 		const dedupCutoff = now - MAX_DEDUP_AGE_MS;
 		const staleSources = this.db
 			.prepare(
@@ -422,7 +441,7 @@ export class TokenTelemetryStore {
 			deletedAny = true;
 		}
 
-		// 3. Standalone `events` table: 30-day TTL + 10,000-row LRU ceiling.
+		// 3. Standalone `events` table: 7-day TTL + 10,000-row LRU ceiling.
 		if (Number(this.db.prepare("DELETE FROM events WHERE updated < ?").run(dedupCutoff).changes) > 0) {
 			deletedAny = true;
 		}
@@ -436,7 +455,7 @@ export class TokenTelemetryStore {
 			deletedAny = true;
 		}
 
-		// 4. Provider Thing -> slug cache: 30-day TTL + 512-row LRU ceiling.
+		// 4. Provider Thing -> slug cache: 7-day TTL + 512-row LRU ceiling.
 		if (Number(this.db.prepare("DELETE FROM providers WHERE updated < ?").run(dedupCutoff).changes) > 0) {
 			deletedAny = true;
 		}
@@ -512,6 +531,13 @@ export class TokenTelemetryStore {
 	}
 
 	close(): void {
+		if (this.#path !== ":memory:") {
+			try {
+				this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+			} catch {
+				// Ignore checkpoint errors during shutdown.
+			}
+		}
 		this.db.close();
 	}
 }

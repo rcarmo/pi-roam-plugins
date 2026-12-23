@@ -1,5 +1,5 @@
-// Server facet for `rcarmo.telemetry`: serves the owner-only `TelemetryAdmin` configuration & status contract
-// and the worker-only `SessionTelemetryFeed` collector, resolving Pi Roam `ModelProvider` Thing IDs to vendor slugs.
+// Server facet for `rcarmo.telemetry`: serves the owner-only `TelemetryAdmin` configuration, VictoriaMetrics/Graphite
+// weekly query, and status contract, plus the worker-only `SessionTelemetryFeed` collector.
 
 import {
 	allow,
@@ -17,6 +17,7 @@ import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
 	DEFAULT_METRIC_PREFIX,
+	DEFAULT_QUERY_PORT,
 	graphiteSegment,
 	TelemetryAdmin,
 	type TelemetryStatus,
@@ -30,6 +31,7 @@ const INITIAL_STATUS: TelemetryStatus = {
 		enabled: false,
 		host: "",
 		port: DEFAULT_CARBON_PORT,
+		queryPort: DEFAULT_QUERY_PORT,
 		prefix: DEFAULT_METRIC_PREFIX,
 		instance: "piroam",
 		intervalMinutes: DEFAULT_INTERVAL_MINUTES,
@@ -155,8 +157,8 @@ export default defineFacet((host) => {
 					return status;
 				},
 				test: async (draft) => {
-					await requireService().test(draft);
-					return { ok: true };
+					const queryBackend = await requireService().test(draft);
+					return { ok: true, queryBackend };
 				},
 				flushNow: async () => {
 					const svc = requireService();
@@ -170,6 +172,7 @@ export default defineFacet((host) => {
 					await refreshWatchables();
 					return status;
 				},
+				queryWeekly: async ({ scope }) => requireService().queryWeekly(scope),
 			};
 		},
 		{ admit: admitOwner },

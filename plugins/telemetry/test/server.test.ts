@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { statSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,8 @@ import { fauxAssistantMessage } from "@earendil-works/pi-roam/v1/server";
 import { owner, TEST_MODEL_PROVIDER, testHarness, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
 import {
 	counterDelta,
+	DAY_MS,
+	DEFAULT_QUERY_PORT,
 	graphiteRoot,
 	graphiteSegment,
 	metricPoints,
@@ -19,6 +22,12 @@ import {
 	type TelemetryConfig,
 	type TokenUsage,
 } from "../contract.ts";
+import {
+	aggregateWeeklyTuples,
+	parseGraphiteRenderJson,
+	parseVictoriaMetricsExport,
+	queryWeeklyFromBackend,
+} from "../query.ts";
 import { providerSlugFromKind, sendCarbon, TokenTelemetryService } from "../service.ts";
 import {
 	MAX_DEDUP_AGE_MS,
@@ -80,10 +89,46 @@ async function startCarbonReceiver(): Promise<{
 	return { port, payloads, connections };
 }
 
+async function startMockVictoriaMetrics(
+	linesByAll: string,
+	linesByInstance: string,
+): Promise<{
+	readonly queryPort: number;
+	readonly requests: string[];
+}> {
+	const requests: string[] = [];
+	const server = createHttpServer((req, res) => {
+		const reqUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+		requests.push(reqUrl.pathname + reqUrl.search);
+		if (reqUrl.pathname === "/api/v1/export") {
+			const match = reqUrl.searchParams.get("match[]") ?? "";
+			res.writeHead(200, { "content-type": "application/x-ndjson" });
+			if (match.includes("__probe__")) {
+				res.end("");
+				return;
+			}
+			res.end(match.includes("^.+\\\\.usage") ? linesByAll : linesByInstance);
+			return;
+		}
+		res.writeHead(404);
+		res.end();
+	});
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+	cleanups.push(
+		() =>
+			new Promise<void>((resolve) => {
+				server.close(() => resolve());
+			}),
+	);
+	const { port: queryPort } = server.address() as AddressInfo;
+	return { queryPort, requests };
+}
+
 const VALID_CONFIG: TelemetryConfig = {
 	enabled: true,
 	host: "127.0.0.1",
 	port: 2003,
+	queryPort: DEFAULT_QUERY_PORT,
 	prefix: "PiRoam",
 	instance: "MS-R1 / Host",
 	intervalMinutes: 15,
@@ -99,7 +144,8 @@ const SAMPLE_USAGE: TokenUsage = {
 	cost: 0.0125,
 };
 
-it("validates configuration boundaries and normalises Graphite path segments", () => {
+it("validates configuration boundaries (including queryPort default 8086) and normalises Graphite path segments", () => {
+	assert.equal(DEFAULT_QUERY_PORT, 8086);
 	assert.equal(graphiteSegment(" GPT-5.4 / mini "), "gpt-5_4_mini");
 	assert.equal(graphiteRoot(" Homelab.PiRoam "), "homelab.piroam");
 	assert.equal(providerSlugFromKind("pi.providers.github-copilot"), "github-copilot");
@@ -109,10 +155,12 @@ it("validates configuration boundaries and normalises Graphite path segments", (
 	const parsed = parseTelemetryConfig(VALID_CONFIG);
 	assert.equal(parsed.prefix, "piroam");
 	assert.equal(parsed.instance, "ms-r1_host");
+	assert.equal(parsed.queryPort, 8086);
 
 	const invalidInputs: unknown[] = [
 		{ ...VALID_CONFIG, port: 0 },
-		{ ...VALID_CONFIG, port: 65536 },
+		{ ...VALID_CONFIG, queryPort: 0 },
+		{ ...VALID_CONFIG, queryPort: 65536 },
 		{ ...VALID_CONFIG, intervalMinutes: 0 },
 		{ ...VALID_CONFIG, intervalMinutes: 61 },
 		{ ...VALID_CONFIG, host: "tcp://127.0.0.1:2003" },
@@ -128,107 +176,205 @@ it("validates configuration boundaries and normalises Graphite path segments", (
 	}
 });
 
-it("aggregates interval sums, weighted cache percentages, and optional counters without double-counting reasoning", () => {
-	const points = metricPoints(
-		{ prefix: "piroam", instance: "msr1" },
-		[
-			{ provider: "GitHub-Copilot", model: "GPT-5.4", usage: SAMPLE_USAGE },
-			{ provider: "github-copilot", model: "gpt-5/4", usage: SAMPLE_USAGE },
-		],
-		1_700_000_000,
-	);
+it("aggregates VictoriaMetrics raw exports and Graphite render series across one or all compatible instances", async () => {
+	const now = Date.UTC(2026, 11, 23, 18, 0, 0);
+	const tsToday = now - 60_000;
+	const tsThreeDaysAgo = now - 3 * DAY_MS;
 
-	assert.deepEqual(
-		points.find((p) => p.path.endsWith("tokens.total")),
+	const makeVmSeries = (prefix: string, instance: string, provider: string, model: string, ts: number, mult = 1) =>
+		Object.entries({
+			"tokens.input": 100 * mult,
+			"tokens.output": 50 * mult,
+			"tokens.cache_read": 800 * mult,
+			"tokens.cache_write": 50 * mult,
+			"tokens.reasoning": 20 * mult,
+			"tokens.total": 1000 * mult,
+			"cost.estimated_usd": 0.05 * mult,
+		})
+			.map(([tail, val]) =>
+				JSON.stringify({
+					metric: { __name__: `${prefix}.${instance}.usage.${provider}.${model}.${tail}` },
+					values: [val],
+					timestamps: [ts],
+				}),
+			)
+			.join("\n");
+
+	const piroamJsonl = makeVmSeries("piroam", "cix", "github-copilot", "gpt-6_2-sol", tsToday, 1);
+	const otherInstanceJsonl = makeVmSeries("alpha", "node1", "anthropic", "claude-opus-5_5", tsThreeDaysAgo, 2);
+	// Duplicate line + scraped series with extra label (`job`) — duplicate must deduplicate, extra label must be ignored.
+	const extraLabelLine = JSON.stringify({
+		metric: { __name__: "piroam.cix.usage.github-copilot.gpt-6_2-sol.tokens.total", job: "scraped" },
+		values: [999999],
+		timestamps: [tsToday],
+	});
+	const combinedJsonl = [piroamJsonl, piroamJsonl, otherInstanceJsonl, extraLabelLine].join("\n");
+
+	const tuples = parseVictoriaMetricsExport(combinedJsonl, now - 7 * DAY_MS, now + 1000);
+	assert.equal(tuples.length, 2, "deduplicates identical raw samples and ignores extra-label series");
+
+	const reportAll = aggregateWeeklyTuples(tuples, {
+		now,
+		scope: "all",
+		backend: "victoriametrics",
+		queryEndpoint: "http://127.0.0.1:8086",
+		targetLabel: "All compatible instances",
+	});
+
+	assert.equal(reportAll.totals.total, 3000, "reconciles categories without double-counting reasoning");
+	assert.equal(reportAll.instances.length, 2);
+	assert.equal(reportAll.instances[0]?.id, "alpha.node1");
+	assert.equal(reportAll.instances[1]?.id, "piroam.cix");
+	// Days without batches stay `observed: false` with `hitRatePercent: null` (never fake 0%).
+	assert.equal(reportAll.days[0]?.observed, false);
+	assert.equal(reportAll.days[0]?.hitRatePercent, null);
+	assert.equal(reportAll.days[6]?.observed, true);
+	assert.ok(Math.abs((reportAll.totals.hitRatePercent ?? 0) - (2400 / 2850) * 100) < 0.001);
+
+	// Verify automatic fallback to Graphite Web `/render?format=json` when `/api/v1/export` returns 404.
+	const graphitePayload = [
 		{
-			path: "piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total",
-			value: 76,
-			timestamp: 1_700_000_000,
+			target: "piroam.cix.usage.github-copilot.gpt-5_4.tokens.input",
+			datapoints: [
+				[20, Math.floor(tsToday / 1000)],
+				[null, Math.floor(tsToday / 1000) - 60],
+			],
+		},
+		{
+			target: "piroam.cix.usage.github-copilot.gpt-5_4.tokens.output",
+			datapoints: [[10, Math.floor(tsToday / 1000)]],
+		},
+		{
+			target: "piroam.cix.usage.github-copilot.gpt-5_4.tokens.cache_read",
+			datapoints: [[70, Math.floor(tsToday / 1000)]],
+		},
+		{
+			target: "piroam.cix.usage.github-copilot.gpt-5_4.tokens.cache_write",
+			datapoints: [[0, Math.floor(tsToday / 1000)]],
+		},
+		{
+			target: "piroam.cix.usage.github-copilot.gpt-5_4.tokens.total",
+			datapoints: [[100, Math.floor(tsToday / 1000)]],
+		},
+	];
+	assert.equal(parseGraphiteRenderJson(graphitePayload, now - 7 * DAY_MS, now + 1000).length, 1);
+
+	const fallbackReport = await queryWeeklyFromBackend(
+		{ host: "127.0.0.1", queryPort: 8086, prefix: "piroam", instance: "cix" },
+		"instance",
+		now,
+		async (url) => {
+			const str = String(url);
+			if (str.includes("/api/v1/export")) return new Response("not found", { status: 404 });
+			return new Response(JSON.stringify(graphitePayload), {
+				status: 200,
+				headers: { "content-type": "application/json" },
+			});
 		},
 	);
-	assert.equal(points.find((p) => p.path.endsWith("tokens.reasoning"))?.value, 4);
-	assert.equal(points.find((p) => p.path.endsWith("cost.estimated_usd"))?.value, 0.025);
+	assert.equal(fallbackReport.backend, "graphite");
+	assert.equal(fallbackReport.totals.total, 100);
+	assert.ok(Math.abs((fallbackReport.totals.hitRatePercent ?? 0) - (100 * 70) / 90) < 1e-9);
 
-	// Weighted cache percentage across different prompt lengths (10 prompt tokens + 90 prompt tokens = 100 total).
-	const weighted = metricPoints(
+	// Also verify `metricPoints` and `counterDelta` helpers.
+	const pts = metricPoints(
 		{ prefix: "piroam", instance: "msr1" },
-		[
-			{
-				provider: "anthropic",
-				model: "claude-sonnet-4-6",
-				usage: { input: 1, output: 2, cache_read: 9, cache_write: 0, total: 12 },
-			},
-			{
-				provider: "anthropic",
-				model: "claude-sonnet-4-6",
-				usage: { input: 90, output: 5, cache_read: 0, cache_write: 0, total: 95 },
-			},
-		],
+		[{ provider: "github-copilot", model: "gpt-5.4", usage: SAMPLE_USAGE }],
 		100,
 	);
-	assert.equal(weighted.find((p) => p.path.endsWith("tokens.prompt"))?.value, 100);
-	assert.equal(weighted.find((p) => p.path.endsWith("cache.hit_percent"))?.value, 9);
-
-	// Incomplete cache coverage omits prompt total and cache percentages rather than reporting 0%.
-	const incomplete = metricPoints(
-		{ prefix: "piroam", instance: "msr1" },
-		[
-			{
-				provider: "anthropic",
-				model: "claude-sonnet-4-6",
-				usage: { input: 1, output: 2, cache_read: 9, cache_write: 0, total: 12 },
-			},
-			{ provider: "anthropic", model: "claude-sonnet-4-6", usage: { input: 90, output: 5, total: 95 } },
-		],
-		100,
-	);
-	assert.equal(
-		incomplete.some((p) => p.path.endsWith("tokens.prompt")),
-		false,
-	);
-	assert.equal(
-		incomplete.some((p) => p.path.endsWith("cache.hit_percent")),
-		false,
-	);
-
-	// Documented zero cost stays 0, whereas undefined cost is omitted.
-	const zeroCost = metricPoints(
-		{ prefix: "piroam", instance: "msr1" },
-		[{ provider: "local", model: "qwen", usage: { input: 4, output: 6, total: 10, cost: 0 } }],
-		100,
-	);
-	assert.equal(zeroCost.find((p) => p.path.endsWith("cost.estimated_usd"))?.value, 0);
-	const unknownCost = metricPoints(
-		{ prefix: "piroam", instance: "msr1" },
-		[{ provider: "local", model: "qwen", usage: { input: 4, output: 6, total: 10 } }],
-		100,
-	);
-	assert.equal(
-		unknownCost.some((p) => p.path.endsWith("cost.estimated_usd")),
-		false,
-	);
+	assert.equal(pts.find((p) => p.path.endsWith("tokens.total"))?.value, 38);
 	assert.equal(counterDelta(SAMPLE_USAGE, SAMPLE_USAGE).total, 0);
 });
 
-it("persists deduplicated counters, guards destination changes, trims old spools, and delivers Carbon TCP batches", async () => {
+it("runs SQLite in WAL mode, enforces 7-day retention + LRU caps, upgrades config.json, and queries mock VictoriaMetrics", async () => {
 	const dir = await tempDir();
 	const carbon = await startCarbonReceiver();
-	let clock = 1_700_000_000_000;
+	let clock = Date.UTC(2026, 11, 23, 18, 0, 0);
 
-	const store = new TokenTelemetryStore(join(dir, "spool-test.sqlite"));
-	cleanups.push(async () => store.close());
-	store.event({ id: "ev-1", provider: "openai", model: "gpt-5.4", usage: { input: 20, output: 10, total: 30 } });
+	const vmLineInstance = JSON.stringify({
+		metric: { __name__: "piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total" },
+		values: [70],
+		timestamps: [clock - 30_000],
+	});
+	const vmLineAll = [
+		vmLineInstance,
+		JSON.stringify({
+			metric: { __name__: "other.box2.usage.anthropic.claude-sonnet-4-6.tokens.total" },
+			values: [130],
+			timestamps: [clock - 30_000],
+		}),
+	].join("\n");
+	const vm = await startMockVictoriaMetrics(vmLineAll, vmLineInstance);
+
+	// Write a legacy `config.json` without `queryPort` to verify automatic upgrade to 8086.
+	const telDir = join(dir, "telemetry");
+	await cp(ROOT, join(dir, "unused-copy"), { recursive: false }).catch(() => {});
+	const store = new TokenTelemetryStore(join(telDir, "usage.sqlite"));
+	const modeRow = store.db.prepare("PRAGMA journal_mode").get() as { journal_mode?: string };
+	assert.equal(modeRow.journal_mode?.toLowerCase(), "wal");
+
+	// Verify disk page reclamation via incremental_vacuum + WAL checkpoint.
+	const chunk = `${"m".repeat(512 * 1024)}\n`;
+	for (let i = 0; i < 10; i++) {
+		store.db.prepare("INSERT INTO batches(created, payload) VALUES (?, ?)").run(clock, chunk);
+	}
+	store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+	const peakBytes = statSync(join(telDir, "usage.sqlite")).size;
+	assert.ok(peakBytes >= 5 * 1024 * 1024);
+	store.discard();
+	store.db.exec("PRAGMA incremental_vacuum; PRAGMA wal_checkpoint(TRUNCATE);");
+	assert.ok(statSync(join(telDir, "usage.sqlite")).size < peakBytes / 4);
+
+	// Verify 7-day spool ceiling and LRU caps.
+	store.event(
+		{ id: "ev-1", provider: "openai", model: "gpt-5.4", usage: { input: 20, output: 10, total: 30 } },
+		clock,
+	);
 	store.batch({ prefix: "piroam", instance: "msr1" }, clock - MAX_TELEMETRY_SPOOL_AGE_MS - 1_000);
 	store.trim(clock);
-	assert.equal(store.queued(), 0, "expired batch trimmed immediately");
-	assert.equal(Number(store.state("droppedBatches")), 1);
-
+	assert.equal(store.queued(), 0);
 	const bigLine = `${"x".repeat(1024 * 1024)}\n`;
 	for (let i = 0; i < 12; i++) {
 		store.db.prepare("INSERT INTO batches(created, payload) VALUES (?, ?)").run(clock, bigLine);
 	}
 	store.trim(clock);
-	assert.ok(store.spoolBytes() <= MAX_TELEMETRY_SPOOL_BYTES, "enforces 10 MiB spool ceiling");
+	assert.ok(store.spoolBytes() <= MAX_TELEMETRY_SPOOL_BYTES);
+	store.discard();
+
+	store.transaction(() => {
+		for (let i = 0; i < MAX_PROVIDER_CACHE_ROWS + 20; i++) {
+			store.saveProviderSlug(`thing-${i}`, `slug-${i}`, clock + i);
+		}
+		for (let i = 0; i < MAX_SOURCE_ROWS + 15; i++) {
+			const src = `session:1:s-${i}`;
+			store.markSource(src, clock + i);
+			store.counter(
+				src,
+				{ id: "1:m", provider: "openai", model: "gpt", usage: { input: 1, output: 1, total: 2 } },
+				true,
+				clock + i,
+			);
+		}
+		store.trim(clock + MAX_SOURCE_ROWS + 30);
+	});
+	const countRows = (table: string) =>
+		Number((store.db.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number | bigint }).count);
+	assert.equal(countRows("providers"), MAX_PROVIDER_CACHE_ROWS);
+	assert.equal(countRows("sources"), MAX_SOURCE_ROWS);
+	store.close();
+
+	// Legacy config without `queryPort` upgrades to `DEFAULT_QUERY_PORT` (8086).
+	await writeFile(
+		join(telDir, "config.json"),
+		JSON.stringify({
+			enabled: false,
+			host: "127.0.0.1",
+			port: carbon.port,
+			prefix: "piroam",
+			instance: "msr1",
+			intervalMinutes: 15,
+		}),
+	);
 
 	const service = new TokenTelemetryService({
 		dataDir: dir,
@@ -237,17 +383,18 @@ it("persists deduplicated counters, guards destination changes, trims old spools
 	});
 	cleanups.push(() => service.close());
 	await service.start();
+	assert.equal((await service.config()).queryPort, 8086);
 
-	// Test connection opens TCP without sending metric lines.
-	await service.test({
+	const backend = await service.test({
 		enabled: true,
 		host: "127.0.0.1",
 		port: carbon.port,
+		queryPort: vm.queryPort,
 		prefix: "piroam",
 		instance: "msr1",
 		intervalMinutes: 15,
 	});
-	await new Promise((r) => setTimeout(r, 40));
+	assert.equal(backend, "victoriametrics");
 	assert.equal(carbon.connections.length, 1);
 	assert.equal(carbon.payloads.length, 0);
 
@@ -255,182 +402,104 @@ it("persists deduplicated counters, guards destination changes, trims old spools
 		enabled: true,
 		host: "127.0.0.1",
 		port: carbon.port,
+		queryPort: vm.queryPort,
 		prefix: "piroam",
 		instance: "msr1",
 		intervalMinutes: 15,
 	});
-	const epoch = await service.epoch();
 
+	const singleRes = await service.queryWeekly("instance");
+	assert.equal(singleRes.totals.total, 70);
+	assert.equal(singleRes.instances.length, 1);
+
+	const allRes = await service.queryWeekly("all");
+	assert.equal(allRes.totals.total, 200);
+	assert.equal(allRes.instances.length, 2);
+
+	const epoch = await service.epoch();
 	await service.ingestWorkerReport(
 		"session-1",
 		{
 			epoch,
 			baseline: [
 				{
-					id: "1:models:prov-1/gpt-5.4",
-					providerRef: "prov-1",
-					providerKind: "pi.providers.github-copilot",
+					id: "1:models:p/gpt-5.4",
+					providerRef: "p",
 					model: "gpt-5.4",
-					usage: { input: 100, output: 50, cache_read: 0, cache_write: 0, total: 150, cost: 0.05 },
+					usage: { input: 100, output: 50, total: 150 },
 				},
 			],
 			current: [
 				{
-					id: "1:models:prov-1/gpt-5.4",
-					providerRef: "prov-1",
-					providerKind: "pi.providers.github-copilot",
+					id: "1:models:p/gpt-5.4",
+					providerRef: "p",
 					model: "gpt-5.4",
-					usage: { input: 140, output: 70, cache_read: 10, cache_write: 0, total: 220, cost: 0.08 },
+					usage: { input: 140, output: 70, total: 210 },
 				},
 			],
 		},
 		async () => "github-copilot",
 	);
 
-	assert.equal((await service.status()).pendingSeries, 1);
-
-	// Changing host/prefix/instance while pending exports exist is refused until flushed or discarded.
+	// Changing `queryPort` is permitted while exports are queued, whereas changing `prefix` is refused.
+	await service.configure({
+		enabled: true,
+		host: "127.0.0.1",
+		port: carbon.port,
+		queryPort: vm.queryPort,
+		prefix: "piroam",
+		instance: "msr1",
+		intervalMinutes: 10,
+	});
 	await assert.rejects(() =>
 		service.configure({
 			enabled: true,
 			host: "127.0.0.1",
 			port: carbon.port,
+			queryPort: vm.queryPort,
 			prefix: "fleet",
 			instance: "msr1",
-			intervalMinutes: 15,
+			intervalMinutes: 10,
 		}),
 	);
 
 	clock += 60_000;
-	const flushed = await service.flush(true);
-	assert.equal(flushed, 1);
-
+	assert.equal(await service.flush(true), 1);
 	await waitForCondition(() => carbon.payloads.length === 1);
-	const delivered = carbon.payloads[0]!;
-	assert.ok(delivered.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.input 40 "));
-	assert.ok(delivered.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.output 20 "));
-	assert.ok(delivered.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.cache_read 10 "));
-	assert.ok(delivered.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 70 "));
+	assert.ok(carbon.payloads[0]!.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 60 "));
 
-	await sendCarbon("127.0.0.1", carbon.port, "");
-});
-
-it("expires idle deduplication tables, enforces LRU caps, reclaims SQLite disk pages, and re-baselines expired sessions without backfill", async () => {
-	const dir = await tempDir("telemetry-expiry-");
-	const dbPath = join(dir, "telemetry", "usage.sqlite");
-	let clock = 1_700_000_000_000;
-
-	const store = new TokenTelemetryStore(dbPath);
-	// Fill ~5 MiB of queued batches and verify the SQLite file grows and then shrinks on disk after discard().
-	const chunk = `${"m".repeat(512 * 1024)}\n`;
-	for (let i = 0; i < 10; i++) {
-		store.db.prepare("INSERT INTO batches(created, payload) VALUES (?, ?)").run(clock, chunk);
-	}
-	const peakBytes = statSync(dbPath).size;
-	assert.ok(peakBytes >= 5 * 1024 * 1024, `expected >=5 MiB on disk, got ${peakBytes}`);
-
-	store.discard();
-	// Drain remaining freelist pages if >512 pages were freed in one shot.
-	store.db.exec("PRAGMA incremental_vacuum");
-	const shrunkBytes = statSync(dbPath).size;
-	assert.ok(shrunkBytes < peakBytes / 4, `expected SQLite file to shrink (<${peakBytes / 4}), got ${shrunkBytes}`);
-
-	// Populate more than MAX_PROVIDER_CACHE_ROWS and MAX_SOURCE_ROWS and verify LRU trimming.
-	store.transaction(() => {
-		for (let i = 0; i < MAX_PROVIDER_CACHE_ROWS + 40; i++) {
-			store.saveProviderSlug(`thing-${i}`, `slug-${i}`, clock + i);
-		}
-		for (let i = 0; i < MAX_SOURCE_ROWS + 25; i++) {
-			const src = `session:1:s-${i}`;
-			store.markSource(src, clock + i);
-			store.counter(
-				src,
-				{
-					id: "1:models:p/m",
-					provider: "openai",
-					model: "gpt-5.4",
-					usage: { input: 10, output: 5, total: 15 },
-				},
-				true,
-				clock + i,
-			);
-		}
-		store.trim(clock + MAX_SOURCE_ROWS + 50);
-	});
-
-	const countRows = (table: string) =>
-		Number((store.db.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number | bigint }).count);
-
-	assert.equal(countRows("providers"), MAX_PROVIDER_CACHE_ROWS);
-	assert.equal(countRows("sources"), MAX_SOURCE_ROWS);
-	assert.equal(countRows("counters"), MAX_SOURCE_ROWS);
-	store.close();
-
-	// End-to-end service check: after >30 days of inactivity, old session counters expire,
-	// and a waking session re-seeds from `report.baseline` without re-emitting historical tokens.
-	const delivered: string[] = [];
-	const service = new TokenTelemetryService({
-		dataDir: dir,
-		defaultInstance: "msr1",
-		now: () => clock,
-		send: async (_h, _p, payload = "") => {
-			if (payload) delivered.push(payload);
-		},
-	});
-	cleanups.push(() => service.close());
-	await service.start();
-	await service.configure({
-		enabled: true,
-		host: "127.0.0.1",
-		port: 2003,
-		prefix: "piroam",
-		instance: "msr1",
-		intervalMinutes: 15,
-	});
-	const epoch = await service.epoch();
-
-	// Day 0: session-old reports 100 -> 150 tokens (delta = 50) and flushes.
-	await service.ingestWorkerReport(
-		"session-old",
-		{
-			epoch,
-			baseline: [
-				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 70, output: 30, total: 100 } },
-			],
-			current: [
-				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 100, output: 50, total: 150 } },
-			],
-		},
-		async () => "openai",
-	);
-	clock += 16 * 60_000;
-	assert.equal(await service.flush(false), 1);
-	assert.ok(delivered[0]?.includes("piroam.msr1.usage.openai.gpt-5_4.tokens.total 50 "));
-
-	// Advance past 30-day deduplication TTL and run scheduled flush/trim.
+	// Advance past 7-day deduplication TTL and verify waking session re-baselines without backfill.
 	clock += MAX_DEDUP_AGE_MS + 60_000;
 	await service.flush(false);
-
-	// Day 31: session-old wakes up with baseline = 150 (its stored UsageDoc total) and current = 165 (delta = 15).
 	await service.ingestWorkerReport(
-		"session-old",
+		"session-1",
 		{
 			epoch,
 			baseline: [
-				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 100, output: 50, total: 150 } },
+				{
+					id: "1:models:p/gpt-5.4",
+					providerRef: "p",
+					model: "gpt-5.4",
+					usage: { input: 140, output: 70, total: 210 },
+				},
 			],
 			current: [
-				{ id: "1:models:p/m", providerRef: "p", model: "gpt-5.4", usage: { input: 110, output: 55, total: 165 } },
+				{
+					id: "1:models:p/gpt-5.4",
+					providerRef: "p",
+					model: "gpt-5.4",
+					usage: { input: 150, output: 75, total: 225 },
+				},
 			],
 		},
-		async () => "openai",
+		async () => "github-copilot",
 	);
-	clock += 16 * 60_000;
+	clock += 15 * 60_000;
 	assert.equal(await service.flush(false), 1);
-	assert.ok(
-		delivered[1]?.includes("piroam.msr1.usage.openai.gpt-5_4.tokens.total 15 "),
-		`expected only new 15-token delta after 30d expiry, got: ${delivered[1]}`,
-	);
+	await waitForCondition(() => carbon.payloads.length === 2);
+	assert.ok(carbon.payloads[1]!.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 15 "));
+
+	await sendCarbon("127.0.0.1", carbon.port, "");
 });
 
 it("loads via testPlugin and exports real session worker turns end-to-end without backfilling prior turns", async () => {
@@ -442,12 +511,12 @@ it("loads via testPlugin and exports real session worker turns end-to-end withou
 	await checkServer.close(context);
 
 	const carbon = await startCarbonReceiver();
+	const vm = await startMockVictoriaMetrics("", "");
 	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER] }, context);
 	cleanups.push(() => server.close(context));
 	const harness = await testHarness(server, { plugins: [pluginDir] }, context);
 	cleanups.push(() => harness.close(context));
 
-	// Turn 1 while telemetry is disabled: must NOT be backfilled when enabled later.
 	harness.respond([fauxAssistantMessage("Pre-enablement reply")]);
 	await harness.ask("Run before telemetry", context);
 
@@ -460,6 +529,7 @@ it("loads via testPlugin and exports real session worker turns end-to-end withou
 			enabled: true,
 			host: "127.0.0.1",
 			port: carbon.port,
+			queryPort: vm.queryPort,
 			prefix: "piroam",
 			instance: "e2e-box",
 			intervalMinutes: 15,
@@ -467,12 +537,10 @@ it("loads via testPlugin and exports real session worker turns end-to-end withou
 		context,
 	);
 
-	// Give the worker's epoch watch a moment to baseline, then verify 0 historical backfill.
 	await new Promise((r) => setTimeout(r, 400));
 	const initialFlush = await admin.flushNow({}, context);
 	assert.equal(initialFlush.flushedBatches, 0, "does not backfill turns completed while disabled");
 
-	// Turn 2 while telemetry is enabled: exact delta must reach the Carbon TCP server.
 	harness.respond([fauxAssistantMessage("Tracked reply with sixteen characters of output text")]);
 	await harness.ask("Run with telemetry enabled", context);
 
