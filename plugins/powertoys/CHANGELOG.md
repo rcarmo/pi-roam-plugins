@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-24
+
+- Add a personal model allowlist under **Your preferences → PowerToys**, with searchable lists grouped by provider and controls to move individual or multiple models.
+- Filter session and New Session pickers and **Change model…** commands when the allowlist is enabled and populated. Keep existing session and subagent selections, and offer a temporary bypass in pickers when a workspace has no matching models.
+
 ## [0.5.3] - 2026-12-24
 
 - Recognized `pi.harness.input` and drawn-input submissions (`inputAuthor(entry) !== undefined`) alongside `pi.user` as turn-starting entries in `SessionTiming` while keeping synthetic context entries (`rcarmo.plan.context`) attached inside the active turn.

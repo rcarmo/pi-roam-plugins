@@ -17,6 +17,13 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { ModelId, ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import {
+	DEFAULT_MODEL_ALLOWLIST_CONFIG,
+	MAX_MODEL_ALLOWLIST_ITEMS,
+	MAX_MODEL_LABEL_LENGTH,
+	type ModelAllowlistConfig,
+} from "./model-allowlist.ts";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -39,6 +46,7 @@ export {
 	SPARKLINE_WIDTH,
 	sanitizeFiniteSeries,
 } from "./meters-math.ts";
+export type { ModelAllowlistConfig, ModelAllowlistItem } from "./model-allowlist.ts";
 export type {
 	RecordedTimingState,
 	TimingActivity,
@@ -350,6 +358,37 @@ export const TerminalDropPastePreference = powertoysPlugin.preference<boolean>("
 	version: 1,
 	schema: bool(),
 	default: true,
+});
+
+export const ModelAllowlistItemSchema = obj({
+	provider: ProviderId,
+	model: ModelId,
+	modelName: opt(str({ max: MAX_MODEL_LABEL_LENGTH })),
+	providerLabel: opt(str({ max: MAX_MODEL_LABEL_LENGTH })),
+});
+
+export const ModelAllowlistPreferenceSchema = obj({
+	enabled: bool(),
+	models: arr(ModelAllowlistItemSchema, { max: MAX_MODEL_ALLOWLIST_ITEMS }),
+});
+
+/** Personal active-model allowlist filtering `ModelPicker` options when enabled and non-empty. */
+export const ModelAllowlistPreference = powertoysPlugin.preference<ModelAllowlistConfig>("model-allowlist", {
+	version: 1,
+	schema: ModelAllowlistPreferenceSchema,
+	default: DEFAULT_MODEL_ALLOWLIST_CONFIG,
+});
+
+/** Discovers all `ModelProvider` rows the signed-in person is admitted to read across reachable workspaces. */
+export const PowertoysModelCatalog = powertoysPlugin.remote("model-catalog", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		list: method(obj({}), obj({ rows: arr(ProviderRows) })),
+	},
 });
 
 export const TerminalUploadItemSchema = obj({

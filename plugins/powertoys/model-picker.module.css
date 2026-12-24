@@ -1,0 +1,343 @@
+/* Shared picker styles, followed by the allowlist transfer panes. */
+
+.picker {
+	display: inline-flex;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.model {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+}
+
+.thinking {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+.field {
+	inline-size: auto;
+}
+
+.ghost {
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+.ghost.text {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+.modelLabel,
+.rowLabel {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.modelName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modelProvider,
+.notAvailable {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@container (inline-size <= 40rem) {
+	.ghost .modelProvider {
+		display: none;
+	}
+
+	.ghost .levelFull {
+		display: none;
+	}
+
+	.ghost .levelShort {
+		display: inline;
+	}
+}
+
+.levelShort {
+	display: none;
+}
+
+.sheet {
+	display: flex;
+	flex-direction: column;
+	max-block-size: min(calc((100dvh - var(--drawer-keyboard-inset, 0px)) * 0.6), 36rem);
+}
+
+.rowLabel .modelProvider,
+.sheet .provider {
+	flex-shrink: 0;
+	max-inline-size: 50%;
+}
+
+.option > :last-child {
+	align-self: center;
+}
+
+.provider {
+	color: var(--semantic-color-text-secondary);
+}
+
+.none {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.noneActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.row {
+	position: static;
+	justify-content: flex-end;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-inline: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.row::after {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	content: "";
+}
+
+@media (hover: hover) {
+	.row:hover::after {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.row:active::after {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.row:focus-visible {
+	border-color: transparent;
+	outline: none;
+}
+
+.row:focus-visible::after {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.noModel {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-inline-small)
+	);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.noModel:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.noModel:active {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.noModel:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.noModel > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/* -------------------------------------------------------------------------
+ * Dual-list active-model allowlist transfer UI (`Your preferences -> PowerToys`)
+ * ------------------------------------------------------------------------- */
+
+.allowlistSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-padding-x-small);
+}
+
+.sectionTitle {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
+.transferGrid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: stretch;
+}
+
+.transferPane {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	border: var(--semantic-dimension-border-width-small, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	background: var(--semantic-color-background-surface);
+	overflow: hidden;
+}
+
+.paneHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	flex-wrap: wrap;
+	padding-block: var(--semantic-dimension-space-padding-x-small, 6px);
+	padding-inline: var(--semantic-dimension-space-padding-small, 10px);
+	border-block-end: var(--semantic-dimension-border-width-small, 1px) solid var(--semantic-color-border-secondary);
+	background: color-mix(in oklch, var(--semantic-color-background-surface) 96%, var(--semantic-color-text-primary) 4%);
+}
+
+.paneTitleGroup {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	min-inline-size: 0;
+}
+
+.paneTitle {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.countBadge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: 1.4rem;
+	padding-inline: 6px;
+	block-size: 1.25rem;
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 14%, transparent);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-caption, 500 11.5px / 16px system-ui, sans-serif);
+	font-variant-numeric: tabular-nums;
+	flex: none;
+}
+
+.headerAction {
+	padding: 2px 6px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-caption, 500 12px / 16px system-ui, sans-serif);
+	cursor: pointer;
+	flex: none;
+}
+
+@media (hover: hover) {
+	.headerAction:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.headerAction:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: -1px;
+}
+
+.inlineList {
+	flex: 1 1 auto;
+	block-size: 16.5rem;
+	max-block-size: 16.5rem;
+	overflow-y: auto;
+}
+
+.inlinePaneEmpty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	flex: 1 1 auto;
+	min-block-size: 16.5rem;
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.transferControls {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.transferBtn {
+	min-inline-size: 2.25rem;
+	font-variant-numeric: tabular-nums;
+}
+
+@media (width <= 42rem) {
+	.transferGrid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.transferControls {
+		flex-direction: row;
+		padding-block: 2px;
+	}
+
+	.inlineList,
+	.inlinePaneEmpty {
+		block-size: 12.5rem;
+		min-block-size: 12.5rem;
+		max-block-size: 12.5rem;
+	}
+}

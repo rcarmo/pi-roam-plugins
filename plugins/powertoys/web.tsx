@@ -38,6 +38,7 @@ import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { ModelChoices, ModelPicker } from "@earendil-works/pi-roam/v1/web/providers";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type SessionPart,
@@ -60,6 +61,7 @@ import { TimingPane, timingPaneRoute } from "./contract.web.ts";
 import { PowertoysIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { SystemMetersDockController } from "./meters-dock.tsx";
+import { ModelAllowlistSection, PowertoysModelChoices, PowertoysModelPicker } from "./model-picker.tsx";
 import { mountPaneControlsController } from "./pane-controls.ts";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
@@ -150,7 +152,11 @@ export default defineFacet((host, self) => {
 	const PowertoysPageHold = () => <PowertoysHold onTimingMenuChange={(inMenu) => setTimingMenuVisibility?.(inMenu)} />;
 
 	self.contribute(Translations, messages.translations);
-	self.contribute(Components, [componentOf(SessionHere, PowertoysSessionHere, { replaces: true })]);
+	self.contribute(Components, [
+		componentOf(SessionHere, PowertoysSessionHere, { replaces: true }),
+		componentOf(ModelPicker, PowertoysModelPicker, { replaces: true }),
+		componentOf(ModelChoices, PowertoysModelChoices, { replaces: true }),
+	]);
 	pageHold(self, PowertoysPageHold);
 	for (const each of [
 		OpenPowertoysCommand,
@@ -534,6 +540,7 @@ function PowertoysPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={activeError} />
+			<ModelAllowlistSection />
 		</Stack>
 	);
 }

@@ -17,12 +17,15 @@ import {
 	invalid,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	RolePlaces,
 	ThingsList,
 	type Watchable,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { admitOwner, callerOfPrincipal, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { ModelProvider, type ProviderId, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import { admitOwner, callerOfPrincipal, ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
 import {
 	checkMachine,
 	MachineConnections,
@@ -36,7 +39,9 @@ import {
 	HideInvitePreference,
 	MAX_TERMINAL_UPLOAD_BYTES,
 	MAX_TERMINAL_UPLOAD_FILES,
+	ModelAllowlistPreference,
 	PaneControlsPreference,
+	PowertoysModelCatalog,
 	PowertoysSystemMetrics,
 	PowertoysTerminalUpload,
 	quoteTerminalUploadPaths,
@@ -81,6 +86,33 @@ function joinMachinePath(base: string, child: string, platform: "posix" | "windo
 	return `${trimmed}${sep}${child}`;
 }
 
+async function listCallerWorkspaces(callCtx: Ctx<PiRoamPrincipal>): Promise<readonly WorkspaceId[]> {
+	const ids = new Set<WorkspaceId>();
+	try {
+		const rootWs = await callCtx.get(Workspace, { workspace: PI_WORKSPACE });
+		const rootInfo = await valueOnce(rootWs.info, callCtx);
+		if (rootInfo.workspace) ids.add(rootInfo.workspace);
+	} catch {
+		// Continue to RolePlaces.
+	}
+	try {
+		const places = await callCtx.get(RolePlaces, {
+			under: PI_WORKSPACE,
+			kind: "",
+			containers: false,
+			makes: "",
+			activity: false,
+		});
+		const listed = await valueOnce(places.list, callCtx);
+		for (const row of listed.rows) {
+			if (row.workspace) ids.add(row.workspace);
+		}
+	} catch {
+		// Keep discovered root workspace.
+	}
+	return [...ids];
+}
+
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
 		TimingPanePreference,
@@ -90,7 +122,60 @@ export default defineFacet((host, self) => {
 		FocusTitlePreference,
 		PaneControlsPreference,
 		TerminalDropPastePreference,
+		ModelAllowlistPreference,
 	]);
+
+	host.serve(
+		PowertoysModelCatalog,
+		(_params, _principal, _admitted, svcSelf) => {
+			const asProvider = thingAs(svcSelf, ModelProvider);
+			return {
+				list: async (_args, callCtx) => {
+					if (callCtx.principal?.kind !== "person") throw forbidden("rcarmo.powertoys: sign-in required");
+					const workspaces = await listCallerWorkspaces(callCtx);
+					const seen = new Set<ProviderId>();
+					const rows: ProviderRows[] = [];
+
+					for (const workspace of workspaces) {
+						const things = await callCtx
+							.get(ThingsList, { workspace, kind: ModelProvider.name, from: "here" })
+							.catch(() => null);
+						if (!things) continue;
+						const listed = await valueOnce(things.list, callCtx).catch(() => null);
+						if (!listed) continue;
+
+						for (const row of listed.rows) {
+							if (!row.letIn || row.hidden) continue;
+							const provider = idOf(ModelProvider, row);
+							if (!provider || seen.has(provider)) continue;
+							seen.add(provider);
+
+							const ref = await asProvider({ workspace, thing: provider }, callCtx).catch(() => null);
+							if (!ref) continue;
+							const [info, modelList] = await Promise.all([
+								valueOnce(ref.info, callCtx).catch(() => null),
+								valueOnce(ref.models, callCtx).catch(() => null),
+							]);
+							if (!modelList || modelList.rows.length === 0) continue;
+							const providerName = info?.providerName ?? row.name;
+							rows.push({
+								provider,
+								name: row.name.trim() || providerName,
+								providerName,
+								models: [...modelList.rows],
+							});
+						}
+					}
+
+					return { rows };
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				principal?.kind === "person" ? constant(allow({})) : constant(deny("rcarmo.powertoys: sign-in required")),
+		},
+	);
 
 	let sampler: SystemMetricsSampler | undefined;
 
