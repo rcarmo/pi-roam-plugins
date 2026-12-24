@@ -7,6 +7,8 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { useState } from "react";
+import type { FindFilesInput, FindFilesResult } from "../../../shared/workspace-finder/schema.ts";
 import {
 	ViewerBackdropPreference,
 	ViewerPanePreference,
@@ -22,8 +24,8 @@ import viewerWeb, { ViewerCadFileViewer, ViewerIcon, ViewerSidePane, ViewerSvgFi
 const pi = ids.workspace("pi");
 const testSession = ids.session("viewer-demo");
 const testMachine = ids.thing("dev-host", Machine);
+const otherMachine = ids.thing("other-host", Machine);
 const SLOT_PIECE: readonly string[] = ["slot", "preview"];
-const NOOP = () => {};
 
 function SvgViewerHarness({ onStatus }: { readonly onStatus: (st: ViewerStatus) => void }) {
 	const viewers = useRegistry(FileViewers);
@@ -53,11 +55,19 @@ function SvgViewerHarness({ onStatus }: { readonly onStatus: (st: ViewerStatus) 
 	);
 }
 
-function SidePaneHarness() {
-	const route = useHostedRoute(viewerPaneRoute, SLOT_PIECE, NOOP);
+function SidePaneHarness({ initialPiece = SLOT_PIECE }: { readonly initialPiece?: readonly string[] }) {
+	const [piece, setPiece] = useState(initialPiece);
+	const route = useHostedRoute(viewerPaneRoute, piece, setPiece);
 	return (
 		<div style={{ width: "560px", height: "420px", display: "flex" }}>
 			<ViewerSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
+			<button
+				data-switch-machine=""
+				onClick={() => route.go({ kind: "path", machine: otherMachine, path: "/work/models" })}
+				type="button"
+			>
+				Switch machine
+			</button>
 		</div>
 	);
 }
@@ -103,6 +113,12 @@ it("registers SVG, CAD, and Scene FileViewers, renders SVG dimensions, and toggl
 								return {
 									reloads: self.derive([reloads], ([v]) => v),
 									slots: self.derive([slots], ([v]) => v),
+									findFiles: async () => ({
+										machine: testMachine,
+										rootFolder: "/work",
+										items: [],
+										truncated: false,
+									}),
 									setSlot: async (args) => ({ ...args, revision: 1 }),
 									openCapability: async (args) => ({
 										token: "tok_1",
@@ -193,8 +209,14 @@ it("registers SVG, CAD, and Scene FileViewers, renders SVG dimensions, and toggl
 	});
 });
 
-it("renders Waiting for file… state and filtered directory pinboard in ViewerSidePane", async () => {
+it("completes files and directories on the slot machine while retaining direct opens and the pinboard", async () => {
 	let fileReady = false;
+	const searches: FindFilesInput[] = [];
+	const opened: Array<{ path: string; machine?: string | undefined; folder?: string | undefined }> = [];
+	const slow = Promise.withResolvers<FindFilesResult>();
+	const pendingScope = Promise.withResolvers<FindFilesResult>();
+	let slowSignal: AbortSignal | undefined;
+	let scopeSignal: AbortSignal | undefined;
 
 	page = await pageStandIns(
 		{
@@ -232,20 +254,60 @@ it("renders Waiting for file… state and filtered directory pinboard in ViewerS
 								return {
 									reloads: self.derive([reloads], ([v]) => v),
 									slots: self.derive([slots], ([v]) => v),
+									findFiles: async (args, call) => {
+										searches.push(args);
+										if (args.query === "slow") {
+											slowSignal = call.abortSignal;
+											return slow.promise;
+										}
+										if (args.query === "scope") {
+											scopeSignal = call.abortSignal;
+											return pendingScope.promise;
+										}
+										const dir = {
+											path: "/work/models",
+											displayPath: "models/",
+											kind: "directory" as const,
+											marks: [0, 2],
+										};
+										const part = {
+											path: "/work/models/housing.step ",
+											displayPath: "housing.step ",
+											kind: "file" as const,
+											marks: [0, 3, 5],
+										};
+										return {
+											machine: args.machine ?? testMachine,
+											rootFolder: "/work",
+											items:
+												args.query === "md"
+													? [part, dir]
+													: args.query === "/work/models/" || args.query === "models/"
+														? [part]
+														: [],
+											truncated: false,
+										};
+									},
 									setSlot: async (args) => ({ ...args, revision: 2 }),
-									openCapability: async (args) => ({
-										token: "tok_dir",
-										frameUrl: "/x/rcarmo.viewer/frame/tok_dir/",
-										machine: testMachine,
-										resolvedPath: args.path,
-										rootPath: args.path,
-										entryRelPath: "",
-										status: fileReady ? ("ready" as const) : ("missing" as const),
-										kind: "directory" as const,
-										mime: "text/html; charset=utf-8",
-										size: 0,
-										mtimeMs: fileReady ? 2000 : 0,
-									}),
+									openCapability: async (args) => {
+										opened.push(args);
+										return {
+											token: "tok_dir",
+											frameUrl: "/x/rcarmo.viewer/frame/tok_dir/",
+											machine: testMachine,
+											resolvedPath: args.path,
+											rootPath: args.path,
+											entryRelPath: "",
+											status:
+												fileReady && args.path !== "generated/future.step"
+													? ("ready" as const)
+													: ("missing" as const),
+											kind: "directory" as const,
+											mime: "text/html; charset=utf-8",
+											size: 0,
+											mtimeMs: fileReady ? 2000 : 0,
+										};
+									},
 									statTarget: async () => ({
 										status: fileReady ? ("ready" as const) : ("missing" as const),
 										kind: "directory" as const,
@@ -316,6 +378,83 @@ it("renders Waiting for file… state and filtered directory pinboard in ViewerS
 		assert.equal(document.querySelectorAll("[data-viewer-tree-item]").length, 1);
 		assert.equal(document.querySelector("[data-viewer-tree-item]")?.getAttribute("data-kind"), "cad");
 	});
+
+	try {
+		const input = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]")!;
+		const type = (value: string) => fireEvent.change(input, { target: { value } });
+		const key = (name: string) => page!.user.keyboard(name);
+		const option = (label: string) =>
+			document.querySelector<HTMLElement>(`[data-workspace-finder-option="${label}"]`);
+		await page.user.click(input);
+		await waitFor(() => assert.equal(searches.at(-1)?.query, "/work/models"));
+		const beforeBurst = searches.length;
+		type("m");
+		type("md");
+		await waitFor(() => assert.ok(option("models/")));
+		assert.deepEqual(
+			searches.slice(beforeBurst).map((args) => args.query),
+			["md"],
+		);
+		assert.equal(searches.at(-1)?.machine, testMachine);
+		assert.equal(searches.at(-1)?.folder, undefined);
+		assert.equal(option("models/")?.querySelector("mark")?.textContent, "m");
+		assert.equal(input.getAttribute("role"), "combobox");
+		await key("{ArrowDown}");
+		assert.equal(input.getAttribute("aria-activedescendant"), option("models/")?.id);
+		await key("{ArrowUp}");
+		assert.equal(input.getAttribute("aria-activedescendant"), option("housing.step ")?.id);
+		await key("{ArrowDown}{Tab}");
+		await waitFor(() => assert.ok(option("housing.step ")));
+		assert.equal(input.value, "models/");
+		assert.equal(searches.at(-1)?.query, "models/");
+		assert.equal(opened.at(-1)?.path, "/work/models", "Tab completes the directory without opening it");
+
+		type("slow");
+		await waitFor(() => assert.equal(searches.at(-1)?.query, "slow"));
+		const beforeCache = searches.length;
+		type("models/");
+		await waitFor(() => assert.ok(option("housing.step ")));
+		const ignored = { path: "/work/stale.step", displayPath: "stale.step", kind: "file" as const };
+		slow.resolve({ machine: testMachine, rootFolder: "/work", items: [ignored], truncated: false });
+		await waitFor(() => assert.equal(slowSignal?.aborted, true));
+		assert.equal(searches.length, beforeCache, "directory query uses the LRU cache");
+		assert.equal(option("stale.step"), null);
+		await key("{Enter}");
+		await waitFor(() => assert.equal(opened.at(-1)?.path, "/work/models/housing.step "));
+		assert.equal(opened.at(-1)?.machine, testMachine, "selected path retains the search machine");
+
+		type("generated/future.step");
+		await key("{Escape}{Enter}");
+		await waitFor(() => assert.equal(opened.at(-1)?.path, "generated/future.step"));
+		assert.ok(document.querySelector("[data-viewer-waiting]"));
+		type("/work/models/");
+		await page.user.click(document.querySelector<HTMLButtonElement>("[data-workspace-finder-open] button")!);
+		await waitFor(() => {
+			assert.equal(opened.at(-1)?.path, "/work/models");
+			assert.equal(input.value, "/work/models");
+			assert.ok(document.querySelector("[data-viewer-tree]"));
+		});
+
+		// Change the route's machine with a query in flight, then repeat a cached query.
+		await page.user.click(input);
+		type("scope");
+		await waitFor(() => assert.equal(searches.at(-1)?.query, "scope"));
+		fireEvent.click(document.querySelector<HTMLButtonElement>("[data-switch-machine]")!);
+		await waitFor(() => assert.equal(scopeSignal?.aborted, true));
+		pendingScope.resolve({ machine: testMachine, rootFolder: "/work", items: [ignored], truncated: false });
+		const newInput = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]")!;
+		assert.ok(newInput !== input);
+		assert.equal(newInput.getAttribute("aria-expanded"), "false");
+		fireEvent.change(newInput, { target: { value: "models/" } });
+		await waitFor(() => assert.equal(searches.at(-1)?.machine, otherMachine));
+		assert.equal(searches.at(-1)?.query, "models/", "the old machine's cached items were not reused");
+		assert.equal(option("stale.step"), null);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		const empty = { machine: testMachine, rootFolder: "/work", items: [], truncated: false };
+		slow.resolve(empty);
+		pendingScope.resolve(empty);
+	}
 });
 
 it("mounts ViewerCadFileViewer with Canvas2D fallback, triangle summary, and Wire/Spin controls", async () => {

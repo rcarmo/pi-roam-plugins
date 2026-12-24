@@ -2,7 +2,6 @@
 // URL spot parser, and `EditorService` server contract for `rcarmo.editor`.
 
 import {
-	arr,
 	bool,
 	checkValue,
 	int,
@@ -23,8 +22,26 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import {
+	FindFilesInputSchema,
+	FindFilesResultSchema,
+	TypeaheadItemSchema,
+} from "../../shared/workspace-finder/schema.ts";
 import { editorPlugin } from "./plugin.ts";
 
+export {
+	type FuzzyMatchResult,
+	type HighlightSegment,
+	LruQueryCache,
+	matchFuzzyPath,
+	narrowCachedCandidates,
+	splitHighlightedLabel,
+	TYPEAHEAD_CACHE_MAX,
+	TYPEAHEAD_CACHE_TTL_MS,
+	TYPEAHEAD_DEBOUNCE_MS,
+	TYPEAHEAD_LIMIT_DEFAULT,
+	type TypeaheadCandidate,
+} from "../../shared/workspace-finder/typeahead.ts";
 export {
 	type FrontmatterEntry,
 	type FrontmatterFieldKind,
@@ -52,19 +69,6 @@ export {
 	slugifyMarkdownHeading,
 } from "./markdown-links.ts";
 export { messages } from "./messages.ts";
-export {
-	type FuzzyMatchResult,
-	type HighlightSegment,
-	LruQueryCache,
-	matchFuzzyPath,
-	narrowCachedCandidates,
-	splitHighlightedLabel,
-	TYPEAHEAD_CACHE_MAX,
-	TYPEAHEAD_CACHE_TTL_MS,
-	TYPEAHEAD_DEBOUNCE_MS,
-	TYPEAHEAD_LIMIT_DEFAULT,
-	type TypeaheadCandidate,
-} from "./typeahead.ts";
 
 /** Maximum UTF-8 file size editable in-browser (2 MiB). */
 export const EDITOR_MAX_BYTES = 2 * 1024 * 1024;
@@ -267,21 +271,9 @@ export const SaveFileResultSchema = union([
 ]);
 export type SaveFileResult = Static<typeof SaveFileResultSchema>;
 
-export const EditorTypeaheadItemSchema = obj({
-	path: str({ min: 1 }),
-	displayPath: str({ min: 1 }),
-	kind: oneOf("file", "directory"),
-	marks: opt(arr(int({ min: 0 }))),
-});
-export type EditorTypeaheadItem = Static<typeof EditorTypeaheadItemSchema>;
-
-export const EditorFindFilesResultSchema = obj({
-	machine: MachineId,
-	rootFolder: str(),
-	items: arr(EditorTypeaheadItemSchema),
-	truncated: bool(),
-});
-export type EditorFindFilesResult = Static<typeof EditorFindFilesResultSchema>;
+export { FindFilesResultSchema as EditorFindFilesResultSchema, TypeaheadItemSchema as EditorTypeaheadItemSchema };
+export type EditorFindFilesResult = Static<typeof FindFilesResultSchema>;
+export type EditorTypeaheadItem = Static<typeof TypeaheadItemSchema>;
 
 /**
  * Server remote contract reading, fuzzy-searching, and saving workspace files across local and remote SSH
@@ -311,16 +303,7 @@ export const EditorService = editorPlugin.remote("service", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		findFiles: method(
-			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
-				query: str({ max: 512 }),
-				limit: opt(int({ min: 1, max: 50 })),
-			}),
-			EditorFindFilesResultSchema,
-		),
+		findFiles: method(FindFilesInputSchema, FindFilesResultSchema),
 		readFile: method(
 			obj({
 				workspace: WorkspaceId,

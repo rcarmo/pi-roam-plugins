@@ -1,6 +1,6 @@
 // Web route contract and side-pane token for `rcarmo.viewer`.
 
-import { checkValue, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
+import { checkValue, isFullPath, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
 import { encodeShowSlot } from "./contract.ts";
@@ -37,10 +37,13 @@ export function formatViewerSpot(spot: ViewerRouteSpot | string | undefined): st
 		return ["slot", spot.slot.trim() || "preview"];
 	}
 	const prefix = spot.tree ? "tree" : "file";
-	if (spot.machine) {
-		return [prefix, spot.machine, ...pathSegments(spot.path)];
+	const machine = spot.machine ?? "_";
+	if (!isFullPath(spot.path)) {
+		// Chord route segments cannot contain slashes. Keep relative and ~/ paths
+		// as one escaped segment so the server can resolve them on the target machine.
+		return [`${prefix}-relative`, machine, `:${encodeURIComponent(spot.path)}`];
 	}
-	return [prefix, "_", ...pathSegments(spot.path)];
+	return [prefix, machine, ...pathSegments(spot.path)];
 }
 
 export function parseViewerSpot(segments: readonly string[]): ViewerRouteSpot | undefined {
@@ -54,18 +57,30 @@ export function parseViewerSpot(segments: readonly string[]): ViewerRouteSpot | 
 	if (segments[0] === "slot" && segments[1]) {
 		return { kind: "slot", slot: segments[1].trim() || "preview" };
 	}
-	if ((segments[0] === "file" || segments[0] === "tree") && segments.length >= 3) {
-		const isTree = segments[0] === "tree";
+	const prefix = segments[0];
+	const relative = prefix === "file-relative" || prefix === "tree-relative";
+	if ((prefix === "file" || prefix === "tree" || relative) && segments.length >= 2) {
 		const machineSeg = segments[1]!;
 		const machine =
 			machineSeg !== "_" && checkValue(MachineId, machineSeg) === undefined ? (machineSeg as MachineId) : undefined;
-		const parsedPath = segmentsPath(segments.slice(2));
-		if (!parsedPath) return undefined;
+		let path: string | undefined;
+		if (relative) {
+			const encoded = segments[2];
+			if (segments.length !== 3 || !encoded?.startsWith(":")) return undefined;
+			try {
+				path = decodeURIComponent(encoded.slice(1));
+			} catch {
+				return undefined;
+			}
+		} else {
+			path = segmentsPath(segments.slice(2));
+		}
+		if (!path) return undefined;
 		return {
 			kind: "path",
 			...(machine ? { machine } : {}),
-			path: parsedPath,
-			...(isTree ? { tree: true } : {}),
+			path,
+			...(prefix === "tree" || prefix === "tree-relative" ? { tree: true } : {}),
 		};
 	}
 	return undefined;

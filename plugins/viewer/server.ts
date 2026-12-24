@@ -1,6 +1,6 @@
 // Server facet for `rcarmo.viewer`:
 // - Serves `ViewerService` across local (`This device`) and remote SSH `pi-env` machines.
-// - Enforces Pi Roam's live machine rule (`placeReachNow`, `reachablePath` with `noFollow`) on every
+// - Enforces Pi Roam's live machine rule (`placeReachNow`, `reachablePath`) on every
 //   RPC and HTTP capability request, confining `Read`-only callers to session folders.
 // - Serves `GET /x/rcarmo.viewer/frame/:token/*` (`crossSite: true` for opaque-origin sandboxed
 //   `<iframe sandbox="allow-scripts allow-downloads">` frames) with relative CSS/JS/JSON/mesh support
@@ -27,9 +27,11 @@ import {
 	invalid,
 	isChordError,
 	isFullPath,
+	lastName,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	parentPath,
+	pathBelow,
 	ThingsList,
 	type Watchable,
 	type WorkspaceId,
@@ -43,8 +45,9 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { PlaceFoldersOf, type PlaceReach, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
 import {
 	classifyViewerPath,
 	matchVendoredThreeAsset,
@@ -215,8 +218,12 @@ async function resolveWorkspaceRootFolder(
 	if (explicitFolder?.trim()) return explicitFolder.trim();
 	try {
 		const placeRef = await callCtx.get(PlaceFoldersOf, { workspace, machine });
-		const folders = await valueOnce(placeRef.folders, callCtx);
-		if (folders.length > 0 && folders[0]) return folders[0];
+		try {
+			const folders = await valueOnce(placeRef.folders, callCtx);
+			if (folders[0]) return folders[0];
+		} finally {
+			placeRef.release();
+		}
 	} catch {
 		// Fall back to machine home.
 	}
@@ -231,6 +238,39 @@ function expandPathAgainstRoot(rawPath: string, rootFolder: string, homeFolder: 
 	if (isFullPath(trimmed)) return trimmed;
 	const cleanRel = trimmed.replace(/^\.\//, "");
 	return appendedPath(rootFolder, cleanRel) ?? `${rootFolder.replace(/\/+$/, "")}/${cleanRel}`;
+}
+
+// A generated file can be watched before it exists. Only a host-confirmed missing path
+// below an authorised real parent may enter this state; a refusal or a symlink is final.
+async function reachableViewerTarget(
+	host: MachineHost,
+	reach: Exclude<PlaceReach, { readonly kind: "none" }>,
+	workspace: WorkspaceId,
+	path: string,
+	context: Context,
+): Promise<string> {
+	try {
+		return await reachablePath(host, reach, workspace, path, context);
+	} catch (error) {
+		if (isChordError(error) && error.code === "forbidden") throw error;
+		context.abortSignal?.throwIfAborted();
+		let step = path;
+		const missing: string[] = [];
+		for (;;) {
+			const info = await host.env.fileInfo(step, context);
+			if (info.ok) {
+				if (!missing.length || info.value.kind !== "directory") throw error;
+				const placed = await reachablePath(host, reach, workspace, step, context);
+				const pending = appendedPath(placed, missing.reverse().join("/"));
+				if (!pending || pathBelow(placed, pending) === undefined) throw error;
+				return pending;
+			}
+			const parent = parentPath(step);
+			if (info.error.code !== "not_found" || !parent || parent === step) throw error;
+			missing.push(lastName(step));
+			step = parent;
+		}
+	}
 }
 
 function isConfinedWithinRoot(candidateResolved: string, rootResolved: string): boolean {
@@ -349,6 +389,8 @@ export default defineFacet((host, self) => {
 		ViewerWatchIntervalPreference,
 		ViewerBackdropPreference,
 	]);
+
+	const searchPool = new WorkspaceSearchPool();
 
 	const capabilities = new Map<string, CapabilityRecord>();
 
@@ -484,6 +526,28 @@ export default defineFacet((host, self) => {
 				reloads: svcSelf.derive([reloadsCell], ([v]) => v),
 				slots: svcSelf.derive([slotsCell], ([v]) => v),
 
+				findFiles: async ({ workspace, machine: explicitMachine, folder, query, limit }, callCtx) => {
+					if (!callCtx.principal) throw forbidden("rcarmo.viewer: authentication required");
+					const caller = callerOfPrincipal(callCtx.principal);
+					const { machine, reach, machineHost } = await resolveMachineAndReach(
+						workspace,
+						explicitMachine,
+						caller,
+						callCtx,
+					);
+					const rootFolder = await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+					const found = await searchPool.searchWorkspace({
+						host: machineHost,
+						reach,
+						workspace,
+						rootFolder,
+						query,
+						...(limit !== undefined ? { limit } : {}),
+						context: callCtx,
+					});
+					return { machine, ...found };
+				},
+
 				setSlot: async ({ workspace, slot, machine, path, tree, filter, depth, watch }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.viewer: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
@@ -520,12 +584,14 @@ export default defineFacet((host, self) => {
 						caller,
 						callCtx,
 					);
-					const rootFolder =
-						isFullPath(path.trim()) && !path.trim().startsWith("~")
-							? machineHost.home
-							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
-					const candidate = expandPathAgainstRoot(path, rootFolder, machineHost.home);
-					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidate, callCtx);
+					const candidate = isFullPath(path)
+						? path
+						: expandPathAgainstRoot(
+								path,
+								await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx),
+								machineHost.home,
+							);
+					const resolvedPath = await reachableViewerTarget(machineHost, reach, workspace, candidate, callCtx);
 					const inspected = await inspectResolvedTarget(machineHost, resolvedPath, tree === true, callCtx);
 					const cap = mintCapability({
 						workspace,
@@ -558,7 +624,7 @@ export default defineFacet((host, self) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.viewer: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
 					const { reach, machineHost } = await resolveMachineAndReach(workspace, machine, caller, callCtx);
-					const resolvedPath = await reachablePath(machineHost, reach, workspace, path, callCtx);
+					const resolvedPath = await reachableViewerTarget(machineHost, reach, workspace, path, callCtx);
 					const inspected = await inspectResolvedTarget(machineHost, resolvedPath, tree === true, callCtx);
 					return {
 						status: inspected.status,
