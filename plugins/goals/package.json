@@ -1,0 +1,33 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-goals",
+	"version": "0.1.0",
+	"description": "Bounded autonomous session goal continuation loops with token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"autonomy",
+			"budgets",
+			"circuit-breaker",
+			"continuation",
+			"goals",
+			"plan"
+		]
+	}
+}

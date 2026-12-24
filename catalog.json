@@ -48,6 +48,51 @@
       "contributors": []
     },
     {
+      "slug": "goals",
+      "pluginName": "rcarmo.goals",
+      "packageName": "@rcarmo/pi-roam-plugin-goals",
+      "title": "Goals",
+      "version": "0.1.0",
+      "description": "Bounded autonomous session goal continuation loops with token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.",
+      "icon": "task_alt",
+      "iconSvg": "plugins/goals/icon.svg",
+      "default": "off",
+      "path": "plugins/goals",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.preferences",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "autonomy",
+        "budgets",
+        "circuit-breaker",
+        "continuation",
+        "goals",
+        "plan"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.goals"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "plan",
       "pluginName": "rcarmo.plan",
       "packageName": "@rcarmo/pi-roam-plugin-plan",
