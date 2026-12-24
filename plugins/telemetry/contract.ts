@@ -29,6 +29,13 @@ export const WEEKLY_WINDOW_DAYS = 7;
 export const DAY_MS = 86_400_000;
 export const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER;
 
+/** Shows or hides the Telemetry split pane in the session `+` menu and command palette. */
+export const TelemetryPanePreference = telemetryPlugin.preference<boolean>("telemetry-pane", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
 export const TelemetryConfigSchema = obj({
 	enabled: bool(),
 	host: str({ max: 253 }),

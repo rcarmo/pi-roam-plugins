@@ -1,9 +1,11 @@
-// Web facet for `rcarmo.powertoys`: mounts the compose-box thumb dragger,
-// solo Invite-chip filter, and contextual browser-title follower, and exposes `Your preferences -> PowerToys`.
+// Web facet for `rcarmo.powertoys`: mounts the compose-box thumb dragger, solo Invite-chip filter,
+// contextual browser-title follower, and splittable Timing waterfall pane (`SessionParts`),
+// and exposes `Your preferences -> PowerToys`.
 
 import "./powertoys.css";
 import { Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Pi, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, Pi, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
@@ -29,14 +31,29 @@ import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
+import {
+	type SessionPart,
+	SessionParts,
+	type SideCommandsProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ComposerResizePreference, FocusTitlePreference, HideInvitePreference } from "./contract.ts";
+import {
+	ComposerResizePreference,
+	FocusTitlePreference,
+	HideInvitePreference,
+	TimingPanePreference,
+} from "./contract.ts";
+import { TimingPane, timingPaneRoute } from "./contract.web.ts";
 import { PowertoysIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
 import { PowertoysSessionHere } from "./session-here.tsx";
+import { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
+
+export { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 
 const CURRENT = ["current"] as const;
 const SESSION_FIELDS = ["info", "activity"] as const;
@@ -48,11 +65,48 @@ export const OpenPowertoysCommand: Command = {
 	icon: PowertoysIcon,
 };
 
-export default defineFacet((_host, self) => {
+export const OpenTimingCommand: Command = {
+	id: powertoysPlugin.id("open-timing"),
+	title: messages.message("commandOpenTiming"),
+	icon: TimingWaterfallIcon,
+};
+
+function TimingSessionCommands({ open }: SideCommandsProps<ConversationKey | undefined>) {
+	useCommand(OpenTimingCommand, () => open(undefined));
+	return null;
+}
+
+function makeTimingSidePart(inMenu: boolean): SessionPart {
+	return sidePart({
+		token: TimingPane,
+		title: messages.message("timingPaneTitle"),
+		icon: TimingWaterfallIcon,
+		component: TimingSidePane,
+		route: timingPaneRoute,
+		keepMounted: true,
+		opens: inMenu ? "menu" : "open",
+		...(inMenu ? { commands: TimingSessionCommands } : {}),
+	});
+}
+
+const TIMING_MENU_PARTS: readonly SessionPart[] = [makeTimingSidePart(true)];
+const TIMING_HIDDEN_PARTS: readonly SessionPart[] = [makeTimingSidePart(false)];
+
+export default defineFacet((host, self) => {
+	let setTimingMenuVisible: ((inMenu: boolean) => void) | undefined;
+	contribute(host, powertoysPlugin.id("session-parts"), (contribSelf) => {
+		const partsCell = contribSelf.writable<readonly SessionPart[]>(TIMING_MENU_PARTS);
+		setTimingMenuVisible = (inMenu) => partsCell.set(inMenu ? TIMING_MENU_PARTS : TIMING_HIDDEN_PARTS);
+		contribSelf.contribute(SessionParts, partsCell);
+	});
+
+	const PowertoysPageHold = () => <PowertoysHold onTimingMenuChange={(inMenu) => setTimingMenuVisible?.(inMenu)} />;
+
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [componentOf(SessionHere, PowertoysSessionHere, { replaces: true })]);
-	pageHold(self, PowertoysHold);
+	pageHold(self, PowertoysPageHold);
 	command(self, OpenPowertoysCommand);
+	command(self, OpenTimingCommand);
 	preferenceSection(self, {
 		name: "powertoys",
 		title: messages.message("sectionTitle"),
@@ -61,12 +115,17 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-export function PowertoysHold() {
+export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuChange?: (inMenu: boolean) => void }) {
 	const me = useMe();
+	const timingPaneHold = useHeld(MyPreferences, { key: TimingPanePreference.name }, CURRENT);
 	const resizeHold = useHeld(MyPreferences, { key: ComposerResizePreference.name }, CURRENT);
 	const hideInviteHold = useHeld(MyPreferences, { key: HideInvitePreference.name }, CURRENT);
 	const focusTitleHold = useHeld(MyPreferences, { key: FocusTitlePreference.name }, CURRENT);
 
+	const timingPaneEnabled =
+		timingPaneHold.kind === "ready"
+			? readPreferenceValue(TimingPanePreference, timingPaneHold.held.data.current)
+			: TimingPanePreference.default;
 	const resizeEnabled =
 		resizeHold.kind === "ready"
 			? readPreferenceValue(ComposerResizePreference, resizeHold.held.data.current)
@@ -83,6 +142,10 @@ export function PowertoysHold() {
 	const { t } = useMessages(messages);
 	const label = t("handleLabel");
 	const hint = t("handleHint");
+
+	useLayoutEffect(() => {
+		onTimingMenuChange?.(timingPaneEnabled);
+	}, [onTimingMenuChange, timingPaneEnabled]);
 
 	useEffect(() => {
 		if (!resizeEnabled) return;
@@ -234,9 +297,11 @@ function SessionFactsProbe({
 
 function PowertoysPreferenceSection() {
 	const { t } = useMessages(messages);
+	const [timingPaneEnabled, setTimingPaneEnabled] = usePreference(TimingPanePreference);
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
 	const [hideInviteEnabled, setHideInviteEnabled] = usePreference(HideInvitePreference);
 	const [focusTitleEnabled, setFocusTitleEnabled] = usePreference(FocusTitlePreference);
+	const timingPaneAction = useAction();
 	const resizeAction = useAction();
 	const hideInviteAction = useAction();
 	const focusTitleAction = useAction();
@@ -248,6 +313,14 @@ function PowertoysPreferenceSection() {
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
 			<RowList>
+				<CheckRow
+					checked={timingPaneEnabled}
+					data={{ "data-powertoys-timing-pane-checkbox": "" }}
+					description={t("timingPaneDescription")}
+					disabled={timingPaneAction.pending}
+					label={t("timingPaneLabel")}
+					onChange={(next) => void timingPaneAction.run((ctx) => setTimingPaneEnabled(next, ctx))}
+				/>
 				<CheckRow
 					checked={resizeEnabled}
 					data={{ "data-powertoys-composer-resize-checkbox": "" }}
@@ -273,7 +346,9 @@ function PowertoysPreferenceSection() {
 					onChange={(next) => void focusTitleAction.run((ctx) => setFocusTitleEnabled(next, ctx))}
 				/>
 			</RowList>
-			<ErrorLine text={resizeAction.error ?? hideInviteAction.error ?? focusTitleAction.error} />
+			<ErrorLine
+				text={timingPaneAction.error ?? resizeAction.error ?? hideInviteAction.error ?? focusTitleAction.error}
+			/>
 		</Stack>
 	);
 }

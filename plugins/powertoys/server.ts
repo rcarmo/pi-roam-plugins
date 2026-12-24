@@ -2,8 +2,18 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { ComposerResizePreference, FocusTitlePreference, HideInvitePreference } from "./contract.ts";
+import {
+	ComposerResizePreference,
+	FocusTitlePreference,
+	HideInvitePreference,
+	TimingPanePreference,
+} from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-	self.contribute(Preferences, [ComposerResizePreference, HideInvitePreference, FocusTitlePreference]);
+	self.contribute(Preferences, [
+		TimingPanePreference,
+		ComposerResizePreference,
+		HideInvitePreference,
+		FocusTitlePreference,
+	]);
 });

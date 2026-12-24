@@ -5,6 +5,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { assignRouteColors, CACHE_COLORS, extrapolateThemeColor } from "../charts.tsx";
 import {
@@ -12,6 +13,7 @@ import {
 	emptyWeeklyReport,
 	TelemetryAdmin,
 	type TelemetryConfig,
+	TelemetryPanePreference,
 	type TelemetryQueryScope,
 	type TelemetryStatus,
 	type TelemetryWeekly,
@@ -219,7 +221,14 @@ function buildSampleWeekly(scope: TelemetryQueryScope): TelemetryWeekly {
 
 function Root() {
 	const Page = useRegistry(PageRoot);
-	return Page === undefined ? null : <Page />;
+	const parts = useRegistry(SessionParts);
+	const telemetrySide = parts?.find((p) => p.slot === "side" && p.part === "rcarmo.telemetry.pane");
+	return (
+		<>
+			<span data-telemetry-part-opens={telemetrySide?.slot === "side" ? telemetrySide.opens : "none"} hidden />
+			{Page === undefined ? null : <Page />}
+		</>
+	);
 }
 
 let page: PageStandIns | undefined;
@@ -322,6 +331,7 @@ async function startTelemetryPage(options?: {
 					},
 				},
 			],
+			preferences: [[TelemetryPanePreference, true]],
 			builtIns: [
 				"things",
 				"chrome",
@@ -374,6 +384,29 @@ it("renders Telemetry preferences with queryPort defaulting to 8086, previews me
 
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-telemetry-settings="ready"]') !== null);
+		assert.equal(
+			document.querySelector("[data-telemetry-part-opens]")?.getAttribute("data-telemetry-part-opens"),
+			"menu",
+		);
+	});
+
+	const paneCheckbox = document.querySelector<HTMLElement>(
+		'[data-telemetry-pane-checkbox][role="checkbox"], [data-telemetry-pane-checkbox] [role="checkbox"]',
+	);
+	assert.ok(paneCheckbox !== null, "renders Enable telemetry pane checkbox");
+	await harness.page.user.click(paneCheckbox);
+	await waitFor(() => {
+		assert.equal(
+			document.querySelector("[data-telemetry-part-opens]")?.getAttribute("data-telemetry-part-opens"),
+			"open",
+		);
+	});
+	await harness.page.user.click(paneCheckbox);
+	await waitFor(() => {
+		assert.equal(
+			document.querySelector("[data-telemetry-part-opens]")?.getAttribute("data-telemetry-part-opens"),
+			"menu",
+		);
 	});
 
 	const queryPortInput = document.querySelector<HTMLInputElement>('input[name="queryPort"]');

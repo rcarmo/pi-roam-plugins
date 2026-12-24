@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-telemetry",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
 	"type": "module",
 	"license": "MIT",

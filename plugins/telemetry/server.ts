@@ -13,6 +13,7 @@ import {
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
@@ -20,6 +21,7 @@ import {
 	DEFAULT_QUERY_PORT,
 	graphiteSegment,
 	TelemetryAdmin,
+	TelemetryPanePreference,
 	type TelemetryStatus,
 } from "./contract.ts";
 import { SessionTelemetryFeed, type WorkerCounter } from "./own.ts";
@@ -71,7 +73,9 @@ async function resolveProviderForCounter(serverHost: Host<PiRoamPrincipal>, coun
 	return resolved ?? graphiteSegment(counter.providerRef);
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	self.contribute(Preferences, [TelemetryPanePreference]);
+
 	let activeService: TokenTelemetryService | undefined;
 	const statusCell = {
 		current: INITIAL_STATUS,

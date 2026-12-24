@@ -20,6 +20,8 @@ export const messages = telemetryPlugin.messages({
 		unconfiguredNote:
 			"Save your Graphite or VictoriaMetrics host and query port (default 8086) in Telemetry settings to load 7-day token and prompt-cache charts.",
 		configureButton: "Open telemetry settings...",
+		enablePaneLabel: "Enable telemetry pane",
+		enablePaneNote: "Show Telemetry in the session + menu and command palette.",
 		enableLabel: "Export token usage",
 		enableNote: "Collect new usage from active sessions and deliver interval sums over Carbon TCP.",
 		hostLabel: "Graphite / VictoriaMetrics host",

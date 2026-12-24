@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-23
+
+- Added a splittable **Timing** waterfall pane (`~side/rcarmo.powertoys.timing`) tracking every turn, provider request (time-to-first-token wait vs streaming), tool execution, nested Code Mode call, spawned subagent run (both inline on the parent turn and selectable in the conversation picker, including archived one-shot subagents), compaction, prompt update, and parked wait with obstacle-avoiding orthogonal dependency arrows, per-chart horizontal auto-fit (`Fit`) + `1.5×–16×` zoom, and theme-derived OKLCH colours.
+- Added **Enable timing pane** (default on) under **Your preferences -> PowerToys** to hide or show the Timing pane in session `+` menus and the command palette.
+
 ## [0.2.2] - 2026-12-23
 
 - Lowered the compose-box minimum drag height to `34px` on desktop and `32px` on mobile (tightening prompt vertical padding proportionally when shrunk) so the thumb dragger can shrink the composer down to a compact single-line box.

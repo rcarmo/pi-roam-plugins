@@ -2,7 +2,7 @@
 // (`SessionParts`) with `This instance` vs `All instances` weekly queries, plus `Your preferences -> Telemetry`.
 
 import { Button, IconButton, Stack } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, defineFacet, Translations, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, Translations, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	type Command,
@@ -26,14 +26,15 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
+import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
+	type SessionPart,
 	SessionParts,
 	type SideCommandsProps,
 	type SidePartProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WeeklyCachingChart, WeeklyTokenChart } from "./charts.tsx";
 import {
 	DEFAULT_CARBON_PORT,
@@ -42,6 +43,7 @@ import {
 	DEFAULT_QUERY_PORT,
 	TelemetryAdmin,
 	type TelemetryConfig,
+	TelemetryPanePreference,
 	type TelemetryQueryScope,
 	type TelemetryStatus,
 	type TelemetryWeekly,
@@ -90,21 +92,32 @@ function useSessionPaneOpener(): (() => void) | undefined {
 	return opener;
 }
 
-export default defineFacet((_host, self) => {
+function makeTelemetrySidePart(inMenu: boolean): SessionPart {
+	return sidePart({
+		token: TelemetryPane,
+		title: messages.message("paneTitle"),
+		icon: TelemetryIcon,
+		component: TelemetrySidePane,
+		opens: inMenu ? "menu" : "open",
+		...(inMenu ? { commands: TelemetrySessionCommands } : {}),
+	});
+}
+
+const TELEMETRY_MENU_PARTS: readonly SessionPart[] = [makeTelemetrySidePart(true)];
+const TELEMETRY_HIDDEN_PARTS: readonly SessionPart[] = [makeTelemetrySidePart(false)];
+
+export default defineFacet((host, self) => {
+	let setMenuInParts: ((inMenu: boolean) => void) | undefined;
+	contribute(host, telemetryPlugin.id("session-parts"), (contribSelf) => {
+		const partsCell = contribSelf.writable<readonly SessionPart[]>(TELEMETRY_MENU_PARTS);
+		setMenuInParts = (inMenu) => partsCell.set(inMenu ? TELEMETRY_MENU_PARTS : TELEMETRY_HIDDEN_PARTS);
+		contribSelf.contribute(SessionParts, partsCell);
+	});
+
 	self.contribute(Translations, messages.translations);
-	pageHold(self, TelemetryPageHold);
+	pageHold(self, () => <TelemetryPageHold onMenuChange={(inMenu) => setMenuInParts?.(inMenu)} />);
 	command(self, OpenTelemetryPaneCommand);
 	command(self, OpenTelemetryCommand);
-
-	self.contribute(SessionParts, [
-		sidePart({
-			token: TelemetryPane,
-			title: messages.message("paneTitle"),
-			icon: TelemetryIcon,
-			component: TelemetrySidePane,
-			commands: TelemetrySessionCommands,
-		}),
-	]);
 
 	preferenceSection(self, {
 		name: "telemetry",
@@ -114,10 +127,17 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-function TelemetryPageHold() {
+function TelemetryPageHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean) => void }) {
 	const me = useMe();
+	const [paneEnabled] = usePreference(TelemetryPanePreference);
 	const signedIn = me?.kind === "person";
+	const isOwner = me?.kind === "person" && me.owner;
 	useCommand(OpenTelemetryCommand, signedIn ? () => openModalRoute(MeModalRoute, ["telemetry"]) : undefined);
+
+	useLayoutEffect(() => {
+		onMenuChange(Boolean(isOwner && paneEnabled));
+	}, [isOwner, onMenuChange, paneEnabled]);
+
 	return null;
 }
 
@@ -371,6 +391,8 @@ function TelemetrySettingsForm({
 }) {
 	const { t } = useMessages(messages);
 	const openPane = useSessionPaneOpener();
+	const [paneEnabled, setPaneEnabled] = usePreference(TelemetryPanePreference);
+	const paneAction = useAction();
 	const saveAction = useAction(held);
 	const testAction = useAction(held);
 	const flushAction = useAction(held);
@@ -453,13 +475,14 @@ function TelemetrySettingsForm({
 		});
 	};
 
-	const activeError = saveAction.error ?? testAction.error ?? flushAction.error ?? discardAction.error ?? undefined;
+	const activeError =
+		paneAction.error ?? saveAction.error ?? testAction.error ?? flushAction.error ?? discardAction.error ?? undefined;
 
 	return (
 		<form className={styles.section} data-telemetry-settings="ready" onSubmit={handleSave}>
 			<RowNote>{t("sectionNote")}</RowNote>
 
-			{openPane ? (
+			{openPane && paneEnabled ? (
 				<div className={styles.buttonRow}>
 					<Button data-telemetry-open-pane="" hierarchy="secondary" onClick={openPane} type="button">
 						<DockToRightIcon />
@@ -469,6 +492,14 @@ function TelemetrySettingsForm({
 			) : null}
 
 			<RowList>
+				<CheckRow
+					checked={paneEnabled}
+					data={{ "data-telemetry-pane-checkbox": "" }}
+					description={t("enablePaneNote")}
+					disabled={paneAction.pending}
+					label={t("enablePaneLabel")}
+					onChange={(next) => void paneAction.run((ctx) => setPaneEnabled(next, ctx))}
+				/>
 				<CheckRow
 					checked={enabled}
 					data={{ "data-telemetry-enable-checkbox": "" }}

@@ -1,12 +1,17 @@
-// English strings for `rcarmo.powertoys`.
+// English strings for `rcarmo.powertoys` (sentence case per Pi Roam `docs/names.md`).
 
 import { powertoysPlugin } from "./plugin.ts";
 
 export const messages = powertoysPlugin.messages({
 	en: {
 		sectionTitle: "PowerToys",
-		sectionLead: "Client shell enhancements. Each option takes effect immediately without reloading the page.",
+		sectionLead: "Session inspection and client shell enhancements. Each option takes effect immediately.",
 		commandOpenSettings: "Open PowerToys settings…",
+		commandOpenTiming: "Open timing pane",
+		timingPaneTitle: "Timing",
+		timingPaneLabel: "Enable timing pane",
+		timingPaneDescription:
+			"Show the Timing waterfall pane in the session + menu and command palette to inspect model requests, tools, nested calls, and subagent runs.",
 		composerResizeLabel: "Enable resizable compose box",
 		composerResizeDescription:
 			"Show a top thumb dragger on compose boxes to resize their height (double-click to reset).",
@@ -21,5 +26,25 @@ export const messages = powertoysPlugin.messages({
 		defaultPaneTitle: "Chat",
 		inboxScreenTitle: "Inbox",
 		newSessionScreenTitle: "New session",
+		timingLoading: "Loading session timing…",
+		timingUnavailable: "Timing is unavailable for this session.",
+		timingEmpty: "No turns recorded yet. Send a message to inspect model requests and tool timing.",
+		timingStartOfSession: "Start of conversation",
+		timingLoadEarlier: "Load earlier turns",
+		timingZoomOut: "Zoom out",
+		timingZoomIn: "Zoom in",
+		timingZoomFitTitle: "Reset time scale to horizontal auto-fit",
+		timingRefresh: "Refresh timing",
+		timingConversationLabel: "Conversation",
+		timingMainConversation: "Main",
+		timingLegendWait: "Time to first token",
+		timingLegendStream: "Streaming",
+		timingLegendTool: "Tool",
+		timingLegendNested: "Nested call",
+		timingLegendSubagent: "Subagent",
+		timingLegendFail: "Failed",
+		timingLegendCompact: "Compaction / prompt",
+		timingLegendUnknown: "Phase unknown",
+		timingLegendArrow: "→ request / return",
 	},
 });
