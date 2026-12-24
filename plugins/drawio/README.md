@@ -6,7 +6,7 @@ Open, view and edit `.drawio`, `.dio`, `.drawio.svg` and `.dio.svg` files in Pi 
 
 Open the file from **Files**. Use **Draw.io** for `.drawio` and `.dio`, or **SVG preview / Draw.io** for SVG. Pi Roam 1.10 and 1.11 match only the final suffix, so the SVG viewer also appears for ordinary SVG files. It shows those as images, without starting Draw.io. **Source** remains available.
 
-With **Use** on the file's machine, press **Save** above or inside Draw.io to write back to the same file. For a diagram SVG, Save regenerates the picture and embeds the updated diagram XML. Draw.io renders the current page in the SVG preview and embeds the full diagram. People with **Read** can view diagrams in the folders and uploads they can reach in Files. Their editor opens read-only.
+With **Use** on the file's machine, press **Save** above or inside Draw.io to write back to the same file. For a diagram SVG, Save regenerates the picture and embeds the updated diagram XML. Draw.io renders the current page in the SVG preview and embeds the full diagram. People with **Read** can view diagrams in the folders and uploads they can reach in Files. Their editor opens read-only. For a multi-page diagram, choose **Page** above the preview to switch pages. You can use the keyboard, and switching pages does not edit or save the file.
 
 A save checks the file's revision. If another writer has changed or removed it, the pane keeps your edits and refuses to overwrite the file. **Reload from disk** discards your edits. The check and write are separate operations, so another process can still change the file between them. The plugin does not autosave or provide Save As, separate PNG/SVG exports or cloud features.
 

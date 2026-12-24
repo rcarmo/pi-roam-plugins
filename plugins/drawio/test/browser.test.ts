@@ -30,8 +30,22 @@ import {
 import { parseDiagram } from "../mxgraph-xml.ts";
 import { stageDrawio } from "./stage.ts";
 
+const multiplePages = `<mxfile>${["Overview", "Review &lt;draft&gt;"]
+	.map(
+		(name, i) =>
+			`<diagram id="p${i}" name="${name}"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+	<mxCell id="shape" value="${i === 0 ? "First page shape" : "Second page shape"}" vertex="1" parent="1">
+	<mxGeometry x="20" y="20" width="180" height="50" as="geometry"/></mxCell></root></mxGraphModel></diagram>`,
+	)
+	.join("")}</mxfile>`;
+const multiplePagesSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="90" content="${multiplePages
+	.replaceAll("&", "&amp;")
+	.replaceAll('"', "&quot;")
+	.replaceAll("<", "&lt;")
+	.replaceAll("\n", "&#10;")}"><rect width="180" height="50"/></svg>`;
+
 it(
-	"edits and saves XML and SVG offline from Files, and opens read-only for a viewer",
+	"edits and saves XML and SVG offline, and navigates decoded pages as a read-only Files viewer",
 	{
 		skip: BROWSER_SKIP,
 		timeout: 90_000,
@@ -77,6 +91,16 @@ it(
 						{ kind: "app", app: "pi.coding.app" as ViewId },
 						["~side", "pi.files.file", machine, ...pathSegments(path)],
 					);
+				async function key(key: string, code: string, windowsVirtualKeyCode: number, modifiers = 0) {
+					for (const type of ["keyDown", "keyUp"])
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key,
+							code,
+							windowsVirtualKeyCode,
+							modifiers,
+						});
+				}
 				for (const fixture of ["example.drawio", "example.drawio.svg"]) {
 					const initial = await readFile(new URL(`fixtures/${fixture}`, import.meta.url), "utf8");
 					const path = join(folder, fixture);
@@ -93,16 +117,6 @@ it(
 				})()`);
 					for (const type of ["mousePressed", "mouseReleased"])
 						await browser.call("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 });
-					async function key(key: string, code: string, windowsVirtualKeyCode: number, modifiers = 0) {
-						for (const type of ["keyDown", "keyUp"])
-							await browser.call("Input.dispatchKeyEvent", {
-								type,
-								key,
-								code,
-								windowsVirtualKeyCode,
-								modifiers,
-							});
-					}
 					await key("a", "KeyA", 65, 2);
 					await key("Delete", "Delete", 46);
 					await browser.wait("document.querySelector('[data-drawio-status=\"unsaved\"]') !== null");
@@ -141,6 +155,50 @@ it(
 					"document.querySelector('[data-drawio-status=ready]')?.textContent.includes('Read only')",
 				);
 				assert.equal(await browser.evaluate("document.querySelector('.drawio-save') === null"), true);
+				assert.equal(await browser.evaluate("document.querySelector('.drawio-navigation select') === null"), true);
+				for (const [name, content] of [
+					["pages.drawio", multiplePages],
+					["pages.drawio.svg", multiplePagesSvg],
+				]) {
+					const path = join(folder, name);
+					await writeFile(path, content);
+					await opened.open(urlFor(path));
+					const select = ".drawio-navigation select";
+					await browser.wait(`document.querySelector('${select}')?.value === '0'`);
+					const names = await browser.evaluate(
+						`Array.from(document.querySelector('${select}').options, o => o.text)`,
+					);
+					assert.deepEqual(names, ["Overview", "Review <draft>"]);
+					// The child is an opaque frame and Chromium may move it out of process. Capture only its
+					// canvas, so the changed parent picker cannot account for differing pixels.
+					const preview = async () => {
+						const box = await browser.box(".drawio-view iframe");
+						const clip = { x: box.x + 3, y: box.y + 3, width: box.width - 6, height: box.height - 6, scale: 1 };
+						const { data } = (await browser.call("Page.captureScreenshot", { format: "png", clip })) as {
+							data: string;
+						};
+						return data;
+					};
+					const first = await preview();
+					await browser.evaluate(`document.querySelector('${select}').focus()`);
+					await key("ArrowDown", "ArrowDown", 40);
+					await browser.wait(`document.querySelector('${select}').value === '1'`);
+					const second = await preview();
+					assert.notEqual(second, first, "the diagram canvas should change, not just the picker");
+					assert.equal(
+						await browser.evaluate(`document.activeElement === document.querySelector('${select}')`),
+						true,
+					);
+					await key("ArrowUp", "ArrowUp", 38);
+					await browser.wait(`document.querySelector('${select}').value === '0'`);
+					assert.notEqual(await preview(), second);
+					assert.equal(
+						await browser.evaluate("document.querySelector('.drawio-view').dataset.drawioStatus"),
+						"ready",
+					);
+					assert.equal(await readFile(path, "utf8"), content);
+				}
+
 				await browser.leave();
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(server.errors, []);

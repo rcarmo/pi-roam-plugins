@@ -1,6 +1,6 @@
 import { checkValue, segmentsPath, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { type DiagramTarget, FRAME_ROUTE, MAX_DIAGRAM_BYTES } from "./contract.ts";
+import { type DiagramTarget, FRAME_ROUTE, MAX_DIAGRAM_BYTES, MAX_DIAGRAM_PAGES, MAX_PAGE_NAME } from "./contract.ts";
 
 /** ViewedFile has no workspace or machine field in Files 1.10/1.11. Its own signed download URL names both. */
 export function filesTarget(url: string, origin: string, path: string): DiagramTarget | undefined {
@@ -46,6 +46,18 @@ export function framePort(event: MessageEvent, expectedSource: Window | null, to
 		return;
 	const msg = protocolObject(event.data);
 	return msg?.event === "drawio-connect" && msg.token === token ? event.ports[0] : undefined;
+}
+
+export function framePageIndex(value: unknown, length: number): number | undefined {
+	return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < length ? value : undefined;
+}
+
+export function framePages(event: Record<string, unknown>): { names: string[]; active: number } | undefined {
+	const names: unknown = event.piPages;
+	if (!Array.isArray(names) || names.length < 2 || names.length > MAX_DIAGRAM_PAGES) return;
+	if (!names.every((name): name is string => typeof name === "string" && name.length <= MAX_PAGE_NAME)) return;
+	const active = framePageIndex(event.currentPage, names.length);
+	if (active !== undefined) return { names, active };
 }
 
 export function svgSaveData(event: Record<string, unknown>, id: number): string | undefined {

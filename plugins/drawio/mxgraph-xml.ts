@@ -1,10 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 import { SaxesParser } from "saxes";
-import { type DiagramInspection, MAX_DIAGRAM_BYTES, MAX_XML_CHARS } from "./contract.ts";
+import { type DiagramInspection, MAX_DIAGRAM_BYTES, MAX_DIAGRAM_PAGES, MAX_XML_CHARS } from "./contract.ts";
 
 const MAX_TAGS = 100_000;
 const MAX_DEPTH = 64;
-const MAX_PAGES = 100;
 const MAX_DETAILS = 250;
 const MAX_COORD = 1e9;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
@@ -234,8 +233,8 @@ export function parseDiagram(content: string): { xml: string; inspection: Diagra
 	if (root.name === "mxGraphModel") {
 		pages.push(readPage(root, "Page 1", undefined, "xml", budget));
 	} else if (root.name === "mxfile") {
-		if (root.children.length < 1 || root.children.length > MAX_PAGES || root.text.join("").trim()) {
-			throw new Error(`mxfile must contain between 1 and ${MAX_PAGES} diagram pages.`);
+		if (root.children.length < 1 || root.children.length > MAX_DIAGRAM_PAGES || root.text.join("").trim()) {
+			throw new Error(`mxfile must contain between 1 and ${MAX_DIAGRAM_PAGES} diagram pages.`);
 		}
 		const ids = new Set<string>();
 		for (const page of root.children) {
