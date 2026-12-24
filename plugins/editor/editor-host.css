@@ -1,22 +1,405 @@
 /*
- * Host layout bridge for `pi.files`'s File pane (`file-view.tsx`):
- * `.sheetBody` is a block scroller wrapping each mounted `FileViewer` in an unclassed `<div>`.
- * When `rcarmo.editor.edit` is the active viewer (`[data-files-shown="rcarmo.editor.edit"]`),
- * promote `.sheetBody` and the active wrapper `<div>` into a full-height flex column so
- * CodeMirror fills 100% of the pane above `.sheetFoot` with a single internal `.cm-scroller`.
+ * Host layout & typography bridge for `rcarmo.editor`:
+ * 1. Full-pane flex height for `[data-files-shown="rcarmo.editor.edit"]`.
+ * 2. Exact `14px` (`0.875rem`, `var(--editor-font-size)`) consistent base font size across
+ *    View (`[data-editor-markdown-preview]`, `[data-files-markdown]`), Edit (CodeMirror), and
+ *    Source (`[data-files-shown="pi.files.text"]`) — zero fractional shrinkage on code or YAML lines.
+ * 3. Default soft line wrapping + Shiki-aligned `CSS.highlights` YAML frontmatter syntax highlighting in Source.
+ * 4. Obsidian-style Properties view (type icons, bold field names, formatted dates, rounded tag pills,
+ *    and Elanor horizontal lines, no outer box) across both `rcarmo.editor` View and `pi.files.markdown`.
  */
 
-[data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"] {
+[data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"],
+[data-files-shown="rcarmo.editor.markdown"][data-files-shown="rcarmo.editor.markdown"] {
 	display: flex;
 	flex-direction: column;
 	padding: 0;
 	overflow: hidden;
 }
 
-[data-files-shown="rcarmo.editor.edit"] > div:not([hidden]) {
+[data-files-shown="rcarmo.editor.edit"] > div:not([hidden]),
+[data-files-shown="rcarmo.editor.markdown"] > div:not([hidden]) {
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
 	min-block-size: 0;
 	min-inline-size: 0;
+}
+
+/* Consistent `var(--editor-font-size, 0.875rem)` (`14px`) & `1.55` leading on `pi.files` Source + soft wrap default. */
+[data-files-shown="pi.files.text"] [data-files-numbered] :is([data-files-text], [data-files-gutter]) {
+	font-size: var(--editor-font-size, 0.875rem);
+	line-height: 1.55;
+}
+
+html:not([data-editor-line-wrap="false"]) [data-files-shown="pi.files.text"] [data-files-numbered] {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+html:not([data-editor-line-wrap="false"]) [data-files-shown="pi.files.text"] [data-files-text] {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+/* Shiki-aligned YAML frontmatter syntax highlighting in `pi.files` Source (`CSS.highlights`). */
+::highlight(rcarmo-fm-variable) {
+	color: var(--semantic-color-text-code-variable);
+}
+
+::highlight(rcarmo-fm-punctuation) {
+	color: var(--semantic-color-text-code-punctuation);
+}
+
+::highlight(rcarmo-fm-string) {
+	color: var(--semantic-color-text-code-string);
+}
+
+::highlight(rcarmo-fm-number) {
+	color: var(--semantic-color-text-code-number);
+}
+
+::highlight(rcarmo-fm-comment) {
+	color: var(--semantic-color-text-code-comment);
+}
+
+/* Rendered Markdown typography: sans-serif default (`Niphra Sans`), switchable to serif (`Niphra Serif`),
+ * sharing the exact `var(--editor-font-size, 0.875rem)` (`14px`) base with Edit and Source — including code blocks! */
+:is([data-editor-markdown-preview], [data-files-markdown]) {
+	--editor-prose-family: var(--primitive-font-family-sans-serif, "Niphra Sans", "Helvetica Neue", Arial, sans-serif);
+	--semantic-typography-primary: 400 var(--editor-font-size, 0.875rem) / 1.55 var(--editor-prose-family);
+	--semantic-typography-prose-primary-font-family: var(--editor-prose-family);
+	--semantic-typography-code-primary: 400 var(--editor-font-size, 0.875rem) / 1.5 var(--semantic-font-family-code);
+	max-inline-size: 70ch;
+	font-family: var(--editor-prose-family);
+	font-size: var(--editor-font-size, 0.875rem);
+	line-height: 1.55;
+	font-kerning: normal;
+	color: var(--semantic-color-text-primary);
+}
+
+html[data-editor-prose-font="serif"] :is([data-editor-markdown-preview], [data-files-markdown]) {
+	--editor-prose-family: var(--primitive-font-family-serif, "Niphra Serif", Georgia, serif);
+}
+
+[data-files-markdown] {
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-xx-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(p, ul, ol, li, blockquote, table, td, th) {
+	font-family: var(--editor-prose-family);
+	font-size: 1em;
+	line-height: 1.55;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(pre, code) {
+	font-size: 1em;
+	line-height: 1.5;
+}
+
+/* Obsidian-style Properties view in Rendered View (`rcarmo.editor` View & `pi.files.markdown`):
+ * type icons, bold field headers, formatted tabular dates, rounded tag pills, Elanor horizontal lines, zero box. */
+[data-editor-frontmatter] {
+	display: flex;
+	flex-direction: column;
+	margin-block-end: 1.5em;
+	border-block: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+[data-editor-frontmatter-fields] {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+}
+
+[data-editor-frontmatter-row] {
+	display: grid;
+	grid-template-columns: minmax(8.5rem, 10.5rem) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 30px;
+	padding-block: 4px;
+}
+
+[data-editor-frontmatter-row] + [data-editor-frontmatter-row] {
+	border-block-start: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent);
+}
+
+[data-editor-frontmatter-key] {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	margin: 0;
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+[data-editor-frontmatter-icon] {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--semantic-color-icon-secondary);
+}
+
+[data-editor-frontmatter-label] {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+[data-editor-frontmatter-value] {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-variant-numeric: tabular-nums;
+	line-height: 1.45;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+[data-editor-frontmatter-date] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	font-variant-numeric: tabular-nums;
+}
+
+[data-editor-frontmatter-calendar] {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	color: var(--semantic-color-icon-secondary);
+}
+
+[data-editor-frontmatter-pills] {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+}
+
+[data-editor-frontmatter-pill] {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 9px;
+	border-radius: 999px;
+	border: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-text-link) 28%, transparent);
+	background-color: color-mix(in oklch, var(--semantic-color-text-link) 12%, transparent);
+	color: var(--semantic-color-text-link);
+	font-size: 0.9em;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+[data-editor-frontmatter-link] {
+	color: var(--semantic-color-text-link);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+[data-editor-frontmatter-empty] {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* Heading hierarchy (`1.5em / 1.3em / 1.15em / 1.05em`) matched 1:1 with Edit & Live Preview. */
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--semantic-color-text-primary);
+	font-family: var(--editor-prose-family);
+	text-wrap: balance;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 {
+	font-size: 1.5em;
+	line-height: 1.25;
+	font-weight: 700;
+	letter-spacing: -0.015em;
+	margin-block: 1.5em 0;
+	padding-block: 0.08em 0.18em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 {
+	font-size: 1.3em;
+	line-height: 1.28;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	margin-block: 1.4em 0;
+	padding-block: 0.06em 0.14em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h3 {
+	font-size: 1.15em;
+	line-height: 1.32;
+	font-weight: 630;
+	letter-spacing: -0.005em;
+	margin-block: 1.25em 0;
+	padding-block: 0.05em 0.1em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h4 {
+	font-size: 1.05em;
+	line-height: 1.36;
+	font-weight: 620;
+	margin-block: 1.1em 0;
+	padding-block: 0.04em 0.08em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h5 {
+	font-size: 1em;
+	line-height: 1.4;
+	font-weight: 600;
+	margin-block: 1em 0;
+	padding-block: 0.04em 0.06em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h6 {
+	font-size: 0.95em;
+	line-height: 1.4;
+	font-weight: 600;
+	color: var(--semantic-color-text-secondary);
+	margin-block: 0.95em 0;
+	padding-block: 0.04em 0.06em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6):first-child {
+	margin-block-start: 0;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 + * {
+	margin-block-start: 0.48em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 + * {
+	margin-block-start: 0.4em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h3 + * {
+	margin-block-start: 0.34em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h4, h5, h6) + * {
+	margin-block-start: 0.28em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 + h2 {
+	margin-block-start: 0.55em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 + h3 {
+	margin-block-start: 0.48em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) p + p {
+	margin-block-start: 0.8em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) li + li {
+	margin-block-start: 0.22em;
+}
+
+/* Consistent symmetrical vertical padding & rhythm for figures, drawings, Pele/Mermaid diagrams, and images. */
+:is([data-editor-markdown-preview], [data-files-markdown])
+	:is(
+		figure,
+		[data-editor-figure],
+		p:has(> [data-image-grid-root]:only-child),
+		p:has(> img:only-child),
+		p:has(> picture:only-child)
+	) {
+	margin-block: 1.4em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown])
+	:is(
+		figure,
+		[data-editor-figure],
+		p:has(> [data-image-grid-root]:only-child),
+		p:has(> img:only-child),
+		p:has(> picture:only-child)
+	):first-child {
+	margin-block-start: 0;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown])
+	:is(
+		figure,
+		[data-editor-figure],
+		p:has(> [data-image-grid-root]:only-child),
+		p:has(> img:only-child),
+		p:has(> picture:only-child)
+	)
+	+ * {
+	margin-block-start: 1.4em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(figure[role="img"], figure:has(> svg)) {
+	padding-block: 0.75em;
+	padding-inline: 0.25em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(figcaption, [data-editor-caption], table > caption) {
+	display: block;
+	margin-block-start: 0.5em;
+	padding-block: 0.1em 0.15em;
+	color: var(--semantic-color-text-secondary);
+	font-family: var(--editor-prose-family);
+	font-size: 0.9em;
+	line-height: 1.45;
+	text-align: start;
+	caption-side: bottom;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown])
+	:is(
+		figure,
+		[data-editor-figure],
+		p:has(> [data-image-grid-root]:only-child),
+		p:has(> img:only-child),
+		p:has(> picture:only-child),
+		[data-code-snippet]
+	)
+	+ p:has(> em:only-child) {
+	margin-block-start: 0.45em;
+	margin-block-end: 1.4em;
+	padding-block: 0.08em 0.12em;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.9em;
+	line-height: 1.45;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown])
+	:is(
+		figure,
+		[data-editor-figure],
+		p:has(> [data-image-grid-root]:only-child),
+		p:has(> img:only-child),
+		p:has(> picture:only-child),
+		[data-code-snippet]
+	)
+	+ p:has(> em:only-child)
+	> em {
+	font-style: normal;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) table {
+	font-variant-numeric: tabular-nums;
+	font-size: 1em;
+}
+
+/* Hide raw frontmatter blocks inside `pi.files.markdown` (`<hr> + <h2>` OR `<hr> + <p>/<ul> + <hr>`) once enhanced! */
+[data-files-markdown] [data-editor-raw-fm-part] {
+	display: none;
+}
+
+[data-files-markdown] [data-editor-raw-fm-after] {
+	margin-block-start: 0;
 }

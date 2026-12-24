@@ -1,0 +1,79 @@
+# Viewer
+
+Preview vector `.svg` diagrams, `.step`/`.iges`/`.stl` and glTF 3D models, interactive Three.js HTML scenes, media, and filtered directory trees from **Files** or the **Viewer** side-pane (`+ -> Viewer`), with automatic reload whenever workspace files change on local or SSH machines.
+
+## File viewers and 3D CAD stage
+
+Open any supported file from **Files** or a transcript path chip, or switch renderers from **Show as** at the foot of the **File** pane:
+
+- **Vector (`.svg`):** Renders SVG diagrams inertly without script execution, with **Fit** / **1:1** pixel zoom, intrinsic `W×H` dimensions, and **Theme**, **Light**, **Dark**, or **Checkerboard** backdrops alongside **Source** and **Edit**.
+- **3D model (`.stl`, `.step`, `.stp`, `.p21`, `.iges`, `.igs`, `.glb`, `.gltf`, `.obj`, `.ply`):** Tessellates STEP and IGES B-Rep assemblies lazily in WebAssembly with smooth surface normals and per-part CAD RGB colours, and renders meshes in a single-VBO WebGL2 viewport (falling back to 2D Canvas when WebGL2 is unavailable) with orbit, pan, wheel zoom, **Wire**, **Spin**, **Reset**, solid/triangle counts, and `W×H×D` bounding dimensions.
+- **Interactive (`.html`, `.htm`, `.xhtml`):** Runs workspace HTML inside an opaque-origin sandboxed frame (`sandbox="allow-scripts allow-downloads"`) backed by a capability-confined server route so relative stylesheets, ES modules, JSON, textures, and binary meshes load without access to Pi cookies or RPCs.
+
+## Offline Three.js scenes and live file watch
+
+Every interactive HTML frame can import vendored `three@0.188.0` offline at any directory depth without external CDNs or port forwards:
+
+```html
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./_vendor/three/three.module.js",
+      "three/addons": "./_vendor/three/addons.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls, RoomEnvironment } from "three/addons";
+  </script>
+</body>
+</html>
+```
+
+In the **Viewer** side-pane (`Open viewer pane` in `Cmd+K` / `Ctrl+K`), **Watch** polls file metadata while visible and reloads modified graphics, meshes, scenes, or Markdown in place—showing **Waiting for file…** when pointed at an output path before a build finishes. Opening a folder (or calling `rcarmo__viewer__view__files`) displays a compact filterable directory pinboard that routes clicked files to the **Preview** slot, the **File** pane, or a new tab. Configure defaults under **Your preferences -> Viewer**.
+
+Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, `rcarmo__viewer__view__vendor`, and `rcarmo__viewer__view__close` (all Viewer tabs, or the tab for a named `slot`).
+
+## How it works
+
+When a person or agent opens a target, `ViewerService` verifies live `placeReachNow` and `reachablePath` rules on the session's local or SSH `pi-env` machine before minting a directory-confined capability token or streaming bytes into the browser stage.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  Files["`**Files & Code Mode**
+Path or preview slot`"] --> Svc["`**ViewerService**
+RBAC + capability token`"]
+  subgraph Browser["Browser stages"]
+    Cad["`**WebGL2 + stepwright**
+STEP · IGES · STL · glTF`"]
+    Svg["`**Vector stage**
+Fit/1:1 · backdrops`"]
+    Scene["`**Opaque sandbox frame**
+Relative assets · Three.js`"]
+  end
+  Svc --> Cad
+  Svc --> SvcWatch["`**Live file watch**
+mtime & size poll`"]
+  SvcWatch --> Browser
+  Svc --> Svg
+  Svc --> Scene
+```
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.viewer
+```

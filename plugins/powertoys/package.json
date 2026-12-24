@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-powertoys",
-	"version": "0.4.1",
-	"description": "Opt-in Pi Roam UX enhancements: session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
+	"version": "0.6.0",
+	"description": "Opt-in Pi Roam UX enhancements: active-model allowlist for the session model picker, sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, desktop pane Zoom/Split/Move controls, terminal file/image drop-paste, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/",
@@ -22,7 +22,9 @@
 		"owner": "rcarmo",
 		"contributors": [],
 		"tags": [
+			"allowlist",
 			"composer",
+			"models",
 			"powertoys",
 			"timing",
 			"title",

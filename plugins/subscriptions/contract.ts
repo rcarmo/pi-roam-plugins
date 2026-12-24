@@ -13,6 +13,8 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	str,
 	union,
@@ -152,4 +154,17 @@ export const SubscriptionsWorkerReader = subscriptionsPlugin.remote("worker-read
 			obj({ accounts: arr(SubscriptionAccountSchema) }),
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const SubscriptionsPaneCloseEvent = obj({});
+
+export const SubscriptionsPaneClose = subscriptionsPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: SubscriptionsPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });

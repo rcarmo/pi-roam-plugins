@@ -1,8 +1,9 @@
-// Web facet for `rcarmo.dream`: registers the splittable Dream side-pane (`~side/rcarmo.dream.pane`),
-// `Your preferences -> Dream`, and `Cmd+K` commands.
+// Web facet for `rcarmo.dream`: registers the read-only Dream recall viewer side-pane (`~side/rcarmo.dream.pane`),
+// `Your preferences -> Dream` (all schedule, storage, model synthesis, and rebuild/consolidate controls),
+// and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -15,11 +16,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -29,17 +32,37 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
-import { DreamPanePreference } from "./contract.ts";
+import { DreamPaneClose, DreamPanePreference } from "./contract.ts";
 import { DreamPane, dreamPaneRoute } from "./contract.web.ts";
-import { DreamSidePane } from "./dream-pane.tsx";
+import { DreamSettingsPanel, DreamSidePane } from "./dream-pane.tsx";
 import { DreamIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { dreamPlugin } from "./plugin.ts";
 
-export { DreamSidePane } from "./dream-pane.tsx";
+export { DreamSettingsPanel, DreamSidePane, DreamViewerPanel } from "./dream-pane.tsx";
 export { DreamIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(DreamPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${DreamPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 export const OpenDreamPaneCommand: Command = {
 	id: dreamPlugin.id("open-pane"),
@@ -64,6 +87,7 @@ function makeDreamSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: DreamIcon,
 		component: DreamSidePane,
+		tabName: PaneCloseWatcher,
 		route: dreamPaneRoute,
 		keepMounted: false,
 		opens: inMenu ? "menu" : "open",
@@ -121,7 +145,7 @@ function DreamPreferenceSection() {
 	return (
 		<Stack
 			data-dream-settings=""
-			gap="small"
+			gap="medium"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
@@ -136,6 +160,7 @@ function DreamPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
+			<DreamSettingsPanel />
 		</Stack>
 	);
 }

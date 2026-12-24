@@ -1,0 +1,33 @@
+.drawio-view {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	min-height: min(60vh, 30rem);
+	color-scheme: light dark;
+}
+.drawio-view iframe {
+	flex: 1;
+	width: 100%;
+	min-height: 0;
+	border: 0;
+}
+.drawio-note {
+	margin: 0;
+	padding: 0.5rem 0.75rem;
+}
+.drawio-image {
+	display: block;
+	max-width: 100%;
+	max-height: 70vh;
+	margin-inline: auto;
+	object-fit: contain;
+}
+.drawio-status {
+	display: flex;
+	align-items: center;
+	padding-inline: 0.75rem;
+}
+.drawio-status output:empty {
+	padding: 0;
+}

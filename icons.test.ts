@@ -11,7 +11,7 @@ import {
 
 describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 	test("every generated adaptive, light, and dark icon passes structural and palette rules", () => {
-		expect(ICON_ITEMS.length).toBe(25);
+		expect(ICON_ITEMS.length).toBe(27);
 		for (const item of ICON_ITEMS) {
 			const adaptive = renderMosaicIcon(item.slug, "adaptive");
 			const light = renderMosaicIcon(item.slug, "light");
@@ -62,7 +62,7 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		expect(checkRepoIcons(repoRoot)).toEqual([]);
 	});
 
-	test("includes _default package fallback, plan checklist, isometric restic, lock keepass, subscriptions, themes, and powertoys icons", () => {
+	test("includes _default package fallback, plan checklist, isometric restic, lock keepass, subscriptions, themes, powertoys, viewer, and webterm icons", () => {
 		const defaultSvg = renderMosaicIcon("_default", "light");
 		const planSvg = renderMosaicIcon("plan", "light");
 		const resticSvg = renderMosaicIcon("restic", "light");
@@ -70,6 +70,8 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		const subscriptionsSvg = renderMosaicIcon("subscriptions", "light");
 		const themesSvg = renderMosaicIcon("themes", "light");
 		const powertoysSvg = renderMosaicIcon("powertoys", "light");
+		const viewerSvg = renderMosaicIcon("viewer", "light");
+		const webtermSvg = renderMosaicIcon("webterm", "light");
 
 		expect(defaultSvg).toBe(resticSvg);
 
@@ -80,5 +82,7 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		expect(subscriptionsSvg).toContain('<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>');
 		expect(themesSvg).toContain('<path d="M14 23H50"/>');
 		expect(powertoysSvg).toContain("M39.5 16.5A9.5 9.5");
+		expect(viewerSvg).toContain('<polygon points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5"/>');
+		expect(webtermSvg).toContain('<polyline points="18,29.5 23.5,34.5 18,39.5"/>');
 	});
 });

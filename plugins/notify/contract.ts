@@ -8,15 +8,19 @@ import {
 	lit,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
 	opt,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { notifyPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -27,6 +31,15 @@ export {
 	stripNotifyMarkdown,
 	validateHttpsDestinationUrl,
 } from "./policy.ts";
+
+export const NOTIFY_RETENTION_DAYS = 30;
+export const NOTIFY_RETENTION_MS = NOTIFY_RETENTION_DAYS * 86_400_000;
+
+export const DEFAULT_NOTIFY_SUMMARIZER_PROMPT =
+	"Synthesize this notification into 1–2 concise, high-signal sentences (under 240 characters). Preserve concrete outcomes, failures, or actions needed from the operator. Output only the synthesized alert text with no preamble or surrounding quotes.";
+
+export const NotifyLogFormatSchema = oneOf("markdown", "plain");
+export type NotifyLogFormat = Static<typeof NotifyLogFormatSchema>;
 
 export const NotifyPrioritySchema = oneOf("low", "normal", "high");
 export type NotifyPriority = Static<typeof NotifyPrioritySchema>;
@@ -71,6 +84,42 @@ export const DEFAULT_NOTIFY_QUIET_HOURS: NotifyQuietHours = {
 	timezone: "UTC",
 };
 
+export const NotifySummarizerConfigSchema = obj({
+	enabled: bool(),
+	model: union([ModelChoice, nul()]),
+	prompt: str({ min: 1, max: 4000 }),
+});
+export type NotifySummarizerConfig = Static<typeof NotifySummarizerConfigSchema>;
+
+export const DEFAULT_NOTIFY_SUMMARIZER: NotifySummarizerConfig = {
+	enabled: false,
+	model: null,
+	prompt: DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
+};
+
+export const NotifySummarizerUsageSchema = obj({
+	calls: int({ min: 0 }),
+	inputTokens: int({ min: 0 }),
+	outputTokens: int({ min: 0 }),
+	cacheReadTokens: int({ min: 0 }),
+	cacheWriteTokens: int({ min: 0 }),
+	reasoningTokens: int({ min: 0 }),
+	totalTokens: int({ min: 0 }),
+	costUSD: num({ min: 0 }),
+});
+export type NotifySummarizerUsage = Static<typeof NotifySummarizerUsageSchema>;
+
+export const EMPTY_NOTIFY_SUMMARIZER_USAGE: NotifySummarizerUsage = {
+	calls: 0,
+	inputTokens: 0,
+	outputTokens: 0,
+	cacheReadTokens: 0,
+	cacheWriteTokens: 0,
+	reasoningTokens: 0,
+	totalTokens: 0,
+	costUSD: 0,
+};
+
 export const NotifyDeliveryRecordSchema = obj({
 	id: str(),
 	trigger: NotifyTriggerKindSchema,
@@ -81,10 +130,13 @@ export const NotifyDeliveryRecordSchema = obj({
 	status: NotifyDeliveryStatusSchema,
 	error: union([str(), nul()]),
 	timestampMs: int({ min: 0 }),
+	summarized: opt(bool()),
+	summarizerTokens: opt(int({ min: 0 })),
 });
 export type NotifyDeliveryRecord = Static<typeof NotifyDeliveryRecordSchema>;
 
 export const NotifyPublicStatusSchema = obj({
+	piWorkspace: opt(WorkspaceId),
 	pushoverConfigured: bool(),
 	pushoverHint: union([str(), nul()]),
 	webhookConfigured: bool(),
@@ -92,6 +144,8 @@ export const NotifyPublicStatusSchema = obj({
 	stripMarkdown: bool(),
 	triggers: NotifyTriggersConfigSchema,
 	quietHours: NotifyQuietHoursSchema,
+	summarizer: NotifySummarizerConfigSchema,
+	summarizerUsage: NotifySummarizerUsageSchema,
 	recentDeliveries: arr(NotifyDeliveryRecordSchema),
 });
 export type NotifyPublicStatus = Static<typeof NotifyPublicStatusSchema>;
@@ -120,6 +174,7 @@ export const ConfigureNotifyInputSchema = obj({
 	stripMarkdown: opt(bool()),
 	triggers: opt(NotifyTriggersConfigSchema),
 	quietHours: opt(NotifyQuietHoursSchema),
+	summarizer: opt(NotifySummarizerConfigSchema),
 });
 export type ConfigureNotifyInput = Static<typeof ConfigureNotifyInputSchema>;
 
@@ -128,6 +183,13 @@ export const NotifyPanePreference = notifyPlugin.preference<boolean>("pane", {
 	version: 1,
 	schema: bool(),
 	default: true,
+});
+
+/** Personal preference choosing Markdown preview or raw plaintext in the Notify viewer pane. */
+export const NotifyLogFormatPreference = notifyPlugin.preference<NotifyLogFormat>("log-format", {
+	version: 1,
+	schema: NotifyLogFormatSchema,
+	default: "markdown",
 });
 
 /** Personal preference toggling whether Markdown formatting is stripped into plain text before dispatching alerts. */
@@ -151,6 +213,13 @@ export const NotifyQuietHoursPreference = notifyPlugin.preference<NotifyQuietHou
 	default: DEFAULT_NOTIFY_QUIET_HOURS,
 });
 
+/** Personal preference storing optional notification summarizer provider/model and synthesis prompt (defaults to off). */
+export const NotifySummarizerPreference = notifyPlugin.preference<NotifySummarizerConfig>("summarizer", {
+	version: 1,
+	schema: NotifySummarizerConfigSchema,
+	default: DEFAULT_NOTIFY_SUMMARIZER,
+});
+
 /** Owner-only server contract backing `Your preferences -> Notify` (`pi.secrets` sealing + Test Notification) and the read-only `Notify` viewer pane. */
 export const NotifyAdmin = notifyPlugin.remote("admin", {
 	version: 1,
@@ -163,6 +232,7 @@ export const NotifyAdmin = notifyPlugin.remote("admin", {
 	methods: {
 		status: method(obj({}), NotifyPublicStatusSchema),
 		configure: method(ConfigureNotifyInputSchema, NotifyPublicStatusSchema),
+		clearDeliveries: method(obj({}), NotifyPublicStatusSchema),
 		sendTest: method(
 			obj({
 				title: opt(str({ max: 160 })),
@@ -201,4 +271,17 @@ export const NotifyWorkerGateway = notifyPlugin.remote("worker-gateway", {
 			obj({ recorded: lit(true) }),
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const NotifyPaneCloseEvent = obj({});
+
+export const NotifyPaneClose = notifyPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: NotifyPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });

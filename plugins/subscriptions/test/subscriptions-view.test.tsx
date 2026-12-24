@@ -138,9 +138,9 @@ it("hides the sidebar dock, footer gauge, and pacing legend when no supported pr
 		assert.equal(listCalls, 1);
 	});
 
-	assert.equal(document.querySelector("[data-subscriptions-rail]"), null, "no empty sidebar pane when 0 accounts");
-	assert.equal(document.querySelector("[data-subscriptions-legend]"), null, "no legend when 0 accounts");
-	assert.equal(document.querySelector("[data-subscriptions-foot-gauge]"), null, "no footer gauge when 0 accounts");
+	assert.ok(document.querySelector("[data-subscriptions-rail]") === null, "no empty sidebar pane when 0 accounts");
+	assert.ok(document.querySelector("[data-subscriptions-legend]") === null, "no legend when 0 accounts");
+	assert.ok(document.querySelector("[data-subscriptions-foot-gauge]") === null, "no footer gauge when 0 accounts");
 	assert.deepEqual(activePage.errors, []);
 });
 
@@ -163,15 +163,15 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	const foot = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-coding-rail-foot]");
 	const slot = dock?.querySelector<HTMLElement>('[data-rcarmo-rail-slot="subscriptions"]') ?? null;
 	assert.ok(dock !== null && foot !== null && slot !== null, "mounts bottom dock slot");
-	assert.equal(dock.nextElementSibling, foot, "docks immediately above [data-coding-rail-foot]");
-	assert.equal(dock.closest("[data-coding-rail-scroll]"), null, "sits outside scrolling places/sessions list");
+	assert.ok(dock.nextElementSibling === foot, "docks immediately above [data-coding-rail-foot]");
+	assert.ok(dock.closest("[data-coding-rail-scroll]") === null, "sits outside scrolling places/sessions list");
 	assert.equal(slot.style.order, "10", "reserves order 10 so CPU pane at order 20 docks below it");
 
 	// Verify permanent gauge sits inside `[data-coding-rail-foot]` directly beside `[data-coding-inbox-entry]`
 	const footSlot = foot.querySelector<HTMLElement>("[data-rcarmo-foot-gauge-slot]");
 	const inboxEntry = foot.querySelector<HTMLElement>("[data-coding-inbox-entry]");
 	assert.ok(footSlot !== null && inboxEntry !== null, "mounts permanent footer gauge slot beside Inbox");
-	assert.equal(footSlot.nextElementSibling, inboxEntry, "stands immediately before Inbox icon");
+	assert.ok(footSlot.nextElementSibling === inboxEntry, "stands immediately before Inbox icon");
 
 	// Simulate active chat composer switching its selected model/provider to GitHub Copilot
 	const fakeComposer = document.createElement("div");
@@ -217,9 +217,8 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	await activePage.user.click(collapseBtn);
 
 	await waitFor(() => {
-		assert.equal(
-			document.querySelector("[data-subscriptions-rail]"),
-			null,
+		assert.ok(
+			document.querySelector("[data-subscriptions-rail]") === null,
 			"hides expanded pane when sidebar collapsed",
 		);
 		const compact = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-subscriptions-foot-gauge]");
@@ -236,7 +235,7 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	await activePage.user.click(railCheckbox);
 
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-subscriptions-rail]"), null, "hides bottom pane when unchecked");
+		assert.ok(document.querySelector("[data-subscriptions-rail]") === null, "hides bottom pane when unchecked");
 		assert.ok(
 			document.querySelector("[data-coding-sidebar] [data-subscriptions-foot-gauge]") !== null,
 			"keeps permanent gauge beside Inbox even when bottom pane is unchecked",

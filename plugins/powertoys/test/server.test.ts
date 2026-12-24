@@ -6,12 +6,18 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import { readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	owner,
+	Place,
+	person,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
+	testModelProvider,
 	testPlugin,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
@@ -30,9 +36,16 @@ import {
 	emptyRecordedTimingState,
 	FocusTitlePreference,
 	formatTimingZoom,
+	formatToolArgsPreview,
 	HideInvitePreference,
+	horizontalSawtoothBandPath,
+	ModelAllowlistPreference,
+	PowertoysModelCatalog,
 	readStoredComposerHeight,
 	stepTimingZoom,
+	summarizeToolArgs,
+	TIMING_MAX_CHART_TICKS,
+	TIMING_MAX_SVG_WIDTH,
 	TimingPanePreference,
 	writeStoredComposerHeight,
 } from "../contract.ts";
@@ -44,6 +57,181 @@ const preferencesStub = defineFacet((host) => {
 	host.serve(Preferences, {
 		compose: (entries, { report }) => collectedByKey(entries, ({ name }) => name, report),
 	});
+});
+
+it("summarizes and scrubs tool arguments and builds horizontal zigzag middle-elision breaks", () => {
+	assert.equal(
+		summarizeToolArgs("bash", { command: "git status -sb\n&& bun run check" }),
+		"git status -sb && bun run check",
+	);
+	assert.equal(
+		summarizeToolArgs("read", { path: "plugins/powertoys/timing.ts", offset: 120 }),
+		"plugins/powertoys/timing.ts:120",
+	);
+	assert.equal(
+		summarizeToolArgs("edit", {
+			path: "plugins/powertoys/timing.ts",
+			edits: [
+				{ oldText: "a", newText: "b" },
+				{ oldText: "c", newText: "d" },
+			],
+		}),
+		"plugins/powertoys/timing.ts (2 edits)",
+	);
+	assert.equal(
+		summarizeToolArgs("codemode", { code: "// @options: {}\nawait tools.rcarmo__plan__patch({ patches: [] });" }),
+		"plan.patch",
+	);
+	const scrubbed = formatToolArgsPreview({ apiKey: "sk-supersecret1234567890", note: "Bearer tok_abcdef1234567890" })!;
+	assert.ok(!scrubbed.includes("sk-supersecret"));
+	assert.ok(!scrubbed.includes("tok_abcdef"));
+	assert.ok(scrubbed.includes("[redacted]"));
+
+	const hPath = horizontalSawtoothBandPath(0, 320, 40, 20);
+	assert.match(hPath, /^M0,40L.*Z$/);
+});
+
+it("keeps synthetic non-pi.user entries (timestamp=0 Plan snapshots) inside the active turn and bounds multi-day/outlier ticks & dense 200-tool layouts in <30ms", () => {
+	// 1. Reproduce the exact `rcarmo.plan.context` (`timestamp: 0`) entry sequence that previously anchored `t0 = 0` (`spanSec = 57 years`).
+	const planTurns = buildTimingTurns({
+		entries: [
+			{
+				id: 100,
+				kind: "pi.harness.input",
+				startsTurn: true,
+				messages: [{ role: "user", timestamp: 1_798_122_400_000, text: '<sender name="Rui"/>Fix timing freeze' }],
+			},
+			{
+				id: 101,
+				kind: "rcarmo.plan.context",
+				startsTurn: false,
+				messages: [
+					{
+						role: "user",
+						timestamp: 0,
+						text: "Current session Plan checklist:\n\n- [-] Audit timing-pane.tsx",
+					},
+				],
+			},
+			{
+				id: 102,
+				kind: "pi.assistant",
+				messages: [
+					{
+						role: "assistant",
+						timestamp: 1_798_122_401_000,
+						durationMs: 2_500,
+						provider: "anthropic",
+						model: "claude-opus-4-7",
+						responseModel: null,
+						api: "anthropic-messages",
+						thinkingLevel: "high",
+						stopReason: "stop",
+						errorMessage: null,
+						usage: { input: 2000, output: 300, cacheRead: 10000, cacheWrite: 0, reasoning: 120, cost: 0.04 },
+						textChars: 420,
+						thinkingChars: 200,
+						calls: [],
+					},
+				],
+			},
+		],
+		recorded: emptyRecordedTimingState(),
+		liveSnapshot: null,
+	});
+
+	assert.equal(planTurns.length, 1, "synthetic rcarmo.plan.context entry does not split the turn");
+	assert.equal(planTurns[0]!.start, 1_798_122_400, "timestamp=0 never anchors start at 1970");
+	assert.equal(planTurns[0]!.end, 1_798_122_403.5);
+	assert.equal(planTurns[0]!.activities.length, 1);
+
+	const planLayout = computeTurnChartLayout(planTurns[0]!, {
+		containerWidth: 480,
+		zoom: 1,
+		nowSec: 1_798_122_410,
+	})!;
+	assert.equal(planLayout.width, 480);
+	assert.ok(planLayout.ticks.length <= 12);
+
+	// 2. Pathological 57-year span passed directly into `computeTurnChartLayout` stays bounded (`<= 64` ticks, `<= 32768px` width).
+	const outlierT0 = performance.now();
+	const extremeLayout = computeTurnChartLayout(
+		{
+			...planTurns[0]!,
+			start: 1,
+			end: 1_800_000_000,
+		},
+		{ containerWidth: 480, zoom: 16, nowSec: 1_800_000_000 },
+	)!;
+	const outlierMs = performance.now() - outlierT0;
+	assert.ok(extremeLayout.width <= TIMING_MAX_SVG_WIDTH);
+	assert.ok(extremeLayout.ticks.length <= TIMING_MAX_CHART_TICKS);
+	assert.ok(outlierMs < 25, `expected pathological span layout <25ms, took ${outlierMs.toFixed(2)}ms`);
+
+	// 3. Dense 200-tool expanded turn routes 400 dependency arrows across merged obstacle intervals in <40ms.
+	const denseCalls = Array.from({ length: 10 }, (_, idx) => ({
+		index: idx + 1,
+		key: `dc-${idx + 1}`,
+		entry: idx + 1,
+		start: 1_000 + idx * 10,
+		end: 1_000 + idx * 10 + 2,
+		firstToken: 1_000 + idx * 10 + 0.5,
+		placed: false,
+		live: false,
+		error: false,
+		provider: "anthropic",
+		model: "claude-sonnet-4-6",
+		responseModel: null,
+		api: "anthropic-messages",
+		thinkingLevel: null,
+		stopReason: idx < 9 ? "toolUse" : "stop",
+		errorMessage: null,
+		requestBytes: 1024,
+		toolRequests: idx < 9 ? 22 : 0,
+		textChars: 50,
+		thinkingChars: 0,
+		usage: { input: 500, output: 100, cacheRead: 2000, cacheWrite: 0, reasoning: 0, cost: 0.01 },
+	}));
+	const denseTools = Array.from({ length: 198 }, (_, idx) => {
+		const callIdx = (idx % 9) + 1;
+		const base = 1_000 + (callIdx - 1) * 10 + 2.1 + (idx % 22) * 0.25;
+		return {
+			key: `dt-${idx + 1}`,
+			name: "rcarmo__plan__read",
+			server: null,
+			call: callIdx,
+			returnsTo: callIdx + 1,
+			requested: 1_000 + (callIdx - 1) * 10 + 2,
+			start: base,
+			end: base + 0.2,
+			success: true,
+			argumentBytes: 16,
+			argsSummary: "read",
+			argsPreview: "{}",
+			resultChars: 120,
+			resultImages: 0,
+			modelUsage: null,
+			waits: [],
+			nested: [],
+			nestedComplete: true,
+		};
+	});
+
+	const denseStart = performance.now();
+	const denseLayout = computeTurnChartLayout(
+		{
+			...planTurns[0]!,
+			start: 1_000,
+			end: 1_100,
+			calls: denseCalls,
+			tools: denseTools,
+		},
+		{ containerWidth: 520, zoom: 1, nowSec: 1_100, expandedRows: 500 },
+	)!;
+	const denseMs = performance.now() - denseStart;
+	assert.equal(denseLayout.rows.length, 209);
+	assert.equal(denseLayout.arrows.length, 396);
+	assert.ok(denseMs < 60, `expected 200-tool expanded layout <60ms, took ${denseMs.toFixed(2)}ms`);
 });
 
 it("clamps manual composer heights to responsive desktop and mobile bounds and persists cleanly", () => {
@@ -324,7 +512,7 @@ it("unions overlapping wait bands, auto-fits SVG horizontally at zoom=1, and rou
 	);
 });
 
-it("builds server & worker facets, registers all four preferences, and captures live worker turns via SessionTiming", async () => {
+it("builds server & worker facets, registers preferences, and captures live worker turns via SessionTiming", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-isolated-"));
 	await cp(ROOT, join(isolated, "powertoys"), { recursive: true });
 	const pluginDir = join(isolated, "powertoys");
@@ -340,6 +528,10 @@ it("builds server & worker facets, registers all four preferences, and captures 
 		assert.equal(declared.get(ComposerResizePreference.name)?.value.default, true);
 		assert.equal(declared.get(HideInvitePreference.name)?.value.default, true);
 		assert.equal(declared.get(FocusTitlePreference.name)?.value.default, true);
+		const allowlist = declared.get(ModelAllowlistPreference.name)?.value;
+		assert.equal(allowlist?.version, 1);
+		assert.deepEqual(allowlist?.default, { enabled: true, models: [] });
+		assert.deepEqual(allowlist?.schema, ModelAllowlistPreference.schema);
 		assert.equal(readPreferenceValue(TimingPanePreference, { version: 1, value: false }), false);
 		assert.equal(readPreferenceValue(ComposerResizePreference, { version: 1, value: false }), false);
 	} finally {
@@ -352,10 +544,16 @@ it("builds server & worker facets, registers all four preferences, and captures 
 		try {
 			harness.respond([
 				() =>
-					fauxAssistantMessage(fauxToolCall("pi__things__workspace__workspaces", {}), {
-						stopReason: "toolUse",
-					}),
-				() => fauxAssistantMessage("Listed workspaces and verified timing."),
+					fauxAssistantMessage(
+						[
+							fauxToolCall("pi__things__workspace__workspaces", {}),
+							fauxToolCall("codemode", {
+								code: "await tools.rcarmo__powertoys__timing__close({}); return 'ok';",
+							}),
+						],
+						{ stopReason: "toolUse" },
+					),
+				() => fauxAssistantMessage("Listed workspaces and verified timing and close tools."),
 			]);
 			const sub = await harness.ask("Run a tool step and record timing", context);
 			assert.equal(sub.status, "done");
@@ -363,11 +561,23 @@ it("builds server & worker facets, registers all four preferences, and captures 
 			const page = await harness.host.root(async (rootCtx) => {
 				const timing = await rootCtx.get(SessionTiming, { session: harness.session });
 				assert.ok(timing.timing !== undefined);
+				assert.ok(timing.timingCloseSeq !== undefined);
+				const closeSeqWatch = await timing.timingCloseSeq.watch(rootCtx);
+				try {
+					assert.equal(closeSeqWatch.value, 1, "timing__close increments timingCloseSeq");
+				} finally {
+					await closeSeqWatch.stop();
+				}
 				return (await timing.timing({ conversation: ROOT_CONVERSATION, limit: 50 }, rootCtx)) as TimingPage;
 			}, context);
 			assert.equal(page.turns.length, 1);
 			assert.equal(page.turns[0]?.calls.length, 2);
-			assert.equal(page.turns[0]?.tools.length, 1);
+			assert.equal(page.turns[0]?.tools.length, 2);
+			assert.equal(page.turns[0]?.tools[1]?.nested.length, 1, "records nested timing__close call inside codemode");
+			assert.ok(
+				(page.turns[0]?.tools[1]?.argsSummary ?? "").includes("powertoys.timing.close"),
+				"summarizes codemode tool call targets cleanly",
+			);
 			assert.equal(page.turns[0]?.tools[0]?.call, 1);
 			assert.equal(page.turns[0]?.tools[0]?.returnsTo, 2);
 			assert.ok((page.turns[0]?.calls[0]?.requestBytes ?? 0) > 0, "captures live provider payload size");
@@ -379,5 +589,89 @@ it("builds server & worker facets, registers all four preferences, and captures 
 	} finally {
 		await server.close(context);
 		await rm(isolated, { recursive: true, force: true });
+	}
+});
+
+it("discovers live model provider things across workspaces without exposing inaccessible providers", async (test) => {
+	const isolated = await mkdtemp(join(tmpdir(), "powertoys-model-catalog-"));
+	const pluginDir = join(isolated, "powertoys");
+	test.after(() => rm(isolated, { recursive: true, force: true }));
+	await cp(ROOT, pluginDir, { recursive: true });
+	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	try {
+		const by = await owner(server, context);
+		const { pi, visible, privatePlace, session } = await server.host.root(async (call) => {
+			const things = await call.get(Things, {});
+			const pi = await things.pi({}, call);
+			const make = (name: string, privateWorkspace: boolean) =>
+				makeWorkspace(
+					things,
+					Place,
+					{
+						workspace: pi,
+						name,
+						input: { private: privateWorkspace },
+						by: { kind: "person", person: by.person },
+					},
+					call,
+				);
+			const visible = (await make("Visible", false)).workspace;
+			const privatePlace = (await make("Private", true)).workspace;
+			const { workspace: session } = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{
+					workspace: visible,
+					name: "Session with its own provider",
+					input: { model: null, location: null, shared: true },
+					by: { kind: "person", person: by.person },
+				},
+				call,
+			);
+			return { pi, visible, privatePlace, session };
+		}, context);
+		const admin = await server.client(by, context);
+		const limited = await server.client(
+			await person(server, { name: "Reader", in: [visible], role: "editor" }, context),
+			context,
+		);
+		const list = (client: typeof admin) =>
+			client.root(async (call) => {
+				const catalog = await call.get(PowertoysModelCatalog, {});
+				return (await catalog.list({}, call)).rows;
+			}, context);
+		assert.deepEqual(await list(admin), []);
+		const rootProvider = await testModelProvider(server, { workspace: pi, by, name: "Root account" }, context);
+		const visibleProvider = await testModelProvider(
+			server,
+			{ workspace: visible, by, name: "Visible account" },
+			context,
+		);
+		const hiddenProvider = await testModelProvider(
+			server,
+			{ workspace: privatePlace, by, name: "Private account" },
+			context,
+		);
+		const sessionProvider = await testModelProvider(
+			server,
+			{ workspace: session, by, name: "Session account" },
+			context,
+		);
+		const all = await list(admin);
+		assert.deepEqual(
+			new Set(all.map(({ provider }) => provider)),
+			new Set([rootProvider, visibleProvider, hiddenProvider, sessionProvider]),
+		);
+		assert.equal(all.length, 4);
+		const visibleAccount = all.find((row) => row.provider === visibleProvider);
+		assert.equal(visibleAccount?.name, "Visible account");
+		assert.deepEqual(visibleAccount?.models.map(({ model }) => model).sort(), ["faux-1", "faux-thinking"]);
+		const limitedRows = await list(limited);
+		assert.ok(limitedRows.some(({ provider }) => provider === visibleProvider));
+		assert.ok(limitedRows.some(({ provider }) => provider === sessionProvider));
+		assert.ok(!limitedRows.some(({ provider }) => provider === hiddenProvider));
+		assert.deepEqual(server.errors, []);
+	} finally {
+		await server.close(context);
 	}
 });

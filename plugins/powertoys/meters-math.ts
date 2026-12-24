@@ -1,8 +1,14 @@
 // Pure sparkline geometry, unit formatting, and meter row resolution for `rcarmo.powertoys` system meters.
 
-import type { GpuDeviceSnapshot, SystemMetricsSnapshot } from "./contract.ts";
+import type {
+	GpuDeviceSnapshot,
+	IoMetricsSnapshot,
+	MeterSeverity as SeverityAlias,
+	SystemMetricsSnapshot,
+} from "./contract.ts";
 
 export type MeterSeverity = "normal" | "warning" | "critical";
+void (0 as unknown as SeverityAlias);
 
 export interface ResolvedMeterRow {
 	readonly id: string;
@@ -19,6 +25,8 @@ export interface ResolvedMeterRow {
 export const SPARKLINE_WIDTH = 56;
 export const SPARKLINE_HEIGHT = 14;
 export const MAX_METER_SAMPLES = 30;
+/** Minimum dynamic sparkline ceiling (`64 KiB/s`) so idle trickles stay calm near the baseline. */
+export const MIN_IO_SPARKLINE_BYTES_PER_SEC = 64 * 1024;
 
 export function sanitizeFiniteSeries(
 	input: readonly (number | null | undefined)[],
@@ -75,7 +83,7 @@ export function buildSparklinePath(
 		.join(" ");
 }
 
-/** Builds a segmented sparkline path preserving `null` gaps (such as missed CPU/GPU ticks). */
+/** Builds a segmented sparkline path preserving `null` gaps (such as missed CPU/GPU/I/O ticks). */
 export function buildNullableSparklinePath(
 	series: readonly (number | null)[],
 	width = SPARKLINE_WIDTH,
@@ -152,6 +160,26 @@ export function formatBytesCompact(bytesInput: number | null | undefined): strin
 	return `${scaled.toFixed(digits)}${units[idx]}`;
 }
 
+export function formatRateCompact(bytesPerSecInput: number | null | undefined): string {
+	if (bytesPerSecInput === null || bytesPerSecInput === undefined || !Number.isFinite(bytesPerSecInput)) {
+		return "—";
+	}
+	return `${formatBytesCompact(Math.max(0, bytesPerSecInput))}/s`;
+}
+
+export function formatDurationCompact(secondsInput: number | null | undefined): string {
+	const total = Math.max(0, Math.floor(Number(secondsInput) || 0));
+	if (total < 60) return `${total}s`;
+	const mins = Math.floor(total / 60);
+	if (mins < 60) return `${mins}m`;
+	const hours = Math.floor(mins / 60);
+	const remMins = mins % 60;
+	if (hours < 24) return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+	const days = Math.floor(hours / 24);
+	const remHours = hours % 24;
+	return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
 export function formatPercentCompact(percent: number | null | undefined): string {
 	if (typeof percent !== "number" || !Number.isFinite(percent)) return "—";
 	return `${Math.round(Math.max(0, Math.min(100, percent)))}%`;
@@ -162,6 +190,11 @@ export function classifyUsageSeverity(percent: number | null | undefined, warnAt
 	if (percent >= critAt) return "critical";
 	if (percent >= warnAt) return "warning";
 	return "normal";
+}
+
+function maxSeverity(a: MeterSeverity, b: MeterSeverity): MeterSeverity {
+	const rank: Record<MeterSeverity, number> = { normal: 0, warning: 1, critical: 2 };
+	return rank[a] >= rank[b] ? a : b;
 }
 
 export function resolveCurrentRssBytes(snapshot: SystemMetricsSnapshot): number {
@@ -210,6 +243,80 @@ function formatGpuSubtitle(gpu: GpuDeviceSnapshot): string {
 		);
 	}
 	return parts.join(" · ");
+}
+
+function buildIoMeterRow(snapshot: SystemMetricsSnapshot, io: IoMetricsSnapshot): ResolvedMeterRow | null {
+	if (io.source === null && snapshot.ioPressureSomePercent === null) return null;
+
+	const rateValid = sanitizeFiniteSeries(io.totalBytesPerSecSeries);
+	const ratePadded =
+		io.totalBytesPerSecSeries.length === 1 ? [null, ...io.totalBytesPerSecSeries] : io.totalBytesPerSecSeries;
+	const peakRate = rateValid.length > 0 ? Math.max(...rateValid) : 0;
+	const rateMax = Math.max(MIN_IO_SPARKLINE_BYTES_PER_SEC, peakRate);
+
+	const psiVal = snapshot.ioPsi?.windowStallPercent ?? snapshot.ioPressureSomePercent;
+	const psiSeverity = classifyUsageSeverity(psiVal, 15, 40);
+	const busySeverity = classifyUsageSeverity(io.busyPercent, 80, 95);
+	const severity = maxSeverity(psiSeverity, busySeverity);
+
+	const subtitleParts: string[] = [];
+	if (io.readBytesPerSec !== null && io.writeBytesPerSec !== null) {
+		subtitleParts.push(
+			`Read ${formatRateCompact(io.readBytesPerSec)} · Write ${formatRateCompact(io.writeBytesPerSec)}`,
+		);
+	} else if (io.source !== null) {
+		subtitleParts.push("Sampling I/O throughput…");
+	}
+	if (io.readIops !== null || io.writeIops !== null) {
+		const iops = Math.round((io.readIops ?? 0) + (io.writeIops ?? 0));
+		subtitleParts.push(`${iops} IOPS`);
+	}
+	if (io.busyPercent !== null) {
+		subtitleParts.push(`${io.busyPercent.toFixed(1)}% busy`);
+	}
+	if (typeof snapshot.ioPressureSomePercent === "number" && snapshot.ioPressureSomePercent > 0) {
+		const fullPart =
+			typeof snapshot.ioPressureFullPercent === "number" && snapshot.ioPressureFullPercent > 0
+				? `, ${snapshot.ioPressureFullPercent.toFixed(1)}% blocked`
+				: "";
+		subtitleParts.push(`stall ${snapshot.ioPressureSomePercent.toFixed(1)}% partial${fullPart}`);
+	}
+
+	const busyClamped = clampPercentSeries(io.busySeries);
+	const psiClamped = clampPercentSeries(snapshot.ioPressureSomeSeries);
+	const maxBusy = busyClamped.length > 0 ? Math.max(...busyClamped) : 0;
+	const maxPsi = psiClamped.length > 0 ? Math.max(...psiClamped) : 0;
+	const secondarySeries = maxPsi > 0 ? psiClamped : maxBusy > 0 ? busyClamped : [];
+
+	const value =
+		io.totalBytesPerSec !== null
+			? formatRateCompact(io.totalBytesPerSec)
+			: io.busyPercent !== null
+				? formatPercentCompact(io.busyPercent)
+				: typeof snapshot.ioPressureSomePercent === "number" && io.source === null
+					? `${snapshot.ioPressureSomePercent < 10 ? snapshot.ioPressureSomePercent.toFixed(1) : Math.round(snapshot.ioPressureSomePercent)}%`
+					: "—";
+
+	return {
+		id: "io",
+		kind: "io",
+		label: "I/O",
+		value,
+		subtitle: subtitleParts.join(" · ") || "Storage & process I/O",
+		severity,
+		strokePath: buildNullableSparklinePath(ratePadded, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, {
+			min: 0,
+			max: rateMax,
+		}),
+		areaPath:
+			rateValid.length >= 2
+				? buildSparklineAreaPath(rateValid, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: rateMax })
+				: "",
+		secondaryDashedPath:
+			secondarySeries.length > 0
+				? buildSparklinePath(secondarySeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 })
+				: undefined,
+	};
 }
 
 export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonly ResolvedMeterRow[] {
@@ -273,27 +380,32 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 		});
 	}
 
-	// 4. Linux I/O Pressure (`I/O` PSI avg10)
-	if (typeof snapshot.ioPressureSomePercent === "number" && snapshot.ioPressureSomeSeries.length > 0) {
+	// 4. Storage & Process I/O (topology-resolved throughput/IOPS/busy + PSI fallback)
+	if (snapshot.io !== undefined) {
+		const ioRow = buildIoMeterRow(snapshot, snapshot.io);
+		if (ioRow) rows.push(ioRow);
+	} else if (typeof snapshot.ioPressureSomePercent === "number" && snapshot.ioPressureSomeSeries.length > 0) {
 		const someSeries = clampPercentSeries(snapshot.ioPressureSomeSeries);
 		const fullSeries = clampPercentSeries(snapshot.ioPressureFullSeries);
 		const someVal = snapshot.ioPressureSomePercent;
+		const peakPsi = Math.max(10, ...someSeries, ...fullSeries);
+		const psiCeil = Math.min(100, peakPsi);
 		rows.push({
 			id: "io",
 			kind: "io",
 			label: "I/O",
 			value: `${someVal < 10 ? someVal.toFixed(1) : Math.round(someVal)}%`,
-			subtitle: `Linux PSI (10s stall): some ${someVal.toFixed(2)}%${
+			subtitle: `I/O stall (10s PSI): ${someVal.toFixed(2)}% partial (≥1 task waiting)${
 				typeof snapshot.ioPressureFullPercent === "number"
-					? `, full ${snapshot.ioPressureFullPercent.toFixed(2)}%`
+					? ` · ${snapshot.ioPressureFullPercent.toFixed(2)}% blocked (all tasks stalled)`
 					: ""
 			}`,
 			severity: classifyUsageSeverity(someVal, 15, 40),
-			strokePath: buildSparklinePath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-			areaPath: buildSparklineAreaPath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
+			strokePath: buildSparklinePath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil }),
+			areaPath: buildSparklineAreaPath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil }),
 			secondaryDashedPath:
 				fullSeries.length > 0
-					? buildSparklinePath(fullSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 })
+					? buildSparklinePath(fullSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil })
 					: undefined,
 		});
 	}

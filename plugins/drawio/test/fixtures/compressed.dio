@@ -1,0 +1,6 @@
+<mxfile><diagram id="a" name="Compressed">vVPRTsQgEPyafUcaP8BU75588gs4mLQYrjRbrt79vQH2tLXxjDEx4YGdZXZ3BqCmPZ73bMb+OToEap6oaTnGlHfqgbTKKx9qEQJp5R01j6QzrknvKmGTvStZNRrGkDaEW3Vt8JlS6LMJJ1S4XcLghPO3jQokY+0Rj0h8Ia2EIHOoyzp88y71wr9iPXzXS9F7wcxU4+6j8KcLpHciZ60xHl5h00LjBJ7BtWAwh2x7hl/As7eouMNk2Y/Jx6FmQ7QmLKSJb38z47/cKKH48NMDiMMAW3SXHnAdbsvTaoonttg+oGS4Q/pq+tYORjDJz+s+v7nqgly/jaRXv+od</diagram><diagram id="b" name="Second"><mxGraphModel><root>
+  <mxCell id="0"/><mxCell id="1" parent="0"/>
+  <mxCell id="client" value="Client" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="50" as="geometry"/></mxCell>
+  <object id="server" label="Service" description="local"><mxCell vertex="1" parent="1"><mxGeometry x="220" y="20" width="120" height="50" as="geometry"/></mxCell></object>
+  <mxCell id="connection" edge="1" parent="1" source="client" target="server"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>

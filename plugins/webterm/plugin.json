@@ -1,0 +1,19 @@
+{
+	"$schema": "https://pi.roam/schemas/plugin-manifest-v1.json",
+	"name": "rcarmo.webterm",
+	"version": "0.1.1",
+	"title": "Webterm",
+	"description": "Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export.",
+	"icon": "terminal",
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.environments",
+		"pi.harness",
+		"pi.preferences",
+		"pi.sessions",
+		"pi.transcript"
+	],
+	"default": "off"
+}

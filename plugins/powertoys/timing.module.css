@@ -140,13 +140,21 @@
 	position: relative;
 	flex: 1;
 	min-block-size: 0;
-	overflow: auto;
+	overflow-x: hidden;
+	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding: 12px 14px 20px;
+	scroll-padding-block-start: 72px;
+	padding: 0 14px 20px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.scroll {
+		scroll-behavior: smooth;
+	}
 }
 
 .centerNote {
-	margin: 0 0 10px;
+	margin: 10px 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.76rem;
@@ -156,6 +164,7 @@
 .olderWrap {
 	display: flex;
 	justify-content: center;
+	padding-block-start: 10px;
 	margin-block-end: 10px;
 }
 
@@ -163,6 +172,35 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+	padding-block-start: 10px;
+}
+
+.jumpLatestWrap {
+	position: sticky;
+	inset-block-end: 4px;
+	z-index: 6;
+	display: flex;
+	justify-content: flex-end;
+	margin-block-start: 8px;
+	pointer-events: none;
+}
+
+.jumpLatestBtn {
+	pointer-events: auto;
+	padding: 4px 10px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--semantic-color-background-surface) 92%, var(--semantic-color-text-primary) 8%);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.74rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.jumpLatestBtn:hover {
+	background: var(--semantic-color-background-fill-secondary);
 }
 
 .idleGap {
@@ -180,24 +218,38 @@
 }
 
 .turnCard {
+	--timing-head-sticky-offset: 44px;
 	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium, 8px);
 	background: var(--semantic-color-background-surface);
-	overflow: hidden;
 }
 
 .turnHeadBar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 5;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+	min-block-size: var(--timing-head-sticky-offset);
+	box-sizing: border-box;
 	padding: 6px 10px;
+	border-start-start-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+	border-start-end-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
 	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
 	background: color-mix(in oklch, var(--semantic-color-background-surface) 93%, var(--semantic-color-text-primary) 7%);
 }
 
+.turnCard[data-collapsed="true"] {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 48px;
+}
+
 .turnCard[data-collapsed="true"] .turnHeadBar {
 	border-block-end: none;
+	border-end-start-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+	border-end-end-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
 }
 
 .turnHead {
@@ -258,14 +310,24 @@
 }
 
 .turnBody {
+	position: relative;
 	display: grid;
 	grid-template-columns: minmax(156px, min(236px, 38%)) minmax(0, 1fr);
 }
 
-.labels {
-	border-inline-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	font-size: 0.78rem;
-	min-inline-size: 0;
+.stickyAxisOverlay {
+	grid-column: 1 / -1;
+	position: sticky;
+	inset-block-start: var(--timing-head-sticky-offset);
+	z-index: 4;
+	display: grid;
+	grid-template-columns: minmax(156px, min(236px, 38%)) minmax(0, 1fr);
+	block-size: 24px;
+	margin-block-end: -24px;
+	background: color-mix(in oklch, var(--semantic-color-background-surface) 96%, var(--semantic-color-text-primary) 4%);
+	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 80%, transparent);
+	pointer-events: none;
 }
 
 .labelHeader {
@@ -279,6 +341,25 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+
+.stickyAxisOverlay .labelHeader {
+	border-inline-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+}
+
+.axisRulerWrap {
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.labels {
+	border-inline-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	font-size: 0.78rem;
+	min-inline-size: 0;
+}
+
+.labelHeaderSpacer {
+	block-size: 24px;
 }
 
 .labelRow {
@@ -314,6 +395,54 @@
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+	color: var(--semantic-color-text-primary);
+}
+
+.rowNameWithArgs {
+	flex: 0 1 auto;
+	max-inline-size: 56%;
+}
+
+.rowArgHint {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
+	font-size: 0.68rem;
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.88;
+}
+
+.elisionLabelRow {
+	cursor: pointer;
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 10%, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.72rem;
+}
+
+.elisionLabelRow:hover,
+.elisionLabelRow:focus-visible {
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 18%, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-primary);
+}
+
+.elisionLabelText {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.elisionPill {
+	flex-shrink: 0;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 18%, var(--semantic-color-background-surface));
+	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
+	font-size: 0.66rem;
+	font-weight: 600;
 	color: var(--semantic-color-text-primary);
 }
 
@@ -405,6 +534,28 @@
 	stroke: color-mix(in oklch, var(--semantic-color-text-secondary) 44%, var(--semantic-color-background-surface));
 	stroke-width: 1;
 	opacity: 0.82;
+}
+
+.elisionBandGroup {
+	cursor: pointer;
+}
+
+.elisionBandGroup:focus {
+	outline: none;
+}
+
+.elisionBandPath {
+	fill: color-mix(in oklch, var(--semantic-color-text-secondary) 20%, var(--semantic-color-background-surface));
+	stroke: color-mix(in oklch, var(--semantic-color-text-secondary) 44%, var(--semantic-color-background-surface));
+	stroke-width: 1;
+	opacity: 0.9;
+}
+
+.elisionBandGroup:hover .elisionBandPath,
+.elisionBandGroup:focus-visible .elisionBandPath {
+	fill: color-mix(in oklch, var(--semantic-color-text-secondary) 30%, var(--semantic-color-background-surface));
+	stroke: var(--semantic-color-text-primary);
+	stroke-width: 1.2;
 }
 
 .bandText {
@@ -509,6 +660,8 @@
 
 .tooltip {
 	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
 	z-index: 1200;
 	max-inline-size: min(410px, calc(100vw - 16px));
 	padding: 8px 10px;
@@ -519,6 +672,7 @@
 	box-shadow: var(--semantic-shadow-popup);
 	font-size: 0.77rem;
 	pointer-events: none;
+	will-change: transform;
 }
 
 .tipTitle {

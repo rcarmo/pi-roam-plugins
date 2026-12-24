@@ -94,6 +94,7 @@ it("executes rcarmo__goals Code Mode tools end-to-end in an isolated session wor
 									status: "complete"
 								});
 								await tools.rcarmo__goals__pane__open({});
+								await tools.rcarmo__goals__pane__close({});
 								return { initialStatus: set.status, finalStatus: cp.status, checkpoints: cp.checkpoints.length };
 							`,
 						}),

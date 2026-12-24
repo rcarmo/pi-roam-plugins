@@ -1,0 +1,282 @@
+/*
+ * Layout, search bar, status badges, handoff banner, and touch keybar styles for `rcarmo.webterm`.
+ */
+
+.rcarmo-webterm-root {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	min-inline-size: 0;
+	container: ghostty-pane / inline-size;
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-webterm-work {
+	display: flex;
+	flex: 1 1 0;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.rcarmo-webterm-list {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	inline-size: clamp(8rem, 24%, 14rem);
+	border-inline-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	padding-inline: 4px;
+}
+
+.rcarmo-webterm-list-head {
+	display: flex;
+	justify-content: flex-end;
+	padding: 4px;
+}
+
+.rcarmo-webterm-tabs {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-block-size: 0;
+	overflow-y: auto;
+}
+
+.rcarmo-webterm-tab {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-inline-size: 0;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	text-align: start;
+}
+
+.rcarmo-webterm-tab > :first-child {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rcarmo-webterm-tab:hover,
+.rcarmo-webterm-tab[aria-current="true"] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-webterm-switcher {
+	display: none;
+	padding: 4px 8px;
+}
+
+.rcarmo-webterm-switcher select {
+	inline-size: 100%;
+	min-inline-size: 0;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	padding: 3px 6px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@container ghostty-pane (max-width: 430px) {
+	.rcarmo-webterm-list {
+		display: none;
+	}
+
+	.rcarmo-webterm-switcher {
+		display: block;
+	}
+}
+
+.rcarmo-webterm-bell {
+	font-size: 11px;
+	line-height: 1;
+}
+
+.rcarmo-webterm-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+	font-size: 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.rcarmo-webterm-btn[aria-pressed="true"] {
+	border-color: var(--semantic-color-accent-primary, currentColor);
+	background: color-mix(in oklch, var(--semantic-color-accent-primary, AccentColor) 14%, transparent);
+}
+
+.rcarmo-webterm-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.rcarmo-webterm-search-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 10px;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	flex-shrink: 0;
+}
+
+.rcarmo-webterm-search-input {
+	flex: 1 1 160px;
+	min-inline-size: 0;
+	padding: 4px 8px;
+	border-radius: 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+	font-size: 12.5px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.rcarmo-webterm-search-count {
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.rcarmo-webterm-paused-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 6px 12px;
+	border-block-end: 1px solid var(--semantic-color-border-warning, currentColor);
+	background: color-mix(
+		in oklch,
+		var(--semantic-color-text-warning, AccentColor) 12%,
+		var(--semantic-color-background-surface)
+	);
+	font-size: 12.5px;
+	flex-shrink: 0;
+}
+
+.rcarmo-webterm-body {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.rcarmo-webterm-body[data-drop-active="true"] {
+	outline: 2px dashed var(--semantic-color-accent-primary, AccentColor);
+	outline-offset: -3px;
+}
+
+.rcarmo-webterm-stage {
+	position: relative;
+	flex: 1 1 0;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+}
+
+.rcarmo-webterm-terminal {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.rcarmo-webterm-connecting {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rcarmo-webterm-notice,
+.rcarmo-webterm-status {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 4px 10px;
+}
+
+.rcarmo-webterm-location {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.rcarmo-webterm-status {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rcarmo-webterm-fallback-screen {
+	margin: 0;
+	padding: 12px;
+	font-size: 12.5px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.rcarmo-webterm-fallback-input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+	inline-size: 1px;
+	block-size: 1px;
+}
+
+.rcarmo-webterm-empty {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 24px;
+	text-align: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rcarmo-webterm-empty strong {
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-webterm-keybar {
+	display: none;
+	align-items: center;
+	gap: 4px;
+	padding: 5px 8px;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	overflow-x: auto;
+	flex-shrink: 0;
+}
+
+@media (any-pointer: coarse) {
+	.rcarmo-webterm-keybar {
+		display: flex;
+	}
+}

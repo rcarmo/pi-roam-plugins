@@ -1,0 +1,404 @@
+import "./drawio-view.css";
+import { BACKGROUND_CONTEXT, lastName } from "@earendil-works/pi-roam/v1";
+import { type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { FileViewerProps, ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	type DiagramSnapshot,
+	type DiagramTarget,
+	DrawioService,
+	diagramKind,
+	MAX_DIAGRAM_BYTES,
+	type SaveResult,
+} from "./contract.ts";
+import { messages } from "./messages.ts";
+import { filesTarget, framePort, frameToken, protocolObject, svgSaveData } from "./protocol.ts";
+
+const NO_READ = [] as const;
+const IMAGE_LIMIT = 8 * 1024 * 1024;
+type Client = Held<typeof DrawioService, typeof NO_READ>["plain"];
+type ReportStatus = (status: ViewerStatus) => void;
+function errorText(err: unknown) {
+	return err instanceof Error ? err.message : String(err);
+}
+
+export function DrawioFileViewer({ file, onStatus }: FileViewerProps) {
+	if (diagramKind(file.name) === undefined) return <SvgPreview file={file} reportStatus={onStatus} />;
+	return <FileDiagram file={file} onStatus={onStatus} />;
+}
+
+function FileDiagram({ file, onStatus }: { file: ViewedFile; onStatus: ReportStatus }) {
+	const [target, setTarget] = useState<DiagramTarget>();
+	const { t } = useMessages(messages);
+	useEffect(() => {
+		let active = true;
+		// Use the identity of this specific ViewedFile, even when two panes show the same path on different machines.
+		void file.url("once", BACKGROUND_CONTEXT).then(
+			(url) => {
+				if (!active) return;
+				const target = filesTarget(url, location.origin, file.path);
+				if (target) setTarget(target);
+				else onStatus({ kind: "failed", text: t("wrongFileLink") });
+			},
+			(err) => {
+				if (active) onStatus({ kind: "failed", text: errorText(err) });
+			},
+		);
+		return () => {
+			active = false;
+		};
+	}, [file, onStatus, t]);
+	return (
+		target && (
+			<DrawioEditor
+				target={target}
+				onStatus={onStatus}
+				fallback={diagramKind(file.name) === "svg" ? <SvgPreview file={file} /> : undefined}
+			/>
+		)
+	);
+}
+
+/** An SVG image context is inert: no scripts or linked external resources. Never inject markup into Pi Roam. */
+export function SvgPreview({ file, reportStatus }: { file: ViewedFile; reportStatus?: ReportStatus | undefined }) {
+	const [src, setSrc] = useState<string>();
+	const [failed, setFailed] = useState(false);
+	const { t } = useMessages(messages);
+	useEffect(() => {
+		const abort = new AbortController();
+		let objectUrl: string | undefined;
+		const fail = () => {
+			if (abort.signal.aborted) return;
+			setFailed(true);
+			reportStatus?.({ kind: "failed", text: t("previewFailed") });
+		};
+		void (async () => {
+			if (file.size > IMAGE_LIMIT) return fail();
+			const url = await file.url("once", BACKGROUND_CONTEXT);
+			if (abort.signal.aborted) return;
+			const response = await fetch(url, { signal: abort.signal });
+			if (!response.ok || !response.body) return fail();
+			const reader = response.body.getReader();
+			let bytes = 0;
+			const chunks: Uint8Array<ArrayBuffer>[] = [];
+			for (;;) {
+				const item = await reader.read();
+				if (item.done) break;
+				bytes += item.value.byteLength;
+				if (bytes > IMAGE_LIMIT) {
+					await reader.cancel();
+					return fail();
+				}
+				chunks.push(new Uint8Array(item.value));
+			}
+			if (abort.signal.aborted) return;
+			objectUrl = URL.createObjectURL(new Blob(chunks, { type: "image/svg+xml" }));
+			setSrc(objectUrl);
+		})().catch(fail);
+		return () => {
+			abort.abort();
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+		};
+	}, [file, reportStatus, t]);
+	if (failed)
+		return reportStatus ? null : (
+			<p className="drawio-note" role="alert">
+				{t("previewFailed")}
+			</p>
+		);
+	return (
+		src && (
+			<img
+				className="drawio-image"
+				alt={file.name}
+				src={src}
+				onLoad={() => reportStatus?.({ kind: "shown" })}
+				onError={() => {
+					setFailed(true);
+					reportStatus?.({ kind: "failed", text: t("previewFailed") });
+				}}
+			/>
+		)
+	);
+}
+
+export function DrawioEditor({
+	target,
+	onStatus,
+	fallback,
+}: {
+	target: DiagramTarget;
+	onStatus?: ReportStatus | undefined;
+	fallback?: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const held = useHeld(DrawioService, {}, NO_READ);
+	const client = held.kind === "ready" ? held.held.plain : undefined;
+	useEffect(() => {
+		if (!client && held.kind !== "loading") onStatus?.({ kind: "shown" });
+	}, [client, held.kind, onStatus]);
+	return client ? (
+		<OpenEditor
+			key={`${target.workspace}\0${target.machine}\0${target.path}`}
+			client={client}
+			target={target}
+			onStatus={onStatus}
+			fallback={fallback}
+		/>
+	) : held.kind === "loading" ? (
+		<output className="drawio-note">{t("loading")}</output>
+	) : (
+		<p className="drawio-note" role="alert">
+			{t("frameFailed")}
+		</p>
+	);
+}
+
+function OpenEditor({
+	client,
+	target,
+	onStatus,
+	fallback,
+}: {
+	client: Client;
+	target: DiagramTarget;
+	onStatus?: ReportStatus | undefined;
+	fallback?: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const [reload, setReload] = useState(0);
+	const [loaded, setLoaded] = useState<({ snapshot: DiagramSnapshot } | { error: string }) & { epoch: number }>();
+	const { machine, workspace, path } = target;
+	useEffect(() => {
+		let active = true;
+		onStatus?.({ kind: "shown" });
+		setLoaded(undefined);
+		void client.open({ machine, workspace, path }, BACKGROUND_CONTEXT).then(
+			(snapshot) => {
+				if (active) setLoaded({ snapshot, epoch: reload });
+			},
+			(err) => {
+				if (active) setLoaded({ error: errorText(err), epoch: reload });
+			},
+		);
+		return () => {
+			active = false;
+		};
+	}, [client, machine, workspace, path, onStatus, reload]);
+	if (!loaded || loaded.epoch !== reload) return <output className="drawio-note">{t("loading")}</output>;
+	if ("error" in loaded)
+		return (
+			<p className="drawio-note" role="alert">
+				{loaded.error}
+			</p>
+		);
+	const { snapshot } = loaded;
+	if (!snapshot.frame || !frameToken(snapshot.frame))
+		return (
+			<>
+				<p className="drawio-note" role="alert">
+					{snapshot.setupError ?? t("frameFailed")}
+				</p>
+				{fallback}
+			</>
+		);
+	return (
+		<DrawioFrame
+			key={snapshot.frame}
+			snapshot={snapshot}
+			path={path}
+			save={(content, expected) =>
+				client.save({ target: { machine, workspace, path }, content, expected }, BACKGROUND_CONTEXT)
+			}
+			onReload={() => {
+				setLoaded(undefined);
+				setReload((count) => count + 1);
+			}}
+		/>
+	);
+}
+
+type ViewState = "loading" | "ready" | "unsaved" | "saving" | "saved" | "conflict";
+
+export function DrawioFrame({
+	snapshot,
+	path,
+	save,
+	onReload,
+}: {
+	snapshot: DiagramSnapshot;
+	path: string;
+	save: (content: string, expected: string) => Promise<SaveResult>;
+	onReload: () => void;
+}) {
+	const ref = useRef<HTMLIFrameElement>(null);
+	const saveRef = useRef(save);
+	const requestSave = useRef<() => void>(undefined);
+	saveRef.current = save;
+	const { t } = useMessages(messages);
+	const [src, setSrc] = useState<string>();
+	const [status, setStatus] = useState<ViewState>("loading");
+	const [error, setError] = useState<string>();
+	useEffect(() => {
+		const frame = snapshot.frame;
+		const token = frame && frameToken(frame);
+		if (!frame || !token) return;
+		let port: MessagePort | undefined;
+		let revision = snapshot.revision;
+		let closed = false;
+		let initialized = false;
+		let loaded = false;
+		let conflict = false;
+		let saving = false;
+		let edits = 0;
+		let saveId = 0;
+		let exportPending: { id: number; timer: ReturnType<typeof setTimeout>; edits: number } | undefined;
+		const setupTimer = setTimeout(() => setError(t("frameFailed")), 20_000);
+		const send = (message: Record<string, unknown>) => port?.postMessage(JSON.stringify(message));
+		async function commit(content: string, savingAt: number) {
+			if (saving || conflict || closed) return;
+			saving = true;
+			setStatus("saving");
+			setError(undefined);
+			try {
+				const result = await saveRef.current(content, revision);
+				if (closed) return;
+				if (result.ok) {
+					revision = result.revision;
+					const dirty = savingAt !== edits;
+					setStatus(dirty ? "unsaved" : "saved");
+					send({ action: "status", modified: dirty });
+				} else {
+					conflict = true;
+					setStatus("conflict");
+					send({ action: "status", modified: true });
+				}
+			} catch (err) {
+				if (closed) return;
+				setError(`${t("saveFailed")} ${errorText(err)}`);
+				setStatus("unsaved");
+				send({ action: "status", modified: true });
+			} finally {
+				saving = false;
+			}
+		}
+		function received(event: MessageEvent) {
+			const msg = protocolObject(event.data);
+			if (!msg) return;
+			if (msg.event === "init" && !initialized) {
+				initialized = true;
+				send({ action: "load", xml: snapshot.xml, title: lastName(path), autosave: snapshot.writable ? 1 : 0 });
+				return;
+			}
+			if (msg.event === "load" && initialized && !loaded) {
+				loaded = true;
+				clearTimeout(setupTimer);
+				if (snapshot.writable) requestSave.current = () => send({ action: "invokeAction", actionName: "save" });
+				setError(undefined);
+				setStatus("ready");
+				return;
+			}
+			if (!loaded || !snapshot.writable || conflict) return;
+			if (msg.event === "autosave") {
+				edits++;
+				if (!saving && !exportPending) setStatus("unsaved");
+				return;
+			}
+			if (
+				msg.event === "save" &&
+				typeof msg.xml === "string" &&
+				msg.xml.length <= MAX_DIAGRAM_BYTES &&
+				!saving &&
+				!exportPending
+			) {
+				if (diagramKind(path) !== "svg") {
+					void commit(msg.xml, edits);
+					return;
+				}
+				const id = ++saveId;
+				setStatus("saving");
+				setError(undefined);
+				exportPending = {
+					id,
+					edits,
+					timer: setTimeout(() => {
+						exportPending = undefined;
+						setStatus("unsaved");
+						setError(t("exportFailed"));
+						send({ action: "status", modified: true });
+					}, 15_000),
+				};
+				send({ action: "export", format: "xmlsvg", asText: true, embedImages: false, piSaveId: id });
+				return;
+			}
+			if (exportPending) {
+				const svg = svgSaveData(msg, exportPending.id);
+				if (svg !== undefined) {
+					const requestedAt = exportPending.edits;
+					clearTimeout(exportPending.timer);
+					exportPending = undefined;
+					void commit(svg, requestedAt);
+				}
+			}
+		}
+		function bind(event: MessageEvent) {
+			if (port) return;
+			port = framePort(event, ref.current?.contentWindow ?? null, token!);
+			if (port) port.onmessage = received;
+		}
+		window.addEventListener("message", bind);
+		setSrc(frame);
+		return () => {
+			closed = true;
+			clearTimeout(setupTimer);
+			if (exportPending) clearTimeout(exportPending.timer);
+			window.removeEventListener("message", bind);
+			requestSave.current = undefined;
+			port?.close();
+		};
+	}, [snapshot, path, t]);
+	return (
+		<div className="drawio-view" data-drawio-status={status}>
+			{error && (
+				<p className="drawio-note" role="alert">
+					{error}
+				</p>
+			)}
+			{status === "conflict" && (
+				<p className="drawio-note" role="alert">
+					{t("conflict")}{" "}
+					<button type="button" onClick={onReload}>
+						{t("reload")}
+					</button>
+				</p>
+			)}
+			{!snapshot.writable && <p className="drawio-note">{t("readOnly")}</p>}
+			<div className="drawio-status">
+				{snapshot.writable && (
+					<button
+						className="drawio-save"
+						type="button"
+						disabled={status === "loading" || status === "saving" || status === "conflict"}
+						onClick={() => requestSave.current?.()}
+					>
+						{t("save")}
+					</button>
+				)}
+				<output className="drawio-note">
+					{status === "loading"
+						? t("loading")
+						: status === "saving"
+							? t("saving")
+							: status === "saved"
+								? t("saved")
+								: status === "unsaved"
+									? t("unsaved")
+									: null}
+				</output>
+			</div>
+			{src && (
+				<iframe ref={ref} title={t("drawio")} sandbox="allow-scripts" referrerPolicy="no-referrer" src={src} />
+			)}
+		</div>
+	);
+}

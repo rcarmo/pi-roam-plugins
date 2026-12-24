@@ -7,7 +7,14 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { NotifyAdmin, NotifyPanePreference, type NotifyPublicStatus } from "../contract.ts";
+import {
+	DEFAULT_NOTIFY_SUMMARIZER,
+	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
+	EMPTY_NOTIFY_SUMMARIZER_USAGE,
+	NotifyAdmin,
+	NotifyPanePreference,
+	type NotifyPublicStatus,
+} from "../contract.ts";
 import { notifyPaneRoute } from "../contract.web.ts";
 import notifyWeb, { NotifyIcon, NotifySidePane } from "../web.tsx";
 
@@ -15,6 +22,19 @@ const pi = ids.workspace("pi");
 const testSession = ids.session("notify-demo");
 const EMPTY_PIECE: readonly string[] = [];
 const NOOP = () => {};
+
+const BUILT_INS = [
+	"things",
+	"chrome",
+	"commands",
+	"preferences",
+	"providers",
+	"sessions",
+	"transcript",
+	"mentions",
+	"layout",
+	"coding",
+] as const;
 
 function StandaloneNotifyPane() {
 	const route = useHostedRoute(notifyPaneRoute, EMPTY_PIECE, NOOP);
@@ -53,8 +73,9 @@ afterEach(async () => {
 	}
 });
 
-it("renders NotifySidePane strictly as a read-only notification viewer with zero configuration forms", async () => {
+it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
 	const status: NotifyPublicStatus = {
+		piWorkspace: pi,
 		pushoverConfigured: true,
 		pushoverHint: "user ••••4321",
 		webhookConfigured: false,
@@ -62,17 +83,21 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 		stripMarkdown: true,
 		triggers: { onFailed: true, onNeedsYou: true, onCompleted: false },
 		quietHours: { enabled: false, start: "23:00", end: "07:00", timezone: "UTC" },
+		summarizer: DEFAULT_NOTIFY_SUMMARIZER,
+		summarizerUsage: { ...EMPTY_NOTIFY_SUMMARIZER_USAGE, calls: 1, totalTokens: 52 },
 		recentDeliveries: [
 			{
 				id: uuidv7(),
 				trigger: "failed",
 				priority: "high",
 				title: "Session failed (01a2a27a)",
-				message: "Build check exited with code 1.",
+				message: "## Build report\n\nBuild check exited with **code 1**.",
 				channels: ["pushover"],
 				status: "sent",
 				error: null,
 				timestampMs: Date.parse("2026-12-24T08:15:00Z"),
+				summarized: true,
+				summarizerTokens: 52,
 			},
 		],
 	};
@@ -99,6 +124,9 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
 									},
+									clearDeliveries: async () => {
+										throw new Error("viewer pane must never call clearDeliveries");
+									},
 									sendTest: async () => {
 										throw new Error("viewer pane must never call sendTest");
 									},
@@ -109,17 +137,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
 			address: "/",
 		},
@@ -133,7 +151,21 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 			"1 notification · 1 channel active",
 		);
 		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Session failed/);
-		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Build check exited/);
+		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /summarized \(52 tok\)/);
+	});
+
+	// Default mode renders compact Markdown with downsized heading (`h4` for `## Build report`).
+	const mdHeading = document.querySelector<HTMLElement>('[data-notify-body="markdown"] [data-notify-md-heading="2"]');
+	assert.ok(mdHeading !== null);
+	assert.equal(mdHeading.tagName.toLowerCase(), "h4");
+	assert.equal(mdHeading.textContent, "Build report");
+
+	// Clicking the small Plaintext toggle switches to literal unrendered Markdown text.
+	await page.user.click(document.querySelector<HTMLButtonElement>('[data-notify-format="plain"]')!);
+	await waitFor(() => {
+		const plain = document.querySelector<HTMLElement>('[data-notify-body="plain"]');
+		assert.ok(plain !== null);
+		assert.match(plain.textContent ?? "", /## Build report/);
 	});
 
 	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.
@@ -141,15 +173,16 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 	assert.equal(paneRoot.querySelectorAll("form").length, 0);
 	assert.equal(paneRoot.querySelectorAll("input").length, 0);
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
-	assert.equal(paneRoot.querySelector("[data-notify-test]"), null);
+	assert.ok(paneRoot.querySelector("[data-notify-test]") === null);
 	assert.ok(paneRoot.querySelector("[data-notify-open-settings] button") !== null);
 	assert.ok(paneRoot.querySelector("[data-notify-refresh] button") !== null);
 
 	assert.deepEqual(page.errors, []);
 });
 
-it("configures Pushover, Markdown stripping, quiet hours, and Test Notification inside Your preferences -> Notify", async () => {
+it("configures Pushover, Summarizer (default off + prompt editor), Markdown stripping, quiet hours, and log clearing in Preferences", async () => {
 	let currentStatus: NotifyPublicStatus = {
+		piWorkspace: pi,
 		pushoverConfigured: false,
 		pushoverHint: null,
 		webhookConfigured: false,
@@ -157,6 +190,8 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 		stripMarkdown: false,
 		triggers: { onFailed: true, onNeedsYou: true, onCompleted: false },
 		quietHours: { enabled: false, start: "23:00", end: "07:00", timezone: "UTC" },
+		summarizer: DEFAULT_NOTIFY_SUMMARIZER,
+		summarizerUsage: EMPTY_NOTIFY_SUMMARIZER_USAGE,
 		recentDeliveries: [],
 	};
 
@@ -195,6 +230,13 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 										if (input.quietHours) {
 											currentStatus = { ...currentStatus, quietHours: input.quietHours };
 										}
+										if (input.summarizer) {
+											currentStatus = { ...currentStatus, summarizer: input.summarizer };
+										}
+										return currentStatus;
+									},
+									clearDeliveries: async () => {
+										currentStatus = { ...currentStatus, recentDeliveries: [] };
 										return currentStatus;
 									},
 									sendTest: async () => {
@@ -222,17 +264,7 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
 			address: "/?modal=pi.chrome.me/notify",
 		},
@@ -242,11 +274,35 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "0 channels sealed");
+		assert.equal(document.querySelector("[data-notify-summarizer-usage]")?.textContent, "0 tokens");
 	});
 
-	// Preferences contains settings only, not the Recent deliveries viewer list.
-	assert.equal(document.querySelector("[data-notify-deliveries]"), null);
+	// Verify summarizer defaults to OFF and exposes the editable default prompt + ModelPicker row.
+	const sumCheckbox = document.querySelector<HTMLElement>(
+		'[data-notify-summarizer-enabled][role="checkbox"], [data-notify-summarizer-enabled] [role="checkbox"]',
+	)!;
+	assert.equal(sumCheckbox.getAttribute("aria-checked"), "false");
+	const promptInput = document.querySelector<HTMLTextAreaElement>('[data-notify-input="summarizer-prompt"]')!;
+	assert.equal(promptInput.value, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
 
+	// Enable summarizer, customize prompt, save, and reset to default prompt.
+	await page.user.click(sumCheckbox);
+	await waitFor(() => {
+		assert.equal(currentStatus.summarizer.enabled, true);
+	});
+
+	fireEvent.change(promptInput, { target: { value: "Summarize in under 100 characters." } });
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-prompt] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.summarizer.prompt, "Summarize in under 100 characters.");
+	});
+
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-reset-prompt] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.summarizer.prompt, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
+	});
+
+	// Seal Pushover, toggle Markdown stripping, edit quiet hours, test notification, and clear local log.
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-token"]')!, {
 		target: { value: "azGDORePK8gMaC0Q" },
 	});
@@ -260,7 +316,6 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 		assert.equal(document.querySelector("[data-notify-pushover-hint]")?.textContent, "user ••••4321");
 	});
 
-	// Toggle Strip Markdown from notifications.
 	const stripCheckbox = document.querySelector<HTMLElement>(
 		'[data-notify-strip-markdown][role="checkbox"], [data-notify-strip-markdown] [role="checkbox"]',
 	)!;
@@ -269,7 +324,6 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 		assert.equal(currentStatus.stripMarkdown, true);
 	});
 
-	// Edit quiet hours window and save.
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="quiet-start"]')!, {
 		target: { value: "22:30" },
 	});
@@ -278,10 +332,19 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 		assert.equal(currentStatus.quietHours.start, "22:30");
 	});
 
-	// Send test notification and confirm inline feedback.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-test] button")!);
 	await waitFor(() => {
 		assert.match(document.querySelector("[data-notify-test-result]")?.textContent ?? "", /Test notification sent/);
+		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "1 stored");
+	});
+
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-clear-log] button")!);
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "0 stored");
+		assert.match(
+			document.querySelector("[data-notify-test-result]")?.textContent ?? "",
+			/Cleared local notification log/,
+		);
 	});
 
 	assert.deepEqual(page.errors, []);
@@ -309,17 +372,7 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
 			address: "/?modal=pi.chrome.me/notify",
 		},

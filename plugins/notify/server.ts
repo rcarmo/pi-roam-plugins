@@ -1,30 +1,52 @@
 // Server facet for `rcarmo.notify`: contributes non-secret preferences into `pi.preferences`,
 // seals Pushover and HTTPS webhook/Web Push credentials exclusively via `pi.secrets` (`Secrets.seal`/`Secrets.unseal`),
-// serves owner-only `NotifyAdmin` (backing `Your preferences -> Notify` and the read-only `Notify` viewer pane),
+// runs optional LLM notification synthesis with token tracking into `rcarmo.usage`, serves owner-only `NotifyAdmin`,
 // and serves worker-scoped `NotifyWorkerGateway` for `rcarmo__notify__push__send` and session transitions.
 
 import { join } from "node:path";
-import { allow, BACKGROUND_CONTEXT, constant, defineFacet, deny, invalid } from "@earendil-works/pi-roam/v1";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+	allow,
+	BACKGROUND_CONTEXT,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	type Host,
+	invalid,
+	type KindName,
+	type PiRoamPrincipal,
+	PluginError,
+	type TableItem,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
-import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { admitOwner, type InterfaceHolder, ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { type ModelDefinitionSource, ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	NotifyAdmin,
+	NotifyLogFormatPreference,
 	NotifyPanePreference,
 	NotifyQuietHoursPreference,
 	NotifyStripMarkdownPreference,
+	NotifySummarizerPreference,
 	NotifyTriggersPreference,
 	NotifyWorkerGateway,
 } from "./contract.ts";
 import { NotifyStore, type SecretVaultSealAdapter } from "./dispatcher.ts";
+import { notifyPlugin } from "./plugin.ts";
+import { reportSummarizerUsageToLedger, runNotifySummarizer } from "./summarizer.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
 		NotifyPanePreference,
+		NotifyLogFormatPreference,
 		NotifyStripMarkdownPreference,
 		NotifyTriggersPreference,
 		NotifyQuietHoursPreference,
+		NotifySummarizerPreference,
 	]);
 
 	let store: NotifyStore | undefined;
@@ -32,32 +54,83 @@ export default defineFacet((host, self) => {
 	let revision = 1;
 	const listeners = new Set<(rev: number) => void>();
 
+	let sharedServerHost: Host<PiRoamPrincipal> | undefined;
+	let sharedDefinitions: ReadonlyMap<KindName, TableItem<ModelDefinitionSource>> = new Map();
+	let sharedHoldProvider: InterfaceHolder<typeof ModelProvider> | undefined;
+	let sharedSecrets:
+		| {
+				seal: (
+					args: { value: Uint8Array },
+					ctx: typeof BACKGROUND_CONTEXT,
+				) => Promise<import("@earendil-works/pi-roam/v1/server/secrets").Sealed>;
+				unseal: (
+					args: { sealed: import("@earendil-works/pi-roam/v1/server/secrets").Sealed },
+					ctx: typeof BACKGROUND_CONTEXT,
+				) => Promise<Uint8Array>;
+		  }
+		| undefined;
+
+	contribute(host, notifyPlugin.id("summarizer-deps"), (depSelf) => {
+		const runtime = depSelf.registry(ServerRuntime);
+		const defs = depSelf.registry(ModelDefinitions);
+		const secrets = depSelf.get(Secrets, {});
+		const holder = thingAs(depSelf, ModelProvider);
+		sharedSecrets = secrets;
+		depSelf.on(defs, ({ value }) => {
+			sharedDefinitions = value;
+		});
+		depSelf.open(
+			async () => {
+				sharedServerHost = runtime.value.host;
+				sharedDefinitions = defs.value;
+				sharedHoldProvider = holder;
+				sharedSecrets = secrets;
+				return null;
+			},
+			async () => {
+				store?.close();
+				store = undefined;
+				activeDataDir = undefined;
+				sharedSecrets = undefined;
+			},
+		);
+	});
+
 	const bumpRevision = () => {
 		revision += 1;
 		for (const fn of listeners) fn(revision);
 	};
 
+	let latestSecretsRef = sharedSecrets;
 	const ensureStore = (
 		dataDir: string,
-		secretsRef: {
-			seal: (
-				args: { value: Uint8Array },
-				ctx: typeof BACKGROUND_CONTEXT,
-			) => Promise<import("@earendil-works/pi-roam/v1/server/secrets").Sealed>;
-			unseal: (
-				args: { sealed: import("@earendil-works/pi-roam/v1/server/secrets").Sealed },
-				ctx: typeof BACKGROUND_CONTEXT,
-			) => Promise<Uint8Array>;
-		},
+		serverHost: Host<PiRoamPrincipal>,
+		secretsRef: NonNullable<typeof sharedSecrets>,
 	): NotifyStore => {
+		sharedServerHost = serverHost;
+		latestSecretsRef = secretsRef;
+		const activeSecrets = () => sharedSecrets ?? latestSecretsRef!;
 		if (!store || activeDataDir !== dataDir) {
 			store?.close();
 			activeDataDir = dataDir;
 			const vault: SecretVaultSealAdapter = {
-				seal: async (plaintextJson) =>
-					secretsRef.seal({ value: new TextEncoder().encode(plaintextJson) }, BACKGROUND_CONTEXT),
+				seal: async (plaintextJson) => {
+					const bytes = new TextEncoder().encode(plaintextJson);
+					for (let attempt = 0; ; attempt++) {
+						try {
+							return await activeSecrets().seal({ value: bytes }, BACKGROUND_CONTEXT);
+						} catch (err) {
+							// On a fresh Pi start, `pi.secrets.file` provisions asynchronously during seed making.
+							if (err instanceof PluginError && err.code === "pi.secrets.key-missing" && attempt < 20) {
+								await delay(50);
+								continue;
+							}
+							throw err;
+						}
+					}
+				},
 				unseal: async (sealed) => {
-					const raw = await secretsRef.unseal({ sealed }, BACKGROUND_CONTEXT);
+					const raw = await activeSecrets().unseal({ sealed }, BACKGROUND_CONTEXT);
 					try {
 						return new TextDecoder().decode(raw);
 					} finally {
@@ -65,7 +138,24 @@ export default defineFacet((host, self) => {
 					}
 				},
 			};
-			store = new NotifyStore(join(dataDir, "notify", "notify.sqlite"), vault);
+			store = new NotifyStore(join(dataDir, "notify", "notify.sqlite"), vault, undefined, {
+				synthesize: async (args) => {
+					if (!sharedServerHost || !sharedHoldProvider) {
+						return { synthesizedMessage: null, spend: null };
+					}
+					return runNotifySummarizer({
+						serverHost: sharedServerHost,
+						definitions: () => sharedDefinitions,
+						holdModelProvider: sharedHoldProvider,
+						...args,
+					});
+				},
+				onSummarizerCounter: async (counter) => {
+					if (sharedServerHost) {
+						await reportSummarizerUsageToLedger(sharedServerHost, counter);
+					}
+				},
+			});
 		}
 		return store;
 	};
@@ -76,16 +166,20 @@ export default defineFacet((host, self) => {
 		(_params, _principal, _admitted, svcSelf) => {
 			const runtime = svcSelf.registry(ServerRuntime);
 			const secrets = svcSelf.get(Secrets, {});
+			const things = svcSelf.get(Things, {});
 			const stripPref = svcSelf.get(MyPreferences, { key: NotifyStripMarkdownPreference.name });
 			const triggersPref = svcSelf.get(MyPreferences, { key: NotifyTriggersPreference.name });
 			const quietPref = svcSelf.get(MyPreferences, { key: NotifyQuietHoursPreference.name });
+			const summarizerPref = svcSelf.get(MyPreferences, { key: NotifySummarizerPreference.name });
 			const revCell = svcSelf.writable(revision);
 
+			const openStore = () => ensureStore(runtime.value.dataDir, runtime.value.host, secrets);
+
 			// Hydrate headless SQLite mirror from owner `MyPreferences` when `notify_config` is empty (e.g. after backup
-			// restore), preserve existing v0.1.x `notify_config` rows on upgrade, and propagate subsequent preference edits.
+			// restore), preserve existing `notify_config` rows on upgrade, and propagate subsequent preference edits.
 			let seenStrip = false;
 			svcSelf.on(stripPref.current, ({ value }) => {
-				const s = ensureStore(runtime.value.dataDir, secrets);
+				const s = openStore();
 				const next = readPreferenceValue(NotifyStripMarkdownPreference, value);
 				const initial = !seenStrip;
 				seenStrip = true;
@@ -103,7 +197,7 @@ export default defineFacet((host, self) => {
 			});
 			let seenTriggers = false;
 			svcSelf.on(triggersPref.current, ({ value }) => {
-				const s = ensureStore(runtime.value.dataDir, secrets);
+				const s = openStore();
 				const next = readPreferenceValue(NotifyTriggersPreference, value);
 				const initial = !seenTriggers;
 				seenTriggers = true;
@@ -121,7 +215,7 @@ export default defineFacet((host, self) => {
 			});
 			let seenQuiet = false;
 			svcSelf.on(quietPref.current, ({ value }) => {
-				const s = ensureStore(runtime.value.dataDir, secrets);
+				const s = openStore();
 				const next = readPreferenceValue(NotifyQuietHoursPreference, value);
 				const initial = !seenQuiet;
 				seenQuiet = true;
@@ -145,6 +239,24 @@ export default defineFacet((host, self) => {
 					}
 				}
 			});
+			let seenSummarizer = false;
+			svcSelf.on(summarizerPref.current, ({ value }) => {
+				const s = openStore();
+				const next = readPreferenceValue(NotifySummarizerPreference, value);
+				const initial = !seenSummarizer;
+				seenSummarizer = true;
+				if (!s.hasConfig("summarizer")) {
+					if (JSON.stringify(next) !== JSON.stringify(NotifySummarizerPreference.default)) {
+						s.setSummarizer(next);
+						bumpRevision();
+					}
+					return;
+				}
+				if (!initial && JSON.stringify(s.summarizer()) !== JSON.stringify(next)) {
+					s.setSummarizer(next);
+					bumpRevision();
+				}
+			});
 
 			svcSelf.onLive(async (ctx) => {
 				const listener = (nextRev: number) => revCell.set(nextRev);
@@ -162,11 +274,16 @@ export default defineFacet((host, self) => {
 				}
 			});
 
+			const readAdminStatus = async (ctx: Parameters<typeof things.pi>[1]) => {
+				const piWorkspace = await things.pi({}, ctx).catch(() => undefined);
+				return openStore().status(Date.now(), piWorkspace);
+			};
+
 			return {
 				revision: svcSelf.derive([revCell], ([r]) => r),
-				status: async () => ensureStore(runtime.value.dataDir, secrets).status(),
+				status: async (_args, ctx) => readAdminStatus(ctx),
 				configure: async (input, ctx) => {
-					const s = ensureStore(runtime.value.dataDir, secrets);
+					const s = openStore();
 					try {
 						if (input.pushover !== undefined) {
 							await s.setPushoverSecret(input.pushover);
@@ -192,14 +309,26 @@ export default defineFacet((host, self) => {
 								.set({ version: NotifyQuietHoursPreference.version, value: input.quietHours }, ctx)
 								.catch(() => {});
 						}
+						if (input.summarizer !== undefined) {
+							s.setSummarizer(input.summarizer);
+							await summarizerPref
+								.set({ version: NotifySummarizerPreference.version, value: s.summarizer() }, ctx)
+								.catch(() => {});
+						}
 						bumpRevision();
-						return s.status();
+						return readAdminStatus(ctx);
 					} catch (err) {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				sendTest: async ({ title, message }) => {
-					const s = ensureStore(runtime.value.dataDir, secrets);
+				clearDeliveries: async (_args, ctx) => {
+					const s = openStore();
+					s.clearDeliveries();
+					bumpRevision();
+					return readAdminStatus(ctx);
+				},
+				sendTest: async ({ title, message }, ctx) => {
+					const s = openStore();
 					const delivery = await s.dispatch({
 						trigger: "test",
 						title: title?.trim() || "Pi Roam test notification",
@@ -208,7 +337,7 @@ export default defineFacet((host, self) => {
 						force: true,
 					});
 					bumpRevision();
-					return { delivery, status: s.status() };
+					return { delivery, status: await readAdminStatus(ctx) };
 				},
 			};
 		},
@@ -221,11 +350,12 @@ export default defineFacet((host, self) => {
 		(_params, _principal, _admitted, gwSelf) => {
 			const runtime = gwSelf.registry(ServerRuntime);
 			const secrets = gwSelf.get(Secrets, {});
+			const openStore = () => ensureStore(runtime.value.dataDir, runtime.value.host, secrets);
 
 			return {
-				status: async () => ensureStore(runtime.value.dataDir, secrets).status(),
+				status: async () => openStore().status(),
 				sendPush: async ({ session, title, message, priority, force }) => {
-					const s = ensureStore(runtime.value.dataDir, secrets);
+					const s = openStore();
 					const delivery = await s.dispatch({
 						trigger: "agent",
 						title: title?.trim() || `Session ${session.slice(0, 8)}`,
@@ -237,7 +367,7 @@ export default defineFacet((host, self) => {
 					return { delivery };
 				},
 				reportTransition: async ({ session, kind, summary }) => {
-					const s = ensureStore(runtime.value.dataDir, secrets);
+					const s = openStore();
 					await s.dispatch({
 						trigger: kind,
 						title:

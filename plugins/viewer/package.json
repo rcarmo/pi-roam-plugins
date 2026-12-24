@@ -1,0 +1,38 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-viewer",
+	"version": "0.1.1",
+	"description": "3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/viewer/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"three": "^0.188.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"cad",
+			"files",
+			"preview",
+			"step",
+			"stl",
+			"svg",
+			"threejs",
+			"viewer"
+		]
+	}
+}

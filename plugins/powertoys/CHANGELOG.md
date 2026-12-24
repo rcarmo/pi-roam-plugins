@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.6.0] - 2026-12-24
+
+- Add a personal model allowlist under **Your preferences → PowerToys**, with searchable lists grouped by provider and controls to move individual or multiple models.
+- Filter session and New Session pickers and **Change model…** commands when the allowlist is enabled and populated. Keep existing session and subagent selections, and offer a temporary bypass in pickers when a workspace has no matching models.
+
+## [0.5.3] - 2026-12-24
+
+- Recognized `pi.harness.input` and drawn-input submissions (`inputAuthor(entry) !== undefined`) alongside `pi.user` as turn-starting entries in `SessionTiming` while keeping synthetic context entries (`rcarmo.plan.context`) attached inside the active turn.
+
+## [0.5.2] - 2026-12-24
+
+- Fixed a catastrophic Timing pane freeze when sessions contain non-`pi.user` context entries (`rcarmo.plan.context`) or `NO_TIME` (`timestamp: 0`) messages, which previously anchored `t0 = 0` (`spanSec = 57 years`), clamped `pxPerSec >= 0.05` (`~90M px` SVG width), and generated ~500k SVG tick nodes per turn; non-`pi.user` context entries now attach inside the active turn, `pxPerSec` scales cleanly without a minimum floor, SVG width is capped at `32,768px`, and axis ticks are hard-capped at `64`.
+- Eliminated browser main-thread layout and re-render bottlenecks in the **Timing** waterfall pane: replaced the synchronous `useLayoutEffect` + `getComputedTextLength()` reflow loop with pure layout math, isolated `TimingTooltipController` so `pointermove` updates `translate3d` without re-rendering turn cards, memoized `TurnWaterfallCard` (preserving completed turn identity and skipping 1s live ticks on finished turns), auto-collapsed older historical turns beyond the latest 3 on initial open (`content-visibility: auto`), and merged obstacle intervals with `O(1)` call lookups in `computeTurnChartLayout`.
+- Optimized `SessionTiming` on the session worker: cached immutable `EntryRecord` step conversions (`LRU 2,000`) and idle/archived subagent turn builds, parallelized subagent reads, eliminated 50 KB `toolResult` string concatenations and full-payload `JSON.stringify` allocations, split structural (`180ms`) vs streaming (`1,200ms`) pulse throttles, and fixed `rcarmo__powertoys__timing__read` `durationMs` units (`s -> ms`).
+
+## [0.5.1] - 2026-12-24
+
+- Added **Show quick pane zoom and split controls** (`rcarmo.powertoys.pane-controls`, default on): injects 1-click **Zoom pane** / **Restore pane** (with `Shift+Mod+Enter` keyboard toggle and visible **Restore** pill while zoomed), **Split right**, **Split down**, and directional **Move pane** actions onto desktop pane tab bars via `commandsAt` and `runCommand`.
+- Added **Enable file drop and clipboard image paste in terminals** (`rcarmo.powertoys.terminal-drop-paste`, default on): intercepts file `drop` and non-text image `paste` events over `[data-terminal]`, saves up to 8 files (`<= 16 MiB` each) atomically into `<uploads>/<session>/` on the session's `pi-env` machine (enforcing `Use` access), and pastes shell-quoted paths without pressing `Enter`.
+- Fixed **Timing** waterfall pane `Close timing pane` command scope (`SessionTabsProvider`), dynamic sticky header offset measurement when turn headers wrap, and viewport-centered horizontal sawtooth elision labels at `1.5×–16×` zoom.
+
+## [0.5.0] - 2026-12-24
+
+- Enhanced the **Timing** waterfall pane with scrubbed, truncated tool-call argument previews (in sidebar rows, wide bars, and hover tooltips), sticky turn headers and time-axis rulers for vertical scrolling on tall turns (`Collapse all` / `Expand all` + `↓ Latest turn`), and clickable horizontal sawtooth middle-elision break bands that cap large turns at 24 rows and expand hidden steps in 20-row chunks.
+- Added `rcarmo__powertoys__timing__close` so agents can close open Timing panes programmatically, plus native `Cmd+K` / `Ctrl+K` commands (**Close timing pane**, **Show/Hide system resource meters**, and **Show/Hide subscriptions sidebar dock**).
+
+## [0.4.2] - 2026-12-24
+
+- Replaced PSI-only `I/O` sampling with layered, zero-hardcoding storage and process I/O discovery (`dev_t` + sysfs partition/mapper/RAID DAG walk, `/sys/fs/btrfs`, `/proc/swaps` swap exclusion, cgroup v2 `io.stat`, `/proc/<pid>/io`, and `getrusage` block ops) so the sidebar `I/O` sparkline tracks live read/write throughput (`B/s–G/s`) and queue busy `%` even when `/proc/pressure/io` is `0%` or disabled, while expanding Linux PSI reporting to `10s / 60s / 5m` + burst stall windows across CPU, memory, and I/O.
+- Expanded the **System** diagnostic popover and `rcarmo__powertoys__system_metrics` with demand-leased Node.js and Bun runtime telemetry: active session worker fleet counts and combined RSS/I/O (`ServerRuntime.runner`), process CPU (`user`/`sys`), event-loop utilization (ELU) and `p95`/`p99` lag (`monitorEventLoopDelay`), heap limits and V8 space breakdown (`old`/`new`/`code`) or Bun `bun:jsc` + `mimalloc` stats, allocation rate and GC pause counts/durations, `External`/`ArrayBuffers`, peak RSS (`VmHWM`), normalized cgroup memory limits, active libuv handle summaries, open file descriptors, and major page faults.
+
 ## [0.4.1] - 2026-12-24
 
 - Prefixed `rcarmo__powertoys__system_metrics` consistently under the `rcarmo__powertoys` namespace and added `rcarmo__powertoys__timing__read` and `rcarmo__powertoys__timing__open` so agents can inspect turn timing waterfalls and open the Timing pane.

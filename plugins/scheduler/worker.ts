@@ -1,6 +1,6 @@
 // Worker facet for `rcarmo.scheduler`: serves `SessionSchedulerBridge` to accept fenced
-// `<sender kind="plugin">` task dispatches and exposes `rcarmo__scheduler` Code Mode tools
-// (`task__list`, `task__make`, `task__update`, `task__pause`, `task__resume`, `task__run`, `task__remove`, `task__runs`, `pane__open`).
+// `<sender kind="plugin">` task dispatches (with optional model overrides) or shell script executions,
+// and exposes `rcarmo__scheduler` Code Mode tools (`task__*`, `settings__*`, `pane__open`, `pane__close`).
 
 import {
 	allow,
@@ -19,8 +19,9 @@ import {
 	SessionId,
 	str,
 	until,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -35,31 +36,42 @@ import {
 	ScheduledTaskRunSchema,
 	ScheduledTaskSchema,
 	SchedulerService,
+	SchedulerSettingsSchema,
 	UpdateScheduledTaskInputSchema,
 } from "./contract.ts";
 import { SessionSchedulerBridge } from "./own.ts";
+import { SchedulerPaneCloseRequests, serveSchedulerPaneClose } from "./pane-close.worker.ts";
 import { schedulerPlugin } from "./plugin.ts";
 
+const MAX_OUTPUT_SUMMARY = 1_000;
+const HARNESS_OPEN_TIMEOUT_MS = 15_000;
+
+function trimSummary(raw: string): string | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	return trimmed.length <= MAX_OUTPUT_SUMMARY ? trimmed : `…${trimmed.slice(-(MAX_OUTPUT_SUMMARY - 1))}`;
+}
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
-	// 1. Expose `rcarmo__scheduler` Code Mode tools + `pane__open` UI controller.
+	serveSchedulerPaneClose(host);
 	contribute(host, schedulerPlugin.id("tools"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const session = runtime.value.session;
 
 		const listTool = defineTool({
 			name: "rcarmo__scheduler__task__list",
-			description: "List scheduled cron and one-shot tasks (defaults to this session unless `allSessions: true`).",
-			parameters: obj({ allSessions: opt(bool()) }),
+			description: "List scheduled cron and one-shot tasks in this session.",
+			parameters: obj({}),
 			structuredOutputSchema: obj({
 				tasks: arr(ScheduledTaskSchema),
 				runs: arr(ScheduledTaskRunSchema),
 			}),
 			replay: "safe",
-			execute: async ({ allSessions }, _api, context) =>
+			execute: async (_args, _api, context) =>
 				answered(
 					await chord(async (ctx) => {
 						const svc = await ctx.get(SchedulerService, {});
-						return svc.list(allSessions ? {} : { session }, ctx);
+						return svc.list({ session }, ctx);
 					}, context),
 				),
 		});
@@ -67,21 +79,25 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const makeTool = defineTool({
 			name: "rcarmo__scheduler__task__make",
 			description:
-				"Create a cron (`kind: 'cron'`, 5-field `cron`) or one-shot (`kind: 'once'`, ISO `runAt`) scheduled task with IANA `timezone`, optional `quietHours` (`{ start: '23:00', end: '07:00' }`), and optional `modelOverride`.",
+				"Schedule an agent prompt in this session. Use `executionKind: 'agent'` and `prompt` with a 5-field `cron` (`kind: 'cron'`) or ISO `runAt` (`kind: 'once'`). The owner manages shell scripts in the Scheduler pane.",
 			parameters: MakeScheduledTaskInputSchema,
 			structuredOutputSchema: obj({ task: ScheduledTaskSchema }),
 			execute: async (args, _api, context) =>
 				answered(
 					await chord(async (ctx) => {
 						const svc = await ctx.get(SchedulerService, {});
-						return svc.make({ ...args, session: args.session ?? session }, ctx);
+						return svc.make(
+							{ ...args, executionKind: args.executionKind ?? "agent", session: args.session ?? session },
+							ctx,
+						);
 					}, context),
 				),
 		});
 
 		const updateTool = defineTool({
 			name: "rcarmo__scheduler__task__update",
-			description: "Update an existing scheduled task's schedule, prompt, timezone, quiet hours, or model override.",
+			description:
+				"Update an agent task in this session: schedule, prompt, quiet hours, timezone, model or instructions. The owner edits shell scripts in the Scheduler pane.",
 			parameters: UpdateScheduledTaskInputSchema,
 			structuredOutputSchema: obj({ task: ScheduledTaskSchema }),
 			execute: async (args, _api, context) =>
@@ -95,7 +111,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const pauseTool = defineTool({
 			name: "rcarmo__scheduler__task__pause",
-			description: "Pause a scheduled task (`enabled: false`).",
+			description: "Pause an agent task (`enabled: false`).",
 			parameters: obj({ id: str() }),
 			structuredOutputSchema: obj({ task: ScheduledTaskSchema }),
 			execute: async ({ id }, _api, context) =>
@@ -104,7 +120,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const resumeTool = defineTool({
 			name: "rcarmo__scheduler__task__resume",
-			description: "Resume a paused scheduled task (`enabled: true`) and compute its next fire time.",
+			description: "Resume a paused agent task (`enabled: true`) and compute its next fire time.",
 			parameters: obj({ id: str() }),
 			structuredOutputSchema: obj({ task: ScheduledTaskSchema }),
 			execute: async ({ id }, _api, context) =>
@@ -113,7 +129,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const runNowTool = defineTool({
 			name: "rcarmo__scheduler__task__run",
-			description: "Trigger a scheduled task immediately (`force: true` bypasses quiet-hour and mute gates).",
+			description: "Trigger an agent task immediately (`force: true` bypasses quiet-hour and mute gates).",
 			parameters: obj({ id: str(), force: opt(bool()) }),
 			structuredOutputSchema: obj({ run: ScheduledTaskRunSchema }),
 			execute: async ({ id, force }, _api, context) =>
@@ -131,7 +147,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const removeTool = defineTool({
 			name: "rcarmo__scheduler__task__remove",
-			description: "Permanently delete a scheduled task.",
+			description: "Permanently delete an agent task.",
 			parameters: obj({ id: str() }),
 			structuredOutputSchema: obj({ removed: lit(true) }),
 			execute: async ({ id }, _api, context) =>
@@ -140,7 +156,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const runsTool = defineTool({
 			name: "rcarmo__scheduler__task__runs",
-			description: "Read bounded execution history for a task or session.",
+			description:
+				"Read bounded execution history (including script exit codes and output summaries) for a task or session.",
 			parameters: obj({
 				taskId: opt(str()),
 				session: opt(SessionId),
@@ -150,6 +167,17 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			replay: "safe",
 			execute: async (args, _api, context) =>
 				answered(await chord(async (ctx) => (await ctx.get(SchedulerService, {})).runs(args, ctx), context)),
+		});
+
+		const settingsReadTool = defineTool({
+			name: "rcarmo__scheduler__settings__read",
+			description:
+				"Read global Scheduler defaults (default execution kind, default model, default instructions, script timeout, and timezone).",
+			parameters: obj({}),
+			structuredOutputSchema: SchedulerSettingsSchema,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(await chord(async (ctx) => (await ctx.get(SchedulerService, {})).settings({}, ctx), context)),
 		});
 
 		const openPaneTool = defineTool({
@@ -167,53 +195,89 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: "rcarmo__scheduler__pane__close",
+			description: "Close any open Scheduler side-pane in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(
+					await chord(async (ctx) => (await ctx.get(SchedulerPaneCloseRequests, {})).close({}, ctx), context),
+				),
+		});
+
 		const extension = defineExtension({
 			name: schedulerPlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__scheduler",
 				description:
-					"Cron and one-shot scheduled tasks: list, create, update, pause, resume, run now, inspect run logs, and open the Scheduler pane.",
+					"List tasks and run history in this session, manage scheduled agent prompts, read defaults, and open or close the Scheduler pane.",
 			},
-			tools: [listTool, makeTool, updateTool, pauseTool, resumeTool, runNowTool, removeTool, runsTool, openPaneTool],
+			tools: [
+				listTool,
+				makeTool,
+				updateTool,
+				pauseTool,
+				resumeTool,
+				runNowTool,
+				removeTool,
+				runsTool,
+				settingsReadTool,
+				openPaneTool,
+				closePaneTool,
+			],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);
 	});
 
-	// 2. Serve `SessionSchedulerBridge` to accept server-dispatched `<sender kind="plugin">` runs.
 	host.serve(
 		SessionSchedulerBridge,
 		(_params, _principal, _admitted, self) => {
+			const runtime = self.registry(WorkerRuntime);
 			const harness = self.registry(SessionHarness);
 
-			const requireOpen = async (ctx: Context): Promise<OpenHarness> =>
-				(await until(harness, (v) => v !== undefined && !v.closing, ctx))!;
+			const requireOpen = async (ctx: Context): Promise<OpenHarness> => {
+				const open = await until(harness, (value) => value !== undefined, ctx);
+				if (!open || open.closing || runtime.value.ending)
+					throw new Error("Target session harness is unavailable.");
+				return open;
+			};
 
 			return {
-				validateModel: async () => ({ ok: true, reason: null }),
-				dispatchPrompt: async ({ conversation, taskName, prompt, requestId }, ctx) => {
+				dispatchPrompt: async ({ conversation, taskName, prompt, systemPrompt, requestId, modelOverride }, ctx) => {
 					try {
-						const open = await requireOpen(ctx);
+						const open = await requireOpen(withAbortSignal(AbortSignal.timeout(HARNESS_OPEN_TIMEOUT_MS), ctx));
 						const convId = conversationId(conversation);
 						const conv = await open.durable.conversation(convId, ctx);
 						if (!conv) {
 							return { dispatched: false, error: `Conversation "${conversation}" not found.` };
 						}
 
-						const framedPrompt = `[Scheduled task: ${taskName}]\n\n${prompt}`;
-						const draft = inputDraft(
-							{ kind: "plugin", plugin: schedulerPlugin.name, name: "Scheduler" },
-							framedPrompt,
-							[],
-						);
+						const instructions = systemPrompt?.trim();
+						const framedPrompt = instructions
+							? `[Scheduled task: ${taskName}]\nInstructions: ${instructions}\n\n${prompt}`
+							: `[Scheduled task: ${taskName}]\n\n${prompt}`;
 
-						await open.durable.commit(async (tx) => {
-							await conv.admit(tx, {
-								...draft,
+						if (modelOverride) {
+							await open.ready(ctx);
+							const agent = open.objects?.agent;
+							if (!agent?.setModel) throw new Error("Target agent's model settings are unavailable.");
+							// This is the conversation's persistent setting; Pi Roam does not pin a model to an input.
+							await agent.setModel({ conversation, model: modelOverride }, ctx);
+						}
+
+						await open.submit(
+							conversation,
+							{
+								text: framedPrompt,
+								author: { kind: "plugin", plugin: schedulerPlugin.name, name: "Scheduler" },
 								whenBusy: "followUp",
 								requestId,
-							});
-						}, ctx);
+							},
+							ctx,
+						);
 
 						return { dispatched: true, error: null };
 					} catch (err) {
@@ -223,11 +287,60 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						};
 					}
 				},
+				executeScript: async ({ conversation, command, cwd, timeoutSec }, ctx) => {
+					try {
+						if (!command.trim()) throw new Error("An explicit shell command is required.");
+						const setup = withAbortSignal(AbortSignal.timeout(HARNESS_OPEN_TIMEOUT_MS), ctx);
+						const open = await requireOpen(setup);
+						await open.ready(setup);
+						const conv = await open.durable.conversation(conversationId(conversation), setup);
+						if (!conv) throw new Error(`Conversation "${conversation}" not found.`);
+						const loc = await open.location(conversation, setup);
+						if (!loc) throw new Error("Target conversation has no working location.");
+						const execEnv = await open.env(loc, setup);
+						if (!execEnv) throw new Error("No execution environment for the target conversation's location.");
+						if (harness.value !== open || open.closing || runtime.value.ending)
+							throw new Error("Target session harness is unavailable.");
+						setup.abortSignal?.throwIfAborted();
+						let captured = "";
+						const res = await execEnv.exec(
+							command,
+							{
+								cwd: cwd?.trim() || loc.folder,
+								timeout: timeoutSec * 1_000,
+								onOutput: (chunk) => {
+									captured += chunk;
+									if (captured.length > MAX_OUTPUT_SUMMARY)
+										captured = captured.slice(-(MAX_OUTPUT_SUMMARY + 1));
+								},
+							},
+							ctx,
+						);
+						const summary = trimSummary(captured);
+						if (!res.ok) {
+							return { ok: false, exitCode: null, outputSummary: summary, error: res.error.message };
+						}
+						const { exitCode } = res.value;
+						return {
+							ok: exitCode === 0,
+							exitCode,
+							outputSummary: summary,
+							error: exitCode === 0 ? null : `Exited with code ${exitCode}.`,
+						};
+					} catch (err) {
+						return {
+							ok: false,
+							exitCode: null,
+							outputSummary: null,
+							error: err instanceof Error ? err.message : String(err),
+						};
+					}
+				},
 			};
 		},
 		{
 			admit: (_params, principal) =>
-				principal?.kind === "server" || principal === undefined
+				principal?.kind === "server"
 					? constant(allow({}))
 					: constant(deny("rcarmo.scheduler: server dispatch only")),
 		},

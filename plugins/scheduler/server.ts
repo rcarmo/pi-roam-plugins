@@ -1,6 +1,6 @@
 // Server facet for `rcarmo.scheduler`: manages the SQLite WAL `SchedulerStore`, validates `modelOverride`
-// against `SessionModels` (`listOffers`), runs the fenced due-task dispatcher + `SchedulerJobs` registry,
-// and serves `SchedulerService`.
+// and `defaultModel` against `SessionModels` (`listOffers`), executes due `"agent"` and `"script"` tasks
+// + `SchedulerJobs` registry, and serves `SchedulerService`.
 
 import { join } from "node:path";
 import {
@@ -12,7 +12,6 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	deny,
 	forbidden,
 	type Host,
 	invalid,
@@ -36,40 +35,46 @@ import {
 	type ScheduledTaskRun,
 	SchedulerPanePreference,
 	SchedulerService,
+	type SchedulerSettings,
 } from "./contract.ts";
 import { SessionSchedulerBridge } from "./own.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import { SchedulerStore } from "./store.ts";
 
 const TICK_INTERVAL_MS = 15_000;
+const WORKER_READY_TIMEOUT_MS = 15_000;
 const ROOT_MAIN_CONVERSATION = "1" as ConversationKey;
-
-async function assertModelOfferedToSession(
+async function assertModelOfferedToWorkspace(
 	serverHost: Host<PiRoamPrincipal>,
-	session: SessionId,
+	workspace: WorkspaceId,
+	agents: "own" | "new",
 	model: ModelChoice,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const offered = await serverHost.root(
-		async (root) => listOffers(await root.get(SessionModels, { workspace: session, agents: "own" }), model, root),
+		async (root) => listOffers(await root.get(SessionModels, { workspace, agents }), model, root),
 		ctx,
 	);
 	if (!offered) {
 		throw forbidden(
-			`rcarmo.scheduler: model ${model.model} (${model.provider}) is not offered to session ${session}`,
+			`rcarmo.scheduler: model ${model.model} (${model.provider}) is not offered at workspace ${workspace}`,
 		);
 	}
 }
 
-async function resolveDefaultTargetSession(
-	things: { pi(args: Record<string, never>, ctx: Ctx<PiRoamPrincipal>): Promise<string> },
-	callerSession: SessionId | undefined,
-	explicitSession: SessionId | undefined,
-): Promise<SessionId> {
-	if (explicitSession) return explicitSession;
-	if (callerSession) return callerSession;
-	void things;
-	throw invalid("args", "Target `session` is required when creating a scheduled task outside a session worker.");
+// SchedulerService admission grants person access only to the machine owner.
+function requireOwnerOrServer(principal: PiRoamPrincipal | undefined, action: string): void {
+	if (principal?.kind !== "person" && principal?.kind !== "server") {
+		throw forbidden(`rcarmo.scheduler: only the machine owner can ${action}`);
+	}
+}
+
+function scopeToWorkerSession(principal: PiRoamPrincipal | undefined, session?: SessionId): SessionId | undefined {
+	if (principal?.kind !== "worker") return session;
+	if (session !== undefined && session !== principal.session) {
+		throw forbidden("rcarmo.scheduler: a worker may only manage tasks in its own session");
+	}
+	return principal.session;
 }
 
 export default defineFacet((host, self) => {
@@ -95,7 +100,6 @@ export default defineFacet((host, self) => {
 		return store;
 	};
 
-	// Track registered cross-plugin server jobs (`SchedulerJobs`).
 	let registeredJobs: readonly RegisteredServerJob[] = [];
 	const jobNextFire = new Map<string, number | null>();
 
@@ -125,6 +129,7 @@ export default defineFacet((host, self) => {
 				taskId: task.id,
 				taskName: task.name,
 				session: task.session,
+				executionKind: task.executionKind,
 				trigger: opts.trigger,
 				status: "skipped_muted",
 				startedAtMs,
@@ -143,6 +148,7 @@ export default defineFacet((host, self) => {
 				taskId: task.id,
 				taskName: task.name,
 				session: task.session,
+				executionKind: task.executionKind,
 				trigger: opts.trigger,
 				status: "skipped_quiet",
 				startedAtMs,
@@ -163,6 +169,7 @@ export default defineFacet((host, self) => {
 					taskId: task.id,
 					taskName: task.name,
 					session: task.session,
+					executionKind: task.executionKind,
 					trigger: opts.trigger,
 					status: "skipped_archived",
 					startedAtMs,
@@ -175,15 +182,61 @@ export default defineFacet((host, self) => {
 				return done;
 			}
 
+			const settings = activeStore.getSettings();
+
+			if (task.executionKind === "script") {
+				const command = task.command;
+				if (!command?.trim()) throw new Error("Review and save an explicit command before running this script.");
+				const timeoutSec = task.timeoutSec ?? settings.defaultTimeoutSec;
+				const scriptOutcome = await serverHost.root(async (root) => {
+					const bridge = await root.get(
+						SessionSchedulerBridge,
+						{ session: task.session },
+						{ readyTimeout: WORKER_READY_TIMEOUT_MS },
+					);
+					return bridge.executeScript(
+						{ conversation: task.conversation, command, cwd: task.cwd, timeoutSec },
+						root,
+					);
+				}, BACKGROUND_CONTEXT);
+
+				const done = activeStore.completeRun({
+					runId: opts.runId,
+					taskId: task.id,
+					taskName: task.name,
+					session: task.session,
+					executionKind: "script",
+					trigger: opts.trigger,
+					status: scriptOutcome.ok ? "succeeded" : "failed",
+					startedAtMs,
+					finishedAtMs: Date.now(),
+					exitCode: scriptOutcome.exitCode,
+					outputSummary: scriptOutcome.outputSummary,
+					error: scriptOutcome.error,
+					requestId: opts.requestId,
+					leaseToken: opts.leaseToken,
+				});
+				bumpRevision();
+				return done;
+			}
+
+			const effectiveModel = task.modelOverride ?? settings.defaultModel;
+			const effectiveSystemPrompt = (task.systemPromptOverride ?? settings.defaultSystemPrompt).trim() || null;
+
 			const outcome = await serverHost.root(async (root) => {
-				const bridge = await root.get(SessionSchedulerBridge, { session: task.session });
+				const bridge = await root.get(
+					SessionSchedulerBridge,
+					{ session: task.session },
+					{ readyTimeout: WORKER_READY_TIMEOUT_MS },
+				);
 				return bridge.dispatchPrompt(
 					{
 						conversation: task.conversation,
 						taskName: task.name,
 						prompt: task.prompt,
+						systemPrompt: effectiveSystemPrompt,
 						requestId: opts.requestId,
-						modelOverride: task.modelOverride,
+						modelOverride: effectiveModel,
 					},
 					root,
 				);
@@ -194,6 +247,7 @@ export default defineFacet((host, self) => {
 				taskId: task.id,
 				taskName: task.name,
 				session: task.session,
+				executionKind: "agent",
 				trigger: opts.trigger,
 				status: outcome.dispatched ? "dispatched" : "failed",
 				startedAtMs,
@@ -210,6 +264,7 @@ export default defineFacet((host, self) => {
 				taskId: task.id,
 				taskName: task.name,
 				session: task.session,
+				executionKind: task.executionKind,
 				trigger: opts.trigger,
 				status: "failed",
 				startedAtMs,
@@ -254,7 +309,6 @@ export default defineFacet((host, self) => {
 						});
 					}
 
-					// Execute due cross-plugin `SchedulerJobs` (e.g. nightly AutoDream).
 					for (const job of registeredJobs) {
 						const tz = job.timezone || defaultSystemTimezone();
 						let nextFire = jobNextFire.get(job.id);
@@ -302,14 +356,15 @@ export default defineFacet((host, self) => {
 
 	host.serve(
 		SchedulerService,
-		(_params, _principal, _admitted, svcSelf) => {
+		(_params, principal, _admitted, svcSelf) => {
 			const runtime = svcSelf.registry(ServerRuntime);
 			const things = svcSelf.get(Things, {});
 			const revCell = svcSelf.writable(revision);
+			const isPerson = principal?.kind === "person";
 
 			svcSelf.onLive(async (ctx) => {
-				const listener = (nextRev: number) => revCell.set(nextRev);
-				revisionListeners.add(listener);
+				const onRev = (nextRev: number) => revCell.set(nextRev);
+				revisionListeners.add(onRev);
 				try {
 					await new Promise<void>((resolve) => {
 						if (ctx.abortSignal?.aborted) {
@@ -319,29 +374,73 @@ export default defineFacet((host, self) => {
 						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 					});
 				} finally {
-					revisionListeners.delete(listener);
+					revisionListeners.delete(onRev);
 				}
 			});
 
+			const readSettingsWithWorkspace = async (callCtx: Ctx<PiRoamPrincipal>): Promise<SchedulerSettings> => {
+				const s = ensureStore(runtime.value.dataDir);
+				const piWorkspace = isPerson ? await things.pi({}, callCtx).catch(() => undefined) : undefined;
+				return {
+					...s.getSettings(),
+					...(piWorkspace ? { piWorkspace } : {}),
+				};
+			};
+
+			const taskForCaller = (s: SchedulerStore, id: string, callCtx: Ctx<PiRoamPrincipal>): ScheduledTask => {
+				const task = s.getTask(id);
+				if (!task) throw invalid("args", `Scheduled task "${id}" not found.`);
+				scopeToWorkerSession(callCtx.principal, task.session);
+				return task;
+			};
+
 			return {
 				revision: svcSelf.derive([revCell], ([r]) => r),
-				list: async ({ session }) => {
-					const s = ensureStore(runtime.value.dataDir);
-					return {
-						tasks: s.listTasks(session),
-						runs: s.listRuns({ ...(session !== undefined ? { session } : {}), limit: 40 }),
-					};
-				},
-				make: async (input, callCtx) => {
-					const callerSession = callCtx.principal?.kind === "worker" ? callCtx.principal.session : undefined;
-					const targetSession = await resolveDefaultTargetSession(things, callerSession, input.session);
-					if (input.modelOverride) {
-						await assertModelOfferedToSession(runtime.value.host, targetSession, input.modelOverride, callCtx);
+				settings: async (_args, callCtx) => readSettingsWithWorkspace(callCtx),
+				configure: async (patch, callCtx) => {
+					requireOwnerOrServer(callCtx.principal, "change Scheduler defaults");
+					if (patch.defaultModel) {
+						const piWs = await things.pi({}, callCtx).catch(() => undefined);
+						if (piWs) {
+							await assertModelOfferedToWorkspace(runtime.value.host, piWs, "new", patch.defaultModel, callCtx);
+						}
 					}
 					const s = ensureStore(runtime.value.dataDir);
 					try {
+						s.updateSettings(patch);
+						bumpRevision();
+						return readSettingsWithWorkspace(callCtx);
+					} catch (err) {
+						throw invalid("args", err instanceof Error ? err.message : String(err));
+					}
+				},
+				list: async ({ session }, callCtx) => {
+					const s = ensureStore(runtime.value.dataDir);
+					const targetSession = scopeToWorkerSession(callCtx.principal, session);
+					return {
+						tasks: s.listTasks(targetSession),
+						runs: s.listRuns({ ...(targetSession !== undefined ? { session: targetSession } : {}), limit: 40 }),
+					};
+				},
+				make: async (input, callCtx) => {
+					const targetSession = scopeToWorkerSession(callCtx.principal, input.session);
+					if (targetSession === undefined) throw invalid("args", "Target `session` is required.");
+					const s = ensureStore(runtime.value.dataDir);
+					const executionKind = s.newTaskExecutionKind(input);
+					if (executionKind === "script") requireOwnerOrServer(callCtx.principal, "create script tasks");
+					if (input.modelOverride) {
+						await assertModelOfferedToWorkspace(
+							runtime.value.host,
+							targetSession,
+							"own",
+							input.modelOverride,
+							callCtx,
+						);
+					}
+					try {
 						const task = s.createTask({
 							...input,
+							executionKind,
 							session: targetSession,
 							conversation: input.conversation ?? ROOT_MAIN_CONVERSATION,
 						});
@@ -353,10 +452,24 @@ export default defineFacet((host, self) => {
 				},
 				update: async (input, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
-					const existing = s.getTask(input.id);
-					if (!existing) throw invalid("args", `Scheduled task "${input.id}" not found.`);
+					const checkUpdate = () => {
+						const task = taskForCaller(s, input.id, callCtx);
+						if (task.executionKind === "script" || input.executionKind === "script") {
+							requireOwnerOrServer(callCtx.principal, "edit script tasks");
+						}
+						return task;
+					};
+					const existing = checkUpdate();
 					if (input.modelOverride) {
-						await assertModelOfferedToSession(runtime.value.host, existing.session, input.modelOverride, callCtx);
+						await assertModelOfferedToWorkspace(
+							runtime.value.host,
+							existing.session,
+							"own",
+							input.modelOverride,
+							callCtx,
+						);
+						// The owner could have changed the task's mode while model validation was in flight.
+						checkUpdate();
 					}
 					try {
 						const task = s.updateTask(input);
@@ -366,8 +479,10 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				pause: async ({ id }) => {
+				pause: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "pause script tasks");
 					try {
 						const task = s.setEnabled(id, false);
 						bumpRevision();
@@ -376,8 +491,10 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				resume: async ({ id }) => {
+				resume: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "resume script tasks");
 					try {
 						const task = s.setEnabled(id, true);
 						bumpRevision();
@@ -386,18 +503,20 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				remove: async ({ id }) => {
+				remove: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "remove script tasks");
 					if (!s.removeTask(id)) {
 						throw invalid("args", `Scheduled task "${id}" not found.`);
 					}
 					bumpRevision();
 					return { removed: true as const };
 				},
-				runNow: async ({ id, force }) => {
+				runNow: async ({ id, force }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
-					const task = s.getTask(id);
-					if (!task) throw invalid("args", `Scheduled task "${id}" not found.`);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "run script tasks");
 					const runId = uuidv7();
 					const run = await executeTaskAttempt(runtime.value.host, things, s, task, {
 						runId,
@@ -407,12 +526,13 @@ export default defineFacet((host, self) => {
 					});
 					return { run };
 				},
-				runs: async ({ taskId, session, limit }) => {
+				runs: async ({ taskId, session, limit }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const targetSession = scopeToWorkerSession(callCtx.principal, session);
 					return {
 						runs: s.listRuns({
 							...(taskId !== undefined ? { taskId } : {}),
-							...(session !== undefined ? { session } : {}),
+							...(targetSession !== undefined ? { session: targetSession } : {}),
 							...(limit !== undefined ? { limit } : {}),
 						}),
 					};
@@ -420,15 +540,10 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{
-			admit: (params, principal, admitSelf) => {
-				if (principal?.kind === "worker" || principal?.kind === "server") {
-					return constant(allow({}));
-				}
-				if (principal === undefined) {
-					return constant(deny("rcarmo.scheduler: authentication required"));
-				}
-				return admitOwner(params, principal, admitSelf);
-			},
+			admit: (params, principal, admitSelf) =>
+				principal?.kind === "worker" || principal?.kind === "server"
+					? constant(allow({}))
+					: admitOwner(params, principal, admitSelf),
 		},
 	);
 });

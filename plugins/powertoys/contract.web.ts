@@ -1,6 +1,6 @@
-// Web-only side-part token and route shape for the `rcarmo.powertoys` Timing pane.
+// Web-only side-part token and route shape for `rcarmo.powertoys` (`Timing`).
 
-import { checkValue } from "@earendil-works/pi-roam/v1";
+import { checkValue, map, num } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
 
@@ -22,3 +22,9 @@ export const timingPaneRoute: RouteShape<ConversationKey | undefined> = {
 	},
 	format: (conversation) => (!conversation ? [] : [conversation]),
 };
+
+/** Recency of model providers picked on this device. */
+export const PowertoysRecentProviders = powertoysWeb.pageSlot("recent-providers", {
+	initial: {},
+	stored: { version: 1, schema: map(num()) },
+});

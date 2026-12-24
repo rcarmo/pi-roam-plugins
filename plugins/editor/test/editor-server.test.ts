@@ -7,23 +7,99 @@ import { fileURLToPath } from "node:url";
 import { Text } from "@codemirror/state";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import {
+	ids,
+	owner,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	classifyLivePreviewLinkHref,
+	decodeSentinelImagePath,
+	EDITOR_FILE_EXTENSIONS,
+	EditorFontSizePreference,
+	EditorLineWrapPreference,
+	EditorLivePreviewPreference,
+	EditorProseFontPreference,
+	encodeSentinelImagePath,
 	extractMachineFromAddress,
+	inferMarkdownImageMime,
 	LruQueryCache,
 	matchFuzzyPath,
 	narrowCachedCandidates,
+	parseMarkdownFrontmatter,
+	parseMarkdownLinkTarget,
+	resolveRelativeMarkdownImagePath,
+	slugifyMarkdownHeading,
 	splitHighlightedLabel,
+	tokenizeFrontmatterSpans,
 } from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "../file-ops.ts";
-import { buildShikiDecorations } from "../shiki-decorations.ts";
+import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
+	assert.equal(EDITOR_FILE_EXTENSIONS.includes("csv"), false, "csv defaults to Office Grid viewer");
+	assert.equal(EDITOR_FILE_EXTENSIONS.includes("tsv"), false, "tsv defaults to Office Grid viewer");
+	assert.equal(EditorLineWrapPreference.default, true, "soft line wrapping is enabled by default");
+	assert.equal(EditorLineWrapPreference.migrate?.(false, 1), false, "migrates saved v1 boolean");
+	assert.equal(EditorLineWrapPreference.migrate?.("bad", 1), true, "falls back to v2 default");
+	assert.equal(EditorLivePreviewPreference.default, true, "Markdown live preview is enabled by default");
+	assert.equal(
+		EditorFontSizePreference.default,
+		14,
+		"consistent 14px (0.875rem) default font size across view/edit/source",
+	);
+	assert.equal(EditorFontSizePreference.migrate?.(16, 3), 16, "migrates valid saved font size");
+	assert.equal(EditorFontSizePreference.migrate?.(99, 1), 14, "falls back to 14px for out-of-range legacy font size");
+	assert.equal(EditorProseFontPreference.default, "sans", "rendered prose defaults to sans-serif");
+
+	// Parses YAML & TOML frontmatter and decorates frontmatter keys/values in CodeMirror
+	const mdSample = [
+		"---",
+		'title: "Practical Typography Notes"',
+		"date: 2026-12-24",
+		"tags: [typography, markdown, roam]",
+		"aliases:",
+		"  - butterick",
+		"  - prose",
+		"---",
+		"",
+		"# Heading One",
+		"Body paragraph.",
+	].join("\n");
+	const fm = parseMarkdownFrontmatter(mdSample);
+	assert.ok(fm !== null);
+	assert.equal(fm.format, "yaml");
+	assert.equal(fm.entries.length, 4);
+	assert.deepEqual(fm.entries[2], { key: "tags", value: ["typography", "markdown", "roam"], kind: "tags" });
+	assert.deepEqual(fm.entries[3], { key: "aliases", value: ["butterick", "prose"], kind: "list" });
+	assert.match(fm.body, /^# Heading One/);
+
+	const fmDeco = buildFrontmatterDecorations(Text.of(mdSample.split("\n")));
+	let fmSpans = 0;
+	fmDeco.between(0, mdSample.length, () => {
+		fmSpans += 1;
+	});
+	assert.ok(fmSpans >= 10, "highlights YAML frontmatter fences, keys, punctuation, and scalar/list values");
+
+	const tokenizedFm = tokenizeFrontmatterSpans(mdSample);
+	assert.ok(tokenizedFm !== null);
+	assert.ok(
+		tokenizedFm.spans.some((s) => s.role === "variable"),
+		"tokenizes YAML keys as Shiki variable",
+	);
+	assert.ok(
+		tokenizedFm.spans.some((s) => s.role === "number"),
+		"tokenizes ISO dates/numbers",
+	);
 	assert.equal(decodeEditableUtf8(bytes), "export const x = 42;\n");
 
 	// Rejects binary NUL bytes
@@ -105,6 +181,33 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	assert.equal(cache.get("b", 250), undefined);
 	assert.equal(cache.get("a", 250), 1);
 	assert.equal(cache.get("a", 1500), undefined); // TTL expired
+
+	// Relative Markdown link & image resolution + scheme/escape guards
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "../src/app.ts#L42"), {
+		kind: "workspace",
+		path: "/workspace/src/app.ts",
+		line: 42,
+	});
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "#Section Heading"), {
+		kind: "anchor",
+		fragment: "Section Heading",
+	});
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "https://example.com/a"), {
+		kind: "external",
+		href: "https://example.com/a",
+	});
+	assert.equal(parseMarkdownLinkTarget("/workspace/docs/guide.md", "javascript:alert(1)"), null);
+	assert.equal(parseMarkdownLinkTarget("/workspace/docs/guide.md", "../../../../outside.md"), null);
+	assert.equal(
+		resolveRelativeMarkdownImagePath("/workspace/docs/guide.md", "./assets/arch.svg"),
+		"/workspace/docs/assets/arch.svg",
+	);
+	assert.equal(resolveRelativeMarkdownImagePath("/workspace/docs/guide.md", "https://example.com/a.png"), null);
+	assert.equal(inferMarkdownImageMime("/workspace/docs/assets/arch.svg"), "image/svg+xml");
+	assert.equal(decodeSentinelImagePath(encodeSentinelImagePath("/workspace/a.png")), "/workspace/a.png");
+	assert.equal(slugifyMarkdownHeading("How It Works!"), "how-it-works");
+	assert.deepEqual(classifyLivePreviewLinkHref("./SPEC.md"), { kind: "local", raw: "./SPEC.md" });
+	assert.equal(classifyLivePreviewLinkHref("javascript:void(0)"), null);
 });
 
 it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly", async () => {
@@ -129,25 +232,36 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, {
 							code: `
-								return await tools.rcarmo__editor__open({
+								const opened = await tools.rcarmo__editor__open({
 									path: "/workspace/Makefile",
 									line: 2,
 									machine: "${explicitMachine}"
 								});
+								const closed = await tools.rcarmo__editor__close({
+									path: "/workspace/Makefile"
+								});
+								return { opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
 					),
 				(req) => {
 					toolOutput = JSON.stringify(req.messages.at(-1));
-					return fauxAssistantMessage("Opened Makefile in Editor.");
+					return fauxAssistantMessage("Opened and closed Makefile in Editor.");
 				},
 			]);
 
 			const turn = await harness.ask("Open Makefile in editor", context);
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"opened\\":true/);
+			assert.match(toolOutput, /\\"closed\\":true/);
 			assert.match(toolOutput, /\/workspace\/Makefile/);
+			const _admin = await server.client(await owner(server, context), context);
+			const declared = (await server.host.registry(Preferences, context)).value;
+			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
+			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");
+			assert.deepEqual(harness.errors, []);
+			assert.deepEqual(server.errors, []);
 		} finally {
 			await harness.close(context);
 		}

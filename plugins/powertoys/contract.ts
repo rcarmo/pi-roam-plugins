@@ -1,6 +1,29 @@
 // Personal preferences, system metrics schemas, and helper exports for `rcarmo.powertoys`.
 
-import { arr, bool, int, method, nul, num, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	nul,
+	num,
+	obj,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { ModelId, ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import {
+	DEFAULT_MODEL_ALLOWLIST_CONFIG,
+	MAX_MODEL_ALLOWLIST_ITEMS,
+	MAX_MODEL_LABEL_LENGTH,
+	type ModelAllowlistConfig,
+} from "./model-allowlist.ts";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -11,7 +34,9 @@ export {
 	clampPercentSeries,
 	classifyUsageSeverity,
 	formatBytesCompact,
+	formatDurationCompact,
 	formatPercentCompact,
+	formatRateCompact,
 	MAX_METER_SAMPLES,
 	type MeterSeverity,
 	type ResolvedMeterRow,
@@ -21,6 +46,7 @@ export {
 	SPARKLINE_WIDTH,
 	sanitizeFiniteSeries,
 } from "./meters-math.ts";
+export type { ModelAllowlistConfig, ModelAllowlistItem } from "./model-allowlist.ts";
 export type {
 	RecordedTimingState,
 	TimingActivity,
@@ -36,6 +62,7 @@ export type {
 	TimingTurnStatus,
 	TimingWaitGate,
 } from "./own.ts";
+export { isShiftModEnter, LAYOUT_COMMANDS, type PaneMoveDirection } from "./pane-controls-math.ts";
 export {
 	COMPOSER_HEIGHT_STORAGE_KEY,
 	COMPOSER_MAX_HEIGHT_CAP,
@@ -46,6 +73,14 @@ export {
 	writeStoredComposerHeight,
 } from "./resize.ts";
 export {
+	MAX_TERMINAL_UPLOAD_BYTES,
+	MAX_TERMINAL_UPLOAD_FILES,
+	quoteShellPath,
+	quoteTerminalUploadPaths,
+	sanitizeUploadFilename,
+	type TerminalUploadPayloadFile,
+} from "./terminal-upload.ts";
+export {
 	approvalBands,
 	attachSubagentTurns,
 	buildTimingTurns,
@@ -55,11 +90,21 @@ export {
 	formatDurationSec,
 	formatPromptExcerpt,
 	formatTimingZoom,
+	formatToolArgsPreview,
 	formatToolDisplay,
+	horizontalSawtoothBandPath,
 	normalizeTimingZoom,
 	routeDependencyArrow,
+	sawtoothBandPath,
 	stepTimingZoom,
+	summarizeToolArgs,
+	TIMING_DEFAULT_MAX_ROWS,
+	TIMING_ELISION_EXPAND_STEP,
+	TIMING_ELISION_HEAD_ROWS,
+	TIMING_ELISION_TAIL_ROWS,
 	TIMING_HEADER_HEIGHT,
+	TIMING_MAX_CHART_TICKS,
+	TIMING_MAX_SVG_WIDTH,
 	TIMING_ROW_HEIGHT,
 	TIMING_ZOOMS,
 	type TimingZoom,
@@ -89,6 +134,108 @@ export const ProcessMemorySnapshotSchema = obj({
 });
 
 export type ProcessMemorySnapshot = Static<typeof ProcessMemorySnapshotSchema>;
+
+export const LinuxPsiWindowSchema = obj({
+	someAvg10: num(),
+	someAvg60: union([num(), nul()]),
+	someAvg300: union([num(), nul()]),
+	fullAvg10: union([num(), nul()]),
+	fullAvg60: union([num(), nul()]),
+	fullAvg300: union([num(), nul()]),
+	windowStallPercent: union([num(), nul()]),
+});
+
+export type LinuxPsiWindow = Static<typeof LinuxPsiWindowSchema>;
+
+export const IoMetricsSourceSchema = union([lit("block"), lit("cgroup"), lit("process"), lit("rusage"), nul()]);
+
+export type IoMetricsSource = Static<typeof IoMetricsSourceSchema>;
+
+export const IoMetricsSnapshotSchema = obj({
+	source: IoMetricsSourceSchema,
+	deviceCount: int({ min: 0 }),
+	readBytesPerSec: union([num(), nul()]),
+	writeBytesPerSec: union([num(), nul()]),
+	totalBytesPerSec: union([num(), nul()]),
+	totalBytesPerSecSeries: arr(union([num(), nul()])),
+	readIops: union([num(), nul()]),
+	writeIops: union([num(), nul()]),
+	busyPercent: union([num(), nul()]),
+	busySeries: arr(union([num(), nul()])),
+	dirtyBytes: union([num(), nul()]),
+	writebackBytes: union([num(), nul()]),
+	processReadBytes: union([num(), nul()]),
+	processWriteBytes: union([num(), nul()]),
+	processReadChars: union([num(), nul()]),
+	processWriteChars: union([num(), nul()]),
+	processFsReads: union([num(), nul()]),
+	processFsWrites: union([num(), nul()]),
+});
+
+export type IoMetricsSnapshot = Static<typeof IoMetricsSnapshotSchema>;
+
+export const RuntimeMetricsSnapshotSchema = obj({
+	engine: union([lit("node"), lit("bun")]),
+	runtimeVersion: str(),
+	vmName: union([lit("V8"), lit("JavaScriptCore")]),
+	vmVersion: union([str(), nul()]),
+	allocatorName: union([str(), nul()]),
+	sqliteVersion: union([str(), nul()]),
+	uptimeSec: num(),
+	cpuPercent: union([num(), nul()]),
+	cpuUserPercent: union([num(), nul()]),
+	cpuSysPercent: union([num(), nul()]),
+	eventLoopUtilizationPercent: union([num(), nul()]),
+	eventLoopLagP50Ms: union([num(), nul()]),
+	eventLoopLagP95Ms: union([num(), nul()]),
+	eventLoopLagP99Ms: union([num(), nul()]),
+	eventLoopLagMaxMs: union([num(), nul()]),
+	heapLimitBytes: union([num(), nul()]),
+	mallocedBytes: union([num(), nul()]),
+	peakMallocedBytes: union([num(), nul()]),
+	allocRateBytesPerSec: union([num(), nul()]),
+	nativeContexts: union([int({ min: 0 }), nul()]),
+	detachedContexts: union([int({ min: 0 }), nul()]),
+	heapOldUsedBytes: union([num(), nul()]),
+	heapNewUsedBytes: union([num(), nul()]),
+	heapCodeBytes: union([num(), nul()]),
+	jscObjectCount: union([int({ min: 0 }), nul()]),
+	jscProtectedObjectCount: union([int({ min: 0 }), nul()]),
+	mimallocCommittedBytes: union([num(), nul()]),
+	mimallocAbandonedPages: union([int({ min: 0 }), nul()]),
+	availableMemoryBytes: union([num(), nul()]),
+	constrainedMemoryBytes: union([num(), nul()]),
+	gcCountDelta: union([int({ min: 0 }), nul()]),
+	gcMajorCountDelta: union([int({ min: 0 }), nul()]),
+	gcPauseMsDelta: union([num(), nul()]),
+	gcMaxPauseMs: union([num(), nul()]),
+	majorPageFaults: union([int({ min: 0 }), nul()]),
+	majorPageFaultsDelta: union([int({ min: 0 }), nul()]),
+	minorPageFaultsDelta: union([int({ min: 0 }), nul()]),
+	voluntaryCtxSwitchesDelta: union([int({ min: 0 }), nul()]),
+	involuntaryCtxSwitchesDelta: union([int({ min: 0 }), nul()]),
+	openFds: union([int({ min: 0 }), nul()]),
+	maxFds: union([int({ min: 0 }), nul()]),
+	activeResourcesTotal: union([int({ min: 0 }), nul()]),
+	activeResourcesSummary: union([str(), nul()]),
+});
+
+export type RuntimeMetricsSnapshot = Static<typeof RuntimeMetricsSnapshotSchema>;
+
+export const WorkerFleetSnapshotSchema = obj({
+	running: int({ min: 0 }),
+	starting: int({ min: 0 }),
+	stopping: int({ min: 0 }),
+	failed: int({ min: 0 }),
+	rssBytes: union([num(), nul()]),
+	threads: union([int({ min: 0 }), nul()]),
+	readBytes: union([num(), nul()]),
+	writeBytes: union([num(), nul()]),
+	readChars: union([num(), nul()]),
+	writeChars: union([num(), nul()]),
+});
+
+export type WorkerFleetSnapshot = Static<typeof WorkerFleetSnapshotSchema>;
 
 export const GpuEngineSnapshotSchema = obj({
 	name: str(),
@@ -139,8 +286,14 @@ export const SystemMetricsSnapshotSchema = obj({
 	ioPressureFullPercent: union([num(), nul()]),
 	ioPressureSomeSeries: arr(num()),
 	ioPressureFullSeries: arr(num()),
+	cpuPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	memoryPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	ioPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	io: opt(IoMetricsSnapshotSchema),
 	processMemory: ProcessMemorySnapshotSchema,
 	processRssSeriesBytes: arr(num()),
+	runtime: opt(RuntimeMetricsSnapshotSchema),
+	workers: opt(WorkerFleetSnapshotSchema),
 	gpus: arr(GpuDeviceSnapshotSchema),
 });
 
@@ -191,4 +344,77 @@ export const FocusTitlePreference = powertoysPlugin.preference<boolean>("focus-t
 	version: 1,
 	schema: bool(),
 	default: true,
+});
+
+/** Adds 1-click Zoom/Restore, Split right/down, and Move pane controls to desktop pane tab bars (+ Shift+Mod+Enter). */
+export const PaneControlsPreference = powertoysPlugin.preference<boolean>("pane-controls", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Enables drag-and-drop and clipboard image upload into built-in session terminals (`[data-terminal]`). */
+export const TerminalDropPastePreference = powertoysPlugin.preference<boolean>("terminal-drop-paste", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+export const ModelAllowlistItemSchema = obj({
+	provider: ProviderId,
+	model: ModelId,
+	modelName: opt(str({ max: MAX_MODEL_LABEL_LENGTH })),
+	providerLabel: opt(str({ max: MAX_MODEL_LABEL_LENGTH })),
+});
+
+export const ModelAllowlistPreferenceSchema = obj({
+	enabled: bool(),
+	models: arr(ModelAllowlistItemSchema, { max: MAX_MODEL_ALLOWLIST_ITEMS }),
+});
+
+/** Personal active-model allowlist filtering `ModelPicker` options when enabled and non-empty. */
+export const ModelAllowlistPreference = powertoysPlugin.preference<ModelAllowlistConfig>("model-allowlist", {
+	version: 1,
+	schema: ModelAllowlistPreferenceSchema,
+	default: DEFAULT_MODEL_ALLOWLIST_CONFIG,
+});
+
+/** Discovers all `ModelProvider` rows the signed-in person is admitted to read across reachable workspaces. */
+export const PowertoysModelCatalog = powertoysPlugin.remote("model-catalog", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		list: method(obj({}), obj({ rows: arr(ProviderRows) })),
+	},
+});
+
+export const TerminalUploadItemSchema = obj({
+	name: str({ min: 1, max: 255 }),
+	mime: str({ max: 128 }),
+	base64: str({ max: 24 * 1024 * 1024 }),
+});
+
+export const PowertoysTerminalUpload = powertoysPlugin.remote("terminal-upload", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		uploadFiles: method(
+			obj({
+				session: SessionId,
+				machine: opt(MachineId),
+				files: arr(TerminalUploadItemSchema, { min: 1, max: 8 }),
+			}),
+			obj({
+				machine: MachineId,
+				paths: arr(str()),
+				quotedText: str(),
+			}),
+		),
+	},
 });

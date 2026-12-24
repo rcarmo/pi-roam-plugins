@@ -14,6 +14,8 @@ import {
 	opt,
 	pathSegments,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	segmentsPath,
 	str,
@@ -23,6 +25,32 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { editorPlugin } from "./plugin.ts";
 
+export {
+	type FrontmatterEntry,
+	type FrontmatterFieldKind,
+	type FrontmatterTokenRole,
+	type FrontmatterTokenSpan,
+	formatFrontmatterDate,
+	inferFrontmatterFieldKind,
+	isMarkdownLanguage,
+	normalizeEditorLanguage,
+	type ParsedFrontmatter,
+	parseMarkdownFrontmatter,
+	tokenizeFrontmatterSpans,
+} from "./frontmatter.ts";
+export {
+	classifyLivePreviewLinkHref,
+	decodeSentinelImagePath,
+	EDITOR_IMAGE_SENTINEL_PREFIX,
+	encodeSentinelImagePath,
+	findHeadingElementByAnchor,
+	inferMarkdownImageMime,
+	parseMarkdownLinkTarget,
+	type ResolvedMarkdownLink,
+	resolveRelativeMarkdownImagePath,
+	resolveRelativePathAgainstFile,
+	slugifyMarkdownHeading,
+} from "./markdown-links.ts";
 export { messages } from "./messages.ts";
 export {
 	type FuzzyMatchResult,
@@ -40,6 +68,9 @@ export {
 
 /** Maximum UTF-8 file size editable in-browser (2 MiB). */
 export const EDITOR_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Maximum relative Markdown image size read into a Blob URL (16 MiB). */
+export const EDITOR_MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 
 /**
  * File extensions registered in `pi.files` `FileViewers` (`holds: "text"`).
@@ -132,8 +163,6 @@ export const EDITOR_FILE_EXTENSIONS: readonly string[] = [
 	"mdx",
 	"txt",
 	"log",
-	"csv",
-	"tsv",
 	"diff",
 	"patch",
 ];
@@ -141,8 +170,11 @@ export const EDITOR_FILE_EXTENSIONS: readonly string[] = [
 export const EditorTabSizeSchema = oneOf(2, 4, 8);
 export type EditorTabSize = Static<typeof EditorTabSizeSchema>;
 
-export const EditorFontSizeSchema = oneOf(12, 13, 14, 16, 18);
+export const EditorFontSizeSchema = oneOf(12, 13, 14, 15, 16, 18);
 export type EditorFontSize = Static<typeof EditorFontSizeSchema>;
+
+export const EditorProseFontSchema = oneOf("sans", "serif");
+export type EditorProseFont = Static<typeof EditorProseFontSchema>;
 
 /** Personal preference toggling whether the standalone Editor pane appears in session `+` menus. */
 export const EditorPanePreference = editorPlugin.preference<boolean>("pane", {
@@ -158,11 +190,29 @@ export const EditorVimPreference = editorPlugin.preference<boolean>("vim-mode", 
 	default: false,
 });
 
-/** Personal preference setting the editor's monospace font size in pixels. */
-export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
+/** Personal preference enabling PiClaw-style cursor-aware Markdown Live Preview in Edit mode (on by default). */
+export const EditorLivePreviewPreference = editorPlugin.preference<boolean>("live-preview", {
 	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+export const EDITOR_FONT_SIZES: readonly EditorFontSize[] = [12, 13, 14, 15, 16, 18];
+
+/** Personal preference setting the consistent font size (px) across View, Edit, and Source (`14px` = `0.875rem` native side-pane & code size). */
+export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
+	version: 4,
 	schema: EditorFontSizeSchema,
-	default: 13,
+	default: 14,
+	migrate: (old) =>
+		typeof old === "number" && EDITOR_FONT_SIZES.includes(old as EditorFontSize) ? (old as EditorFontSize) : 14,
+});
+
+/** Personal preference choosing sans-serif (default) or serif for rendered Markdown prose. */
+export const EditorProseFontPreference = editorPlugin.preference<EditorProseFont>("prose-font", {
+	version: 1,
+	schema: EditorProseFontSchema,
+	default: "sans",
 });
 
 /** Personal preference setting indentation / tab width (`2`, `4`, or `8` spaces). */
@@ -179,11 +229,12 @@ export const EditorWhitespacePreference = editorPlugin.preference<boolean>("whit
 	default: false,
 });
 
-/** Personal preference toggling horizontal soft-wrapping of long lines. */
+/** Personal preference toggling horizontal soft-wrapping of long lines (on by default). */
 export const EditorLineWrapPreference = editorPlugin.preference<boolean>("line-wrap", {
-	version: 1,
+	version: 2,
 	schema: bool(),
-	default: false,
+	default: true,
+	migrate: (old) => (typeof old === "boolean" ? old : true),
 });
 
 export const EditorFileSnapshotSchema = obj({
@@ -237,6 +288,22 @@ export type EditorFindFilesResult = Static<typeof EditorFindFilesResultSchema>;
  * `pi-env` machines, enforcing `placeReachNow` RBAC (`Use` required to write; `Read` receives `writable: false`)
  * and SHA-256 / `mtimeMs` optimistic concurrency.
  */
+export const EditorResolvedTargetSchema = obj({
+	machine: MachineId,
+	resolvedPath: str(),
+	kind: oneOf("file", "directory", "missing"),
+});
+export type EditorResolvedTarget = Static<typeof EditorResolvedTargetSchema>;
+
+export const EditorMarkdownAssetSchema = obj({
+	machine: MachineId,
+	path: str(),
+	mime: str(),
+	size: int({ min: 0 }),
+	base64: str(),
+});
+export type EditorMarkdownAsset = Static<typeof EditorMarkdownAssetSchema>;
+
 export const EditorService = editorPlugin.remote("service", {
 	version: 1,
 	params: {},
@@ -263,6 +330,24 @@ export const EditorService = editorPlugin.remote("service", {
 			}),
 			EditorFileSnapshotSchema,
 		),
+		resolveMarkdownTarget: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: opt(MachineId),
+				folder: opt(str({ max: 4096 })),
+				path: str({ min: 1, max: 4096 }),
+			}),
+			EditorResolvedTargetSchema,
+		),
+		readMarkdownAsset: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: opt(MachineId),
+				folder: opt(str({ max: 4096 })),
+				path: str({ min: 1, max: 4096 }),
+			}),
+			EditorMarkdownAssetSchema,
+		),
 		saveFile: method(
 			obj({
 				workspace: WorkspaceId,
@@ -276,6 +361,19 @@ export const EditorService = editorPlugin.remote("service", {
 			SaveFileResultSchema,
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const EditorPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+
+export const EditorPaneClose = editorPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: EditorPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });
 
 export interface EditorSpot {

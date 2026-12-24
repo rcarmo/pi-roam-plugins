@@ -24,13 +24,15 @@ export const SessionTiming = powertoysPlugin.remote("session-timing", {
 	state: {
 		/** Monotonic revision bumped whenever Durable's task graph or live streaming state changes. */
 		pulse: whileFollowed(int()),
+		/** Monotonic sequence bumped when an agent calls `rcarmo__powertoys__timing__close`. */
+		timingCloseSeq: whileFollowed(int()),
 	},
 	methods: {
 		/** Returns a `TimingPage` of turns (oldest first) before optional `before` entry ID. */
 		timing: method(TimingQuerySchema, unknown()),
 	},
 	ticks: {
-		read: { gives: ["pulse", "timing"] },
+		read: { gives: ["pulse", "timingCloseSeq", "timing"] },
 	},
 });
 
@@ -83,6 +85,7 @@ export type TimingNestedCall = {
 	/** `true` when placed sequentially from recorded `durationMs` because live `beforeTool` wasn't observed. */
 	readonly estimatedPlacement: boolean;
 	readonly status: "running" | "ok" | "error" | "unfinished";
+	readonly argsSummary?: string | null;
 	readonly argsPreview: string | null;
 	readonly error: string | null;
 	readonly modelUsage: TimingToolModelUsage | null;
@@ -108,6 +111,8 @@ export type TimingToolCall = {
 	readonly end: number | null;
 	readonly success: boolean | null;
 	readonly argumentBytes: number | null;
+	readonly argsSummary?: string | null;
+	readonly argsPreview?: string | null;
 	readonly resultChars: number | null;
 	readonly resultImages: number;
 	readonly modelUsage: TimingToolModelUsage | null;

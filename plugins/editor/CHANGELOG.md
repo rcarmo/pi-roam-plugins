@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.5.1] - 2026-12-24
+
+- Added `rcarmo__editor__close` so session agents can close open Editor side-panes (all open tabs or tabs matching an optional `path`).
+
+- Keep inline Markdown code and link colours inside lists and quotes.
+
+## [0.5.0] - 2026-12-24
+
+- Added relative workspace link and image resolution across Editor **View**, cursor-aware **Live** preview, and a new **Rich Markdown** (`rcarmo.editor.markdown`, `.md`/`.mdx`) `FileViewers` entry: resolves `./SPEC.md`, `../src/app.ts#L42` line jumps, `#heading` smooth-scrolling, directory links to **Files**, and `Mod+Click` kept tabs, while loading relative SVG/PNG/JPEG/WebP/GIF/AVIF images via RBAC-checked `Blob` URLs (`placeReachNow` + `reachablePath` with `noFollow`) revoked cleanly on unmount.
+
+## [0.4.2] - 2026-12-24
+
+- Added required `migrate` functions to `EditorFontSizePreference` (v4) and `EditorLineWrapPreference` (v2) so Pi Roam's `pi.preferences` server registers both declarations cleanly without `invalid preference declaration` errors at startup.
+
+## [0.4.1] - 2026-12-24
+
+- Fixed YAML frontmatter syntax highlighting in Edit view by adding a `FrontMatter` Lezer block parser (`before: "HorizontalRule"`, eliminating CommonMark `SetextHeading2` blue-heading bleed) and running Pi Roam's real Shiki `yaml`/`toml` grammar (`useCodeColors`) over frontmatter (`variable` keys, `punctuation` delimiters, `string` scalars, `number` numbers/booleans, `comment` comments), with matching `CSS.highlights` in `pi.files` Source view.
+- Upgraded Rendered View frontmatter (across both `rcarmo.editor` **View** and `pi.files.markdown` **Markdown**, including multi-block YAML lists) to full Obsidian-style Properties: property-type icons (text, clock/date, tag, list, checkbox, number, link), bold field names, formatted human-readable dates with calendar icons, rounded tag pills, and Elanor horizontal lines with no outer box.
+- Standardized font size (`EditorFontSizePreference` v4, `default: 14` = `0.875rem`) across **View**, **Edit**, and **Source** and removed all fractional `0.94em` / `0.9em` / `0.88em` overrides so prose, YAML frontmatter, inline code, fenced code blocks, and Source lines share one exact `14px` (`1em`) scale.
+
+## [0.4.0] - 2026-12-24
+
+- Restored crisp caret rendering in CodeMirror across WebKit and Blink by setting `-webkit-user-select: text; user-select: text` inside `ShadowRoot`, using the native browser caret (`caret-color: var(--semantic-color-text-primary)`) in standard mode, styling `.cm-cursor` for Vim mode, and keeping `.cm-line` block padding/margins zeroed so caret measurement never drifts.
+- Aligned font sizes (`EditorFontSizePreference` v3, `default: 16` = `1rem`) consistently across **View**, **Edit**, and **Source** (`pi.files.text`) without clobbering `.cm-line` heading specificity, while keeping `Source` soft-wrapped by default.
+- Added cursor-aware **Markdown Live Preview** (`Live` toolbar toggle, on by default for Markdown files): inline headings with section fold chevrons, bold/italic/strikethrough, inline code pills, clickable links, interactive task checkboxes (`[ ]` / `[x]`), blockquotes & GitHub/Obsidian callouts (`[!note]`, `[!tip]`, `[!warning]`, `[!caution]`), horizontal rules, and fenced code headers — revealing raw Markdown syntax on the active cursor line.
+- Separated frontmatter rendering cleanly by mode: **prettified with bold field names** and Elanor horizontal lines in Rendered View (both `rcarmo.editor` View and `pi.files.markdown`), and **YAML/TOML syntax-highlighted** in both Edit view (`.cm-md-fm-yaml-line` + token spans) and `pi.files.text` Source view (`CSS.highlights` `::highlight(rcarmo-fm-*)`).
+- Standardized vertical padding and caption styling across figures, drawings, Pele/Mermaid diagrams, and captioned images (`1.4em` symmetrical block rhythm, `0.75em` SVG breathing room, and unified secondary captions).
+
+## [0.3.1] - 2026-12-24
+
+- Unified font sizes (`--editor-font-size`, default `14px`) across **View** (`[data-files-markdown]` and `rcarmo.editor` Preview), **Edit** (CodeMirror), and **Source** (`pi.files.text`), and enabled soft line wrapping by default on **Source** as well.
+- Defaulted rendered Markdown prose and headings to **sans-serif** (`Niphra Sans`) and added a **Rendered typeface** (`Sans-serif` / `Serif`) Elanor dropdown in **Your preferences -> Editor**.
+- Revised heading scale (`1.75em / 1.45em / 1.24em / 1.1em`) and vertical spacing/padding across both View and Edit (`markdownHeadingLinesField`).
+- Replaced the collapsible frontmatter card with consistent **Obsidian-style frontmatter** across View and Edit: Elanor horizontal lines (`Separator`) and bold property headers with zero box chrome.
+
+## [0.3.0] - 2026-12-24
+
+- Enabled soft line wrapping by default (`EditorLineWrapPreference` v2, `default: true`).
+- Enabled full Markdown + YAML/TOML frontmatter syntax highlighting in CodeMirror (`@codemirror/lang-markdown` + `MARKDOWN_HIGHLIGHT_STYLE` + `markdownFrontmatterField`) and fixed immediate Shiki token synchronization on initial buffer mount across all 200+ code languages.
+- Added a compact collapsible **Frontmatter** preview bar (`parseMarkdownFrontmatter`) rendering scalar fields and list/tag pills cleanly above Markdown buffers, plus a 1-click **Preview** toolbar toggle.
+- Added Butterick (*Practical Typography*) Markdown CSS (`64ch` measure, `1.52` leading, restrained `1.28rem / 1.13rem / 1.02rem` headings with ~3:1 top:bottom spacing, and compact Setext frontmatter handling) across both `rcarmo.editor` previews and `pi.files` Markdown tabs.
+
 ## [0.2.1] - 2026-12-24
 
 - Fixed full-pane height layout when switching a `pi.files` File tab to **Edit** (`[data-files-shown="rcarmo.editor.edit"]`): promoted `.sheetBody` and its active viewer wrapper `<div>` to a `flex: 1 1 0` column and anchored the Shadow-DOM CodeMirror container with `position: absolute; inset: 0` so the editor fills 100% of the pane above the footer without double scrollbars.

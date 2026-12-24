@@ -1,0 +1,52 @@
+// Localized message catalog for `rcarmo.viewer` (sentence case per `docs/names.md`).
+
+import { viewerPlugin } from "./plugin.ts";
+
+export const messages = viewerPlugin.messages({
+	en: {
+		paneTitle: "Viewer",
+		sectionTitle: "Viewer",
+		sectionLead:
+			"Preview SVG diagrams, STEP/IGES/STL and glTF 3D models, interactive Three.js HTML scenes, and filtered directory trees with live file watch.",
+		viewerVector: "Vector",
+		viewerCad: "3D model",
+		viewerScene: "Interactive",
+		commandOpenPane: "Open viewer pane",
+		commandOpenSettings: "Open viewer settings…",
+		commandReload: "Reload viewer",
+		prefPaneLabel: "Show Viewer in session + menu",
+		prefPaneNote: "Adds the live-reloading Viewer side-pane to session + menus.",
+		prefWatchLabel: "Watch open files for changes",
+		prefWatchNote: "Automatically reloads SVG, CAD, HTML scene, and media previews when files change on disk.",
+		prefWatchIntervalLabel: "File watch poll interval",
+		prefBackdropLabel: "Default vector and image backdrop",
+		backdropTheme: "Theme",
+		backdropLight: "Light",
+		backdropDark: "Dark",
+		backdropGrid: "Checkerboard",
+		interval1s: "1s",
+		interval2s: "2s",
+		interval5s: "5s",
+		pathPlaceholder: "Enter workspace file or folder path…",
+		filterPlaceholder: "Filter files…",
+		openButton: "Open",
+		watchToggle: "Watch",
+		reloadButton: "Reload",
+		openExternal: "Open in new tab",
+		fitToggle: "Fit",
+		actualSizeToggle: "1:1",
+		waitingHeading: "Waiting for file…",
+		waitingDetail: (path: string) => `${path} has not been written yet. Keep Watch enabled to load it automatically.`,
+		emptyHeading: "Open a workspace file or folder",
+		emptyDetail:
+			"Preview SVG diagrams, STEP/IGES/STL and glTF 3D models, interactive Three.js HTML scenes, images, PDFs, or a filtered directory tree.",
+		emptyDirectory: "Directory is empty.",
+		parentDirectory: "Parent directory",
+		wireToggle: "Wire",
+		spinToggle: "Spin",
+		resetCamera: "Reset",
+		targetAuto: "→ Preview",
+		targetFiles: "→ File pane",
+		targetNewTab: "→ New tab",
+	},
+});

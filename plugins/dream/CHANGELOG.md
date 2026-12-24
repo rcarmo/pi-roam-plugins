@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1] - 2026-12-24
+
+- Added `rcarmo__dream__pane__close` so agents can close the **Dream** pane in the current session.
+
+## [0.2.0] - 2026-12-24
+
+- Moved all Dream configuration and management controls (**Nightly AutoDream consolidation**, **Notes directory**, **Schedule cron**, **Rebuild index**, and **Consolidate now**) exclusively into **Your preferences → Dream**, leaving the session **Dream** side-pane (`~side/rcarmo.dream.pane`) as a clean search and consolidation viewer.
+- Added **Dream synthesis** (`rcarmo.dream.synthesizer`, defaulting to **off**) in **Your preferences → Dream** with Pi Roam's native provider/model picker (`ModelPicker`), an editable consolidation prompt (`DEFAULT_DREAM_PROMPT` + **Reset default prompt**), and cumulative token/cost tracking reported into `rcarmo.usage` (`SessionUsageFeed`).
+- Unified result rendering and header UX with `rcarmo.notify`: search hits render as compact Markdown with downsized headings (`h4`–`h6`) and a small **Markdown** / **Plaintext** toggle (`rcarmo.dream.log-format`).
+
 ## [0.1.0] - 2026-12-24
 
 - Added `rcarmo.dream` (#2) maintaining a strictly-derived SQLite FTS5 chunk index over authoritative Markdown `notes/` files with SHA-256 `sourceRevision` hashes and exact 1-based `startLine`/`endLine` citations.

@@ -1,5 +1,6 @@
-// Worker facet for `rcarmo.editor`: exposes `rcarmo__editor__open` (`Shows.showPart`) so agents
-// can open any file on the session's machine (including extensionless files) at a target line in the Editor pane.
+// Worker facet for `rcarmo.editor`: exposes `rcarmo__editor__open` (`Shows.showPart`) and
+// `rcarmo__editor__close` (`EditorPaneClose`) so agents can open any file on the session's
+// machine (including extensionless files) at a target line or close open Editor panes.
 
 import {
 	contribute,
@@ -19,9 +20,11 @@ import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { chord, defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins, SessionHarness, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { encodeShowPartSpot } from "./contract.ts";
+import { EditorPaneCloseRequests, serveEditorPaneClose } from "./pane-close.worker.ts";
 import { editorPlugin } from "./plugin.ts";
 
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveEditorPaneClose(host);
 	contribute(host, editorPlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
 
@@ -76,14 +79,43 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closeTool = defineTool({
+			name: "rcarmo__editor__close",
+			description: "Close open Editor side-panes in this session, optionally targeting an exact `path`.",
+			parameters: obj({
+				path: opt(str({ min: 1, max: 2048 })),
+			}),
+			structuredOutputSchema: obj({
+				closed: lit(true),
+			}),
+			replay: "unsafe",
+			execute: async ({ path }, api, context) => {
+				let target = path;
+				if (path !== undefined && !isFullPath(path)) {
+					const full = await api.env?.absolutePath(path, context);
+					if (!full?.ok) throw invalid("args", "Relative path requires an active working folder.");
+					target = full.value;
+				}
+				await chord(
+					async (ctx) =>
+						(await ctx.get(EditorPaneCloseRequests, {})).close(
+							{ ...(target === undefined ? {} : { target }) },
+							ctx,
+						),
+					context,
+				);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: editorPlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__editor",
 				description:
-					"CodeMirror 6 + Shiki file editor: open workspace files at optional line numbers in the Editor pane.",
+					"CodeMirror 6 + Shiki file editor: open workspace files at optional line numbers and close Editor panes.",
 			},
-			tools: [openTool],
+			tools: [openTool, closeTool],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);

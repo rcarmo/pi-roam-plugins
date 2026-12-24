@@ -241,7 +241,7 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* Full-size CodeMirror 6 `TextEditor` host, matching `markdown-documents` `.source` */
+/* Full-size Markdown source editor host. */
 .source {
 	flex: 1 1 0;
 	min-block-size: 50dvh;

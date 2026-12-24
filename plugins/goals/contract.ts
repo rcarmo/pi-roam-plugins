@@ -130,3 +130,16 @@ export const SessionGoal = goalsPlugin.remote("session-goal", {
 		send: { gives: ["setGoal", "checkpoint", "pause", "resume", "stop", "reset"] },
 	},
 });
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const GoalsPaneCloseEvent = obj({});
+
+export const GoalsPaneClose = goalsPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: GoalsPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});

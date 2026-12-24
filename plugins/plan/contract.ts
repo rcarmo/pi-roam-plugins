@@ -201,6 +201,19 @@ export const SessionPlan = planPlugin.remote("session-plan", {
 	},
 });
 
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const PlanPaneCloseEvent = obj({});
+
+export const PlanPaneClose = planPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: PlanPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
+
 export function defaultSessionPlanSnapshot(session: string): SessionPlanSnapshot {
 	return {
 		session,

@@ -5,21 +5,23 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { namedContext, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	EditorFontSizePreference,
-	EditorLineWrapPreference,
+	EditorPaneClose,
 	EditorPanePreference,
 	EditorService,
 	EditorTabSizePreference,
 	EditorVimPreference,
 	EditorWhitespacePreference,
 } from "../contract.ts";
-import { editorPaneRoute } from "../contract.web.ts";
-import editorWeb, { EditorFileViewer, EditorIcon, EditorSidePane } from "../web.tsx";
+import { EditorPane, editorPaneRoute } from "../contract.web.ts";
+import editorWeb, { EditorFileViewer, EditorIcon, EditorPaneCloseWatcher, EditorSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("editor-demo");
@@ -118,7 +120,6 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 				[EditorFontSizePreference, 14],
 				[EditorTabSizePreference, 2],
 				[EditorWhitespacePreference, true],
-				[EditorLineWrapPreference, false],
 			],
 			serve: [
 				{
@@ -140,6 +141,18 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 									mtimeMs: 1000,
 									sha256: diskSha,
 									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/svg+xml",
+									size: 24,
+									base64: Buffer.from('<svg viewBox="0 0 10 10"/>').toString("base64"),
 								}),
 								saveFile: async ({ path, content, expectedSha256, force }) => {
 									if (!force && expectedSha256 !== diskSha) {
@@ -200,7 +213,11 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		assert.equal(document.querySelector("[data-editor-registered]")?.getAttribute("data-editor-registered"), "true");
 		assert.equal(lastStatus.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-lang]")?.textContent, "ts");
-		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "false");
+		assert.equal(
+			document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"),
+			"true",
+			"line wrapping is on by default",
+		);
 		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "false");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
@@ -209,6 +226,10 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		assert.equal(holder?.style.position, "absolute");
 		assert.equal(holder?.style.top, "0px");
 		assert.equal(holder?.style.bottom, "0px");
+		assert.ok(
+			host.shadowRoot.querySelectorAll('.cm-line [class^="cm-shiki-"]').length >= 2,
+			"renders Shiki syntax-highlighted token spans on initial mount",
+		);
 		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
 		assert.ok(cmContent !== null);
 		const view = EditorView.findFromDOM(cmContent);
@@ -216,11 +237,11 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		return view;
 	});
 
-	// 2. Click inline `Wrap` and `Vim` toolbar toggles and verify both flip `aria-pressed="true"` live!
+	// 2. Click inline `Wrap` (on -> off) and `Vim` (off -> on) toolbar toggles and verify both update live!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-wrap]")!);
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-vim]")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "true");
+		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "false");
 		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "true");
 		assert.ok(document.querySelector("[data-editor-vim-badge]") !== null);
 	});
@@ -244,7 +265,7 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-editor-conflict]"), null);
+		assert.ok(document.querySelector("[data-editor-conflict]") === null);
 		assert.equal(diskContent, "const port = 8080;\nexport default port;\n");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "clean");
 	});
@@ -302,6 +323,18 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 									mtimeMs: 1000,
 									sha256: "sha256_makefile_0001",
 									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/png",
+									size: 0,
+									base64: "",
 								}),
 								saveFile: async () => {
 									throw new Error("unused");
@@ -398,6 +431,18 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 									sha256: "sha256_ro_12345678",
 									writable: false,
 								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/png",
+									size: 0,
+									base64: "",
+								}),
 								saveFile: async () => {
 									throw new Error("forbidden");
 								},
@@ -440,9 +485,410 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
-		assert.equal(document.querySelector("[data-editor-save]"), null, "hides Save button for Read-only viewer");
+		assert.ok(document.querySelector("[data-editor-save]") === null, "hides Save button for Read-only viewer");
 		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
+		assert.ok(
+			document.querySelector("[data-editor-prose-font-trigger]") !== null,
+			"renders Sans-serif / Serif typeface dropdown in Editor preferences",
+		);
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsidian-style Properties with tag pills in View & pi.files.markdown", async () => {
+	let status: ViewerStatus = { kind: "loading" };
+	const mdDoc = [
+		"---",
+		"title: The Flashforge Creator 5 Pro",
+		"created: 2026-07-07T21:48:00",
+		"updated: 2026-07-25T18:07:00",
+		"tags:",
+		"  - 3dprinting",
+		"  - flashforge",
+		"  - orcaslicer",
+		"  - reviews",
+		"---",
+		"",
+		"# Section Heading",
+		"",
+		"Paragraph with **strong** emphasis and `inline code`.",
+		"",
+		"- [ ] Ship live preview",
+		"",
+		"> [!note] Callout title",
+		"> Callout body.",
+	].join("\n");
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Markdown demo" }],
+			},
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
+								readFile: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									content: mdDoc,
+									size: mdDoc.length,
+									mtimeMs: 1000,
+									sha256: "sha256_md_0001",
+									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/svg+xml",
+									size: 28,
+									base64: Buffer.from('<svg viewBox="0 0 20 20"/>').toString("base64"),
+								}),
+								saveFile: async () => {
+									throw new Error("unused");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(
+		<>
+			<ViewerTestHarness
+				name="flashforge.md"
+				onStatus={(st) => {
+					status = st;
+				}}
+				path="/workspace/flashforge.md"
+			/>
+			{/* Simulated `pi.files.markdown` container with multi-block YAML list frontmatter */}
+			<div data-files-file="/workspace/flashforge.md">
+				<div data-files-markdown="">
+					<div className="prose">
+						<hr />
+						<p>{"title: The Flashforge Creator 5 Pro\ncreated: 2026-07-07T21:48:00\ntags:"}</p>
+						<ul>
+							<li>3dprinting</li>
+							<li>flashforge</li>
+						</ul>
+						<hr />
+						<h1>Section Heading</h1>
+					</div>
+				</div>
+			</div>
+		</>,
+	);
+
+	// 1. In Edit mode (Live Preview ON by default):
+	//    - Frontmatter is Shiki-YAML syntax-highlighted (`.cm-md-fm-yaml-line` + `.cm-shiki-variable` keys + `.cm-shiki-string` values)
+	//    - `pi.files.markdown` ALSO gets prettified Obsidian-style Properties with tag pills!
+	await waitFor(() => {
+		assert.equal(status.kind, "shown");
+		assert.equal(
+			document.querySelector("[data-editor-toggle-live]")?.getAttribute("aria-pressed"),
+			"true",
+			"Live Preview is enabled by default for Markdown",
+		);
+		assert.equal(document.documentElement.dataset.editorProseFont, "sans");
+		assert.equal(document.documentElement.dataset.editorLineWrap, "true");
+		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "14px");
+
+		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
+		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
+		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
+		assert.ok(cmContent !== null);
+		assert.equal(getComputedStyle(cmContent).userSelect, "text", "enables user-select: text so caret renders");
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-md-fm-yaml-line").length >= 8, "marks YAML frontmatter lines");
+		assert.ok(
+			host.shadowRoot.querySelectorAll(".cm-shiki-variable").length >= 4,
+			"colors YAML field keys as Shiki variable",
+		);
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-shiki-string").length >= 4, "colors YAML string/tag values");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-h1-line") !== null, "renders Live Preview H1 heading");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-strong") !== null, "renders Live Preview bold span");
+		assert.ok(host.shadowRoot.querySelector("[data-editor-md-checkbox]") !== null, "renders clickable task checkbox");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-callout") !== null, "renders Obsidian/GitHub callout");
+
+		const builtInMd = document.querySelector("[data-files-markdown]");
+		const builtInFm = builtInMd?.querySelector("[data-editor-frontmatter]");
+		assert.ok(
+			builtInFm !== null && builtInFm !== undefined,
+			"prettifies multi-block frontmatter in pi.files.markdown",
+		);
+		assert.ok(
+			builtInFm.querySelectorAll("[data-editor-frontmatter-pill]").length >= 2,
+			"renders rounded tag pills in pi.files.markdown",
+		);
+	});
+
+	// 2. Click `View` toggle -> renders Obsidian-style Properties (icons, bold field names, formatted dates, rounded tag pills)!
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
+	await waitFor(() => {
+		const preview = document.querySelector("[data-editor-markdown-preview]");
+		assert.ok(preview !== null, "renders Markdown View surface");
+		assert.equal(preview.getAttribute("data-editor-prose"), "sans");
+
+		const fm = preview.querySelector("[data-editor-frontmatter]");
+		assert.ok(fm !== null, "renders Obsidian-style Properties in View");
+		const labels = [...fm.querySelectorAll("[data-editor-frontmatter-label]")].map((el) => el.textContent);
+		assert.deepEqual(labels, ["title", "created", "updated", "tags"], "renders bold property labels");
+		assert.equal(fm.querySelectorAll("[data-editor-frontmatter-icon] svg").length, 4, "renders property-type icons");
+		const pills = [...fm.querySelectorAll("[data-editor-frontmatter-pill]")].map((el) => el.textContent);
+		assert.deepEqual(pills, ["3dprinting", "flashforge", "orcaslicer", "reviews"], "renders rounded tag pills");
+		assert.match(fm.textContent ?? "", /07\/07\/2026, 09:48 PM/, "formats ISO timestamps cleanly");
+		assert.match(preview.textContent ?? "", /Section Heading/);
+		assert.equal(preview.textContent?.includes("  - 3dprinting"), false, "strips raw YAML from prose view");
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("resolves relative workspace links, #anchor headings, and relative embedded images in rendered Markdown", async () => {
+	const linkedMd = [
+		"# Architecture Guide",
+		"",
+		"Read [Spec](./SPEC.md#L12) or jump to [Overview](#overview).",
+		"",
+		"![Diagram](./assets/arch.svg)",
+		"",
+		"## Overview",
+		"",
+		"Details here.",
+	].join("\n");
+
+	const requestedAssets: string[] = [];
+	const resolvedTargets: string[] = [];
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Editor demo" }],
+			},
+			preferences: [
+				[EditorPanePreference, true],
+				[EditorVimPreference, false],
+				[EditorFontSizePreference, 14],
+				[EditorTabSizePreference, 2],
+				[EditorWhitespacePreference, false],
+			],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
+								readFile: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									content: path.endsWith("SPEC.md") ? "# Specification\nLine 2\n" : linkedMd,
+									size: linkedMd.length,
+									mtimeMs: 1000,
+									sha256: "sha256_linked_md",
+									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => {
+									resolvedTargets.push(path);
+									return {
+										machine: testMachine,
+										resolvedPath: path,
+										kind: "file" as const,
+									};
+								},
+								readMarkdownAsset: async ({ path }) => {
+									requestedAssets.push(path);
+									return {
+										machine: testMachine,
+										path,
+										mime: "image/svg+xml",
+										size: 48,
+										base64: Buffer.from(
+											'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"></svg>',
+										).toString("base64"),
+									};
+								},
+								saveFile: async () => {
+									throw new Error("unused");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			address: "/",
+		},
+		context,
+	);
+
+	let status: ViewerStatus = { kind: "loading" };
+	page.render(
+		<ViewerTestHarness
+			name="guide.md"
+			onStatus={(st) => {
+				status = st;
+			}}
+			path="/workspace/docs/guide.md"
+		/>,
+	);
+
+	await waitFor(() => {
+		assert.equal(status.kind, "shown");
+	});
+
+	// Switch to rendered View mode and verify relative link, anchor link, and relative SVG image resolution.
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
+
+	await waitFor(() => {
+		const localLink = document.querySelector<HTMLAnchorElement>("[data-editor-local-link]");
+		assert.ok(localLink !== null, "renders clickable relative workspace link");
+		assert.equal(localLink.getAttribute("data-editor-local-link"), "/workspace/docs/SPEC.md");
+		assert.equal(localLink.getAttribute("data-editor-local-line"), "12");
+
+		const anchorLink = document.querySelector<HTMLAnchorElement>("[data-editor-anchor-link]");
+		assert.ok(anchorLink !== null, "renders #overview anchor link");
+		assert.equal(anchorLink.getAttribute("data-editor-anchor-link"), "overview");
+
+		const resolvedImgWrap = document.querySelector("[data-editor-resolved-image]");
+		assert.ok(resolvedImgWrap !== null, "loads relative SVG via readMarkdownAsset into Blob URL");
+		assert.equal(resolvedImgWrap.getAttribute("data-editor-resolved-image"), "/workspace/docs/assets/arch.svg");
+	});
+
+	assert.deepEqual(requestedAssets, ["/workspace/docs/assets/arch.svg"]);
+
+	fireEvent.click(document.querySelector<HTMLAnchorElement>("[data-editor-local-link]")!);
+	await waitFor(() => {
+		assert.deepEqual(resolvedTargets, ["/workspace/docs/SPEC.md"]);
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("closes an exact background Editor tab without closing a similar path or another plugin's tab", async () => {
+	const report = namedContext<SessionTabs | undefined>("pi.coding.session-tabs", undefined);
+	const closed: (readonly PaneId[])[] = [];
+	const piece = editorPaneRoute.format({ machine: testMachine, path: "/workspace/app.ts" });
+	const prefix = `side:${EditorPane.part}`;
+	const encoded = piece.map(encodeURIComponent).join("/");
+	const selected = `${prefix}/${encoded}` as PaneId;
+	const active = `${prefix}/${encoded}x` as PaneId;
+	const other = `side:rcarmo.other.pane/${encoded}` as PaneId;
+	const testTabs: SessionTabs = {
+		views: [active, selected, other].map((pane) => ({
+			pane,
+			kind: "part",
+			title: pane,
+			icon: undefined,
+			unseen: false,
+			closable: true,
+			pending: false,
+			shown: pane === active,
+		})),
+		shown: active,
+		show: NOOP,
+		close: (panes) => closed.push(panes),
+		keep: NOOP,
+		entries: [],
+		things: { kind: "ready", rows: [] },
+		open: NOOP,
+		make: undefined,
+		area: { current: null },
+	};
+
+	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Close Editor" }],
+			},
+			serve: [
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							EditorPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number; target?: string }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
+			],
+			address: "/",
+		},
+		context,
+	);
+	page.render(
+		<report.Provider value={testTabs}>
+			<EditorPaneCloseWatcher session={testSession} />
+			<EditorPaneCloseWatcher session={testSession} />
+		</report.Provider>,
+	);
+	await waitFor(() => {
+		assert.ok(emit);
+		if (closed.length === 0) emit({ id: 1, target: "/workspace/app.ts" });
+		assert.deepEqual(closed, [[selected]]);
+	});
 	assert.deepEqual(page.errors, []);
 });

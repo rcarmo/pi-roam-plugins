@@ -158,7 +158,10 @@ class GoalCoordinator {
 	}
 }
 
+import { GoalsPaneCloseRequests, serveGoalsPaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveGoalsPaneClose(host);
 	const coordinator = new GoalCoordinator();
 
 	const mutateAndNotify = async (
@@ -362,6 +365,18 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: "rcarmo__goals__pane__close",
+			description: "Close any open Goals side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(GoalsPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const handleTurnEnd = async (convId: ConversationId, turnTokens: number) => {
 			const open = harness.value;
 			if (!open || open.closing) return;
@@ -408,9 +423,9 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			namespace: {
 				name: "rcarmo__goals",
 				description:
-					"Bounded autonomous Goals: configure objectives & budgets, record checkpoints, pause/resume/stop, and open the Goals pane.",
+					"Bounded autonomous Goals: configure objectives & budgets, record checkpoints, pause/resume/stop, and open or close the Goals pane.",
 			},
-			tools: [readTool, setTool, checkpointTool, pauseTool, resumeTool, stopTool, openPaneTool],
+			tools: [readTool, setTool, checkpointTool, pauseTool, resumeTool, stopTool, openPaneTool, closePaneTool],
 			hooks: [
 				hook(GenerationTask, {
 					afterResponse(message, api) {

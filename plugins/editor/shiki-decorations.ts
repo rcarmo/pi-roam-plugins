@@ -1,9 +1,54 @@
 // Pure mapping of Pi Roam's host Shiki `CodeColors` (`@earendil-works/elanor-code-themes`)
-// onto CSP-clean CodeMirror 6 `DecorationSet` classes inside Shadow DOM (`adoptedStyleSheets`).
+// AND Markdown / Shiki-YAML Frontmatter syntax highlighting onto CSP-clean CodeMirror 6
+// `DecorationSet` and `HighlightStyle` inside Shadow DOM (`adoptedStyleSheets`).
 
-import { type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { CodeColors } from "@earendil-works/pi-roam/v1/web";
+import { tags } from "@lezer/highlight";
+import type { MarkdownConfig } from "@lezer/markdown";
+import { type FrontmatterTokenRole, parseMarkdownFrontmatter, tokenizeFrontmatterSpans } from "./frontmatter.ts";
+
+/**
+ * Lezer `@codemirror/lang-markdown` block parser extension for YAML (`---`) and TOML (`+++`)
+ * frontmatter at position 0, running `before: "HorizontalRule"` so CommonMark NEVER misparses
+ * frontmatter as `SetextHeading2`, `BulletList`, or `HorizontalRule`!
+ */
+export const frontmatterMarkdownExtension: MarkdownConfig = {
+	defineNodes: [{ name: "FrontMatter", block: true }, { name: "FrontMatterMark" }],
+	parseBlock: [
+		{
+			name: "FrontMatter",
+			before: "HorizontalRule",
+			parse(cx, line) {
+				if (cx.parsedPos > 0) return false;
+				const openFence = line.text.trim();
+				if (openFence !== "---" && openFence !== "+++") return false;
+
+				const openFrom = cx.parsedPos;
+				const openTo = openFrom + line.text.length;
+
+				while (cx.nextLine()) {
+					const cur = line.text.trim();
+					if (cur === openFence || (openFence === "---" && cur === "...")) {
+						const closeFrom = cx.parsedPos;
+						const closeTo = closeFrom + line.text.length;
+						cx.addElement(
+							cx.elt("FrontMatter", openFrom, closeTo, [
+								cx.elt("FrontMatterMark", openFrom, openTo),
+								cx.elt("FrontMatterMark", closeFrom, closeTo),
+							]),
+						);
+						cx.nextLine();
+						return true;
+					}
+				}
+				return false;
+			},
+		},
+	],
+};
 
 const COLOR_VAR_TO_CLASS: Readonly<Record<string, string>> = {
 	"var(--semantic-color-text-code-comment)": "cm-shiki-comment",
@@ -26,6 +71,16 @@ const MARK_BY_CLASS: Readonly<Record<string, Decoration>> = {
 	"cm-shiki-number": Decoration.mark({ class: "cm-shiki-number" }),
 	"cm-shiki-type": Decoration.mark({ class: "cm-shiki-type" }),
 };
+
+const FM_ROLE_TO_CLASS: Readonly<Record<FrontmatterTokenRole, string>> = {
+	variable: "cm-shiki-variable",
+	punctuation: "cm-shiki-punctuation",
+	string: "cm-shiki-string",
+	number: "cm-shiki-number",
+	comment: "cm-shiki-comment",
+};
+
+const FM_YAML_LINE = Decoration.line({ class: "cm-md-fm-yaml-line" });
 
 export function shikiColorToClass(color: string | undefined): string | undefined {
 	if (!color) return undefined;
@@ -68,6 +123,132 @@ export function buildShikiDecorations(doc: Text, colors: CodeColors): Decoration
 
 	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges);
 }
+
+/**
+ * Syntax-highlights leading YAML/TOML frontmatter in Edit view using either host Shiki `"yaml"`/`"toml"`
+ * tokens (when available) or the synchronous Shiki-aligned YAML tokenizer.
+ */
+export function buildFrontmatterDecorations(doc: Text, shikiYamlColors?: CodeColors): DecorationSet {
+	if (doc.lines < 2) return Decoration.none;
+	const headSlice = doc.sliceString(0, Math.min(doc.length, 4096));
+	const parsed = parseMarkdownFrontmatter(headSlice);
+	if (!parsed || parsed.endLine > doc.lines) return Decoration.none;
+
+	const ranges: Range<Decoration>[] = [];
+	for (let ln = 1; ln <= parsed.endLine; ln += 1) {
+		ranges.push(FM_YAML_LINE.range(doc.line(ln).from));
+	}
+
+	if (shikiYamlColors && shikiYamlColors.lines.length > 0) {
+		for (let i = 0; i < shikiYamlColors.lines.length; i += 1) {
+			const lineNum1 = shikiYamlColors.from + i + 1;
+			if (lineNum1 < 1 || lineNum1 > parsed.endLine || lineNum1 > doc.lines) continue;
+			const docLine = doc.line(lineNum1);
+			if (lineNum1 === 1 || lineNum1 === parsed.endLine) {
+				if (docLine.from < docLine.to) {
+					ranges.push(MARK_BY_CLASS["cm-shiki-punctuation"]!.range(docLine.from, docLine.to));
+				}
+				continue;
+			}
+			let pos = docLine.from;
+			for (const tok of shikiYamlColors.lines[i]!) {
+				const len = tok.content.length;
+				if (len <= 0) continue;
+				const start = pos;
+				const end = Math.min(docLine.to, pos + len);
+				pos += len;
+				if (end <= start) continue;
+				const cls = shikiColorToClass(tok.color);
+				const mark = cls ? MARK_BY_CLASS[cls] : undefined;
+				if (mark) ranges.push(mark.range(start, end));
+				if (pos >= docLine.to) break;
+			}
+		}
+		return Decoration.set(ranges, true);
+	}
+
+	const tokenized = tokenizeFrontmatterSpans(headSlice);
+	if (tokenized) {
+		for (const span of tokenized.spans) {
+			if (span.line < 1 || span.line > doc.lines) continue;
+			const lineObj = doc.line(span.line);
+			const from = Math.min(lineObj.to, lineObj.from + span.startCol);
+			const to = Math.min(lineObj.to, lineObj.from + span.endCol);
+			if (to <= from) continue;
+			const mark = MARK_BY_CLASS[FM_ROLE_TO_CLASS[span.role]];
+			if (mark) ranges.push(mark.range(from, to));
+		}
+	}
+
+	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges, true);
+}
+
+export const setFrontmatterYamlColors = StateEffect.define<CodeColors | undefined>();
+
+export const markdownFrontmatterField = StateField.define<DecorationSet>({
+	create(state) {
+		return buildFrontmatterDecorations(state.doc);
+	},
+	update(current, tr) {
+		for (const effect of tr.effects) {
+			if (effect.is(setFrontmatterYamlColors)) {
+				return buildFrontmatterDecorations(tr.state.doc, effect.value);
+			}
+		}
+		if (!tr.docChanged) return current;
+		return buildFrontmatterDecorations(tr.state.doc);
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
+
+/**
+ * Lezer Markdown syntax highlighting for CodeMirror 6 (raw Markdown & active-line marks),
+ * matched to View & Live Preview heading hierarchy (`1.5em / 1.3em / 1.15em / 1.05em`).
+ */
+export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
+	// Lezer tags the whole list or quote. Colour its mark instead so inline code and links keep their own styles.
+	{
+		tag: [tags.processingInstruction, tags.contentSeparator, tags.meta],
+		color: "var(--semantic-color-text-code-punctuation)",
+	},
+	{
+		tag: tags.heading1,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "700",
+		fontSize: "1.5em",
+	},
+	{
+		tag: tags.heading2,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "650",
+		fontSize: "1.3em",
+	},
+	{
+		tag: tags.heading3,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "630",
+		fontSize: "1.15em",
+	},
+	{
+		tag: tags.heading4,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "620",
+		fontSize: "1.05em",
+	},
+	{
+		tag: [tags.heading5, tags.heading6, tags.heading],
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "600",
+	},
+	{ tag: tags.strong, fontWeight: "700" },
+	{ tag: tags.emphasis, fontStyle: "italic" },
+	{ tag: tags.strikethrough, textDecoration: "line-through", color: "var(--semantic-color-text-secondary)" },
+	{ tag: [tags.link, tags.url], color: "var(--semantic-color-text-link)" },
+	{ tag: [tags.monospace, tags.string], color: "var(--semantic-color-text-code-string)" },
+	{ tag: tags.comment, color: "var(--semantic-color-text-code-comment)", fontStyle: "italic" },
+]);
+
+export const markdownHighlightingExtension: Extension = syntaxHighlighting(MARKDOWN_HIGHLIGHT_STYLE);
 
 export const setShikiDecorations = StateEffect.define<CodeColors>();
 
@@ -117,14 +298,15 @@ export const askedLineField = StateField.define<DecorationSet>({
 });
 
 /**
- * Shadow-DOM CodeMirror 6 theme derived 100% from Elanor / `rcarmo.themes` CSS custom properties
- * (zero hardcoded `#hex` or `rgb(...)` literals; injected via `shadowRoot.adoptedStyleSheets`).
+ * Shadow-DOM CodeMirror 6 theme derived 100% from Elanor / `rcarmo.themes` CSS custom properties.
  */
 export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 	"&": {
 		height: "100%",
 		color: "var(--semantic-color-text-code, var(--semantic-color-text-primary))",
 		backgroundColor: "transparent",
+		WebkitUserSelect: "text",
+		userSelect: "text",
 	},
 	"&.cm-focused": {
 		outline: "none",
@@ -132,18 +314,32 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 	".cm-scroller": {
 		overflow: "auto",
 		fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-		lineHeight: "var(--semantic-typography-code-primary-line-height, 1.5)",
+		lineHeight: "1.55",
+		WebkitUserSelect: "text",
+		userSelect: "text",
 	},
 	".cm-content": {
 		caretColor: "var(--semantic-color-text-primary)",
 		minHeight: "100%",
-		paddingBlock: "6px 24px",
+		paddingBlock: "8px 28px",
+		WebkitUserSelect: "text",
+		userSelect: "text",
+	},
+	".cm-line": {
+		caretColor: "var(--semantic-color-text-primary)",
+		WebkitUserSelect: "text",
+		userSelect: "text",
+	},
+	".cm-cursor, .cm-dropCursor": {
+		borderLeftColor: "var(--semantic-color-text-primary)",
+		borderLeftWidth: "2px",
 	},
 	".cm-gutters": {
 		backgroundColor: "var(--semantic-color-background-canvas)",
 		color: "var(--semantic-color-text-secondary)",
 		borderRight: "1px solid color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent)",
 		paddingInline: "4px 6px",
+		WebkitUserSelect: "none",
 		userSelect: "none",
 	},
 	".cm-activeLineGutter": {
@@ -189,6 +385,13 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 		fontFamily: "var(--semantic-font-family-ui)",
 		fontSize: "12px",
 	},
+	// YAML/TOML frontmatter lines in Edit mode: exact `1em` monospace (matching Source & code blocks 1:1!)
+	".cm-line.cm-md-fm-yaml-line": {
+		fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
+		fontSize: "1em",
+		lineHeight: "1.55",
+		fontWeight: "400",
+	},
 	// Elanor / Shiki token classes (`@earendil-works/elanor-code-themes`)
 	".cm-shiki-comment": {
 		color: "var(--semantic-color-text-code-comment)",
@@ -215,7 +418,6 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 	".cm-shiki-type": {
 		color: "var(--semantic-color-text-code-type)",
 	},
-	// Vim fat-cursor & status bar inside Shadow DOM
 	".cm-fat-cursor": {
 		backgroundColor: "color-mix(in oklch, var(--semantic-color-text-primary) 72%, transparent)",
 		color: "var(--semantic-color-background-canvas)",

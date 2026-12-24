@@ -277,6 +277,32 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("powertoys"),
 	},
 	{
+		slug: "viewer",
+		title: "Viewer",
+		pluginName: "rcarmo.viewer",
+		issueNumber: 67,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "open_in_full",
+		subtitle: "CAD · SVG · Live Scenes",
+		summary:
+			"3D STEP/IGES/STL & glTF viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live file watch.",
+		...itemPaths("viewer"),
+	},
+	{
+		slug: "webterm",
+		title: "Webterm",
+		pluginName: "rcarmo.webterm",
+		issueNumber: 70,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "terminal",
+		subtitle: "Ghostty & Kitty Terminal",
+		summary:
+			"Persistent Ghostty WASM terminal pane with Kitty inline graphics, regex scrollback search, OSC 133 prompts, and HTML/VT export.",
+		...itemPaths("webterm"),
+	},
+	{
 		slug: "proxmox",
 		title: "Proxmox",
 		pluginName: "rcarmo.proxmox",
@@ -829,6 +855,72 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[0, 1, "yellow"],
 					[1, 0, "blue"],
 					[1, 1, "green"],
+				],
+			},
+		],
+	},
+	viewer: {
+		wire: [
+			`<path d="M14 22V15H21M43 15H50V22M14 42V49H21M43 49H50V42"/>`,
+			`<polygon points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5"/>`,
+			`<path d="M19 24.5L32 32L45 24.5M32 32V47"/>`,
+		],
+		groups: [],
+		polygons: [
+			...isoFaceQuads(
+				[32, 17],
+				[13, 7.5],
+				[-13, 7.5],
+				[
+					[0, 0, "cyan"],
+					[1, 0, "blue"],
+					[1, 1, "cyan"],
+				],
+			),
+			...isoFaceQuads(
+				[19, 24.5],
+				[13, 7.5],
+				[0, 15],
+				[
+					[0, 0, "blue"],
+					[1, 0, "cyan"],
+					[0, 1, "blue"],
+					[1, 1, "coral"],
+				],
+			),
+			...isoFaceQuads(
+				[32, 32],
+				[13, -7.5],
+				[0, 15],
+				[
+					[0, 0, "coral"],
+					[1, 0, "yellow"],
+					[0, 1, "yellow"],
+				],
+			),
+		],
+	},
+	webterm: {
+		wire: [
+			`<rect x="13" y="15" width="38" height="34" rx="4.5"/>`,
+			`<path d="M13 22.5H51"/>`,
+			`<circle cx="18" cy="18.8" r="1.1"/>`,
+			`<polyline points="18,29.5 23.5,34.5 18,39.5"/>`,
+			`<line x1="25" y1="40.5" x2="29.5" y2="40.5"/>`,
+		],
+		groups: [
+			{
+				originX: 33,
+				originY: 28.5,
+				cellSize: 4.2,
+				cells: [
+					[0, 0, "cyan"],
+					[0, 1, "blue"],
+					[1, 0, "blue"],
+					[1, 1, "coral"],
+					[1, 2, "yellow"],
+					[2, 1, "yellow"],
+					[2, 2, "coral"],
 				],
 			},
 		],

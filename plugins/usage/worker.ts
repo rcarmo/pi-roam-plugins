@@ -252,9 +252,13 @@ async function collectWorkerPayload(
 	return { counters, rebills, hasExistingEntries };
 }
 
+import { serveUsagePaneClose, UsagePaneCloseRequests } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveUsagePaneClose(host);
 	contribute(host, usagePlugin.id("collector"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
+		const session = runtime.value.session;
 		const harness = self.registry(SessionHarness);
 		const held = self.registry(HeldThings);
 		const busy = self.writable(0);
@@ -301,14 +305,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: `${USAGE_NAMESPACE}__pane__close`,
+			description: "Close any open Usage charts side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(UsagePaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: usagePlugin.id("hooks"),
 			namespace: {
 				name: USAGE_NAMESPACE,
 				description:
-					"Token usage & FinOps ledger: inspect 7-day or 30-day token burn, cache hit rates, prompt-cache re-bills, and open the Usage pane.",
+					"Token usage & FinOps ledger: inspect 7-day or 30-day token burn, cache hit rates, prompt-cache re-bills, and open or close the Usage pane.",
 			},
-			tools: [ledgerReadTool, openPaneTool],
+			tools: [ledgerReadTool, openPaneTool, closePaneTool],
 			hooks: [
 				hook(ToolTask, {
 					afterTool(call, result, api) {
@@ -346,7 +362,6 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		self.contribute(HarnessPlugins, [extension]);
 
 		self.onLive(async (ctx) => {
-			const session = runtime.value.session;
 			const feed: Reference<typeof SessionUsageFeed> = runtime.value.host.hold(SessionUsageFeed, {}, ctx);
 			let commitObs: { detach(): void } | undefined;
 			let baselineEstablished = false;

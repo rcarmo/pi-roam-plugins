@@ -1,0 +1,12 @@
+# Changelog
+
+## [0.1.1] - 2026-12-24
+
+- Added `rcarmo__viewer__view__close` so session agents can close all Viewer tabs, or the tab for an exact named slot.
+
+## [0.1.0] - 2026-12-24
+
+- Added `Vector` (`.svg`), `3D model` (`.stl`, `.step`, `.stp`, `.p21`, `.iges`, `.igs`, `.glb`, `.gltf`, `.obj`, `.ply`), and `Interactive` (`.html`, `.htm`, `.xhtml`) viewers to `pi.files` (`FileViewers` and `FileTypes`).
+- Added lazy `stepwright` WebAssembly B-Rep tessellation and a single-VBO WebGL2 CAD viewport (with 2D Canvas fallback, **Wire**, **Spin**, **Reset**, solid/triangle counts, and `W×H×D` bounding dimensions).
+- Added capability-confined HTML scene serving (`/x/rcarmo.viewer/frame/:token/*`) in an opaque-origin sandboxed iframe with offline vendored `three@0.188.0` ES modules (`./_vendor/three/three.module.js` and `./_vendor/three/addons.js`).
+- Added the splittable **Viewer** side-pane (`~side/rcarmo.viewer.pane`) with live `mtime`/`size` **Watch** auto-reload, **Waiting for file…** pending state, filtered directory pinboard, `Your preferences -> Viewer`, and `rcarmo__viewer__view__*` Code Mode tools (`open`, `files`, `reload`, `vendor`).

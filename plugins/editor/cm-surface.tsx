@@ -1,12 +1,15 @@
-// CSP-compliant Shadow-DOM CodeMirror 6 surface (`adoptedStyleSheets`) powered by Pi Roam's
-// shared Shiki tokenizer (`useCodeColors`, 200+ languages) + `@replit/codemirror-vim`.
+// CSP-compliant Shadow-DOM CodeMirror 6 surface (`adoptedStyleSheets`) powered by:
+// - `@codemirror/lang-markdown` + YAML frontmatter syntax highlighter + PiClaw-style cursor-aware
+//   Live Preview (`live-preview.ts`) for Markdown files
+// - Pi Roam's shared Shiki tokenizer (`useCodeColors`, 200+ languages) for all code & config files
+// - Native browser caret in normal mode (`user-select: text` + `caret-color`) and `@replit/codemirror-vim` (`:w` to save).
 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
-	drawSelection,
 	EditorView,
 	highlightActiveLine,
 	highlightActiveLineGutter,
@@ -14,16 +17,26 @@ import {
 	highlightWhitespace,
 	keymap,
 	lineNumbers,
-	rectangularSelection,
 } from "@codemirror/view";
 import { type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { EditorFontSize, EditorTabSize } from "./contract.ts";
+import {
+	type EditorFontSize,
+	type EditorProseFont,
+	type EditorTabSize,
+	isMarkdownLanguage,
+	parseMarkdownFrontmatter,
+} from "./contract.ts";
+import { createMarkdownLivePreviewExtension } from "./live-preview.ts";
 import {
 	askedLineField,
 	ELANOR_SHADOW_EDITOR_THEME,
+	frontmatterMarkdownExtension,
+	markdownFrontmatterField,
+	markdownHighlightingExtension,
 	setAskedLineEffect,
+	setFrontmatterYamlColors,
 	setShikiDecorations,
 	shikiDecorationsField,
 } from "./shiki-decorations.ts";
@@ -41,6 +54,8 @@ export interface CodeMirrorSurfaceProps {
 	readonly label: string;
 	readonly writable: boolean;
 	readonly vimMode: boolean;
+	readonly livePreview: boolean;
+	readonly proseFont: EditorProseFont;
 	readonly fontSize: EditorFontSize;
 	readonly tabSize: EditorTabSize;
 	readonly showWhitespace: boolean;
@@ -68,24 +83,46 @@ function ensureVimWriteEx(): void {
 	}
 }
 
-function readOnlyExtension(writable: boolean) {
+function readOnlyExtension(writable: boolean): Extension {
 	return [EditorState.readOnly.of(!writable), EditorView.editable.of(writable)];
 }
 
-function tabSizeExtension(tabSize: EditorTabSize) {
+function tabSizeExtension(tabSize: EditorTabSize): Extension {
 	return [EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize))];
 }
 
-function fontSizeExtension(fontSize: EditorFontSize) {
+/** Set font size only on `.cm-scroller` so `.cm-content`, `.cm-gutters`, and `em`-scaled `.cm-line`s inherit cleanly! */
+function fontSizeExtension(fontSize: EditorFontSize): Extension {
 	return EditorView.theme({
-		".cm-content, .cm-line, .cm-gutters": {
+		".cm-scroller": {
 			fontSize: `${fontSize}px`,
 		},
 	});
 }
 
-function whitespaceExtension(show: boolean) {
-	return show ? [highlightWhitespace(), highlightTrailingWhitespace()] : [];
+function whitespaceExtension(show: boolean, inMarkdownLivePreview: boolean): Extension {
+	if (!show || inMarkdownLivePreview) return [];
+	return [highlightWhitespace(), highlightTrailingWhitespace()];
+}
+
+function languageSyntaxExtension(language: string | undefined): Extension {
+	if (isMarkdownLanguage(language)) {
+		return [
+			markdown({ base: markdownLanguage, extensions: [frontmatterMarkdownExtension] }),
+			markdownHighlightingExtension,
+			markdownFrontmatterField,
+		];
+	}
+	return [shikiDecorationsField];
+}
+
+function livePreviewCompartmentExtension(
+	language: string | undefined,
+	livePreview: boolean,
+	proseFont: EditorProseFont,
+): Extension {
+	if (!isMarkdownLanguage(language) || !livePreview) return [];
+	return createMarkdownLivePreviewExtension(proseFont);
 }
 
 export function CodeMirrorShikiSurface({
@@ -95,6 +132,8 @@ export function CodeMirrorShikiSurface({
 	label,
 	writable,
 	vimMode,
+	livePreview,
+	proseFont,
 	fontSize,
 	tabSize,
 	showWhitespace,
@@ -108,6 +147,7 @@ export function CodeMirrorShikiSurface({
 }: CodeMirrorSurfaceProps) {
 	useWarmCodeColors();
 
+	const isMarkdown = isMarkdownLanguage(language);
 	const hostRef = useRef<HTMLDivElement>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const onChangeRef = useRef(onChange);
@@ -117,7 +157,6 @@ export function CodeMirrorShikiSurface({
 	onCursorRef.current = onCursorChange;
 	onSaveRef.current = onSaveShortcut;
 
-	// Compartments for zero-remount preference & RBAC reconfigurations
 	const compartments = useRef({
 		readOnly: new Compartment(),
 		vim: new Compartment(),
@@ -125,13 +164,30 @@ export function CodeMirrorShikiSurface({
 		fontSize: new Compartment(),
 		whitespace: new Compartment(),
 		lineWrap: new Compartment(),
+		languageSyntax: new Compartment(),
+		livePreview: new Compartment(),
 		ariaLabel: new Compartment(),
 	});
 
-	// Track live document text & visible line range for Pi Roam's Shiki `useCodeColors`.
-	const [docText, setDocText] = useState(initialValue);
+	// Sync `docText` immediately whenever `(initialValue, valueRevision)` resets the buffer!
+	const [docState, setDocState] = useState<{ rev: number; text: string }>({
+		rev: valueRevision,
+		text: initialValue,
+	});
+	if (docState.rev !== valueRevision) {
+		setDocState({ rev: valueRevision, text: initialValue });
+	}
+	const effectiveDocText = docState.rev === valueRevision ? docState.text : initialValue;
+
 	const [shownLines, setShownLines] = useState<ShownLines>({ from: 0, to: 128 });
-	const shikiColors = useCodeColors(docText, language, shownLines);
+	// For non-Markdown files, tokenize the visible buffer via host Shiki;
+	// for Markdown files, tokenize leading YAML/TOML frontmatter via host Shiki's real `yaml`/`toml` grammar!
+	const parsedFm = isMarkdown ? parseMarkdownFrontmatter(effectiveDocText.slice(0, 4096)) : null;
+	const shikiTargetCode = isMarkdown ? (parsedFm?.rawBlock ?? "") : effectiveDocText;
+	const shikiTargetLang = isMarkdown ? (parsedFm ? parsedFm.format : undefined) : language;
+	const shikiColors = useCodeColors(shikiTargetCode, shikiTargetLang, isMarkdown ? { from: 0, to: 200 } : shownLines);
+	const shikiColorsRef = useRef(shikiColors);
+	shikiColorsRef.current = shikiColors;
 
 	useImperativeHandle(
 		handleRef,
@@ -159,7 +215,9 @@ export function CodeMirrorShikiSurface({
 		[],
 	);
 
-	// Mount CodeMirror 6 inside an open ShadowRoot so `style-mod` uses `adoptedStyleSheets` (CSP `style-src 'self'` clean!).
+	// Mount CodeMirror 6 inside an open ShadowRoot (`adoptedStyleSheets` — CSP `style-src 'self'` clean!).
+	// Note: `drawSelection()` is intentionally omitted in normal mode so the browser's crisp native
+	// blinking caret (`caret-color: var(--semantic-color-text-primary)`) renders natively.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: compartments reconfigure live props without recreating EditorView
 	useLayoutEffect(() => {
 		const el = hostRef.current;
@@ -200,20 +258,19 @@ export function CodeMirrorShikiSurface({
 					c.readOnly.of(readOnlyExtension(writable)),
 					c.tabSize.of(tabSizeExtension(tabSize)),
 					c.fontSize.of(fontSizeExtension(fontSize)),
-					c.whitespace.of(whitespaceExtension(showWhitespace)),
+					c.whitespace.of(whitespaceExtension(showWhitespace, isMarkdownLanguage(language) && livePreview)),
 					c.lineWrap.of(lineWrap ? EditorView.lineWrapping : []),
+					c.languageSyntax.of(languageSyntaxExtension(language)),
+					c.livePreview.of(livePreviewCompartmentExtension(language, livePreview, proseFont)),
 					c.ariaLabel.of(EditorView.contentAttributes.of({ "aria-label": label })),
 					lineNumbers(),
 					highlightActiveLineGutter(),
 					highlightActiveLine(),
-					drawSelection(),
-					rectangularSelection(),
 					indentOnInput(),
 					bracketMatching(),
 					history(),
 					search({ top: true }),
 					highlightSelectionMatches(),
-					shikiDecorationsField,
 					askedLineField,
 					ELANOR_SHADOW_EDITOR_THEME,
 					keymap.of([
@@ -237,7 +294,7 @@ export function CodeMirrorShikiSurface({
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) {
 							const next = update.state.doc.toString();
-							setDocText(next);
+							setDocState({ rev: valueRevision, text: next });
 							onChangeRef.current(next);
 						}
 						if (update.viewportChanged || update.docChanged) {
@@ -260,6 +317,14 @@ export function CodeMirrorShikiSurface({
 		activeSaveCallback = () => onSaveRef.current();
 		syncViewport(view);
 
+		if (shikiColorsRef.current.lines.length > 0) {
+			if (isMarkdownLanguage(language)) {
+				view.dispatch({ effects: setFrontmatterYamlColors.of(shikiColorsRef.current) });
+			} else {
+				view.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+			}
+		}
+
 		return () => {
 			if (viewRef.current === view) viewRef.current = null;
 			view.destroy();
@@ -267,7 +332,6 @@ export function CodeMirrorShikiSurface({
 		};
 	}, [valueRevision]);
 
-	// Reconfigure compartments dynamically when preferences or RBAC `writable` change!
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
 			effects: compartments.current.readOnly.reconfigure(readOnlyExtension(writable)),
@@ -294,9 +358,11 @@ export function CodeMirrorShikiSurface({
 
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
-			effects: compartments.current.whitespace.reconfigure(whitespaceExtension(showWhitespace)),
+			effects: compartments.current.whitespace.reconfigure(
+				whitespaceExtension(showWhitespace, isMarkdown && livePreview),
+			),
 		});
-	}, [showWhitespace]);
+	}, [isMarkdown, livePreview, showWhitespace]);
 
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
@@ -305,19 +371,40 @@ export function CodeMirrorShikiSurface({
 	}, [lineWrap]);
 
 	useLayoutEffect(() => {
+		const v = viewRef.current;
+		if (!v) return;
+		v.dispatch({
+			effects: compartments.current.languageSyntax.reconfigure(languageSyntaxExtension(language)),
+		});
+		if (!isMarkdownLanguage(language) && shikiColorsRef.current.lines.length > 0) {
+			v.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+		}
+	}, [language]);
+
+	useLayoutEffect(() => {
+		viewRef.current?.dispatch({
+			effects: compartments.current.livePreview.reconfigure(
+				livePreviewCompartmentExtension(language, livePreview, proseFont),
+			),
+		});
+	}, [language, livePreview, proseFont]);
+
+	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
 			effects: compartments.current.ariaLabel.reconfigure(EditorView.contentAttributes.of({ "aria-label": label })),
 		});
 	}, [label]);
 
-	// Push Shiki token colors into CodeMirror whenever `useCodeColors` delivers a slice!
 	useLayoutEffect(() => {
 		const v = viewRef.current;
 		if (!v || shikiColors.lines.length === 0) return;
-		v.dispatch({ effects: setShikiDecorations.of(shikiColors) });
-	}, [shikiColors]);
+		if (isMarkdown) {
+			v.dispatch({ effects: setFrontmatterYamlColors.of(shikiColors) });
+		} else {
+			v.dispatch({ effects: setShikiDecorations.of(shikiColors) });
+		}
+	}, [isMarkdown, shikiColors]);
 
-	// Jump to & highlight 1-based `askedLine` when requested from `FileLinks` or `rcarmo__editor__open`.
 	useEffect(() => {
 		const v = viewRef.current;
 		if (!v) return;
@@ -333,5 +420,12 @@ export function CodeMirrorShikiSurface({
 		});
 	}, [askedLine]);
 
-	return <div className={className} data-editor-cm="" ref={hostRef} />;
+	return (
+		<div
+			className={className}
+			data-editor-cm=""
+			data-editor-live-preview={isMarkdown && livePreview ? "true" : "false"}
+			ref={hostRef}
+		/>
+	);
 }

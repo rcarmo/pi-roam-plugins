@@ -22,7 +22,7 @@ import {
 	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type AssistantMessage,
 	admitBySessionAccess,
@@ -42,11 +42,9 @@ import {
 	type LiveState,
 	type Message,
 	type NestedToolCalls,
-	type SystemMessage,
 	type ToolResultMessage,
 	ToolTask,
 	type Usage,
-	type UserMessage,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -78,9 +76,11 @@ import {
 	attachSubagentTurns,
 	buildTimingTurns,
 	emptyRecordedTimingState,
+	formatToolArgsPreview,
 	type LiveTimingSnapshot,
 	type RawStepEntry,
 	type RawStepMessage,
+	summarizeToolArgs,
 } from "./timing.ts";
 
 const MAX_RECORDED_MODELS = 240;
@@ -88,9 +88,12 @@ const MAX_RECORDED_TOOLS = 400;
 const MAX_RECORDED_PARENTS = 180;
 const MAX_RECORDED_COMPACTIONS = 60;
 const MAX_RECORDED_WAITS = 100;
-const ARGS_PREVIEW_LIMIT = 180;
+const MAX_CACHED_STEP_ENTRIES = 2_000;
+const SUBAGENT_ENTRIES_LIMIT = 80;
+const ARGS_PREVIEW_LIMIT = 220;
 const FLUSH_DEBOUNCE_MS = 300;
-const PULSE_THROTTLE_MS = 220;
+const PULSE_STRUCTURAL_THROTTLE_MS = 180;
+const PULSE_STREAM_THROTTLE_MS = 1_200;
 
 export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 	kind: "rcarmo.powertoys.timing",
@@ -103,11 +106,42 @@ export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 });
 
 function utf8Bytes(text: string): number {
-	return new TextEncoder().encode(text).byteLength;
+	return typeof Buffer !== "undefined" ? Buffer.byteLength(text, "utf8") : new TextEncoder().encode(text).byteLength;
 }
 
-function cutText(text: string, max: number): string {
-	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+/** Zero-allocation structural JSON byte estimator (avoids stringifying multi-MB base64 payloads on every turn). */
+function estimateJsonBytes(value: unknown, depth = 0): number {
+	if (value === null || value === undefined) return 4;
+	switch (typeof value) {
+		case "string":
+			return utf8Bytes(value) + 2;
+		case "number":
+			return Number.isFinite(value) ? String(value).length : 4;
+		case "boolean":
+			return value ? 4 : 5;
+		case "object": {
+			if (depth >= 10) return 2;
+			if (Array.isArray(value)) {
+				let sum = 2;
+				for (let i = 0; i < value.length; i += 1) {
+					if (i > 0) sum += 1;
+					sum += estimateJsonBytes(value[i], depth + 1);
+				}
+				return sum;
+			}
+			let sum = 2;
+			let first = true;
+			for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+				if (v === undefined) continue;
+				if (!first) sum += 1;
+				first = false;
+				sum += utf8Bytes(k) + 3 + estimateJsonBytes(v, depth + 1);
+			}
+			return sum;
+		}
+		default:
+			return 4;
+	}
 }
 
 function toTimingUsage(usage: Usage): TimingTokenUsage {
@@ -179,7 +213,10 @@ class TimingCollector {
 	readonly #openParkWaits = new Map<string, RecordedWaitObservation>();
 	readonly #flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	readonly #pulseListeners = new Set<() => void>();
+	readonly #timingCloseListeners = new Set<(seq: number) => void>();
 	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
+	#pulseTimerDueMs = Infinity;
+	#timingCloseSeq = 0;
 
 	noteConversation(convId: ConversationId): void {
 		this.#knownConvIds.add(convId);
@@ -196,12 +233,37 @@ class TimingCollector {
 		};
 	}
 
-	bumpPulse(): void {
-		if (this.#pulseTimer !== undefined) return;
+	timingCloseSeq(): number {
+		return this.#timingCloseSeq;
+	}
+
+	subscribeTimingClose(fn: (seq: number) => void): () => void {
+		this.#timingCloseListeners.add(fn);
+		return () => {
+			this.#timingCloseListeners.delete(fn);
+		};
+	}
+
+	bumpTimingClose(): number {
+		this.#timingCloseSeq += 1;
+		for (const fn of this.#timingCloseListeners) fn(this.#timingCloseSeq);
+		return this.#timingCloseSeq;
+	}
+
+	bumpPulse(kind: "structural" | "stream" = "structural"): void {
+		const delayMs = kind === "structural" ? PULSE_STRUCTURAL_THROTTLE_MS : PULSE_STREAM_THROTTLE_MS;
+		const dueAt = Date.now() + delayMs;
+		if (this.#pulseTimer !== undefined) {
+			if (dueAt + 40 >= this.#pulseTimerDueMs) return;
+			clearTimeout(this.#pulseTimer);
+			this.#pulseTimer = undefined;
+		}
+		this.#pulseTimerDueMs = dueAt;
 		this.#pulseTimer = setTimeout(() => {
 			this.#pulseTimer = undefined;
+			this.#pulseTimerDueMs = Infinity;
 			for (const fn of this.#pulseListeners) fn();
-		}, PULSE_THROTTLE_MS);
+		}, delayMs);
 		this.#pulseTimer.unref?.();
 	}
 
@@ -216,12 +278,7 @@ class TimingCollector {
 
 	recordPayload(convId: ConversationId, payload: unknown, nowMs: number): void {
 		this.#knownConvIds.add(convId);
-		let bytes = 0;
-		try {
-			bytes = utf8Bytes(JSON.stringify(payload));
-		} catch {
-			bytes = 0;
-		}
+		const bytes = estimateJsonBytes(payload);
 		this.#pendingPayloads.set(String(convId), { atMs: nowMs, bytes });
 	}
 
@@ -287,11 +344,7 @@ class TimingCollector {
 		const state = this.#ensure(convKey);
 		let argsPreview: string | undefined;
 		if (params.args !== undefined) {
-			try {
-				argsPreview = cutText(JSON.stringify(params.args), ARGS_PREVIEW_LIMIT);
-			} catch {
-				argsPreview = undefined;
-			}
+			argsPreview = formatToolArgsPreview(params.args, ARGS_PREVIEW_LIMIT) ?? undefined;
 		}
 		const obs: RecordedToolObservation = {
 			callId: params.callId,
@@ -423,6 +476,7 @@ class TimingCollector {
 					this.#openParkWaits.set(parkKey, waitObs);
 					const state = this.#ensure(convKey);
 					this.#upsertWait(state, waitObs);
+					this.bumpPulse("structural");
 				}
 			}
 		}
@@ -433,6 +487,7 @@ class TimingCollector {
 				const state = this.#ensure(convKey);
 				this.#upsertWait(state, { ...waitObs, endMs: nowMs });
 				this.#scheduleFlush(convId, open);
+				this.bumpPulse("structural");
 			}
 		}
 	}
@@ -451,6 +506,16 @@ class TimingCollector {
 		return mergeTimingStates(base, mem);
 	}
 
+	cancelPendingTimers(): void {
+		for (const timer of this.#flushTimers.values()) clearTimeout(timer);
+		this.#flushTimers.clear();
+		if (this.#pulseTimer !== undefined) {
+			clearTimeout(this.#pulseTimer);
+			this.#pulseTimer = undefined;
+			this.#pulseTimerDueMs = Infinity;
+		}
+	}
+
 	#scheduleFlush(convId: ConversationId, open: OpenHarness | undefined): void {
 		const convKey = String(convId);
 		if (!open || open.closing || this.#flushTimers.has(convKey)) return;
@@ -458,19 +523,23 @@ class TimingCollector {
 			this.#flushTimers.delete(convKey);
 			const mem = this.#byConv.get(convKey);
 			if (!mem || open.closing) return;
-			void open.durable
-				.commit(async (tx) => {
-					const doc = await tx.doc(PowertoysTimingDoc, convId);
-					const merged = mergeTimingStates(doc, mem);
-					doc.models = merged.models;
-					doc.tools = merged.tools;
-					doc.nestedByParent = merged.nestedByParent;
-					doc.compactions = merged.compactions;
-					doc.waits = merged.waits;
-				}, BACKGROUND_CONTEXT)
-				.catch((err: unknown) => {
-					if (!open.closing) reportError("powertoys: saving timing observations", err, BACKGROUND_CONTEXT);
-				});
+			try {
+				void open.durable
+					.commit(async (tx) => {
+						const doc = await tx.doc(PowertoysTimingDoc, convId);
+						const merged = mergeTimingStates(doc, mem);
+						doc.models = merged.models;
+						doc.tools = merged.tools;
+						doc.nestedByParent = merged.nestedByParent;
+						doc.compactions = merged.compactions;
+						doc.waits = merged.waits;
+					}, BACKGROUND_CONTEXT)
+					.catch((err: unknown) => {
+						if (!open.closing) reportError("powertoys: saving timing observations", err, BACKGROUND_CONTEXT);
+					});
+			} catch {
+				// Harness closed between timer wakeup and durable getter access.
+			}
 		}, FLUSH_DEBOUNCE_MS);
 		timer.unref?.();
 		this.#flushTimers.set(convKey, timer);
@@ -542,11 +611,24 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 		case "assistant": {
 			let textChars = 0;
 			let thinkingChars = 0;
-			const calls: { id: string; name: string; argBytes: number }[] = [];
+			const calls: {
+				id: string;
+				name: string;
+				argBytes: number;
+				argsSummary: string | null;
+				argsPreview: string | null;
+			}[] = [];
 			for (const part of message.content) {
 				if (part.type === "text") textChars += part.text.length;
 				else if (part.type === "thinking") thinkingChars += part.thinking.length;
-				else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+				else
+					calls.push({
+						id: part.id,
+						name: part.name,
+						argBytes: estimateJsonBytes(part.arguments),
+						argsSummary: summarizeToolArgs(part.name, part.arguments),
+						argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
+					});
 			}
 			return {
 				role: "assistant",
@@ -566,7 +648,12 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 			};
 		}
 		case "toolResult": {
-			const text = message.content.map((p) => (p.type === "text" ? p.text : "")).join("");
+			let chars = 0;
+			let images = 0;
+			for (const part of message.content) {
+				if (part.type === "text") chars += part.text.length;
+				else if (part.type === "image") images += 1;
+			}
 			const nested =
 				message.nestedCalls === undefined ? readCodemodeCalls(message) : readNestedCalls(message.nestedCalls);
 			const toolUsage: TimingToolModelUsage | null =
@@ -584,8 +671,8 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 				toolCallId: message.toolCallId,
 				toolName: message.toolName,
 				isError: message.isError,
-				chars: text.length,
-				images: message.content.filter((p) => p.type === "image").length,
+				chars,
+				images,
 				toolUsage,
 				nested,
 				nestedComplete: message.nestedCalls?.complete ?? true,
@@ -597,7 +684,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 function readNestedCalls(recorded: NestedToolCalls) {
 	return recorded.calls.map((c) => ({
 		name: c.name,
-		args: c.arguments === undefined ? null : cutText(JSON.stringify(c.arguments), ARGS_PREVIEW_LIMIT),
+		args: c.arguments === undefined ? null : formatToolArgsPreview(c.arguments, ARGS_PREVIEW_LIMIT),
 		status: c.status,
 		durationMs: c.durationMs ?? null,
 		error: c.error ?? null,
@@ -617,19 +704,44 @@ function readCodemodeCalls(message: ToolResultMessage) {
 	const listed = (message.details as { calls?: readonly CodemodeCallRecord[] } | undefined)?.calls ?? [];
 	return listed.map((c) => ({
 		name: c.name,
-		args: c.args ? cutText(c.args, ARGS_PREVIEW_LIMIT) : null,
+		args: c.args ? formatToolArgsPreview(c.args, ARGS_PREVIEW_LIMIT) : null,
 		status: (c.status === "ok" || c.status === "error" ? c.status : "unfinished") as "ok" | "error" | "unfinished",
 		durationMs: c.durationMs ?? null,
 		error: c.error ?? null,
 	}));
 }
 
-function rawStepOf(entry: EntryRecord, providerLabels: ReadonlyMap<string, string>): RawStepEntry {
-	return {
+function isSubmissionEntry(entry: EntryRecord): boolean {
+	return entry.kind === "pi.user" || inputAuthor(entry) !== undefined;
+}
+
+const stepEntryCache = new Map<string, RawStepEntry>();
+
+function rawStepOfCached(
+	convId: ConversationId,
+	entry: EntryRecord,
+	providerLabels: ReadonlyMap<string, string>,
+): RawStepEntry {
+	const cacheKey = `${String(convId)}:${entry.id}:${providerLabels.size}`;
+	const hit = stepEntryCache.get(cacheKey);
+	if (hit !== undefined) {
+		stepEntryCache.delete(cacheKey);
+		stepEntryCache.set(cacheKey, hit);
+		return hit;
+	}
+	const built: RawStepEntry = {
 		id: entry.id,
 		kind: entry.kind,
+		startsTurn: isSubmissionEntry(entry),
 		messages: (entry.model ?? []).map((m) => stepMessageOf(m, providerLabels)),
 	};
+	stepEntryCache.set(cacheKey, built);
+	while (stepEntryCache.size > MAX_CACHED_STEP_ENTRIES) {
+		const oldest = stepEntryCache.keys().next().value;
+		if (oldest === undefined) break;
+		stepEntryCache.delete(oldest);
+	}
+	return built;
 }
 
 function liveSnapshotOf(
@@ -642,11 +754,24 @@ function liveSnapshotOf(
 	if (partialMsg) {
 		let textChars = 0;
 		let thinkingChars = 0;
-		const calls: { id: string; name: string; argBytes: number }[] = [];
+		const calls: {
+			id: string;
+			name: string;
+			argBytes: number;
+			argsSummary: string | null;
+			argsPreview: string | null;
+		}[] = [];
 		for (const part of partialMsg.content) {
 			if (part.type === "text") textChars += part.text.length;
 			else if (part.type === "thinking") thinkingChars += part.thinking.length;
-			else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+			else
+				calls.push({
+					id: part.id,
+					name: part.name,
+					argBytes: estimateJsonBytes(part.arguments),
+					argsSummary: summarizeToolArgs(part.name, part.arguments),
+					argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
+				});
 		}
 		partial = {
 			timestamp: partialMsg.timestamp,
@@ -688,7 +813,7 @@ function liveSnapshotOf(
 			parentCallId: n.parentCallId,
 			name: n.name,
 			status: n.status,
-			argsPreview: cutText(JSON.stringify(n.arguments), ARGS_PREVIEW_LIMIT),
+			argsPreview: formatToolArgsPreview(n.arguments, ARGS_PREVIEW_LIMIT),
 			durationMs: n.summary?.durationMs ?? null,
 			isError: n.summary?.isError ?? false,
 			error: n.summary?.error ?? null,
@@ -701,8 +826,7 @@ function liveSnapshotOf(
 }
 
 function entryStartsTurn(entry: EntryRecord): boolean {
-	if (entry.kind === "pi.compaction") return true;
-	return (entry.model ?? []).some((m: Message) => (m as UserMessage | SystemMessage).role === "user");
+	return entry.kind === "pi.compaction" || isSubmissionEntry(entry);
 }
 
 // --- `SessionTiming` Service ---
@@ -720,7 +844,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const systemMetricsTool = defineTool({
 			name: "rcarmo__powertoys__system_metrics",
 			description:
-				"Read live host CPU, RAM, buffer cache, swap, disk storage, Linux I/O pressure (PSI), Pi Roam server RSS/heap, and GPU metrics.",
+				"Read live host CPU, RAM, buffer/dirty cache, swap, disk storage, topology-resolved storage & process I/O throughput/IOPS/busy, Linux PSI (10s/60s/5m), Node/Bun runtime metrics (event loop lag/ELU, V8/JSC heap, GC, handles/FDs), session worker fleet RSS/I/O, and GPU metrics.",
 			parameters: obj({}),
 			structuredOutputSchema: SystemMetricsSnapshotSchema,
 			replay: "safe",
@@ -786,7 +910,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 								number: t.number,
 								status: t.status,
 								prompt: t.prompt,
-								durationMs: t.start !== null && t.end !== null ? Math.max(0, t.end - t.start) : null,
+								durationMs:
+									t.start !== null && t.end !== null ? Math.round(Math.max(0, t.end - t.start) * 1000) : null,
 								modelCalls: t.calls.length,
 								toolCalls: t.tools.length,
 								subagentRuns: t.subagents?.length ?? 0,
@@ -826,14 +951,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const timingCloseTool = defineTool({
+			name: "rcarmo__powertoys__timing__close",
+			description: "Close any open Timing waterfall side-pane in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "safe",
+			execute: async () => {
+				collector.bumpTimingClose();
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: powertoysPlugin.id("timing-hooks"),
 			namespace: {
 				name: "rcarmo__powertoys",
 				description:
-					"PowerToys diagnostics: read live host CPU/RAM/storage/I/O/RSS/GPU metrics, inspect session turn timing waterfalls, and open the Timing pane.",
+					"PowerToys diagnostics: read live host CPU/RAM/storage/I/O/RSS/GPU metrics, inspect session turn timing waterfalls, and open or close the Timing pane.",
 			},
-			tools: [systemMetricsTool, timingReadTool, timingOpenTool],
+			tools: [systemMetricsTool, timingReadTool, timingOpenTool, timingCloseTool],
 			hooks: [
 				hook(GenerationTask, {
 					beforeRequest(request, api) {
@@ -903,7 +1040,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				commitObs = open.durable.observeCommits({
 					advance: ({ changes }) => {
 						const liveConvs = new Set<ConversationId>();
-						let relevant = false;
+						let structural = false;
+						let streamOnly = false;
 						for (const ch of changes) {
 							if (
 								ch.type === "document" &&
@@ -912,18 +1050,19 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 							) {
 								collector.noteConversation(ch.conversationId);
 								liveConvs.add(ch.conversationId);
-								relevant = true;
+								streamOnly = true;
 							} else if (ch.type === "conversation") {
 								collector.noteConversation(ch.value.id);
-								relevant = true;
+								structural = true;
 							} else if (ch.type === "entry") {
 								collector.noteConversation(ch.value.conversationId);
-								relevant = true;
+								structural = true;
 							} else if (ch.type === "task") {
-								relevant = true;
+								streamOnly = true;
 							}
 						}
-						if (relevant) collector.bumpPulse();
+						if (structural) collector.bumpPulse("structural");
+						else if (streamOnly) collector.bumpPulse("stream");
 						if (liveConvs.size > 0 && !open.closing) {
 							const observedAt = Date.now();
 							for (const convId of liveConvs) {
@@ -952,6 +1091,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 				});
 			} finally {
+				collector.cancelPendingTimers();
 				commitObs?.detach();
 				await watch.stop();
 			}
@@ -966,14 +1106,18 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			const held = self.registry(HeldThings);
 			const settings = self.registry(SessionSettings);
 			const pulseCell = self.writable(0);
+			const timingCloseCell = self.writable(collector.timingCloseSeq());
 
 			self.on(settings, () => collector.bumpPulse());
 
 			self.onLive(async (ctx) => {
 				let seq = 0;
-				const unsub = collector.subscribePulse(() => {
+				const unsubPulse = collector.subscribePulse(() => {
 					seq += 1;
 					pulseCell.set(seq);
+				});
+				const unsubTimingClose = collector.subscribeTimingClose((nextSeq) => {
+					timingCloseCell.set(nextSeq);
 				});
 				try {
 					await new Promise<void>((resolve) => {
@@ -984,7 +1128,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 					});
 				} finally {
-					unsub();
+					unsubPulse();
+					unsubTimingClose();
 				}
 			});
 
@@ -1002,8 +1147,18 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				return { open: value, conv, convId };
 			};
 
+			const cachedIdleSubTurns = new Map<
+				string,
+				{
+					readonly headEntryId: number | null;
+					readonly providerCount: number;
+					readonly turns: ReturnType<typeof buildTimingTurns>;
+				}
+			>();
+
 			return {
 				pulse: () => self.derive([pulseCell], ([n]) => n),
+				timingCloseSeq: () => self.derive([timingCloseCell], ([n]) => n),
 				timing: async ({ conversation, before, limit }, ctx): Promise<TimingPage> => {
 					const { open, conv, convId } = await openConversation(conversation, ctx);
 					const providerLabels = buildProviderLabelMap(held.value);
@@ -1063,7 +1218,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 					const mergedRecorded = collector.mergedState(convId, persistedDoc);
 					const liveSnapshot = before === undefined ? liveSnapshotOf(liveDoc, providerLabels) : null;
-					const stepEntries = ownEntries.map((entry) => rawStepOf(entry, providerLabels));
+					const stepEntries = ownEntries.map((entry) => rawStepOfCached(convId, entry, providerLabels));
 
 					const baseTurns = buildTimingTurns({
 						entries: stepEntries,
@@ -1090,39 +1245,69 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						}
 					}
 
-					const subEntriesList: {
-						conversation: string;
-						name: string;
-						archived: boolean;
-						live: boolean;
-						turns: ReturnType<typeof buildTimingTurns>;
-					}[] = [];
+					const resolvedSubs = await Promise.all(
+						[...subMetaByKey.entries()].map(async ([subKey, meta]) => {
+							const subConvId = conversationId(subKey as ConversationKey);
+							const subConv = await open.durable.conversation(subConvId, ctx);
+							if (!subConv) return null;
 
-					for (const [subKey, meta] of subMetaByKey) {
-						const subConvId = conversationId(subKey as ConversationKey);
-						const subConv = await open.durable.conversation(subConvId, ctx);
-						if (!subConv) continue;
-						const [subPage, subPersisted, subLive] = await Promise.all([
-							subConv.entries({ order: "descending" }, 120, undefined, ctx),
-							open.durable.snapshot(PowertoysTimingDoc, subConvId, ctx),
-							open.durable.snapshot(LiveDoc, subConvId, ctx),
-						]);
-						const subOwn = [...subPage.items].reverse().filter((e) => e.conversationId === subConvId);
-						const subSnap = liveSnapshotOf(subLive, providerLabels);
-						const subTurns = buildTimingTurns({
-							entries: subOwn.map((e) => rawStepOf(e, providerLabels)),
-							recorded: collector.mergedState(subConvId, subPersisted),
-							liveSnapshot: subSnap,
-							resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
-						});
-						subEntriesList.push({
-							conversation: subKey,
-							name: meta.name,
-							archived: meta.archived,
-							live: Boolean(subSnap?.busy || (subSnap?.compactions.length ?? 0) > 0),
-							turns: subTurns,
-						});
-					}
+							const cached = cachedIdleSubTurns.get(subKey);
+							const [headCheck, subLive] = await Promise.all([
+								cached
+									? subConv.entries({ order: "descending" }, 1, undefined, ctx)
+									: Promise.resolve(undefined),
+								open.durable.snapshot(LiveDoc, subConvId, ctx),
+							]);
+							const subSnap = liveSnapshotOf(subLive, providerLabels);
+							const isSubLive = Boolean(subSnap?.busy || (subSnap?.compactions.length ?? 0) > 0);
+
+							if (
+								cached &&
+								!isSubLive &&
+								headCheck !== undefined &&
+								(headCheck.items[0]?.id ?? null) === cached.headEntryId &&
+								cached.providerCount === providerLabels.size
+							) {
+								return {
+									conversation: subKey,
+									name: meta.name,
+									archived: meta.archived,
+									live: false,
+									turns: cached.turns,
+								};
+							}
+
+							const [subPage, subPersisted] = await Promise.all([
+								subConv.entries({ order: "descending" }, SUBAGENT_ENTRIES_LIMIT, undefined, ctx),
+								open.durable.snapshot(PowertoysTimingDoc, subConvId, ctx),
+							]);
+							const headEntryId = subPage.items[0]?.id ?? null;
+							const subOwn = [...subPage.items].reverse().filter((e) => e.conversationId === subConvId);
+							const subTurns = buildTimingTurns({
+								entries: subOwn.map((e) => rawStepOfCached(subConvId, e, providerLabels)),
+								recorded: collector.mergedState(subConvId, subPersisted),
+								liveSnapshot: subSnap,
+								resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
+							});
+							if (!isSubLive) {
+								cachedIdleSubTurns.set(subKey, {
+									headEntryId,
+									providerCount: providerLabels.size,
+									turns: subTurns,
+								});
+							} else {
+								cachedIdleSubTurns.delete(subKey);
+							}
+							return {
+								conversation: subKey,
+								name: meta.name,
+								archived: meta.archived,
+								live: isSubLive,
+								turns: subTurns,
+							};
+						}),
+					);
+					const subEntriesList = resolvedSubs.filter((x): x is NonNullable<typeof x> => x !== null);
 
 					let mainLive = Boolean(liveSnapshot?.busy || (liveSnapshot?.compactions.length ?? 0) > 0);
 					if (!isMainConv) {

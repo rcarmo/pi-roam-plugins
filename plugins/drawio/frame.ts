@@ -1,0 +1,161 @@
+import { randomBytes } from "node:crypto";
+import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
+import { assetMime, type ClientAssets, rasterAsset } from "./client-archive.ts";
+import { FRAME_ROUTE } from "./contract.ts";
+
+const MAX_LEASES = 256;
+const LEASE_MS = 2 * 60 * 60 * 1000;
+
+// Draw.io 31.4.2's public build reads these globals before starting. CSP also limits asset requests to this lease.
+const PRECONFIG = `
+window.DRAWIO_PUBLIC_BUILD = true;
+window.DRAWIO_BASE_URL = new URL('.', location.href).href;
+window.DRAWIO_SERVER_URL = window.DRAWIO_BASE_URL;
+window.DRAWIO_LIGHTBOX_URL = window.DRAWIO_BASE_URL;
+window.EXPORT_URL = window.DRAWIO_BASE_URL + 'disabled';
+window.VSS_CONVERT_URL = window.EXPORT_URL;
+window.PROXY_URL = window.EXPORT_URL;
+window.SAVE_URL = window.EXPORT_URL;
+window.REALTIME_URL = window.EXPORT_URL;
+window.ALLOW_CUSTOM_PLUGINS = false;
+window.DRAWIO_CONFIG = {compressXml: false};
+urlParams['sync'] = 'manual';
+`;
+
+// embedMessageSource is the upstream JSON protocol's peer for both sends and receives. Give it a dedicated port.
+// A new document in the same frame has a different realm; it cannot receive messages addressed to this port.
+const POSTCONFIG = `
+window.ICONSEARCH_PATH = null;
+window.ICON_SERVICE_PATH = null;
+(function () {
+  const root = document.documentElement;
+  if (window.parent === window) return;
+  Editor.suppressNewWindows = true;
+  Graph.prototype.openLink = function () {};
+  document.addEventListener('click', function (event) {
+    if (event.target.closest && event.target.closest('a[href], a[*|href]')) event.preventDefault();
+  }, true);
+  if (root.dataset.readonly === 'true') {
+    const setData = EditorUi.prototype.setFileData;
+    EditorUi.prototype.setFileData = function () {
+      const answer = setData.apply(this, arguments);
+      this.editor.graph.setEnabled(false);
+      return answer;
+    };
+  }
+  const channel = new MessageChannel();
+  const port = channel.port1;
+  const send = port.postMessage.bind(port);
+  port.postMessage = function (data) { send(data); };
+  EditorUi.prototype.embedMessageSource = port;
+  // In 31.4.2 the stock Save action posts to window.parent directly, unlike load/export.
+  // Route the action through the same port and let Pi Roam acknowledge persistence.
+  const initializeEmbed = EditorUi.prototype.initializeEmbedMode;
+  EditorUi.prototype.initializeEmbedMode = function () {
+    const save = this.actions.get('save');
+    if (save != null) save.funct = () => {
+      if (root.dataset.readonly === 'true') return;
+      const graph = this.editor.graph;
+      if (graph.isEditing()) graph.stopEditing(!graph.isInvokesStopCellEditing());
+      send(JSON.stringify({ event: 'save', xml: this.getFileData(true) }));
+    };
+    return initializeEmbed.apply(this, arguments);
+  };
+  window.addEventListener('message', function (event) {
+    if (event.source !== port) event.stopImmediatePropagation();
+  }, true);
+  port.onmessage = function (event) {
+    window.dispatchEvent(new MessageEvent('message', { source: port, data: event.data }));
+  };
+  window.parent.postMessage(JSON.stringify({ event: 'drawio-connect', token: root.dataset.token }), '*', [channel.port2]);
+})();
+`;
+
+function entryHtml(token: string, writable: boolean): string {
+	return `<!doctype html>
+<html lang="en" data-token="${token}" data-readonly="${!writable}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw.io</title><link rel="stylesheet" href="styles/grapheditor.css">
+<script src="js/bootstrap.js"></script></head>
+<body class="geEditor geClassic"><div id="geInfo"><div id="geStatus">Loading Draw.io…</div></div>
+<script src="js/main.js"></script></body></html>`;
+}
+
+type FrameRequest = Pick<HttpRequest, "origin" | "framer" | "params">;
+
+function headers(request: FrameRequest, token: string): Record<string, string> {
+	const prefix = `${request.origin}${FRAME_ROUTE}/${token}/`;
+	return {
+		"Access-Control-Allow-Origin": "*", // only immutable public vendor assets, without credentials
+		"Cache-Control": "no-store",
+		"Cross-Origin-Resource-Policy": "cross-origin", // sandbox resources have an opaque origin
+		"Referrer-Policy": "no-referrer",
+		"X-Content-Type-Options": "nosniff",
+		"Content-Security-Policy": [
+			"sandbox allow-scripts",
+			"default-src 'none'",
+			`script-src ${prefix}`,
+			`style-src ${prefix} 'unsafe-inline'`,
+			`img-src ${prefix} data: blob:`,
+			`font-src ${prefix} data:`,
+			`connect-src ${prefix}`,
+			"object-src 'none'",
+			"base-uri 'none'",
+			"form-action 'none'",
+			`frame-ancestors 'self'${request.framer ? ` ${request.framer}` : ""}`,
+		].join("; "),
+		...(request.framer ? {} : { "X-Frame-Options": "SAMEORIGIN" }),
+	};
+}
+
+function assetText(bytes: Uint8Array, mime: string, h: Record<string, string>): HttpResponse {
+	// Chord refuses binary download responses to an opaque origin. Serve only verified public client assets as text.
+	const raster = mime === "image/png" || mime === "image/gif";
+	const body = raster ? rasterAsset(bytes, mime) : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	return { kind: "html", body, headers: { ...h, "Content-Type": raster ? "image/svg+xml" : mime } };
+}
+
+export function makeFrames(load: () => Promise<ClientAssets>) {
+	const leases = new Map<string, { expires: number; writable: boolean }>();
+	let assets: Promise<ClientAssets> | undefined;
+	function archive() {
+		assets ??= load().catch((err) => {
+			assets = undefined;
+			throw err;
+		});
+		return assets;
+	}
+	return {
+		async issue(writable: boolean): Promise<string> {
+			await archive();
+			const now = Date.now();
+			for (const [token, lease] of leases) if (lease.expires <= now) leases.delete(token);
+			if (leases.size >= MAX_LEASES) {
+				const oldest = leases.keys().next().value;
+				if (oldest) leases.delete(oldest);
+			}
+			const token = randomBytes(24).toString("hex");
+			leases.set(token, { expires: now + LEASE_MS, writable });
+			const options = "embed=1&proto=json&spin=1&offline=1&stealth=1&local=1&noExitBtn=1&libraries=0&lang=en";
+			return `${FRAME_ROUTE}/${token}/index.html?${options}${writable ? "&saveAndExit=0" : "&chrome=0&toolbar=0&noSaveBtn=1&saveAndExit=0&edit=0"}`;
+		},
+		async handle(request: FrameRequest): Promise<HttpResponse> {
+			const token = request.params.token ?? "";
+			const lease = leases.get(token);
+			if (!lease || lease.expires <= Date.now()) return { kind: "error", status: 404 };
+			const path = request.params["*"] ?? "";
+			const h = headers(request, token);
+			if (path === "index.html") return { kind: "html", body: entryHtml(token, lease.writable), headers: h };
+			const mime = assetMime(path);
+			if (!mime) return { kind: "error", status: 404 };
+			const override = path === "js/PreConfig.js" ? PRECONFIG : path === "js/PostConfig.js" ? POSTCONFIG : undefined;
+			try {
+				const bytes =
+					override === undefined ? await (await archive()).read(path) : new TextEncoder().encode(override);
+				return bytes ? assetText(bytes, mime, h) : { kind: "error", status: 404 };
+			} catch {
+				return { kind: "error", status: 503 };
+			}
+		},
+	};
+}
