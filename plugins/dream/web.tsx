@@ -1,5 +1,6 @@
-// Web facet for `rcarmo.dream`: registers the splittable Dream side-pane (`~side/rcarmo.dream.pane`),
-// `Your preferences -> Dream`, and `Cmd+K` commands.
+// Web facet for `rcarmo.dream`: registers the read-only Dream recall viewer side-pane (`~side/rcarmo.dream.pane`),
+// `Your preferences -> Dream` (all schedule, storage, model synthesis, and rebuild/consolidate controls),
+// and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -31,12 +32,12 @@ import {
 import { useLayoutEffect } from "react";
 import { DreamPanePreference } from "./contract.ts";
 import { DreamPane, dreamPaneRoute } from "./contract.web.ts";
-import { DreamSidePane } from "./dream-pane.tsx";
+import { DreamSettingsPanel, DreamSidePane } from "./dream-pane.tsx";
 import { DreamIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { dreamPlugin } from "./plugin.ts";
 
-export { DreamSidePane } from "./dream-pane.tsx";
+export { DreamSettingsPanel, DreamSidePane, DreamViewerPanel } from "./dream-pane.tsx";
 export { DreamIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
@@ -121,7 +122,7 @@ function DreamPreferenceSection() {
 	return (
 		<Stack
 			data-dream-settings=""
-			gap="small"
+			gap="medium"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
@@ -136,6 +137,7 @@ function DreamPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
+			<DreamSettingsPanel />
 		</Stack>
 	);
 }

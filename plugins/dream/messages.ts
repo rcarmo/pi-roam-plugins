@@ -5,16 +5,30 @@ import { dreamPlugin } from "./plugin.ts";
 export const messages = dreamPlugin.messages({
 	en: {
 		sectionTitle: "Dream",
-		sectionLead: "Nightly 4-phase memory consolidation and revision-cited Markdown FTS5 note recall.",
+		sectionLead:
+			"Configure nightly 4-phase memory consolidation, optional model-backed journal synthesis, and FTS5 Markdown note indexing.",
 		paneTitle: "Dream",
 		commandOpenPane: "Open dream pane",
 		commandOpenSettings: "Open dream settings…",
 		enablePaneLabel: "Enable dream pane",
-		enablePaneDescription:
-			"Show Dream in session + menus and the command palette to search revision-cited notes, trigger consolidation, and rebuild the FTS5 index.",
+		enablePaneDescription: "Show Dream in session + menus and the command palette to search revision-cited notes.",
+		formatSwitchLabel: "Result text format",
+		formatMarkdown: "Markdown",
+		formatPlain: "Plaintext",
+		synthesizerHeading: "Dream synthesis",
+		synthesizerEnableLabel: "Synthesize consolidations with a model",
+		synthesizerEnableDescription:
+			"Synthesize daily Dream journals with a selected provider and model. Token spend is tracked here and in Usage.",
+		synthesizerPromptLabel: "Consolidation prompt",
+		savePromptButton: "Save prompt",
+		resetPromptButton: "Reset default prompt",
+		storageHeading: "Notes storage & schedule",
+		notesDirLabel: "Notes directory",
+		autoCronLabel: "Schedule cron (UTC)",
+		saveStorageButton: "Save storage & schedule",
 		autoDreamLabel: "Nightly AutoDream consolidation",
 		autoDreamDescription:
-			"Run 4-phase consolidation automatically at 03:00 when session activity occurred since the last run.",
+			"Run 4-phase consolidation automatically when session activity occurred since the last run.",
 		rebuildButton: "Rebuild index",
 		runDreamButton: "Consolidate now",
 		refreshButton: "Refresh status",
@@ -24,6 +38,8 @@ export const messages = dreamPlugin.messages({
 		emptyRuns: "No Dream runs recorded yet.",
 		runsHeading: "Recent consolidations",
 		loading: "Loading Dream index…",
-		unavailable: "Dream memory service is unavailable.",
+		loadingSettings: "Loading Dream settings…",
+		unavailable: "Dream recall requires owner access.",
+		settingsUnavailable: "Dream consolidation settings and index controls require owner access.",
 	},
 });
