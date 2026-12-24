@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
 
 const ROOT = resolve(import.meta.dir);
 const DOCS = join(ROOT, "docs");
@@ -21,6 +22,78 @@ describe("static catalog site layout & copy hygiene", () => {
 		// Do not let a previous build hide a regression in the generator.
 		const proc = Bun.spawnSync(["bun", "build.ts"], { cwd: ROOT, stderr: "inherit" });
 		expect(proc.exitCode).toBe(0);
+	}, 30_000);
+
+	test("publishes a PNG social card for the home, design and plugin pages", () => {
+		const ogDir = join(DOCS, "assets", "og");
+		const base = "https://rcarmo.github.io/pi-roam-plugins/";
+		const pages = [
+			{ name: "index", path: "" },
+			{ name: "design", path: "design/" },
+			...readdirSync(join(DOCS, "plugins")).map((name) => ({ name, path: `plugins/${name}/` })),
+		];
+		for (const { name, path } of pages) {
+			const html = readFileSync(join(DOCS, path, "index.html"), "utf8");
+			const url = `${base}assets/og/${name}.png`;
+			expect(html).toContain(`<meta property="og:url" content="${base}${path}"/>`);
+			expect(html).toContain(`<meta property="og:image" content="${url}"/>`);
+			expect(html).toContain('<meta property="og:image:type" content="image/png"/>');
+			expect(html).toContain('<meta property="og:image:width" content="1280"/>');
+			expect(html).toContain('<meta property="og:image:height" content="640"/>');
+			expect(html).toMatch(/<meta property="og:image:alt" content="[^"]+"\/>/);
+			expect(html).toContain('<meta name="twitter:card" content="summary_large_image"/>');
+			expect(html).toContain(`<meta name="twitter:image" content="${url}"/>`);
+			const light = readFileSync(join(ogDir, `${name}.png`));
+			const dark = readFileSync(join(ogDir, `${name}-dark.png`));
+			for (const png of [light, dark]) {
+				expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+				expect(png.readUInt32BE(16)).toBe(1280);
+				expect(png.readUInt32BE(20)).toBe(640);
+			}
+			expect(light.equals(dark)).toBe(false);
+			const svg = readFileSync(join(ogDir, `${name}.svg`), "utf8");
+			expect(svg).toMatch(/@media\s*\(prefers-color-scheme:\s*dark\)/);
+			expect(svg).toContain('<desc id="card-description">');
+		}
+		expect(readFileSync(join(ogDir, "index.svg"), "utf8")).toContain(
+			'<title id="card-title">Pi Roam plugins</title>',
+		);
+		expect(readFileSync(join(ogDir, "proxmox.svg"), "utf8")).toContain("Inspect Proxmox VE clusters");
+	});
+
+	test("self-hosts Pi Roam’s Niphra webfonts with their licences", () => {
+		const assets = join(DOCS, "assets");
+		const css = readFileSync(join(assets, "style.css"), "utf8");
+		for (const [family, token] of [
+			["Serif", "serif"],
+			["Sans", "sans"],
+			["Mono", "mono"],
+		]) {
+			expect(css).toContain(`--font-${token}: "Niphra ${family}"`);
+			expect(css).toContain(`font-family: 'Niphra ${family}'`);
+		}
+		const urls = [...css.matchAll(/url\('\.(\/fonts\/niphra-[^']+\.woff2)'\)/g)].map((match) => match[1]);
+		expect(urls.length).toBeGreaterThanOrEqual(3);
+		const fontDir = dirname(dirname(join(assets, urls[0])));
+		for (const url of new Set(urls)) {
+			expect(readFileSync(join(assets, url)).subarray(0, 4).toString()).toBe("wOF2");
+		}
+		for (const name of ["niphra-serif", "niphra-serif-extended", "niphra-sans", "niphra-mono", "niphra-arabic"]) {
+			expect(readFileSync(join(fontDir, "licenses", `${name}.txt`), "utf8")).toMatch(/SIL OPEN FONT LICENSE/i);
+		}
+	});
+
+	test("wraps social card copy at word boundaries and caps overlong text", () => {
+		const fits = (s: string) => s.length <= 17;
+		expect(wrapSocialDescription("  First line fits.  Short finish. ", fits)).toEqual([
+			"First line fits.",
+			"Short finish.",
+		]);
+		expect(wrapSocialDescription("First line fits. Second line then another line", fits, 2)).toEqual([
+			"First line fits.",
+			"Second line then…",
+		]);
+		expect(wrapSocialDescription("💻💻💻💻", (s) => s.length <= 6)).toEqual(["💻💻…"]);
 	});
 
 	test("links every page to the current stylesheet digest", () => {
