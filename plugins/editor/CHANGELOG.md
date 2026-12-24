@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+
+- Fixed YAML frontmatter syntax highlighting in Edit view by adding a `FrontMatter` Lezer block parser (`before: "HorizontalRule"`, eliminating CommonMark `SetextHeading2` blue-heading bleed) and running Pi Roam's real Shiki `yaml`/`toml` grammar (`useCodeColors`) over frontmatter (`variable` keys, `punctuation` delimiters, `string` scalars, `number` numbers/booleans, `comment` comments), with matching `CSS.highlights` in `pi.files` Source view.
+- Upgraded Rendered View frontmatter (across both `rcarmo.editor` **View** and `pi.files.markdown` **Markdown**, including multi-block YAML lists) to full Obsidian-style Properties: property-type icons (text, clock/date, tag, list, checkbox, number, link), bold field names, formatted human-readable dates with calendar icons, rounded tag pills, and Elanor horizontal lines with no outer box.
+- Standardized font size (`EditorFontSizePreference` v4, `default: 14` = `0.875rem`) across **View**, **Edit**, and **Source** and removed all fractional `0.94em` / `0.9em` / `0.88em` overrides so prose, YAML frontmatter, inline code, fenced code blocks, and Source lines share one exact `14px` (`1em`) scale.
+
 ## [0.4.0] - 2026-12-24
 
 - Restored crisp caret rendering in CodeMirror across WebKit and Blink by setting `-webkit-user-select: text; user-select: text` inside `ShadowRoot`, using the native browser caret (`caret-color: var(--semantic-color-text-primary)`) in standard mode, styling `.cm-cursor` for Vim mode, and keeping `.cm-line` block padding/margins zeroed so caret measurement never drifts.
