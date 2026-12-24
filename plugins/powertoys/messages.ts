@@ -12,6 +12,12 @@ export const messages = powertoysPlugin.messages({
 		timingPaneLabel: "Enable timing pane",
 		timingPaneDescription:
 			"Show the Timing waterfall pane in the session + menu and command palette to inspect model requests, tools, nested calls, and subagent runs.",
+		systemMetersLabel: "Show system resource meters in sidebar",
+		systemMetersDescription:
+			"Display live CPU, host memory, disk space, I/O pressure, process RSS, and GPU sparklines under Subscriptions in the sidebar.",
+		metersTitle: "System",
+		metersRefresh: "Refresh system meters",
+		metersInspectDetails: "Inspect host, process, and GPU metrics",
 		composerResizeLabel: "Enable resizable compose box",
 		composerResizeDescription:
 			"Show a top thumb dragger on compose boxes to resize their height (double-click to reset).",

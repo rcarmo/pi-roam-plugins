@@ -1,6 +1,12 @@
 # PowerToys
 
-Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: a splittable **Timing** waterfall pane, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+
+## System resource meters
+
+When **Show system resource meters in sidebar** is enabled, PowerToys mounts a frameless **System** section directly below **Subscriptions** at the bottom of the left sidebar (`[data-rcarmo-rail-slot="powertoys-meters"]`). Sampling is strictly demand-driven: the server collects 30-point rolling sparklines (`CPU`, `RAM`, `Free` storage, Linux `I/O` PSI `some`/`full` stall pressure, server `RSS`, `GPU` / `VRAM`, and `SWP`) only while an owner has the sidebar visible, and stops timers automatically when collapsed or idle. Click the meters block to open a diagnostic popover with load averages, buffer cache, V8/Bun heap, cgroup memory, and per-engine GPU counters, or query `rcarmo__powertoys__system_metrics` from Code Mode.
+
+[![Sidebar bottom dock showing System resource sparklines for CPU, RAM, Free disk space, Linux I/O pressure, server RSS, and GPU docked directly below Subscriptions, with the host and GPU diagnostic popover open beside it.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-meters.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-meters.png)
 
 ## Timing waterfall pane
 
@@ -10,6 +16,7 @@ Open **Timing** from a session's `+` menu (or run **Open timing pane** in `Cmd+K
 
 ## Features
 
+- **Show system resource meters in sidebar:** Docks live 30-sample OKLCH sparklines (`CPU`, `RAM`, `Free`, `I/O`, `RSS`, `GPU`, `SWP`) directly below Subscriptions in the left sidebar, backed by zero-idle-overhead server sampling (`PowertoysSystemMetrics`) and the `rcarmo__powertoys__system_metrics` Code Mode tool.
 - **Enable timing pane (`~side/rcarmo.powertoys.timing`):** Adds **Timing** to a session's `+` menu and command palette (**Open timing pane**) to inspect every turn, provider request (time-to-first-token wait vs streaming), tool call, nested Code Mode call, spawned subagent run (inline on the parent turn and selectable as a standalone conversation, including finished one-shot subagents), compaction, prompt update, and parked wait, with orthogonal request/return dependency arrows and theme-derived OKLCH colours. Each turn chart auto-fits horizontally (`Fit`) by default with its own per-chart `1.5×–16×` zoom (`−`, `Fit`, `+`, or `Ctrl`/`Cmd` + wheel). Uncheck **Enable timing pane** in **Your preferences -> PowerToys** to hide it from session menus.
 - **Enable resizable compose box:** Adds a horizontal pill thumb dragger along the top edge of session and start-screen compose boxes (`row-resize`). Drag upward or downward with mouse or touch to adjust composer height (`32px` / `34px` single-line compact mode up to `min(50dvh, 520px)`), synchronised across tabs in `localStorage`. Double-click (or focus and press `ArrowUp`, `ArrowDown`, `Home`, `0`, or `Backspace`) to step or reset to automatic row sizing.
 - **Hide "Invite people" from the compose box:** Hides the solo "Invite people to this session" chip (`[data-coding-here-share]`) and collapses its dock spacer above the compose box when working alone, while keeping live collaborator chips visible in shared sessions.

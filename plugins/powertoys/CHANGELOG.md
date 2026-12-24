@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+- Added demand-driven **System** resource meters (`CPU`, `RAM`, `Free` disk space, Linux `I/O` PSI stall pressure, server `RSS`, `GPU` / `VRAM`, and `SWP`) docked directly below Subscriptions in the left sidebar (`[data-rcarmo-rail-slot="powertoys-meters"]`, order `20`), with live 30-sample OKLCH sparklines, collapsible summary mode, and an Elanor diagnostic `Popover`.
+- Added **Show system resource meters in sidebar** (`rcarmo.powertoys.system-meters`, default on) under **Your preferences -> PowerToys**.
+- Added the `rcarmo__powertoys__system_metrics` Code Mode tool so agents can inspect host CPU, RAM, storage, Linux PSI, server RSS/heap, and GPU metrics programmatically.
+
 ## [0.3.0] - 2026-12-23
 
 - Added a splittable **Timing** waterfall pane (`~side/rcarmo.powertoys.timing`) tracking every turn, provider request (time-to-first-token wait vs streaming), tool execution, nested Code Mode call, spawned subagent run (both inline on the parent turn and selectable in the conversation picker, including archived one-shot subagents), compaction, prompt update, and parked wait with obstacle-avoiding orthogonal dependency arrows, per-chart horizontal auto-fit (`Fit`) + `1.5×–16×` zoom, and theme-derived OKLCH colours.

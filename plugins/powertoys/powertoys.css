@@ -20,7 +20,7 @@
 	inline-size: 36px;
 	block-size: 4px;
 	border-radius: 999px;
-	background: color-mix(in srgb, var(--semantic-color-border-primary) 72%, var(--semantic-color-text-secondary) 28%);
+	background: color-mix(in oklch, var(--semantic-color-border-primary) 72%, var(--semantic-color-text-secondary) 28%);
 	transition:
 		background-color var(--semantic-transition-feedback),
 		transform var(--semantic-transition-feedback);
@@ -158,6 +158,25 @@
 		:has([data-subagents-bar], [data-coding-elevated], [data-coding-here]:not([data-coding-here-share]))
 	) {
 	--transcript-dock-overlap: 0px;
+}
+
+/* Shared bottom-sidebar dock container (`Subscriptions` at order 10, `PowerToys` system meters at order 20). */
+[data-rcarmo-rail-dock] {
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	min-inline-size: 0;
+}
+
+[data-rcarmo-rail-dock]:empty,
+[data-rcarmo-rail-slot]:empty {
+	display: none;
+}
+
+[data-rcarmo-rail-slot] {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
 }
 
 @media (forced-colors: active) {

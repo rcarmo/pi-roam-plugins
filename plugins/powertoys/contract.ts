@@ -1,9 +1,26 @@
-// Personal preferences and helper exports for `rcarmo.powertoys`.
+// Personal preferences, system metrics schemas, and helper exports for `rcarmo.powertoys`.
 
-import { bool } from "@earendil-works/pi-roam/v1";
+import { arr, bool, int, method, nul, num, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
+export {
+	buildNullableSparklinePath,
+	buildSparklineAreaPath,
+	buildSparklinePath,
+	clampPercentSeries,
+	classifyUsageSeverity,
+	formatBytesCompact,
+	formatPercentCompact,
+	MAX_METER_SAMPLES,
+	type MeterSeverity,
+	type ResolvedMeterRow,
+	resolveCurrentRssBytes,
+	resolveSystemMeterRows,
+	SPARKLINE_HEIGHT,
+	SPARKLINE_WIDTH,
+	sanitizeFiniteSeries,
+} from "./meters-math.ts";
 export type {
 	RecordedTimingState,
 	TimingActivity,
@@ -58,8 +75,98 @@ export {
 	type SessionTurnStatus,
 } from "./title.ts";
 
+export const ProcessMemorySnapshotSchema = obj({
+	rssBytes: num(),
+	heapTotalBytes: num(),
+	heapUsedBytes: num(),
+	externalBytes: num(),
+	arrayBuffersBytes: num(),
+	vmRssBytes: union([num(), nul()]),
+	vmHwmBytes: union([num(), nul()]),
+	pssBytes: union([num(), nul()]),
+	cgroupMemoryBytes: union([num(), nul()]),
+	threads: union([int({ min: 0 }), nul()]),
+});
+
+export type ProcessMemorySnapshot = Static<typeof ProcessMemorySnapshotSchema>;
+
+export const GpuEngineSnapshotSchema = obj({
+	name: str(),
+	busyPercent: union([num(), nul()]),
+});
+
+export type GpuEngineSnapshot = Static<typeof GpuEngineSnapshotSchema>;
+
+export const GpuDeviceSnapshotSchema = obj({
+	id: str(),
+	name: str(),
+	driver: str(),
+	busyPercent: union([num(), nul()]),
+	busySeries: arr(union([num(), nul()])),
+	memoryUsedBytes: union([num(), nul()]),
+	memoryTotalBytes: union([num(), nul()]),
+	memorySeries: arr(union([num(), nul()])),
+	clockCurMhz: union([num(), nul()]),
+	clockMaxMhz: union([num(), nul()]),
+	engines: arr(GpuEngineSnapshotSchema),
+});
+
+export type GpuDeviceSnapshot = Static<typeof GpuDeviceSnapshotSchema>;
+
+export const SystemMetricsSnapshotSchema = obj({
+	hostname: str(),
+	platform: str(),
+	arch: str(),
+	logicalCores: int({ min: 1 }),
+	loadAvg: arr(num()),
+	sampleIntervalMs: int({ min: 250 }),
+	cpuPercent: union([num(), nul()]),
+	cpuSeries: arr(union([num(), nul()])),
+	ramPercent: num(),
+	ramUsedBytes: num(),
+	ramTotalBytes: num(),
+	ramSeries: arr(num()),
+	bufferCacheBytes: union([num(), nul()]),
+	bufferCacheSeriesBytes: arr(num()),
+	swapPercent: union([num(), nul()]),
+	swapUsedBytes: num(),
+	swapTotalBytes: num(),
+	swapSeries: arr(num()),
+	storageAvailableBytes: union([num(), nul()]),
+	storageTotalBytes: union([num(), nul()]),
+	storageAvailablePercentSeries: arr(num()),
+	ioPressureSomePercent: union([num(), nul()]),
+	ioPressureFullPercent: union([num(), nul()]),
+	ioPressureSomeSeries: arr(num()),
+	ioPressureFullSeries: arr(num()),
+	processMemory: ProcessMemorySnapshotSchema,
+	processRssSeriesBytes: arr(num()),
+	gpus: arr(GpuDeviceSnapshotSchema),
+});
+
+export type SystemMetricsSnapshot = Static<typeof SystemMetricsSnapshotSchema>;
+
+/** Server remote contract providing demand-driven host & process telemetry for the sidebar HUD and Code Mode tools. */
+export const PowertoysSystemMetrics = powertoysPlugin.remote("system-metrics", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		read: method(obj({}), SystemMetricsSnapshotSchema),
+	},
+});
+
 /** Shows or hides the Timing waterfall pane in the session `+` menu and command palette. */
 export const TimingPanePreference = powertoysPlugin.preference<boolean>("timing-pane", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Shows or hides live CPU/RAM/storage/I/O/RSS/GPU sparklines under Subscriptions in the left sidebar. */
+export const SystemMetersPreference = powertoysPlugin.preference<boolean>("system-meters", {
 	version: 1,
 	schema: bool(),
 	default: true,
