@@ -1,0 +1,31 @@
+// English strings for `rcarmo.goals` (sentence case per Pi Roam `docs/names.md`).
+
+import { goalsPlugin } from "./plugin.ts";
+
+export const messages = goalsPlugin.messages({
+	en: {
+		sectionTitle: "Goals",
+		sectionLead: "Bounded autonomous session goal continuation loops with budgets and 3-strike circuit breakers.",
+		paneTitle: "Goals",
+		commandOpenPane: "Open goals pane",
+		commandOpenSettings: "Open goals settings…",
+		enablePaneLabel: "Enable goals pane",
+		enablePaneDescription:
+			"Show Goals in session + menus and the command palette to configure objectives, budgets, and Pause/Resume/Stop controls.",
+		setGoalButton: "Set goal",
+		editGoalButton: "Edit",
+		cancelButton: "Cancel",
+		startGoalButton: "Activate goal",
+		pauseButton: "Pause",
+		resumeButton: "Resume",
+		stopButton: "Stop",
+		resetButton: "Reset",
+		readOnlyNotice: "Read-only view — session send access is required to start, pause, or stop goals.",
+		emptyGoal:
+			"No active goal for this session. Set an objective and optional budgets to start bounded continuation.",
+		checkpointsHeading: "Checkpoints",
+		emptyCheckpoints: "No checkpoints recorded yet.",
+		loading: "Loading session goal…",
+		unavailable: "Goals are unavailable for this session.",
+	},
+});
