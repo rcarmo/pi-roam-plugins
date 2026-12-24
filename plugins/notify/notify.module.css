@@ -1,0 +1,168 @@
+/*
+ * Theme-native Elanor styles for `rcarmo.notify` (`~side/rcarmo.notify.pane` & preferences).
+ * Pure `--semantic-*` tokens and `color-mix(in oklch, ...)` — zero hardcoded `#hex` or `rgb(...)`.
+ */
+
+.view {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background-color: var(--semantic-color-background-canvas);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.summaryText {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.headTools {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+.quiet {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.quiet:enabled:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.scrollBody {
+	flex: 1 1 0;
+	min-block-size: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
+}
+
+.sectionHeading {
+	margin: 0;
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.hintBadge {
+	color: var(--semantic-color-text-positive);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+}
+
+.fieldGrid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.fieldLabel {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.input {
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding: 6px 8px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+}
+
+.input:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
+.rowActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.deliveryRow {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding-block: 6px;
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 44%, transparent);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 12px;
+}
+
+.deliveryRow:last-child {
+	border-block-end: none;
+}
+
+.deliveryHead {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	font-variant-numeric: tabular-nums;
+}
+
+.statusOk {
+	color: var(--semantic-color-text-positive);
+}
+
+.statusWarn {
+	color: var(--semantic-color-text-warning);
+}
+
+.statusErr {
+	color: var(--semantic-color-text-negative);
+}
+
+.empty {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
