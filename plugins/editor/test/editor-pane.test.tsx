@@ -3,12 +3,12 @@ import { afterEach, beforeEach, it } from "node:test";
 import { EditorView } from "@codemirror/view";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
@@ -18,11 +18,14 @@ import {
 	EditorVimPreference,
 	EditorWhitespacePreference,
 } from "../contract.ts";
-import editorWeb, { EditorFileViewer, EditorIcon } from "../web.tsx";
+import { editorPaneRoute } from "../contract.web.ts";
+import editorWeb, { EditorFileViewer, EditorIcon, EditorSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("editor-demo");
 const testMachine = ids.thing("dev-host", Machine);
+const EMPTY_PIECE: readonly string[] = [];
+const NOOP = () => {};
 
 function ViewerTestHarness({
 	path,
@@ -54,6 +57,15 @@ function ViewerTestHarness({
 	);
 }
 
+function StandaloneEditorSidePane() {
+	const route = useHostedRoute(editorPaneRoute, EMPTY_PIECE, NOOP);
+	return (
+		<div style={{ width: "560px", height: "480px", display: "flex" }}>
+			<EditorSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
+		</div>
+	);
+}
+
 function PreferencesProbe() {
 	const Page = useRegistry(PageRoot);
 	return (
@@ -79,7 +91,7 @@ afterEach(async () => {
 	}
 });
 
-it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent disk conflicts, and overwrites or reloads cleanly", async () => {
+it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects concurrent disk conflicts, and overwrites cleanly", async () => {
 	let diskContent = "const port = 3000;\nexport default port;\n";
 	let diskSha = "sha256_initial_0001";
 	let lastStatus: ViewerStatus = { kind: "loading" };
@@ -94,7 +106,7 @@ it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent d
 			},
 			preferences: [
 				[EditorPanePreference, true],
-				[EditorVimPreference, true],
+				[EditorVimPreference, false],
 				[EditorFontSizePreference, 14],
 				[EditorTabSizePreference, 2],
 				[EditorWhitespacePreference, true],
@@ -106,6 +118,12 @@ it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent d
 						host.serve(
 							EditorService,
 							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
 								readFile: async ({ path }) => ({
 									machine: testMachine,
 									path,
@@ -169,12 +187,13 @@ it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent d
 		/>,
 	);
 
-	// 1. Verify `FileViewers` registration, `typescript` language detection, VIM badge, and Shadow-DOM CodeMirror 6 mount.
+	// 1. Verify `FileViewers` registration, `ts` badge, inline `Wrap` & `Vim` buttons, and Shadow-DOM CodeMirror 6 mount.
 	const cmView = await waitFor(() => {
 		assert.equal(document.querySelector("[data-editor-registered]")?.getAttribute("data-editor-registered"), "true");
 		assert.equal(lastStatus.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-lang]")?.textContent, "ts");
-		assert.ok(document.querySelector("[data-editor-vim-badge]") !== null);
+		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "false");
+		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "false");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
@@ -185,7 +204,16 @@ it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent d
 		return view;
 	});
 
-	// 2. Edit document in CodeMirror and simulate a concurrent agent write on disk!
+	// 2. Click inline `Wrap` and `Vim` toolbar toggles and verify both flip `aria-pressed="true"` live!
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-wrap]")!);
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-vim]")!);
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "true");
+		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "true");
+		assert.ok(document.querySelector("[data-editor-vim-badge]") !== null);
+	});
+
+	// 3. Edit document in CodeMirror and simulate a concurrent agent write on disk!
 	cmView.dispatch({
 		changes: { from: 0, to: cmView.state.doc.length, insert: "const port = 8080;\nexport default port;\n" },
 	});
@@ -196,19 +224,130 @@ it("registers FileViewer, edits in Shadow-DOM CodeMirror 6, detects concurrent d
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "dirty");
 	});
 
-	// Click `Save` -> optimistic concurrency guard catches conflict without clobbering `diskContent`!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-save] button")!);
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-editor-conflict]") !== null, "renders conflict banner");
 		assert.equal(diskContent, "const port = 9090; // agent edit\n");
 	});
 
-	// Click `Overwrite remote` -> commits user's buffer intentionally!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")!);
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-editor-conflict]"), null);
 		assert.equal(diskContent, "const port = 8080;\nexport default port;\n");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "clean");
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("debounces workspace file typeahead, caches LRU queries, and opens selected files in EditorSidePane", async () => {
+	const queriedStrings: string[] = [];
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Typeahead demo" }],
+			},
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: async ({ query }) => {
+									queriedStrings.push(query);
+									const all = [
+										{
+											path: "/workspace/Makefile",
+											displayPath: "Makefile",
+											kind: "file" as const,
+											marks: [0, 1, 2, 3],
+										},
+										{
+											path: "/workspace/src/app.ts",
+											displayPath: "src/app.ts",
+											kind: "file" as const,
+											marks: [4, 5, 6],
+										},
+									];
+									return {
+										machine: testMachine,
+										rootFolder: "/workspace",
+										items: query
+											? all.filter((i) => i.displayPath.toLowerCase().includes(query.toLowerCase()))
+											: all,
+										truncated: false,
+									};
+								},
+								readFile: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									content: "all:\n\t@echo ready\n",
+									size: 18,
+									mtimeMs: 1000,
+									sha256: "sha256_makefile_0001",
+									writable: true,
+								}),
+								saveFile: async () => {
+									throw new Error("unused");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<StandaloneEditorSidePane />);
+
+	const input = await waitFor(() => {
+		const el = document.querySelector<HTMLInputElement>("[data-editor-path-input]");
+		assert.ok(el !== null);
+		return el;
+	});
+
+	// Rapid burst of 4 keystrokes ("M", "Ma", "Mak", "Make") -> debounced to 1 RPC for "Make"!
+	fireEvent.focus(input);
+	const initialCount = queriedStrings.length;
+	fireEvent.change(input, { target: { value: "M" } });
+	fireEvent.change(input, { target: { value: "Ma" } });
+	fireEvent.change(input, { target: { value: "Mak" } });
+	fireEvent.change(input, { target: { value: "Make" } });
+
+	const option = await waitFor(() => {
+		const item = document.querySelector<HTMLElement>('[data-editor-typeahead-item="Makefile"]');
+		assert.ok(item !== null, "shows debounced Makefile typeahead match");
+		assert.ok(item.querySelector("mark") !== null, "highlights matched characters");
+		return item;
+	});
+
+	// Verify burst coalesced (only "Make" hit the server after focus, not "M"/"Ma"/"Mak")!
+	assert.deepEqual(queriedStrings.slice(initialCount), ["Make"]);
+
+	// Select `Makefile` from dropdown -> opens directly in CodeMirror 6!
+	fireEvent.mouseDown(option);
+	await waitFor(() => {
+		assert.ok(document.querySelector('[data-editor-viewer="/workspace/Makefile"]') !== null);
+		assert.equal(document.querySelector("[data-editor-lang]")?.textContent, "make");
 	});
 
 	assert.deepEqual(page.errors, []);
@@ -232,6 +371,12 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 						host.serve(
 							EditorService,
 							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
 								readFile: async ({ path }) => ({
 									machine: testMachine,
 									path,
@@ -285,15 +430,6 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
 		assert.equal(document.querySelector("[data-editor-save]"), null, "hides Save button for Read-only viewer");
 		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
-	});
-
-	// Toggle Vim preference in `Your preferences -> Editor`.
-	const vimCheckbox = document.querySelector<HTMLElement>(
-		'[data-editor-vim-checkbox][role="checkbox"], [data-editor-vim-checkbox] [role="checkbox"]',
-	)!;
-	await page.user.click(vimCheckbox);
-	await waitFor(() => {
-		assert.ok(document.querySelector("[data-editor-vim-badge]") !== null);
 	});
 
 	assert.deepEqual(page.errors, []);

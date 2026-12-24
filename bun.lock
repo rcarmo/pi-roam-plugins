@@ -29,7 +29,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/language": "^6.13.1",
