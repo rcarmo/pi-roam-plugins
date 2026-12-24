@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-scheduler",
-	"version": "0.1.0",
-	"description": "Cron and one-shot scheduled tasks with IANA timezones, quiet-hour gates, fenced plugin dispatch, Code Mode tools, and a session Scheduler pane.",
+	"version": "0.2.0",
+	"description": "Cron and one-shot scheduled agent prompts and shell scripts with IANA timezones, quiet-hour gates, per-task model overrides, Preferences defaults, and a session Scheduler pane.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/scheduler/",

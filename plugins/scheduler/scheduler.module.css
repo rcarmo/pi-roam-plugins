@@ -1,5 +1,5 @@
 /*
- * Theme-native Elanor styles for `rcarmo.scheduler` (`~side/rcarmo.scheduler.pane`).
+ * Theme-native Elanor styles for `rcarmo.scheduler` (`~side/rcarmo.scheduler.pane` & Preferences).
  * Pure `--semantic-*` tokens and `color-mix(in oklch, ...)` — zero hardcoded `#hex` or `rgb(...)`.
  */
 
@@ -10,6 +10,18 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 0;
 	min-inline-size: 0;
+}
+
+.settingsWrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .bar {
@@ -63,6 +75,13 @@
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
+.segmentedRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 .fieldGrid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -111,6 +130,10 @@
 
 .sectionHeading {
 	margin: 0;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
@@ -161,6 +184,15 @@
 	font-size: 11.5px;
 }
 
+.modeBadge {
+	padding: 1px 6px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: color-mix(in oklch, var(--semantic-color-background-fill-secondary) 75%, transparent);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11px;
+}
+
 .rowActions {
 	display: inline-flex;
 	align-items: center;
@@ -188,11 +220,15 @@
 	white-space: nowrap;
 }
 
+.codeExcerpt {
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 12px;
+}
+
 .runRow {
 	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
+	flex-direction: column;
+	gap: 2px;
 	padding-block: 5px;
 	border-block-end: var(--semantic-dimension-border-width-default) solid
 		color-mix(in oklch, var(--semantic-color-border-secondary) 44%, transparent);
@@ -203,6 +239,23 @@
 
 .runRow:last-child {
 	border-block-end: none;
+}
+
+.runHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.runOutput {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .statusOk {

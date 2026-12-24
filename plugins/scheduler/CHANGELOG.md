@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-24
+
+- Added per-task **Agent prompt** (`executionKind: "agent"`) vs **Shell script** (`executionKind: "script"`) execution modes: shell scripts run directly in the target session's `pi-env` working directory (`cwd` override + bounded `timeoutSec`) and record `exitCode` and `outputSummary` without spending model tokens.
+- Added global **Task & model defaults** in **Your preferences -> Scheduler** (`ModelPicker`, default execution mode, editable default agent instructions, default IANA timezone, and default script timeout) plus `rcarmo__scheduler__settings__read` and `rcarmo__scheduler__settings__configure`.
+- Applied per-task `modelOverride` (or Preferences `defaultModel`) atomically via `configure(tx, ...)` and `AgentKind.setModel` when dispatching scheduled agent prompts, and added inline task editing in the Scheduler side-pane.
+- Added `rcarmo__scheduler__pane__close` and `Close scheduler pane` (`Cmd+K`) to close open Scheduler panes programmatically.
+
 ## [0.1.0] - 2026-12-24
 
 - Added cron and one-shot scheduled task execution (`rcarmo.scheduler`, #1) backed by a SQLite WAL store with IANA timezone evaluation, overnight quiet-hour gates, atomic lease/fence claims, and bounded run history.

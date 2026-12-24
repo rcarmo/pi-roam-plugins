@@ -409,8 +409,8 @@
       "pluginName": "rcarmo.scheduler",
       "packageName": "@rcarmo/pi-roam-plugin-scheduler",
       "title": "Scheduler",
-      "version": "0.1.0",
-      "description": "Cron and one-shot scheduled tasks with IANA timezones, quiet-hour gates, fenced plugin dispatch, Code Mode tools, and a session Scheduler pane.",
+      "version": "0.2.0",
+      "description": "Cron and one-shot scheduled agent prompts and shell scripts with IANA timezones, quiet-hour gates, per-task model overrides, Preferences defaults, and a session Scheduler pane.",
       "icon": "calendar_month",
       "iconSvg": "plugins/scheduler/icon.svg",
       "default": "off",
@@ -422,6 +422,7 @@
       ],
       "requires": [
         "pi.chrome",
+        "pi.coding",
         "pi.commands",
         "pi.harness",
         "pi.preferences",
