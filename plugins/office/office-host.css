@@ -1,0 +1,20 @@
+/*
+ * Host layout bridge for `rcarmo.office` inside `pi.files` `FilePane`:
+ * Ensures all four `rcarmo.office.*` viewers (`document`, `spreadsheet`, `presentation`, `grid`)
+ * fill 100% of `sheetBody` flex height without extra outer padding.
+ */
+
+[data-files-shown^="rcarmo.office."][data-files-shown^="rcarmo.office."] {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+[data-files-shown^="rcarmo.office."] > div:not([hidden]) {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}

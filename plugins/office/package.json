@@ -1,0 +1,41 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-office",
+	"version": "0.1.0",
+	"description": "Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/office/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"@e965/xlsx": "0.20.3",
+		"chart.js": "4.6.3",
+		"docx-preview": "0.4.1",
+		"fflate": "0.8.4",
+		"jszip": "3.10.2",
+		"pptxviewjs": "1.2.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"csv",
+			"docx",
+			"office",
+			"pptx",
+			"spreadsheets",
+			"xlsx"
+		]
+	}
+}
