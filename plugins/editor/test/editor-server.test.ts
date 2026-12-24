@@ -10,20 +10,52 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	EditorLineWrapPreference,
 	extractMachineFromAddress,
 	LruQueryCache,
 	matchFuzzyPath,
 	narrowCachedCandidates,
+	parseMarkdownFrontmatter,
 	splitHighlightedLabel,
 } from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "../file-ops.ts";
-import { buildShikiDecorations } from "../shiki-decorations.ts";
+import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
+	assert.equal(EditorLineWrapPreference.default, true, "soft line wrapping is enabled by default");
+
+	// Parses YAML & TOML frontmatter and decorates frontmatter keys/values in CodeMirror
+	const mdSample = [
+		"---",
+		'title: "Practical Typography Notes"',
+		"date: 2026-12-24",
+		"tags: [typography, markdown, roam]",
+		"aliases:",
+		"  - butterick",
+		"  - prose",
+		"---",
+		"",
+		"# Heading One",
+		"Body paragraph.",
+	].join("\n");
+	const fm = parseMarkdownFrontmatter(mdSample);
+	assert.ok(fm !== null);
+	assert.equal(fm.format, "yaml");
+	assert.equal(fm.entries.length, 4);
+	assert.deepEqual(fm.entries[2], { key: "tags", value: ["typography", "markdown", "roam"] });
+	assert.deepEqual(fm.entries[3], { key: "aliases", value: ["butterick", "prose"] });
+	assert.match(fm.body, /^# Heading One/);
+
+	const fmDeco = buildFrontmatterDecorations(Text.of(mdSample.split("\n")));
+	let fmSpans = 0;
+	fmDeco.between(0, mdSample.length, () => {
+		fmSpans += 1;
+	});
+	assert.ok(fmSpans >= 8, "highlights frontmatter fences, keys, and values");
 	assert.equal(decodeEditableUtf8(bytes), "export const x = 42;\n");
 
 	// Rejects binary NUL bytes

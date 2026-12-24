@@ -1,10 +1,13 @@
-// CSP-compliant Shadow-DOM CodeMirror 6 surface (`adoptedStyleSheets`) powered by Pi Roam's
-// shared Shiki tokenizer (`useCodeColors`, 200+ languages) + `@replit/codemirror-vim`.
+// CSP-compliant Shadow-DOM CodeMirror 6 surface (`adoptedStyleSheets`) powered by:
+// - `@codemirror/lang-markdown` + frontmatter decorator for Markdown files (`.md`, `.mdx`, `.markdown`)
+// - Pi Roam's shared Shiki tokenizer (`useCodeColors`, 200+ languages) for all code & config files
+// - `@replit/codemirror-vim` modal editing (`:w` to save).
 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { markdown } from "@codemirror/lang-markdown";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
 	drawSelection,
 	EditorView,
@@ -19,10 +22,12 @@ import {
 import { type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { EditorFontSize, EditorTabSize } from "./contract.ts";
+import { type EditorFontSize, type EditorTabSize, isMarkdownLanguage } from "./contract.ts";
 import {
 	askedLineField,
 	ELANOR_SHADOW_EDITOR_THEME,
+	markdownFrontmatterField,
+	markdownHighlightingExtension,
 	setAskedLineEffect,
 	setShikiDecorations,
 	shikiDecorationsField,
@@ -68,15 +73,15 @@ function ensureVimWriteEx(): void {
 	}
 }
 
-function readOnlyExtension(writable: boolean) {
+function readOnlyExtension(writable: boolean): Extension {
 	return [EditorState.readOnly.of(!writable), EditorView.editable.of(writable)];
 }
 
-function tabSizeExtension(tabSize: EditorTabSize) {
+function tabSizeExtension(tabSize: EditorTabSize): Extension {
 	return [EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize))];
 }
 
-function fontSizeExtension(fontSize: EditorFontSize) {
+function fontSizeExtension(fontSize: EditorFontSize): Extension {
 	return EditorView.theme({
 		".cm-content, .cm-line, .cm-gutters": {
 			fontSize: `${fontSize}px`,
@@ -84,8 +89,15 @@ function fontSizeExtension(fontSize: EditorFontSize) {
 	});
 }
 
-function whitespaceExtension(show: boolean) {
+function whitespaceExtension(show: boolean): Extension {
 	return show ? [highlightWhitespace(), highlightTrailingWhitespace()] : [];
+}
+
+function languageSyntaxExtension(language: string | undefined): Extension {
+	if (isMarkdownLanguage(language)) {
+		return [markdown(), markdownHighlightingExtension, markdownFrontmatterField];
+	}
+	return [shikiDecorationsField];
 }
 
 export function CodeMirrorShikiSurface({
@@ -108,6 +120,7 @@ export function CodeMirrorShikiSurface({
 }: CodeMirrorSurfaceProps) {
 	useWarmCodeColors();
 
+	const isMarkdown = isMarkdownLanguage(language);
 	const hostRef = useRef<HTMLDivElement>(null);
 	const viewRef = useRef<EditorView | null>(null);
 	const onChangeRef = useRef(onChange);
@@ -117,7 +130,6 @@ export function CodeMirrorShikiSurface({
 	onCursorRef.current = onCursorChange;
 	onSaveRef.current = onSaveShortcut;
 
-	// Compartments for zero-remount preference & RBAC reconfigurations
 	const compartments = useRef({
 		readOnly: new Compartment(),
 		vim: new Compartment(),
@@ -125,13 +137,25 @@ export function CodeMirrorShikiSurface({
 		fontSize: new Compartment(),
 		whitespace: new Compartment(),
 		lineWrap: new Compartment(),
+		languageSyntax: new Compartment(),
 		ariaLabel: new Compartment(),
 	});
 
-	// Track live document text & visible line range for Pi Roam's Shiki `useCodeColors`.
-	const [docText, setDocText] = useState(initialValue);
+	// Sync `docText` immediately whenever `(initialValue, valueRevision)` resets the buffer!
+	const [docState, setDocState] = useState<{ rev: number; text: string }>({
+		rev: valueRevision,
+		text: initialValue,
+	});
+	if (docState.rev !== valueRevision) {
+		setDocState({ rev: valueRevision, text: initialValue });
+	}
+	const effectiveDocText = docState.rev === valueRevision ? docState.text : initialValue;
+
 	const [shownLines, setShownLines] = useState<ShownLines>({ from: 0, to: 128 });
-	const shikiColors = useCodeColors(docText, language, shownLines);
+	// Only run host Shiki tokenizer for non-Markdown code/config languages (Markdown uses Lezer + frontmatter decorator).
+	const shikiColors = useCodeColors(isMarkdown ? "" : effectiveDocText, isMarkdown ? undefined : language, shownLines);
+	const shikiColorsRef = useRef(shikiColors);
+	shikiColorsRef.current = shikiColors;
 
 	useImperativeHandle(
 		handleRef,
@@ -159,7 +183,7 @@ export function CodeMirrorShikiSurface({
 		[],
 	);
 
-	// Mount CodeMirror 6 inside an open ShadowRoot so `style-mod` uses `adoptedStyleSheets` (CSP `style-src 'self'` clean!).
+	// Mount CodeMirror 6 inside an open ShadowRoot (`adoptedStyleSheets` — CSP `style-src 'self'` clean!).
 	// biome-ignore lint/correctness/useExhaustiveDependencies: compartments reconfigure live props without recreating EditorView
 	useLayoutEffect(() => {
 		const el = hostRef.current;
@@ -202,6 +226,7 @@ export function CodeMirrorShikiSurface({
 					c.fontSize.of(fontSizeExtension(fontSize)),
 					c.whitespace.of(whitespaceExtension(showWhitespace)),
 					c.lineWrap.of(lineWrap ? EditorView.lineWrapping : []),
+					c.languageSyntax.of(languageSyntaxExtension(language)),
 					c.ariaLabel.of(EditorView.contentAttributes.of({ "aria-label": label })),
 					lineNumbers(),
 					highlightActiveLineGutter(),
@@ -213,7 +238,6 @@ export function CodeMirrorShikiSurface({
 					history(),
 					search({ top: true }),
 					highlightSelectionMatches(),
-					shikiDecorationsField,
 					askedLineField,
 					ELANOR_SHADOW_EDITOR_THEME,
 					keymap.of([
@@ -237,7 +261,7 @@ export function CodeMirrorShikiSurface({
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) {
 							const next = update.state.doc.toString();
-							setDocText(next);
+							setDocState({ rev: valueRevision, text: next });
 							onChangeRef.current(next);
 						}
 						if (update.viewportChanged || update.docChanged) {
@@ -260,6 +284,11 @@ export function CodeMirrorShikiSurface({
 		activeSaveCallback = () => onSaveRef.current();
 		syncViewport(view);
 
+		// Immediately apply any already-computed Shiki tokens so newly-mounted buffers highlight without waiting!
+		if (!isMarkdownLanguage(language) && shikiColorsRef.current.lines.length > 0) {
+			view.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+		}
+
 		return () => {
 			if (viewRef.current === view) viewRef.current = null;
 			view.destroy();
@@ -267,7 +296,6 @@ export function CodeMirrorShikiSurface({
 		};
 	}, [valueRevision]);
 
-	// Reconfigure compartments dynamically when preferences or RBAC `writable` change!
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
 			effects: compartments.current.readOnly.reconfigure(readOnlyExtension(writable)),
@@ -305,19 +333,29 @@ export function CodeMirrorShikiSurface({
 	}, [lineWrap]);
 
 	useLayoutEffect(() => {
+		const v = viewRef.current;
+		if (!v) return;
+		v.dispatch({
+			effects: compartments.current.languageSyntax.reconfigure(languageSyntaxExtension(language)),
+		});
+		if (!isMarkdownLanguage(language) && shikiColorsRef.current.lines.length > 0) {
+			v.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+		}
+	}, [language]);
+
+	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
 			effects: compartments.current.ariaLabel.reconfigure(EditorView.contentAttributes.of({ "aria-label": label })),
 		});
 	}, [label]);
 
-	// Push Shiki token colors into CodeMirror whenever `useCodeColors` delivers a slice!
+	// Push Shiki token colors into CodeMirror whenever `useCodeColors` delivers an async grammar pass!
 	useLayoutEffect(() => {
 		const v = viewRef.current;
-		if (!v || shikiColors.lines.length === 0) return;
+		if (!v || isMarkdown || shikiColors.lines.length === 0) return;
 		v.dispatch({ effects: setShikiDecorations.of(shikiColors) });
-	}, [shikiColors]);
+	}, [isMarkdown, shikiColors]);
 
-	// Jump to & highlight 1-based `askedLine` when requested from `FileLinks` or `rcarmo__editor__open`.
 	useEffect(() => {
 		const v = viewRef.current;
 		if (!v) return;

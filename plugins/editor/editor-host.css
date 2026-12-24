@@ -1,9 +1,11 @@
 /*
- * Host layout bridge for `pi.files`'s File pane (`file-view.tsx`):
- * `.sheetBody` is a block scroller wrapping each mounted `FileViewer` in an unclassed `<div>`.
- * When `rcarmo.editor.edit` is the active viewer (`[data-files-shown="rcarmo.editor.edit"]`),
- * promote `.sheetBody` and the active wrapper `<div>` into a full-height flex column so
- * CodeMirror fills 100% of the pane above `.sheetFoot` with a single internal `.cm-scroller`.
+ * 1. Host layout bridge for `pi.files`'s File pane (`file-view.tsx`):
+ *    Promotes `.sheetBody[data-files-shown="rcarmo.editor.edit"]` and its active wrapper `<div>`
+ *    into a full-height flex column so CodeMirror fills 100% of the pane above `.sheetFoot`.
+ * 2. Butterick (*Practical Typography*) Markdown styling for both `rcarmo.editor`'s Markdown preview
+ *    (`[data-editor-markdown-preview]`) and `pi.files`'s Markdown tab (`[data-files-markdown]`):
+ *    64ch measure, 1.52 body leading, restrained 1.28rem/1.13rem/1.02rem headings with ~3:1 top:bottom
+ *    spacing, and compact frontmatter treatment.
  */
 
 [data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"] {
@@ -19,4 +21,111 @@
 	flex-direction: column;
 	min-block-size: 0;
 	min-inline-size: 0;
+}
+
+/* Butterick Practical Typography rules (unlayered overrides beat `@layer elanor.*`). */
+:is([data-editor-markdown-preview], [data-files-markdown]) {
+	max-inline-size: 64ch;
+	font-size: 0.9375rem;
+	line-height: 1.52;
+	font-kerning: normal;
+	color: var(--semantic-color-text-primary);
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(p, ul, ol, blockquote, pre, table) {
+	font-size: 0.9375rem;
+	line-height: 1.52;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-ui, var(--semantic-typography-prose-primary-font-family));
+	text-wrap: balance;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 {
+	font-size: 1.28rem;
+	line-height: 1.25;
+	font-weight: 620;
+	letter-spacing: -0.012em;
+	margin-block: 1.15em 0.35em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 {
+	font-size: 1.13rem;
+	line-height: 1.3;
+	font-weight: 600;
+	letter-spacing: -0.008em;
+	margin-block: 1.1em 0.3em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h3 {
+	font-size: 1.02rem;
+	line-height: 1.35;
+	font-weight: 600;
+	letter-spacing: -0.004em;
+	margin-block: 0.95em 0.25em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h4 {
+	font-size: 0.94rem;
+	line-height: 1.4;
+	font-weight: 600;
+	margin-block: 0.85em 0.2em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h5 {
+	font-size: 0.84rem;
+	line-height: 1.4;
+	font-weight: 600;
+	letter-spacing: 0.035em;
+	text-transform: uppercase;
+	color: var(--semantic-color-text-secondary);
+	margin-block: 0.85em 0.2em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h6 {
+	font-size: 0.88rem;
+	line-height: 1.4;
+	font-style: italic;
+	font-weight: 500;
+	color: var(--semantic-color-text-secondary);
+	margin-block: 0.8em 0.2em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6):first-child {
+	margin-block-start: 0;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) p + p {
+	margin-block-start: 0.68em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) li + li {
+	margin-block-start: 0.2em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) table {
+	font-variant-numeric: tabular-nums;
+	font-size: 0.875rem;
+}
+
+/* Tame CommonMark Setext-H2 frontmatter (`---\nkey: val\n---`) inside `pi.files`'s built-in Markdown tab! */
+[data-files-markdown] :is(hr, [role="separator"]):first-child {
+	display: none;
+}
+
+[data-files-markdown] :is(hr, [role="separator"]):first-child + h2 {
+	margin-block: 0 0.9em;
+	padding: 6px 10px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+	line-height: 1.45;
+	font-weight: 400;
+	letter-spacing: 0;
+	white-space: pre-line;
 }

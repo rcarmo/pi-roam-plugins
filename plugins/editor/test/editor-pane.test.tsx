@@ -11,7 +11,6 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	EditorFontSizePreference,
-	EditorLineWrapPreference,
 	EditorPanePreference,
 	EditorService,
 	EditorTabSizePreference,
@@ -118,7 +117,6 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 				[EditorFontSizePreference, 14],
 				[EditorTabSizePreference, 2],
 				[EditorWhitespacePreference, true],
-				[EditorLineWrapPreference, false],
 			],
 			serve: [
 				{
@@ -200,7 +198,11 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		assert.equal(document.querySelector("[data-editor-registered]")?.getAttribute("data-editor-registered"), "true");
 		assert.equal(lastStatus.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-lang]")?.textContent, "ts");
-		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "false");
+		assert.equal(
+			document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"),
+			"true",
+			"line wrapping is on by default",
+		);
 		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "false");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
@@ -209,6 +211,10 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		assert.equal(holder?.style.position, "absolute");
 		assert.equal(holder?.style.top, "0px");
 		assert.equal(holder?.style.bottom, "0px");
+		assert.ok(
+			host.shadowRoot.querySelectorAll('.cm-line [class^="cm-shiki-"]').length >= 2,
+			"renders Shiki syntax-highlighted token spans on initial mount",
+		);
 		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
 		assert.ok(cmContent !== null);
 		const view = EditorView.findFromDOM(cmContent);
@@ -216,11 +222,11 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		return view;
 	});
 
-	// 2. Click inline `Wrap` and `Vim` toolbar toggles and verify both flip `aria-pressed="true"` live!
+	// 2. Click inline `Wrap` (on -> off) and `Vim` (off -> on) toolbar toggles and verify both update live!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-wrap]")!);
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-vim]")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "true");
+		assert.equal(document.querySelector("[data-editor-toggle-wrap]")?.getAttribute("aria-pressed"), "false");
 		assert.equal(document.querySelector("[data-editor-toggle-vim]")?.getAttribute("aria-pressed"), "true");
 		assert.ok(document.querySelector("[data-editor-vim-badge]") !== null);
 	});
@@ -442,6 +448,110 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
 		assert.equal(document.querySelector("[data-editor-save]"), null, "hides Save button for Read-only viewer");
 		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("highlights Markdown syntax, renders compact frontmatter pills, and toggles Butterick Preview mode", async () => {
+	let status: ViewerStatus = { kind: "loading" };
+	const mdDoc = [
+		"---",
+		"title: Design Notes",
+		"tags: [typography, markdown]",
+		"---",
+		"",
+		"# Section Heading",
+		"",
+		"Paragraph with **strong** emphasis and `inline code`.",
+	].join("\n");
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Markdown demo" }],
+			},
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
+								readFile: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									content: mdDoc,
+									size: mdDoc.length,
+									mtimeMs: 1000,
+									sha256: "sha256_md_0001",
+									writable: true,
+								}),
+								saveFile: async () => {
+									throw new Error("unused");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(
+		<ViewerTestHarness
+			name="notes.md"
+			onStatus={(st) => {
+				status = st;
+			}}
+			path="/workspace/notes.md"
+		/>,
+	);
+
+	// 1. Verify compact frontmatter card + CodeMirror Markdown syntax highlighting spans inside ShadowRoot!
+	await waitFor(() => {
+		assert.equal(status.kind, "shown");
+		const fm = document.querySelector("[data-editor-frontmatter]");
+		assert.ok(fm !== null, "renders compact frontmatter bar");
+		assert.match(fm.textContent ?? "", /Design Notes/);
+		assert.match(fm.textContent ?? "", /typography/);
+
+		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
+		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
+		const spans = host.shadowRoot.querySelectorAll(".cm-line span");
+		assert.ok(spans.length >= 4, "renders highlighted Markdown & frontmatter token spans in CodeMirror");
+	});
+
+	// 2. Click `Preview` toggle -> renders clean Markdown prose without raw YAML frontmatter!
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
+	await waitFor(() => {
+		const preview = document.querySelector("[data-editor-markdown-preview]");
+		assert.ok(preview !== null, "renders Markdown preview surface");
+		assert.match(preview.textContent ?? "", /Section Heading/);
+		assert.equal(preview.textContent?.includes("tags: [typography"), false, "strips raw YAML from prose preview");
 	});
 
 	assert.deepEqual(page.errors, []);

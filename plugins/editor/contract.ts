@@ -23,6 +23,13 @@ import {
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { editorPlugin } from "./plugin.ts";
 
+export {
+	type FrontmatterEntry,
+	isMarkdownLanguage,
+	normalizeEditorLanguage,
+	type ParsedFrontmatter,
+	parseMarkdownFrontmatter,
+} from "./frontmatter.ts";
 export { messages } from "./messages.ts";
 export {
 	type FuzzyMatchResult,
@@ -179,11 +186,11 @@ export const EditorWhitespacePreference = editorPlugin.preference<boolean>("whit
 	default: false,
 });
 
-/** Personal preference toggling horizontal soft-wrapping of long lines. */
+/** Personal preference toggling horizontal soft-wrapping of long lines (on by default). */
 export const EditorLineWrapPreference = editorPlugin.preference<boolean>("line-wrap", {
-	version: 1,
+	version: 2,
 	schema: bool(),
-	default: false,
+	default: true,
 });
 
 export const EditorFileSnapshotSchema = obj({

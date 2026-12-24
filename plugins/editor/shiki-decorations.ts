@@ -1,9 +1,13 @@
 // Pure mapping of Pi Roam's host Shiki `CodeColors` (`@earendil-works/elanor-code-themes`)
-// onto CSP-clean CodeMirror 6 `DecorationSet` classes inside Shadow DOM (`adoptedStyleSheets`).
+// AND Markdown / Frontmatter syntax highlighting onto CSP-clean CodeMirror 6 `DecorationSet`
+// and `HighlightStyle` inside Shadow DOM (`adoptedStyleSheets`).
 
-import { type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { CodeColors } from "@earendil-works/pi-roam/v1/web";
+import { tags } from "@lezer/highlight";
+import { parseMarkdownFrontmatter } from "./frontmatter.ts";
 
 const COLOR_VAR_TO_CLASS: Readonly<Record<string, string>> = {
 	"var(--semantic-color-text-code-comment)": "cm-shiki-comment",
@@ -68,6 +72,113 @@ export function buildShikiDecorations(doc: Text, colors: CodeColors): Decoration
 
 	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges);
 }
+
+/**
+ * Decorates leading YAML/TOML frontmatter inside Markdown source buffers (`---` fences, keys, and values).
+ */
+export function buildFrontmatterDecorations(doc: Text): DecorationSet {
+	if (doc.lines < 2) return Decoration.none;
+	const headSlice = doc.sliceString(0, Math.min(doc.length, 4096));
+	const parsed = parseMarkdownFrontmatter(headSlice);
+	if (!parsed || parsed.endLine > doc.lines) return Decoration.none;
+
+	const ranges: Range<Decoration>[] = [];
+	const fenceMark = MARK_BY_CLASS["cm-shiki-punctuation"]!;
+	const keyMark = MARK_BY_CLASS["cm-shiki-variable"]!;
+	const valMark = MARK_BY_CLASS["cm-shiki-string"]!;
+	const commentMark = MARK_BY_CLASS["cm-shiki-comment"]!;
+
+	for (let ln = 1; ln <= parsed.endLine; ln += 1) {
+		const line = doc.line(ln);
+		if (line.from === line.to) continue;
+		const text = line.text;
+		if (ln === 1 || ln === parsed.endLine) {
+			ranges.push(fenceMark.range(line.from, line.to));
+			continue;
+		}
+		const trimStart = text.search(/\S/);
+		if (trimStart >= 0 && text[trimStart] === "#") {
+			ranges.push(commentMark.range(line.from + trimStart, line.to));
+			continue;
+		}
+		const kvMatch = text.match(/^(\s*)([A-Za-z0-9_.-]+)(\s*[:=]\s*)(.*)$/);
+		if (kvMatch) {
+			const keyStart = line.from + kvMatch[1]!.length;
+			const keyEnd = keyStart + kvMatch[2]!.length;
+			const sepEnd = keyEnd + kvMatch[3]!.length;
+			ranges.push(keyMark.range(keyStart, keyEnd));
+			ranges.push(fenceMark.range(keyEnd, sepEnd));
+			if (sepEnd < line.to) {
+				ranges.push(valMark.range(sepEnd, line.to));
+			}
+			continue;
+		}
+		const listMatch = text.match(/^(\s*-\s+)(.+)$/);
+		if (listMatch) {
+			const sepEnd = line.from + listMatch[1]!.length;
+			ranges.push(fenceMark.range(line.from, sepEnd));
+			if (sepEnd < line.to) {
+				ranges.push(valMark.range(sepEnd, line.to));
+			}
+		}
+	}
+
+	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges);
+}
+
+export const markdownFrontmatterField = StateField.define<DecorationSet>({
+	create(state) {
+		return buildFrontmatterDecorations(state.doc);
+	},
+	update(current, tr) {
+		if (!tr.docChanged) return current;
+		return buildFrontmatterDecorations(tr.state.doc);
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
+
+/**
+ * Restrained Butterick-proportioned Lezer Markdown syntax highlighting for CodeMirror 6:
+ * headings use subtle typographic steps (`1.12em / 1.06em / 1.02em`) instead of oversized banners,
+ * and every token maps strictly to Elanor `--semantic-color-text-code-*` variables.
+ */
+export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
+	{
+		tag: tags.heading1,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "650",
+		fontSize: "1.12em",
+	},
+	{
+		tag: tags.heading2,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "620",
+		fontSize: "1.06em",
+	},
+	{
+		tag: tags.heading3,
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "600",
+		fontSize: "1.02em",
+	},
+	{
+		tag: [tags.heading4, tags.heading5, tags.heading6, tags.heading],
+		color: "var(--semantic-color-text-code-keyword)",
+		fontWeight: "600",
+	},
+	{ tag: tags.strong, fontWeight: "650" },
+	{ tag: tags.emphasis, fontStyle: "italic" },
+	{ tag: tags.strikethrough, textDecoration: "line-through", color: "var(--semantic-color-text-secondary)" },
+	{ tag: [tags.link, tags.url], color: "var(--semantic-color-text-link)" },
+	{ tag: [tags.monospace, tags.string], color: "var(--semantic-color-text-code-string)" },
+	{
+		tag: [tags.processingInstruction, tags.contentSeparator, tags.list, tags.quote, tags.meta],
+		color: "var(--semantic-color-text-code-punctuation)",
+	},
+	{ tag: tags.comment, color: "var(--semantic-color-text-code-comment)", fontStyle: "italic" },
+]);
+
+export const markdownHighlightingExtension: Extension = syntaxHighlighting(MARKDOWN_HIGHLIGHT_STYLE);
 
 export const setShikiDecorations = StateEffect.define<CodeColors>();
 

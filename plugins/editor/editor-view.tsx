@@ -1,6 +1,8 @@
-// Interactive CodeMirror 6 + Shiki file editor (`FileViewers` `Edit` + `~side/rcarmo.editor.pane`),
-// with debounced, LRU-cached workspace file typeahead and inline Wrap & Vim toolbar toggles.
+// Interactive CodeMirror 6 + Shiki / Markdown file editor (`FileViewers` `Edit` + `~side/rcarmo.editor.pane`),
+// with debounced workspace file typeahead, compact Markdown frontmatter preview, Butterick-proportioned
+// rendered Markdown preview, and inline Wrap (default on), Vim, and Preview toolbar toggles.
 
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
@@ -29,7 +31,7 @@ import type { FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { type CodeMirrorHandle, CodeMirrorShikiSurface } from "./cm-surface.tsx";
 import {
 	type EditorFileSnapshot,
@@ -41,8 +43,12 @@ import {
 	EditorVimPreference,
 	EditorWhitespacePreference,
 	extractMachineFromAddress,
+	isMarkdownLanguage,
 	LruQueryCache,
 	narrowCachedCandidates,
+	normalizeEditorLanguage,
+	type ParsedFrontmatter,
+	parseMarkdownFrontmatter,
 	splitHighlightedLabel,
 	TYPEAHEAD_DEBOUNCE_MS,
 	TYPEAHEAD_LIMIT_DEFAULT,
@@ -113,6 +119,71 @@ interface RemoteConflictState {
 	readonly remoteMtimeMs: number;
 }
 
+export function CompactFrontmatterCard({ frontmatter }: { readonly frontmatter: ParsedFrontmatter }) {
+	const { t } = useMessages(messages);
+	const [open, setOpen] = useState(() => frontmatter.entries.length <= 8);
+
+	if (frontmatter.entries.length === 0) return null;
+
+	return (
+		<aside className={styles.frontmatterBar} data-editor-frontmatter={frontmatter.format}>
+			<div className={styles.frontmatterHead}>
+				<button
+					aria-expanded={open}
+					className={styles.frontmatterToggle}
+					data-editor-frontmatter-toggle=""
+					onClick={() => setOpen((v) => !v)}
+					type="button"
+				>
+					<span
+						aria-hidden="true"
+						className={
+							open ? `${styles.frontmatterChevron} ${styles.frontmatterChevronOpen}` : styles.frontmatterChevron
+						}
+					>
+						<svg aria-hidden="true" fill="none" height="10" viewBox="0 0 12 12" width="10">
+							<path
+								d="M4.25 2.5L7.75 6L4.25 9.5"
+								stroke="currentColor"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								strokeWidth="1.5"
+							/>
+						</svg>
+					</span>
+					<span>
+						{t("frontmatterLabel")} · {frontmatter.entries.length}{" "}
+						{frontmatter.entries.length === 1 ? "field" : "fields"}
+					</span>
+				</button>
+			</div>
+
+			{open ? (
+				<div className={styles.frontmatterGrid} data-editor-frontmatter-fields="">
+					{frontmatter.entries.map((entry) => (
+						<div className={styles.frontmatterItem} key={entry.key}>
+							<span className={styles.frontmatterKey}>{entry.key}:</span>
+							{Array.isArray(entry.value) ? (
+								<span className={styles.frontmatterPills}>
+									{entry.value.map((item) => (
+										<span className={styles.frontmatterPill} key={item}>
+											{item}
+										</span>
+									))}
+								</span>
+							) : (
+								<span className={styles.frontmatterScalar} title={String(entry.value)}>
+									{String(entry.value) || "—"}
+								</span>
+							)}
+						</div>
+					))}
+				</div>
+			) : null}
+		</aside>
+	);
+}
+
 /**
  * `FileViewer` implementation (`rcarmo.editor.edit`) mounted inside Pi Roam's `FilePane`
  * and reused inside `EditorSidePane`.
@@ -140,6 +211,7 @@ export function EditorFileViewer({
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [justSaved, setJustSaved] = useState(false);
+	const [markdownPreview, setMarkdownPreview] = useState(false);
 	const cmHandleRef = useRef<CodeMirrorHandle>(null);
 
 	useEffect(() => {
@@ -300,7 +372,9 @@ export function EditorFileViewer({
 	};
 
 	const { t } = useMessages(messages);
-	const language = codeLanguage(file.name);
+	const language = normalizeEditorLanguage(file.name, codeLanguage(file.name));
+	const isMd = isMarkdownLanguage(language);
+	const parsedFrontmatter = useMemo(() => (isMd ? parseMarkdownFrontmatter(draft) : null), [draft, isMd]);
 
 	return (
 		<div className={styles.view} data-editor-viewer={file.path} ref={rootRef}>
@@ -311,9 +385,11 @@ export function EditorFileViewer({
 							<span className={styles.langBadge} data-editor-lang="">
 								{language ?? "text"}
 							</span>
-							<span className={styles.cursorPos} data-editor-cursor="">
-								Ln {cursor.line}, Col {cursor.col}
-							</span>
+							{!markdownPreview ? (
+								<span className={styles.cursorPos} data-editor-cursor="">
+									Ln {cursor.line}, Col {cursor.col}
+								</span>
+							) : null}
 							<output
 								className={
 									!loaded.writable
@@ -337,6 +413,18 @@ export function EditorFileViewer({
 						</div>
 
 						<div className={styles.headTools}>
+							{isMd ? (
+								<button
+									aria-pressed={markdownPreview}
+									className={styles.modeToggle}
+									data-editor-toggle-preview=""
+									onClick={() => setMarkdownPreview((v) => !v)}
+									title={t("previewToggleTitle")}
+									type="button"
+								>
+									{t("previewToggleLabel")}
+								</button>
+							) : null}
 							<button
 								aria-pressed={prefs.lineWrap}
 								className={styles.modeToggle}
@@ -361,16 +449,18 @@ export function EditorFileViewer({
 
 							<span aria-hidden="true" className={styles.dividerDot} />
 
-							<span data-editor-find="" style={{ display: "contents" }}>
-								<Button
-									className={styles.quiet}
-									density="compact"
-									hierarchy="tertiary"
-									onClick={() => cmHandleRef.current?.openFind()}
-								>
-									{t("searchButton")}
-								</Button>
-							</span>
+							{!markdownPreview ? (
+								<span data-editor-find="" style={{ display: "contents" }}>
+									<Button
+										className={styles.quiet}
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => cmHandleRef.current?.openFind()}
+									>
+										{t("searchButton")}
+									</Button>
+								</span>
+							) : null}
 
 							{loaded.writable && dirty ? (
 								<span data-editor-revert="" style={{ display: "contents" }}>
@@ -403,6 +493,10 @@ export function EditorFileViewer({
 
 					<ErrorLine text={error} />
 
+					{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
+						<CompactFrontmatterCard frontmatter={parsedFrontmatter} />
+					) : null}
+
 					{conflict ? (
 						<div className={styles.conflictBanner} data-editor-conflict="" role="alert">
 							<span>{t("statusConflict")}</span>
@@ -421,27 +515,35 @@ export function EditorFileViewer({
 						</div>
 					) : null}
 
-					<CodeMirrorShikiSurface
-						askedLine={line}
-						className={styles.cmHost}
-						fontSize={prefs.fontSize}
-						handleRef={cmHandleRef}
-						initialValue={loaded.content}
-						label={file.name}
-						language={language}
-						lineWrap={prefs.lineWrap}
-						onChange={(next) => {
-							setDraft(next);
-							if (justSaved) setJustSaved(false);
-						}}
-						onCursorChange={setCursor}
-						onSaveShortcut={() => void saveBuffer(false)}
-						showWhitespace={prefs.showWhitespace}
-						tabSize={prefs.tabSize}
-						valueRevision={docEpoch}
-						vimMode={prefs.vimMode}
-						writable={loaded.writable && !busy}
-					/>
+					{isMd && markdownPreview ? (
+						<div className={styles.previewScroller}>
+							<div data-editor-markdown-preview="">
+								<Markdown text={parsedFrontmatter ? parsedFrontmatter.body : draft} />
+							</div>
+						</div>
+					) : (
+						<CodeMirrorShikiSurface
+							askedLine={line}
+							className={styles.cmHost}
+							fontSize={prefs.fontSize}
+							handleRef={cmHandleRef}
+							initialValue={draft}
+							label={file.name}
+							language={language}
+							lineWrap={prefs.lineWrap}
+							onChange={(next) => {
+								setDraft(next);
+								if (justSaved) setJustSaved(false);
+							}}
+							onCursorChange={setCursor}
+							onSaveShortcut={() => void saveBuffer(false)}
+							showWhitespace={prefs.showWhitespace}
+							tabSize={prefs.tabSize}
+							valueRevision={docEpoch}
+							vimMode={prefs.vimMode}
+							writable={loaded.writable && !busy}
+						/>
+					)}
 				</>
 			) : null}
 		</div>
@@ -504,7 +606,6 @@ function EditorPathTypeahead({
 			const normalizedQuery = query.trim();
 			const cacheKey = `${workspace}\0${machine ?? ""}\0${folder ?? ""}\0${normalizedQuery}`;
 
-			// 1. Instant 0ms hit from bounded LRU cache!
 			const cached = sharedTypeaheadCache.get(cacheKey);
 			if (cached !== undefined) {
 				latestCandidatesRef.current = cached;
@@ -513,7 +614,6 @@ function EditorPathTypeahead({
 				return;
 			}
 
-			// 2. Optimistic 0ms in-memory narrowing of previous candidates while debounce counts down!
 			if (!immediate && latestCandidatesRef.current.length > 0 && normalizedQuery.length > 0) {
 				const narrowed = narrowCachedCandidates(latestCandidatesRef.current, normalizedQuery);
 				if (narrowed.length > 0) {
@@ -522,7 +622,6 @@ function EditorPathTypeahead({
 				}
 			}
 
-			// 3. Debounced (`140 ms`, or `0 ms` on focus / directory step) + `AbortController`-cancelled RPC.
 			const seq = ++seqRef.current;
 			const runRpc = async () => {
 				timerRef.current = null;
@@ -566,7 +665,6 @@ function EditorPathTypeahead({
 
 	const chooseCandidate = (candidate: TypeaheadCandidate) => {
 		if (candidate.kind === "directory") {
-			// Step into directory seamlessly!
 			const nextDir = candidate.displayPath.endsWith("/") ? candidate.displayPath : `${candidate.displayPath}/`;
 			onChange(nextDir);
 			setOpen(true);
@@ -582,7 +680,6 @@ function EditorPathTypeahead({
 	const handleInputChange = (nextVal: string) => {
 		onChange(nextVal);
 		setOpen(true);
-		// Directory step (`/` at the end) triggers immediately (`0ms`), regular typing debounces (`140ms`).
 		executeSearch(nextVal, nextVal.endsWith("/"));
 	};
 
@@ -702,7 +799,6 @@ function EditorPathTypeahead({
 									id={`${listboxId}-opt-${idx}`}
 									key={item.path}
 									onMouseDown={(e) => {
-										// Prevent input blur before click registers!
 										e.preventDefault();
 										chooseCandidate(item);
 									}}
