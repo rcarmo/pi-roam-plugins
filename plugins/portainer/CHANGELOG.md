@@ -1,0 +1,7 @@
+# Changelog
+
+## [0.1.0] - 2026-12-24
+
+- Add workspace-inheritable Portainer endpoints with vault-backed API keys, a connection test, and separate **Use** and **Edit** permissions. New endpoints verify TLS certificates and are read-only by default.
+- Add 42 server-side workflows for Docker environments, Compose stacks, containers (including standalone `container.upgrade` with rollback on failed start), images, networks, and volumes. Code Mode tools support progressive discovery and bounded raw API requests.
+- Add a Portainer dashboard and session pane with environment switching, Compose stack listing, and container filters. Agents can open and close the pane. **Your preferences → Portainer** controls pane visibility and the default container filter.
