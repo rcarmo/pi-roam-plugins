@@ -10,6 +10,7 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	EDITOR_FILE_EXTENSIONS,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorLivePreviewPreference,
@@ -30,6 +31,8 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
+	assert.equal(EDITOR_FILE_EXTENSIONS.includes("csv"), false, "csv defaults to Office Grid viewer");
+	assert.equal(EDITOR_FILE_EXTENSIONS.includes("tsv"), false, "tsv defaults to Office Grid viewer");
 	assert.equal(EditorLineWrapPreference.default, true, "soft line wrapping is enabled by default");
 	assert.equal(EditorLivePreviewPreference.default, true, "Markdown live preview is enabled by default");
 	assert.equal(

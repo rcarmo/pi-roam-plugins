@@ -340,6 +340,7 @@
 .pptxStage {
 	flex: 1 1 0;
 	min-block-size: 0;
+	min-inline-size: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -350,8 +351,7 @@
 
 .pptxCanvas {
 	display: block;
-	max-inline-size: 100%;
-	max-block-size: 100%;
+	flex: 0 0 auto;
 	background: #ffffff;
 	border-radius: 4px;
 	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.22);

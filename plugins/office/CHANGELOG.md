@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Fixed `.pptx` slide aspect-ratio distortion when stretching or compressing the viewer pane horizontally by reading intrinsic `<p:sldSz>` dimensions, removing asymmetric flex clamping, and re-fitting/re-rendering via `ResizeObserver`.
+- Defaulted `.csv` and `.tsv` files to the **Grid** viewer ahead of raw text/editor modes.
+
 ## [0.1.0] - 2026-12-24
 
 - Added `FileViewers` renderers for Word documents (`.docx` via `docx-preview`), spreadsheets (`.xlsx`, `.ods`, `.xls` via `@e965/xlsx`), slide decks (`.pptx` via `pptxviewjs` + `chart.js`), and sortable/filterable delimited grids (`.csv`, `.tsv`).

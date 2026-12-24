@@ -194,7 +194,7 @@
       "pluginName": "rcarmo.office",
       "packageName": "@rcarmo/pi-roam-plugin-office",
       "title": "Office",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools.",
       "icon": "description",
       "iconSvg": "plugins/office/icon.svg",
