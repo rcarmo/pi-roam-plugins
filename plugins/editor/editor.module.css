@@ -261,6 +261,110 @@
 	margin-inline: 2px;
 }
 
+/* Compact Markdown frontmatter properties card */
+.frontmatterBar {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 5px 10px 6px;
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent);
+	background-color: color-mix(
+		in oklch,
+		var(--semantic-color-background-surface) 65%,
+		var(--semantic-color-background-canvas)
+	);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 11.5px;
+}
+
+.frontmatterHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.frontmatterToggle {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11px;
+	letter-spacing: 0.02em;
+	cursor: pointer;
+	user-select: none;
+}
+
+.frontmatterToggle:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.frontmatterChevron {
+	display: inline-flex;
+	inline-size: 10px;
+	block-size: 10px;
+	transition: transform 120ms ease;
+}
+
+.frontmatterChevronOpen {
+	transform: rotate(90deg);
+}
+
+.frontmatterGrid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 14px;
+}
+
+.frontmatterItem {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 5px;
+	min-inline-size: 0;
+}
+
+.frontmatterKey {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11px;
+}
+
+.frontmatterScalar {
+	color: var(--semantic-color-text-primary);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	max-inline-size: 38ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.frontmatterPills {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 3px;
+}
+
+.frontmatterPill {
+	padding: 0 5px;
+	border-radius: var(--semantic-dimension-radius-small);
+	border: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 70%, transparent);
+	background-color: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11px;
+	line-height: 1.4;
+}
+
 .conflictBanner {
 	display: flex;
 	flex-wrap: wrap;
@@ -286,6 +390,16 @@
 	flex: 1 1 0;
 	min-block-size: 0;
 	min-inline-size: 0;
+}
+
+/* Rendered Markdown preview pane (Butterick measure & rhythm) */
+.previewScroller {
+	flex: 1 1 0;
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .empty {

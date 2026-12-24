@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] - 2026-12-24
+
+- Enabled soft line wrapping by default (`EditorLineWrapPreference` v2, `default: true`).
+- Enabled full Markdown + YAML/TOML frontmatter syntax highlighting in CodeMirror (`@codemirror/lang-markdown` + `MARKDOWN_HIGHLIGHT_STYLE` + `markdownFrontmatterField`) and fixed immediate Shiki token synchronization on initial buffer mount across all 200+ code languages.
+- Added a compact collapsible **Frontmatter** preview bar (`parseMarkdownFrontmatter`) rendering scalar fields and list/tag pills cleanly above Markdown buffers, plus a 1-click **Preview** toolbar toggle.
+- Added Butterick (*Practical Typography*) Markdown CSS (`64ch` measure, `1.52` leading, restrained `1.28rem / 1.13rem / 1.02rem` headings with ~3:1 top:bottom spacing, and compact Setext frontmatter handling) across both `rcarmo.editor` previews and `pi.files` Markdown tabs.
+
 ## [0.2.1] - 2026-12-24
 
 - Fixed full-pane height layout when switching a `pi.files` File tab to **Edit** (`[data-files-shown="rcarmo.editor.edit"]`): promoted `.sheetBody` and its active viewer wrapper `<div>` to a `flex: 1 1 0` column and anchored the Shadow-DOM CodeMirror container with `position: absolute; inset: 0` so the editor fills 100% of the pane above the footer without double scrollbars.
