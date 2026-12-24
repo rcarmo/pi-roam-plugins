@@ -129,6 +129,52 @@
       "contributors": []
     },
     {
+      "slug": "scheduler",
+      "pluginName": "rcarmo.scheduler",
+      "packageName": "@rcarmo/pi-roam-plugin-scheduler",
+      "title": "Scheduler",
+      "version": "0.1.0",
+      "description": "Cron and one-shot scheduled tasks with IANA timezones, quiet-hour gates, fenced plugin dispatch, Code Mode tools, and a session Scheduler pane.",
+      "icon": "calendar_month",
+      "iconSvg": "plugins/scheduler/icon.svg",
+      "default": "off",
+      "path": "plugins/scheduler",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.preferences",
+        "pi.providers",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "autonomy",
+        "cron",
+        "jobs",
+        "quiet-hours",
+        "scheduler",
+        "tasks"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/scheduler/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.scheduler"
+      },
+      "updatedAt": "2026-12-24",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "subscriptions",
       "pluginName": "rcarmo.subscriptions",
       "packageName": "@rcarmo/pi-roam-plugin-subscriptions",
