@@ -23,13 +23,13 @@ These examples use fictional providers, original logos, and sample usage and bil
 
 ## OpenAI sign-ins
 
-If you chose **Sign in with ChatGPT** for **OpenAI**, select [ChatGPT usage](https://chatgpt.com/settings/usage) to check your limits in the browser. This sign-in does not grant access to the Codex usage endpoint.
+If you chose **Sign in with ChatGPT** for **OpenAI**, select [ChatGPT usage](https://chatgpt.com/settings/usage) to check limits. The link shows the account signed in to ChatGPT in your browser, which may differ from the account in Pi Roam. This sign-in does not grant access to the Codex usage endpoint.
 
-**OpenAI Codex** shows its own usage windows in Pi Roam. Subscriptions skips OpenAI accounts that use API keys.
+**OpenAI Codex** shows its own usage windows in Pi Roam. Subscriptions skips OpenAI and OpenAI Codex accounts that use API keys, including keys that override stored sign-ins. If the active provider has no meter, the footer opens your other subscriptions without showing their usage as the active provider’s.
 
 ## Architecture
 
-The server checks usage with each provider and sends the results to the owner's browser. API keys and OAuth tokens stay on the server. The browser uses the active model to decide which provider to show first.
+The server checks usage with each provider and sends the results to the owner's browser. API keys and OAuth tokens stay on the server. The browser uses the active model to decide which provider to show first. Agents can use `rcarmo__subscriptions__status` to check only providers their session can use.
 
 ```mermaid
 ---

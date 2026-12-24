@@ -211,7 +211,7 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 		const discovered = await listFn();
 		const byId = new Map(discovered.map((c) => [c.providerId, c]));
 		for (const id of cache.keys()) {
-			if (!byId.has(id)) cache.delete(id);
+			if ((filterProviderId === undefined || id === filterProviderId) && !byId.has(id)) cache.delete(id);
 		}
 		const targets =
 			filterProviderId !== undefined ? discovered.filter((c) => c.providerId === filterProviderId) : discovered;

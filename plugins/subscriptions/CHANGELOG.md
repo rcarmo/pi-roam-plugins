@@ -1,8 +1,12 @@
 # Changelog
 
-## [0.1.4] - 2026-12-24
+## [0.1.5] - 2026-12-24
 
 - OpenAI accounts signed in with ChatGPT now link to ChatGPT usage instead of asking you to reconnect OpenAI Codex. Codex accounts still show their own usage windows.
+- Agents can check only providers their session can use. OpenAI and Codex accounts using API keys no longer show another login’s usage.
+
+## [0.1.4] - 2026-12-24
+
 - Added `rcarmo__subscriptions__pane__close` so agents can close the **Subscriptions** pane in the current session.
 
 ## [0.1.3] - 2026-12-24
