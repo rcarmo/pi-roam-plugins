@@ -1,0 +1,53 @@
+// Localized message catalog for `rcarmo.webterm` (sentence case per `docs/names.md`).
+
+import { webtermPlugin } from "./plugin.ts";
+
+export const messages = webtermPlugin.messages({
+	en: {
+		paneTitle: "Webterm",
+		sectionTitle: "Webterm",
+		sectionLead:
+			"Persistent Ghostty WASM terminal pane with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, and offline HTML/VT capture export.",
+		commandOpenPane: "Open Webterm pane",
+		commandNewTerminal: "New Webterm terminal",
+		commandFind: "Find in Webterm",
+		commandPrevPrompt: "Previous terminal prompt",
+		commandNextPrompt: "Next terminal prompt",
+		commandExportText: "Export Webterm as text",
+		commandExportHtml: "Export Webterm as HTML",
+		commandExportVt: "Export Webterm as VT",
+		commandOpenSettings: "Open Webterm settings…",
+		prefPaneLabel: "Show Webterm in session + menu",
+		prefPaneNote: "Adds the Ghostty + Kitty-graphics Webterm pane to session + menus.",
+		prefFontSizeLabel: "Terminal font size",
+		prefRendererLabel: "Terminal renderer",
+		prefRendererCanvas: "Canvas 2D",
+		prefRendererWebgpu: "WebGPU (fallback to Canvas)",
+		prefBidiLabel: "Enable row-local RTL / BiDi ordering",
+		prefBidiNote: "Reorders right-to-left runs per terminal row while keeping copied text in logical order.",
+		newButton: "New",
+		findButton: "Find",
+		prevPromptButton: "↑ Prompt",
+		nextPromptButton: "↓ Prompt",
+		uploadButton: "Upload",
+		exportMenuLabel: "Export",
+		exportText: "Text (.txt)",
+		exportHtml: "HTML (.html)",
+		exportVt: "Raw VT (.vt)",
+		closeButton: "Close",
+		watchingOnly: "Watching only",
+		pausedBanner: "Terminal is active in another tab or window.",
+		resumeHere: "Resume here",
+		takeOver: "Take over",
+		emptyHeading: "Open a Ghostty terminal",
+		emptyDetail:
+			"Start a persistent shell with inline Kitty graphics, regex scrollback search, prompt marks, and file drop uploads.",
+		searchPlaceholder: "Search scrollback…",
+		searchCase: "Aa",
+		searchWord: "Word",
+		searchRegex: ".*",
+		searchNoMatches: "0 matches",
+		bellLabel: "Unread terminal bell — click to clear",
+		endedBadge: (code: number | null) => (code === null ? "Ended" : `Exited (${code})`),
+	},
+});

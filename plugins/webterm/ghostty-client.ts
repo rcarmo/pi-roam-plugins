@@ -1,0 +1,374 @@
+// Lazy browser Ghostty WASM + WebSocket terminal controller for `rcarmo.webterm`.
+// Loads `/x/rcarmo.webterm/runtime/ghostty-web.js` and `ghostty-vt.wasm` on first mount,
+// keeping `web.tsx` free of dynamic `import()` and zero-overhead when `Webterm` is closed.
+
+import type {
+	FitAddon,
+	Ghostty,
+	ITerminalOptions,
+	ITheme,
+	SearchAddon,
+	SearchOptions,
+	SearchResults,
+	Terminal,
+} from "ghostty-web";
+import {
+	WEBTERM_RUNTIME_JS_PATH,
+	WEBTERM_RUNTIME_WASM_PATH,
+	type WebtermFontSize,
+	type WebtermRenderer,
+} from "./contract.ts";
+
+export interface GhosttyRuntimeGlobal {
+	readonly Ghostty: typeof Ghostty;
+	readonly Terminal: typeof Terminal;
+	readonly FitAddon: typeof FitAddon;
+	readonly SearchAddon: typeof SearchAddon;
+}
+
+declare global {
+	interface Window {
+		__rcarmoGhosttyWeb?: GhosttyRuntimeGlobal;
+	}
+}
+
+export interface MountedWebtermHandle {
+	search(query: string, older: boolean | undefined, options: SearchOptions): void;
+	clearSearch(): void;
+	scrollToPrompt(older: boolean): boolean;
+	pasteText(text: string): void;
+	sendRaw(text: string): void;
+	setFontSize(size: WebtermFontSize): void;
+	syncTheme(): void;
+	focus(): void;
+	dispose(): void;
+}
+
+export interface MountWebtermOptions {
+	readonly container: HTMLElement;
+	readonly socketPath: string;
+	readonly access: "use" | "read";
+	readonly fontSize: WebtermFontSize;
+	readonly renderer: WebtermRenderer;
+	readonly bidi: boolean;
+	readonly onSearchResult?: (res: SearchResults) => void;
+	readonly onRemoteTakenOver?: () => void;
+	readonly onStateChange?: (state: "connecting" | "ready" | "paused" | "ended" | "fallback") => void;
+}
+
+let runtimeScriptPromise: Promise<GhosttyRuntimeGlobal> | undefined;
+let sharedGhosttyPromise: Promise<Ghostty> | undefined;
+
+function loadRuntimeScript(doc: Document): Promise<GhosttyRuntimeGlobal> {
+	const win = doc.defaultView as Window | null;
+	if (win?.__rcarmoGhosttyWeb) {
+		return Promise.resolve(win.__rcarmoGhosttyWeb);
+	}
+	if (!runtimeScriptPromise) {
+		runtimeScriptPromise = new Promise<GhosttyRuntimeGlobal>((resolve, reject) => {
+			const script = doc.createElement("script");
+			script.src = WEBTERM_RUNTIME_JS_PATH;
+			script.async = true;
+			script.onload = () => {
+				const loaded = (doc.defaultView as Window | null)?.__rcarmoGhosttyWeb;
+				if (loaded) resolve(loaded);
+				else reject(new Error("ghostty-web runtime global missing after script load"));
+			};
+			script.onerror = () => reject(new Error("Failed loading ghostty-web runtime script"));
+			doc.head.appendChild(script);
+		}).catch((err) => {
+			runtimeScriptPromise = undefined;
+			throw err;
+		});
+	}
+	return runtimeScriptPromise;
+}
+
+async function getSharedGhosttyInstance(doc: Document): Promise<{
+	readonly runtime: GhosttyRuntimeGlobal;
+	readonly ghostty: Ghostty;
+}> {
+	const runtime = await loadRuntimeScript(doc);
+	if (!sharedGhosttyPromise) {
+		sharedGhosttyPromise = (async () => {
+			const resp = await fetch(WEBTERM_RUNTIME_WASM_PATH);
+			if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ghostty-vt.wasm`);
+			const bytes = await resp.arrayBuffer();
+			return await runtime.Ghostty.loadFromBytes(bytes);
+		})().catch((err) => {
+			sharedGhosttyPromise = undefined;
+			throw err;
+		});
+	}
+	return { runtime, ghostty: await sharedGhosttyPromise };
+}
+
+function resolveCssColor(host: HTMLElement, expr: string, fallback: string): string {
+	const doc = host.ownerDocument;
+	if (!doc?.body || typeof getComputedStyle !== "function") return fallback;
+	const probe = doc.createElement("span");
+	probe.style.position = "absolute";
+	probe.style.visibility = "hidden";
+	probe.style.pointerEvents = "none";
+	probe.style.color = expr;
+	host.appendChild(probe);
+	const computed = getComputedStyle(probe).color.trim();
+	probe.remove();
+	if (!computed || computed === expr) return fallback;
+	const m = computed.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
+	if (m) {
+		const hex = (n: string) => Number(n).toString(16).padStart(2, "0");
+		return `#${hex(m[1]!)}${hex(m[2]!)}${hex(m[3]!)}`;
+	}
+	return computed.startsWith("#") ? computed : fallback;
+}
+
+export function buildThemeFromHost(host: HTMLElement): ITheme {
+	const isDark =
+		typeof window !== "undefined" &&
+		typeof window.matchMedia === "function" &&
+		window.matchMedia("(prefers-color-scheme: dark)").matches;
+	const bg = resolveCssColor(
+		host,
+		"var(--semantic-color-background-primary, var(--semantic-color-background-surface))",
+		isDark ? "#16181f" : "#f7f7f5",
+	);
+	const fg = resolveCssColor(host, "var(--semantic-color-text-primary)", isDark ? "#e6edf3" : "#1d2330");
+	const accent = resolveCssColor(
+		host,
+		"var(--semantic-color-accent-primary, var(--semantic-color-text-link))",
+		isDark ? "#4d9abf" : "#3683aa",
+	);
+	return {
+		background: bg,
+		foreground: fg,
+		cursor: accent,
+		selectionBackground: isDark ? "#2d4f6c" : "#cfe3f2",
+		black: isDark ? "#1d2330" : "#24292f",
+		red: isDark ? "#f08f88" : "#cf222e",
+		green: isDark ? "#6ab98e" : "#1a7f37",
+		yellow: isDark ? "#f1be58" : "#9a6700",
+		blue: isDark ? "#4d9abf" : "#0969da",
+		magenta: isDark ? "#a798d6" : "#8250df",
+		cyan: isDark ? "#83ccd2" : "#1b7c83",
+		white: isDark ? "#d4d7df" : "#6e7781",
+		brightBlack: "#6e7686",
+		brightRed: "#ff9b93",
+		brightGreen: "#7fd1a4",
+		brightYellow: "#ffd06b",
+		brightBlue: "#6cb6ff",
+		brightMagenta: "#c2b5eb",
+		brightCyan: "#9be0e6",
+		brightWhite: "#ffffff",
+	};
+}
+
+function canUseCanvas2D(doc: Document): boolean {
+	if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) {
+		return false;
+	}
+	try {
+		const c = doc.createElement("canvas");
+		return c.getContext("2d") !== null;
+	} catch {
+		return false;
+	}
+}
+
+export async function mountGhosttySession(opts: MountWebtermOptions): Promise<MountedWebtermHandle> {
+	const { container, socketPath, access, onSearchResult, onRemoteTakenOver, onStateChange } = opts;
+	const doc = container.ownerDocument;
+
+	// Headless / jsdom fallback (e.g. `pageStandIns` unit tests where HTMLCanvasElement lacks 2D context).
+	if (!canUseCanvas2D(doc) || typeof WebSocket === "undefined") {
+		container.replaceChildren();
+		const fallbackPre = doc.createElement("pre");
+		fallbackPre.className = "rcarmo-webterm-fallback-screen";
+		fallbackPre.setAttribute("data-webterm-fallback", access);
+		const fallbackInput = doc.createElement("textarea");
+		fallbackInput.className = "rcarmo-webterm-fallback-input";
+		fallbackInput.setAttribute("aria-label", "Webterm input");
+		fallbackInput.readOnly = access !== "use";
+		container.append(fallbackPre, fallbackInput);
+		onStateChange?.("fallback");
+		return {
+			search(query) {
+				onSearchResult?.({
+					resultIndex: query ? 0 : -1,
+					resultCount: query ? 1 : 0,
+				});
+			},
+			clearSearch() {},
+			scrollToPrompt() {
+				return true;
+			},
+			pasteText(text) {
+				if (access === "use") fallbackInput.value += text;
+			},
+			sendRaw(text) {
+				if (access === "use") fallbackInput.value += text;
+			},
+			setFontSize() {},
+			syncTheme() {},
+			focus() {
+				if (access === "use") fallbackInput.focus();
+			},
+			dispose() {
+				container.replaceChildren();
+			},
+		};
+	}
+
+	onStateChange?.("connecting");
+	const { runtime, ghostty } = await getSharedGhosttyInstance(doc);
+	let disposed = false;
+
+	const termOptions: ITerminalOptions = {
+		ghostty,
+		cols: 100,
+		rows: 30,
+		fontSize: opts.fontSize,
+		fontFamily:
+			'ui-monospace, "SFMono-Regular", "FiraCode Nerd Font", "Fira Code", Menlo, Monaco, Consolas, monospace',
+		scrollback: 5000,
+		cursorBlink: access === "use",
+		disableStdin: access !== "use",
+		renderer: opts.renderer as ITerminalOptions["renderer"],
+		bidi: opts.bidi,
+		theme: buildThemeFromHost(container),
+		emitTerminalResponses: false,
+	};
+
+	const terminal = new runtime.Terminal(termOptions);
+	const fitAddon = new runtime.FitAddon();
+	const searchAddon = new runtime.SearchAddon();
+	terminal.loadAddon(fitAddon);
+	terminal.loadAddon(searchAddon);
+
+	if (onSearchResult) {
+		searchAddon.onDidChangeResults((res) => onSearchResult(res));
+	}
+
+	container.replaceChildren();
+	try {
+		await terminal.openAsync(container);
+	} catch {
+		terminal.open(container);
+	}
+
+	const wsUrl = new URL(socketPath, doc.baseURI);
+	wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
+	const ws = new WebSocket(wsUrl.href);
+	ws.binaryType = "arraybuffer";
+
+	let streamReady = false;
+
+	ws.onmessage = (ev) => {
+		if (disposed) return;
+		if (ev.data instanceof ArrayBuffer) {
+			terminal.write(new Uint8Array(ev.data));
+			return;
+		}
+		if (typeof ev.data === "string") {
+			try {
+				const [kind, payload] = JSON.parse(ev.data) as [string, Record<string, unknown>];
+				if (kind === "stream") {
+					const c = Number(payload?.cols);
+					const r = Number(payload?.rows);
+					if (c >= 2 && r >= 1) terminal.resize(c, r);
+				} else if (kind === "ready") {
+					streamReady = true;
+					try {
+						fitAddon.fit();
+					} catch {}
+					onStateChange?.("ready");
+				} else if (kind === "exit") {
+					onStateChange?.("ended");
+				}
+			} catch {}
+		}
+	};
+
+	ws.onclose = (ev) => {
+		if (disposed) return;
+		if (ev.code === 4001) {
+			onStateChange?.("paused");
+			onRemoteTakenOver?.();
+		}
+	};
+
+	terminal.onData((data) => {
+		if (access !== "use" || !streamReady || ws.readyState !== WebSocket.OPEN) return;
+		ws.send(JSON.stringify(["stdin", data]));
+	});
+
+	terminal.onResize(({ cols, rows }) => {
+		if (access !== "use" || !streamReady || ws.readyState !== WebSocket.OPEN) return;
+		ws.send(JSON.stringify(["resize", { width: cols, height: rows }]));
+	});
+
+	const resizeObserver =
+		typeof ResizeObserver !== "undefined"
+			? new ResizeObserver(() => {
+					if (!disposed && streamReady) {
+						try {
+							fitAddon.fit();
+						} catch {}
+					}
+				})
+			: undefined;
+	resizeObserver?.observe(container);
+
+	return {
+		search(query, older, searchOpts) {
+			if (!query) {
+				searchAddon.clearDecorations();
+				return;
+			}
+			if (older === undefined) {
+				searchAddon.refresh(query, searchOpts);
+			} else if (older) {
+				searchAddon.findPrevious(query, searchOpts);
+			} else {
+				searchAddon.findNext(query, searchOpts);
+			}
+		},
+		clearSearch() {
+			searchAddon.clearDecorations();
+		},
+		scrollToPrompt(older) {
+			return terminal.scrollToPrompt(older);
+		},
+		pasteText(text) {
+			if (access !== "use") return;
+			terminal.paste(text);
+		},
+		sendRaw(text) {
+			if (access !== "use" || ws.readyState !== WebSocket.OPEN) return;
+			ws.send(JSON.stringify(["stdin", text]));
+		},
+		setFontSize(size) {
+			terminal.options.fontSize = size;
+			terminal.remeasureFont();
+			try {
+				fitAddon.fit();
+			} catch {}
+		},
+		syncTheme() {
+			terminal.options.theme = buildThemeFromHost(container);
+			terminal.refresh();
+		},
+		focus() {
+			if (access === "use") terminal.focus();
+		},
+		dispose() {
+			disposed = true;
+			resizeObserver?.disconnect();
+			try {
+				ws.close();
+			} catch {}
+			searchAddon.dispose();
+			terminal.dispose();
+		},
+	};
+}
