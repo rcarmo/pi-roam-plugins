@@ -1,0 +1,287 @@
+/* Theme-native styles for the `rcarmo.plan` session Plan checklist side-pane (`~side/rcarmo.plan.pane`).
+ * Derives every surface, ink, progress fill, and status glyph colour from `--semantic-color-*` tokens
+ * in perceptual `oklch` space — zero hardcoded `#hex` or `rgb(...)` values. */
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+	padding: 8px 12px;
+	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.titleGroup {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+}
+
+.revisionBadge {
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--semantic-color-background-surface);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
+	font-size: 0.7rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.progress {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-variant-numeric: tabular-nums;
+}
+
+.progressTrack {
+	position: relative;
+	display: inline-block;
+	inline-size: 88px;
+	block-size: 7px;
+	border-radius: 999px;
+	overflow: hidden;
+	background: color-mix(
+		in oklch,
+		var(--semantic-color-border-primary, GrayText) 45%,
+		var(--semantic-color-background-surface, Canvas)
+	);
+}
+
+.progressFill {
+	display: block;
+	block-size: 100%;
+	border-radius: 999px;
+	background: var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, AccentColor));
+	transition: inline-size 160ms ease;
+}
+
+.progressText {
+	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
+	font-size: 0.74rem;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.conflictBanner {
+	margin: 10px 12px 0;
+	padding: 7px 10px;
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-warning);
+	background: var(
+		--semantic-color-background-fill-secondary-warning,
+		color-mix(
+			in oklch,
+			var(--semantic-color-text-warning, AccentColor) 16%,
+			var(--semantic-color-background-surface, Canvas)
+		)
+	);
+	color: var(--semantic-color-text-on-secondary-fill-warning, var(--semantic-color-text-primary));
+	font-size: 0.77rem;
+}
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+	padding: 12px;
+	gap: 10px;
+}
+
+.explanation {
+	margin: 0;
+	padding: 7px 10px;
+	border-inline-start: 3px solid var(--semantic-color-background-fill-primary, AccentColor);
+	border-radius: 0 var(--semantic-dimension-radius-small, 6px) var(--semantic-dimension-radius-small, 6px) 0;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8rem;
+	line-height: 1.45;
+	white-space: pre-wrap;
+}
+
+.list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.empty {
+	margin: 0;
+	padding: 14px 12px;
+	border: var(--semantic-dimension-border-width-default, 1px) dashed var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.8rem;
+	text-align: center;
+}
+
+.item {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	padding: 7px 10px;
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	transition:
+		background-color 120ms ease,
+		border-color 120ms ease;
+}
+
+.itemInProgress {
+	border-color: color-mix(
+		in oklch,
+		var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor)) 62%,
+		var(--semantic-color-border-secondary, GrayText)
+	);
+	background: color-mix(
+		in oklch,
+		var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor)) 10%,
+		var(--semantic-color-background-surface, Canvas)
+	);
+}
+
+.itemCompleted {
+	opacity: 0.82;
+}
+
+.statusBtn {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 20px;
+	block-size: 20px;
+	margin-block-start: 1px;
+	padding: 0;
+	border: none;
+	border-radius: 5px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.statusBtn:disabled {
+	cursor: default;
+}
+
+.statusBtn:hover:not(:disabled) {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.statusBtn svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.iconPending {
+	color: var(--semantic-color-text-secondary);
+}
+
+.iconInProgress {
+	color: var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor));
+}
+
+.iconCompleted {
+	color: var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, AccentColor));
+}
+
+.stepText {
+	flex: 1;
+	min-inline-size: 0;
+	font-size: 0.84rem;
+	line-height: 1.45;
+	color: var(--semantic-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.stepTextCompleted {
+	text-decoration: line-through;
+	color: var(--semantic-color-text-secondary);
+}
+
+.editor {
+	flex: 1;
+	inline-size: 100%;
+	min-block-size: 180px;
+	resize: vertical;
+	padding: 10px 12px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
+	font-size: 0.8rem;
+	line-height: 1.5;
+}
+
+.editor:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring, AccentColor);
+	outline-offset: -1px;
+}
+
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 12px;
+	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.spacer {
+	flex: 1;
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px 12px;
+	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	font-size: 0.73rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.footerWarning {
+	color: var(--semantic-color-text-warning);
+}
+
+.footerError {
+	color: var(--semantic-color-text-negative);
+}
+
+.footerOk {
+	color: var(--semantic-color-text-positive);
+}
