@@ -10,7 +10,8 @@ Open any code, configuration, shell, SQL, or Markdown file from **Files** (or ru
 
 ## Features
 
-- **`FileViewers` integration + standalone pane:** Contributes **Edit** (`rcarmo.editor.edit`) to `pi.files` (`FileViewers`) across code, config, shell, query, and markup extensions (keeping rendered previews first for `.md` and `.html`), alongside `~side/rcarmo.editor.pane` for extensionless files.
+- **`FileViewers` integration + workspace fuzzy typeahead:** Contributes **Edit** (`rcarmo.editor.edit`) to `pi.files` (`FileViewers`) across code, config, shell, query, and markup extensions, alongside `~side/rcarmo.editor.pane` featuring a debounced (`140 ms`), LRU-cached workspace fuzzy file finder backed by `pi-env`'s in-memory `openFileSearch` daemon and `/dir/prefix` step completion.
+- **Inline Wrap & Vim toolbar toggles:** Switch soft line wrapping (**Wrap**) and modal Vim keybindings (**Vim**, `:w` to save) directly from the editor header bar, staying synchronized with **Your preferences -> Editor**.
 - **Optimistic concurrency protection:** Verifies live file SHA-256 hashes before every save on local and remote `pi-env` machines. Concurrent agent edits surface a non-destructive conflict banner with **Reload disk** and **Overwrite remote** instead of clobbering disk changes.
 - **Machine RBAC (`Use` vs `Read`):** Checks `placeReachNow` and `reachablePath` on every read and save. Viewers with `Read`-only access get a read-only CodeMirror buffer with line numbers and search (`Mod+F`), while `Use` unlocks editing and `Save` (`Mod+S` / `:w`).
 - **Personal preferences (`Your preferences -> Editor`):** Configure Vim mode (`@replit/codemirror-vim`), font size (`12px–18px`), tab width (`2`, `4`, `8`), visible whitespace markers, and soft line wrapping.

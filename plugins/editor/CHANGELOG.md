@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-24
+
+- Added workspace fuzzy file typeahead (`EditorService.findFiles` + `WorkspaceSearchPool`) to the **Editor** pane's path input, backed by a 90s-lingering `pi-env` `openFileSearch` in-memory index, `/dir/prefix` & `~/dir/prefix` step completion, `140 ms` adaptive debouncing, `AbortController` cancellation, 0ms optimistic narrowing, and a 64-entry LRU query cache.
+- Added inline **Wrap** (`EditorLineWrapPreference`) and **Vim** (`EditorVimPreference`) toggle buttons directly in the editor toolbar so line wrapping and modal Vim editing can be switched in one click without opening Preferences.
+
 ## [0.1.0] - 2026-12-24
 
 - Added `rcarmo.editor` (#7) contributing an interactive CodeMirror 6 + Shiki **Edit** viewer to `pi.files` (`FileViewers`) plus a companion splittable **Editor** side-pane (`~side/rcarmo.editor.pane`) for extensionless files (`Makefile`, `Dockerfile`, `.env`).

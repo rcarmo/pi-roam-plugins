@@ -1,9 +1,11 @@
 // Server facet for `rcarmo.editor`: serves `EditorService` across local and remote `pi-env` machines,
-// enforcing `placeReachNow` RBAC (`Use` required to save; `Read` receives `writable: false`) and
-// SHA-256 / `mtimeMs` optimistic concurrency so concurrent agent edits are never silently overwritten.
+// maintaining a 90s-lingering `WorkspaceSearchPool` (`openFileSearch` in-RAM fuzzy index), enforcing
+// `placeReachNow` RBAC (`Use` required to save; `Read` receives `writable: false`), and guarding saves
+// with SHA-256 optimistic concurrency.
 
 import {
 	allow,
+	appendedPath,
 	type Caller,
 	type Context,
 	type Ctx,
@@ -13,6 +15,7 @@ import {
 	forbidden,
 	idOf,
 	invalid,
+	isFullPath,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type Reference,
@@ -28,7 +31,7 @@ import {
 	type MachineKeep,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
-import { placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
 	EditorFontSizePreference,
@@ -40,6 +43,7 @@ import {
 	EditorWhitespacePreference,
 } from "./contract.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "./file-ops.ts";
+import { WorkspaceSearchPool } from "./file-search.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -83,6 +87,36 @@ async function connectMachineInWorkspace(
 	return host;
 }
 
+async function resolveWorkspaceRootFolder(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	explicitFolder: string | undefined,
+	machineHost: MachineHost,
+	callCtx: Ctx<PiRoamPrincipal>,
+): Promise<string> {
+	if (explicitFolder?.trim()) {
+		return explicitFolder.trim();
+	}
+	try {
+		const placeRef = await callCtx.get(PlaceFoldersOf, { workspace, machine });
+		const folders = await valueOnce(placeRef.folders, callCtx);
+		if (folders.length > 0 && folders[0]) {
+			return folders[0];
+		}
+	} catch {
+		// Fall back to machine home.
+	}
+	return machineHost.home;
+}
+
+function expandPathAgainstRoot(rawPath: string, rootFolder: string, homeFolder: string): string {
+	const trimmed = rawPath.trim();
+	if (trimmed === "~") return homeFolder;
+	if (trimmed.startsWith("~/")) return `${homeFolder.replace(/\/+$/, "")}/${trimmed.slice(2)}`;
+	if (isFullPath(trimmed)) return trimmed;
+	return appendedPath(rootFolder, trimmed) ?? `${rootFolder.replace(/\/+$/, "")}/${trimmed}`;
+}
+
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
 		EditorPanePreference,
@@ -93,16 +127,27 @@ export default defineFacet((host, self) => {
 		EditorLineWrapPreference,
 	]);
 
+	const searchPool = new WorkspaceSearchPool();
+
 	host.serve(
 		EditorService,
 		(_params, _principal, _admitted, svcSelf) => {
 			const things = svcSelf.get(Things, {});
 			const keep = svcSelf.registry(MachineConnections);
 
-			const resolveTarget = async (
+			svcSelf.onLive(async (ctx) => {
+				await new Promise<void>((resolve) => {
+					if (ctx.abortSignal?.aborted) {
+						resolve();
+						return;
+					}
+					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+				});
+			});
+
+			const resolveMachineAndReach = async (
 				workspace: WorkspaceId,
 				explicitMachine: MachineId | undefined,
-				path: string,
 				caller: Caller,
 				callCtx: Ctx<PiRoamPrincipal>,
 			) => {
@@ -115,21 +160,61 @@ export default defineFacet((host, self) => {
 					throw forbidden(reach.denial.text, { message: reach.denial.message });
 				}
 				const machineHost = await connectMachineInWorkspace(things, keep.value, workspace, machine, callCtx);
-				const resolvedPath = await reachablePath(machineHost, reach, workspace, path, callCtx);
-				return { machine, reach, machineHost, resolvedPath };
+				return { machine, reach, machineHost };
 			};
 
 			return {
-				readFile: async ({ workspace, machine: explicitMachine, path }, callCtx) => {
+				findFiles: async ({ workspace, machine: explicitMachine, folder, query, limit }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
-					const { machine, reach, machineHost, resolvedPath } = await resolveTarget(
+					const { machine, reach, machineHost } = await resolveMachineAndReach(
 						workspace,
 						explicitMachine,
-						path,
 						caller,
 						callCtx,
 					);
+
+					const rootFolder = await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+
+					const found = await searchPool.searchWorkspace({
+						host: machineHost,
+						reach,
+						workspace,
+						rootFolder,
+						query,
+						...(limit !== undefined ? { limit } : {}),
+						context: callCtx,
+					});
+
+					return {
+						machine,
+						rootFolder: found.rootFolder,
+						items: found.items.map((item) => ({
+							path: item.path,
+							displayPath: item.displayPath,
+							kind: item.kind,
+							...(item.marks ? { marks: [...item.marks] } : {}),
+						})),
+						truncated: found.truncated,
+					};
+				},
+
+				readFile: async ({ workspace, machine: explicitMachine, folder, path }, callCtx) => {
+					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
+					const caller = callerOfPrincipal(callCtx.principal);
+					const { machine, reach, machineHost } = await resolveMachineAndReach(
+						workspace,
+						explicitMachine,
+						caller,
+						callCtx,
+					);
+
+					const rootFolder =
+						isFullPath(path.trim()) && !path.trim().startsWith("~")
+							? machineHost.home
+							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
+					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
 
 					const infoRes = await machineHost.env.fileInfo(resolvedPath, callCtx);
 					if (!infoRes.ok) {
@@ -165,19 +250,13 @@ export default defineFacet((host, self) => {
 				saveFile: async ({ workspace, machine, path, content, expectedSha256, force }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
-					const { reach, machineHost, resolvedPath } = await resolveTarget(
-						workspace,
-						machine,
-						path,
-						caller,
-						callCtx,
-					);
+					const { reach, machineHost } = await resolveMachineAndReach(workspace, machine, caller, callCtx);
+					const resolvedPath = await reachablePath(machineHost, reach, workspace, path, callCtx);
 
 					if (reach.kind !== "use") {
 						throw forbidden("rcarmo.editor: machine Use access is required to save files.");
 					}
 
-					// Check live disk state for optimistic concurrency before writing!
 					const currentInfo = await machineHost.env.fileInfo(resolvedPath, callCtx);
 					if (currentInfo.ok) {
 						if (currentInfo.value.kind === "directory") {

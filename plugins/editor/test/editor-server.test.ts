@@ -9,7 +9,13 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { extractMachineFromAddress } from "../contract.ts";
+import {
+	extractMachineFromAddress,
+	LruQueryCache,
+	matchFuzzyPath,
+	narrowCachedCandidates,
+	splitHighlightedLabel,
+} from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "../file-ops.ts";
 import { buildShikiDecorations } from "../shiki-decorations.ts";
@@ -71,6 +77,34 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	const encoded = encodeShowPartSpot({ machine: mach, path: "/home/pi/Makefile", line: 18 });
 	const parsed = editorPaneRoute.parse([encoded]);
 	assert.deepEqual(parsed?.value, { machine: mach, path: "/home/pi/Makefile", line: 18 });
+
+	// Fuzzy path matcher ranks basename matches highest, emits UTF-16 marks, narrows cached lists, and evicts LRU entries.
+	const mBase = matchFuzzyPath("edview", "plugins/editor/editor-view.tsx");
+	const mDeep = matchFuzzyPath("edview", "docs/archive/ed-old-review-notes.txt");
+	assert.ok(mBase !== null && mDeep !== null);
+	assert.ok(mBase.score > mDeep.score);
+	const segs = splitHighlightedLabel("editor-view.tsx", [0, 1, 7, 8, 9, 10]);
+	assert.equal(segs[0]?.highlighted, true);
+	assert.equal(segs[0]?.text, "ed");
+
+	const narrowed = narrowCachedCandidates(
+		[
+			{ path: "/ws/Makefile", displayPath: "Makefile", kind: "file" },
+			{ path: "/ws/src/main.ts", displayPath: "src/main.ts", kind: "file" },
+		],
+		"make",
+	);
+	assert.equal(narrowed.length, 1);
+	assert.equal(narrowed[0]?.displayPath, "Makefile");
+
+	const cache = new LruQueryCache<number>(2, 1000);
+	cache.set("a", 1, 100);
+	cache.set("b", 2, 100);
+	assert.equal(cache.get("a", 200), 1); // refreshes "a"
+	cache.set("c", 3, 200); // evicts "b"
+	assert.equal(cache.get("b", 250), undefined);
+	assert.equal(cache.get("a", 250), 1);
+	assert.equal(cache.get("a", 1500), undefined); // TTL expired
 });
 
 it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly", async () => {
