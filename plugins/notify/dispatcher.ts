@@ -10,6 +10,7 @@ import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	DEFAULT_NOTIFY_QUIET_HOURS,
 	DEFAULT_NOTIFY_TRIGGERS,
+	NOTIFY_RETENTION_MS,
 	type NotifyDeliveryRecord,
 	type NotifyPriority,
 	type NotifyPublicStatus,
@@ -27,7 +28,8 @@ import {
 
 export { isQuietNow, shouldSuppressAlert, stripNotifyMarkdown, validateHttpsDestinationUrl };
 export const PUSHOVER_API_URL = "https://api.pushover.net/1/messages.json";
-const MAX_DELIVERY_HISTORY = 60;
+const MAX_DELIVERY_HISTORY = 500;
+const STATUS_DELIVERY_LIMIT = 200;
 
 export interface PushoverPlainSecret {
 	readonly appToken: string;
@@ -86,6 +88,7 @@ export class NotifyStore {
 		this.#db.exec("PRAGMA journal_mode = WAL;");
 		this.#db.exec("PRAGMA busy_timeout = 5000;");
 		this.#migrate();
+		this.pruneExpired();
 	}
 
 	#migrate(): void {
@@ -230,7 +233,21 @@ export class NotifyStore {
 		return this.#getConfig<NotifyQuietHours>("quiet_hours", DEFAULT_NOTIFY_QUIET_HOURS);
 	}
 
-	status(): NotifyPublicStatus {
+	/** Prunes delivery rows older than the 30-day retention window relative to `nowMs`. */
+	pruneExpired(nowMs = Date.now()): number {
+		const cutoffMs = nowMs - NOTIFY_RETENTION_MS;
+		const res = this.#db.prepare("DELETE FROM notify_deliveries WHERE timestamp_ms < ?").run(cutoffMs);
+		return Number(res.changes);
+	}
+
+	/** Clears all locally stored notification delivery records. */
+	clearDeliveries(): number {
+		const res = this.#db.prepare("DELETE FROM notify_deliveries").run();
+		return Number(res.changes);
+	}
+
+	status(nowMs = Date.now()): NotifyPublicStatus {
+		this.pruneExpired(nowMs);
 		const pushRow = this.#db.prepare("SELECT hint FROM notify_sealed_secrets WHERE channel = 'pushover'").get() as
 			| { hint: string }
 			| undefined;
@@ -238,8 +255,8 @@ export class NotifyStore {
 			| { hint: string }
 			| undefined;
 		const rows = this.#db
-			.prepare("SELECT * FROM notify_deliveries ORDER BY timestamp_ms DESC LIMIT 20")
-			.all() as unknown as DeliveryRow[];
+			.prepare("SELECT * FROM notify_deliveries ORDER BY timestamp_ms DESC LIMIT ?")
+			.all(STATUS_DELIVERY_LIMIT) as unknown as DeliveryRow[];
 
 		return {
 			pushoverConfigured: pushRow !== undefined,
@@ -454,6 +471,7 @@ export class NotifyStore {
 				entry.error,
 				entry.timestampMs,
 			);
+		this.pruneExpired(entry.timestampMs);
 		this.#db
 			.prepare(
 				`DELETE FROM notify_deliveries WHERE id NOT IN (

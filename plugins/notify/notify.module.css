@@ -44,6 +44,40 @@
 	margin-inline-start: auto;
 }
 
+.formatSwitch {
+	display: inline-flex;
+	align-items: center;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 2px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+}
+
+.formatOption {
+	padding: 2px 7px;
+	border: none;
+	border-radius: calc(var(--semantic-dimension-radius-small) - 2px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 11px;
+	line-height: 1.3;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.formatOption[aria-pressed="true"] {
+	background-color: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected, 600);
+}
+
+.formatOption:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
 .quiet {
 	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
@@ -94,6 +128,13 @@
 	color: var(--semantic-color-text-positive);
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
 	font-size: 11.5px;
+}
+
+.mutedBadge {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
 }
 
 .fieldGrid {
@@ -149,7 +190,7 @@
 .deliveryRow {
 	display: flex;
 	flex-direction: column;
-	gap: 3px;
+	gap: 4px;
 	padding-block: 8px;
 	border-block-end: var(--semantic-dimension-border-width-default) solid
 		color-mix(in oklch, var(--semantic-color-border-secondary) 44%, transparent);
@@ -188,6 +229,61 @@
 	color: var(--semantic-color-text-primary);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+	line-height: 1.45;
+}
+
+.mdRoot {
+	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 12px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.mdRoot :is(p, ul, ol, pre, blockquote, table) {
+	margin: 0;
+}
+
+.mdRoot :is(ul, ol) {
+	padding-inline-start: 16px;
+}
+
+.mdRoot li {
+	margin-inline-start: 0;
+}
+
+.mdHeading {
+	margin: 2px 0 0 0;
+	color: var(--semantic-color-text-primary);
+	font-family: var(--semantic-typography-ui-primary-font-family, inherit);
+	font-weight: var(--semantic-font-weight-ui-selected, 600);
+	line-height: 1.35;
+}
+
+.mdHeading[data-notify-md-heading="1"] {
+	font-size: 13px;
+}
+
+.mdHeading[data-notify-md-heading="2"] {
+	font-size: 12.5px;
+}
+
+.mdHeading[data-notify-md-heading="3"] {
+	font-size: 12px;
+}
+
+.mdHeading[data-notify-md-heading="4"],
+.mdHeading[data-notify-md-heading="5"],
+.mdHeading[data-notify-md-heading="6"] {
+	font-size: 11.5px;
+	color: var(--semantic-color-text-secondary);
 }
 
 .deliveryError {

@@ -11,6 +11,7 @@ import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	NotifyAdmin,
+	NotifyLogFormatPreference,
 	NotifyPanePreference,
 	NotifyQuietHoursPreference,
 	NotifyStripMarkdownPreference,
@@ -22,6 +23,7 @@ import { NotifyStore, type SecretVaultSealAdapter } from "./dispatcher.ts";
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
 		NotifyPanePreference,
+		NotifyLogFormatPreference,
 		NotifyStripMarkdownPreference,
 		NotifyTriggersPreference,
 		NotifyQuietHoursPreference,
@@ -197,6 +199,12 @@ export default defineFacet((host, self) => {
 					} catch (err) {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
+				},
+				clearDeliveries: async () => {
+					const s = ensureStore(runtime.value.dataDir, secrets);
+					s.clearDeliveries();
+					bumpRevision();
+					return s.status();
 				},
 				sendTest: async ({ title, message }) => {
 					const s = ensureStore(runtime.value.dataDir, secrets);

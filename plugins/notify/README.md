@@ -9,11 +9,11 @@ Open **Your settings → Your preferences → Notify** (or run **Open notify set
 - **Enable notify pane:** Shows or hides **Notify** in session **+** menus and the command palette.
 - **Pushover (`pi.secrets`) & HTTPS Web Push / webhook (`pi.secrets`):** Seals credentials on the server with Pi Roam's active vault key (`Secrets.seal` / `Secrets.unseal`). Plaintext tokens, keys, and ciphertexts never enter `pi.preferences`, browser storage, worker processes, or transcripts; only masked hints (`user ••••1234` or `https://host`) return to the form. Outbound webhook URLs must use `https:` and cannot target loopback or private RFC1918/link-local hosts.
 - **Triggers & Markdown stripping:** Choose which automatic session transitions dispatch alerts (**Alert when a session fails**, **Alert when a session needs input**, **Alert when a background run completes**) and toggle **Strip Markdown from notifications** to convert headings, emphasis, links, lists, tables, and code fences into clean plain text before delivery.
-- **Quiet hours & test delivery:** Enable **Suppress low and normal alerts during quiet hours** with an `HH:MM` window and IANA timezone (`high`-priority alerts and **Send test notification** still deliver).
+- **Quiet hours, test delivery & 30-day log control:** Enable **Suppress low and normal alerts during quiet hours** with an `HH:MM` window and IANA timezone (`high`-priority alerts and **Send test notification** still deliver), or click **Clear local log** to purge stored entries immediately (older entries prune automatically after 30 days).
 
 ## View recent notifications
 
-Choose **+ → Notify** in a session to open the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries with their status, trigger, priority, channels, timestamp, and message, plus buttons to refresh or jump to **Your preferences → Notify**.
+Choose **+ → Notify** in a session to open the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries from the last 30 days with a compact **Markdown** / **Plaintext** preview toggle (downsizing Markdown headings so multi-section summaries fit cleanly), plus buttons to refresh or jump to **Your preferences → Notify**.
 
 ## How it works
 

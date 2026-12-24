@@ -1,6 +1,13 @@
-// Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) and owner-only
-// `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
+// Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) with compact Markdown / Plaintext toggle,
+// and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
+import {
+	imageLinks,
+	Markdown,
+	type MarkdownComponents,
+	type MarkdownHeadingProps,
+	type MarkdownRootComponentProps,
+} from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -13,14 +20,22 @@ import {
 	RowList,
 	RowNote,
 	SettingsIcon,
+	useAction,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { NotifyAdmin, type NotifyDeliveryRecord, type NotifyPublicStatus } from "./contract.ts";
+import {
+	NotifyAdmin,
+	type NotifyDeliveryRecord,
+	type NotifyLogFormat,
+	NotifyLogFormatPreference,
+	type NotifyPublicStatus,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notify.module.css";
 
@@ -32,6 +47,31 @@ const timeFmt = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
 	minute: "2-digit",
 });
+
+const HEADING_TAG = { 1: "h4", 2: "h4", 3: "h5", 4: "h5", 5: "h6", 6: "h6" } as const;
+
+function CompactNotifyHeading({ depth, children }: MarkdownHeadingProps) {
+	const Tag = HEADING_TAG[depth];
+	return (
+		<Tag className={styles.mdHeading} data-notify-md-heading={depth} dir="auto">
+			{children}
+		</Tag>
+	);
+}
+
+function CompactNotifyRoot({ onCopy, children }: MarkdownRootComponentProps) {
+	return (
+		<div className={styles.mdRoot} onCopy={onCopy}>
+			{children}
+		</div>
+	);
+}
+
+const NOTIFY_MARKDOWN_COMPONENTS: Partial<MarkdownComponents> = {
+	...imageLinks,
+	root: CompactNotifyRoot,
+	heading: CompactNotifyHeading,
+};
 
 function formatDeliveryStatus(status: NotifyDeliveryRecord["status"]): string {
 	switch (status) {
@@ -50,7 +90,7 @@ function formatDeliveryStatus(status: NotifyDeliveryRecord["status"]): string {
 
 /**
  * Pure read-only notification viewer for `~side/rcarmo.notify.pane`.
- * All channel credentials, trigger toggles, Markdown stripping, and quiet-hour settings live in `Your preferences -> Notify`.
+ * All channel credentials, trigger toggles, Markdown stripping, quiet hours, and log clearing live in `Your preferences -> Notify`.
  */
 export function NotifySidePane(_props: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
@@ -90,9 +130,23 @@ export function NotifyViewerPanel({
 	readonly revision: number;
 }) {
 	const { t } = useMessages(messages);
+	const [prefFormat, setPrefFormat] = usePreference(NotifyLogFormatPreference);
+	const [localFormat, setLocalFormat] = useState<NotifyLogFormat | null>(null);
+	const formatAction = useAction();
+	const format = localFormat ?? prefFormat;
+
 	const [status, setStatus] = useState<NotifyPublicStatus | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
+
+	const selectFormat = (next: NotifyLogFormat) => {
+		setLocalFormat(next);
+		void formatAction
+			.overlap((ctx) => setPrefFormat(next, ctx))
+			.then((res) => {
+				if (res.kind === "done") setLocalFormat(null);
+			});
+	};
 
 	const load = useCallback(async () => {
 		setBusy(true);
@@ -126,6 +180,31 @@ export function NotifyViewerPanel({
 				</span>
 
 				<div className={styles.headTools}>
+					<fieldset
+						aria-label={t("formatSwitchLabel")}
+						className={styles.formatSwitch}
+						data-notify-format-switch=""
+					>
+						<button
+							aria-pressed={format === "markdown"}
+							className={styles.formatOption}
+							data-notify-format="markdown"
+							onClick={() => selectFormat("markdown")}
+							type="button"
+						>
+							{t("formatMarkdown")}
+						</button>
+						<button
+							aria-pressed={format === "plain"}
+							className={styles.formatOption}
+							data-notify-format="plain"
+							onClick={() => selectFormat("plain")}
+							type="button"
+						>
+							{t("formatPlain")}
+						</button>
+					</fieldset>
+
 					<span data-notify-open-settings="" style={{ display: "contents" }}>
 						<IconButton
 							aria-label={t("commandOpenSettings")}
@@ -190,7 +269,15 @@ export function NotifyViewerPanel({
 										{d.priority !== "normal" ? <span>· {d.priority}</span> : null}
 										{d.channels.length > 0 ? <span>· {d.channels.join(", ")}</span> : null}
 									</div>
-									<span className={styles.deliveryMessage}>{d.message}</span>
+									{format === "markdown" ? (
+										<div data-notify-body="markdown">
+											<Markdown breaks components={NOTIFY_MARKDOWN_COMPONENTS} text={d.message} />
+										</div>
+									) : (
+										<div className={styles.deliveryMessage} data-notify-body="plain">
+											{d.message}
+										</div>
+									)}
 									{d.error ? <span className={styles.deliveryError}>{d.error}</span> : null}
 								</li>
 							);
@@ -353,6 +440,21 @@ export function NotifyConnectedSettings({
 		}
 	};
 
+	const handleClearLog = async () => {
+		setBusy(true);
+		setError(undefined);
+		setTestFeedback(null);
+		try {
+			const next = await client.clearDeliveries({}, BACKGROUND_CONTEXT);
+			setStatus(next);
+			setTestFeedback(t("clearedLogNotice"));
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const updateTrigger = async (patch: Partial<NotifyPublicStatus["triggers"]>) => {
 		if (!status) return;
 		setBusy(true);
@@ -407,6 +509,7 @@ export function NotifyConnectedSettings({
 	};
 
 	const configuredCount = (status?.pushoverConfigured ? 1 : 0) + (status?.webhookConfigured ? 1 : 0);
+	const logCount = status?.recentDeliveries.length ?? 0;
 	const quietDirty =
 		status !== null &&
 		(quietStart.trim() !== status.quietHours.start ||
@@ -575,7 +678,7 @@ export function NotifyConnectedSettings({
 				</div>
 			</form>
 
-			{/* 3. Trigger rules, Markdown stripping & quiet hours */}
+			{/* 3. Trigger rules, Markdown stripping, quiet hours & 30-day local log */}
 			{status ? (
 				<>
 					<div className={styles.section}>
@@ -674,6 +777,30 @@ export function NotifyConnectedSettings({
 							</div>
 						) : null}
 					</form>
+
+					<div className={styles.section}>
+						<h3 className={styles.sectionHeading}>
+							<span>{t("clearLogHeading")}</span>
+							<span className={styles.mutedBadge} data-notify-log-count="">
+								{`${logCount} stored`}
+							</span>
+						</h3>
+						<RowNote>{t("clearLogNote")}</RowNote>
+						<div className={styles.rowActions}>
+							<span data-notify-clear-log="" style={{ display: "contents" }}>
+								<Button
+									density="compact"
+									disabled={busy || logCount === 0}
+									hierarchy="secondary"
+									onClick={() => void handleClearLog()}
+									semantic="negative"
+									type="button"
+								>
+									{t("clearLogButton")}
+								</Button>
+							</span>
+						</div>
+					</div>
 				</>
 			) : null}
 		</div>
