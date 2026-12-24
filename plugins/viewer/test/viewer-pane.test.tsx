@@ -174,11 +174,10 @@ it("registers SVG, CAD, and Scene FileViewers, renders SVG dimensions, and toggl
 
 	await waitFor(() => {
 		assert.equal(latestStatus.kind, "shown");
+		assert.equal(document.querySelector("[data-has-viewers]")?.getAttribute("data-has-viewers"), "true,true,true");
+		assert.equal(document.querySelectorAll("[data-viewer-icon]").length, 2);
+		assert.match(document.querySelector("[data-viewer-badge]")?.textContent ?? "", /640×360/);
 	});
-
-	assert.equal(document.querySelector("[data-has-viewers]")?.getAttribute("data-has-viewers"), "true,true,true");
-	assert.equal(document.querySelectorAll("[data-viewer-icon]").length, 2);
-	assert.match(document.querySelector("[data-viewer-badge]")?.textContent ?? "", /640×360/);
 
 	const fitBtn = document.querySelector<HTMLButtonElement>("[data-viewer-fit]")!;
 	assert.equal(fitBtn.textContent, "Fit");
