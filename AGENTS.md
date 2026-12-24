@@ -56,3 +56,9 @@ bun run build:site       # generate static GitHub Pages catalog into ./docs
 
 - Use feature branches and pull requests (`gh pr create`) once initial bootstrap is on `main`.
 - Always run `bun run sync:catalog`, `bun run check`, and `bun test` locally before pushing.
+- After every merge, return to the primary checkout and remove the linked worktree with `git worktree remove`. First confirm its tip is on the target branch and it has no tracked changes, untracked work, or active processes. Do not force removal; keep worktrees with unfinished work and report what needs attention.
+
+## Cache maintenance
+
+- Once a month, or when disk space is tight, check worktree and cache sizes. Remove completed test and build scratch directories and prune unused package caches with the package manager's own commands, such as `npm cache verify`.
+- Remove only data you know can be regenerated and is not in use. Leave active worktrees, shared caches used by running jobs, and Pi Roam data and installed plugin copies intact.
