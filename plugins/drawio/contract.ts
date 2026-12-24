@@ -21,6 +21,8 @@ import { drawioPlugin } from "./plugin.ts";
 
 export const MAX_DIAGRAM_BYTES = 2 * 1024 * 1024;
 export const MAX_XML_CHARS = 8 * 1024 * 1024;
+export const MAX_DIAGRAM_PAGES = 100;
+export const MAX_PAGE_NAME = 256;
 export const FRAME_ROUTE = drawioPlugin.route("frame");
 export const PANE_ID = drawioPlugin.id("pane");
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3]
+
+- Open any page of a read-only Draw.io diagram from the **Page** picker above the preview. The picker supports the keyboard and only appears for multi-page diagrams.
+
 ## [0.1.2] - 2026-12-24
 
 - Added `rcarmo__drawio__diagram__close` so session agents can close open Draw.io side-panes (all open tabs or tabs matching an optional `path`).

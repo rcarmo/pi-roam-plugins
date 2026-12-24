@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { assetMime, type ClientAssets, rasterAsset } from "./client-archive.ts";
-import { FRAME_ROUTE } from "./contract.ts";
+import { FRAME_ROUTE, MAX_DIAGRAM_PAGES, MAX_PAGE_NAME } from "./contract.ts";
 
 const MAX_LEASES = 256;
 const LEASE_MS = 2 * 60 * 60 * 1000;
@@ -35,26 +35,47 @@ window.ICON_SERVICE_PATH = null;
   document.addEventListener('click', function (event) {
     if (event.target.closest && event.target.closest('a[href], a[*|href]')) event.preventDefault();
   }, true);
-  if (root.dataset.readonly === 'true') {
+  const readOnly = root.dataset.readonly === 'true';
+  const channel = new MessageChannel();
+  const port = channel.port1;
+  const send = port.postMessage.bind(port);
+  let embeddedUi;
+  if (readOnly) {
     const setData = EditorUi.prototype.setFileData;
     EditorUi.prototype.setFileData = function () {
       const answer = setData.apply(this, arguments);
       this.editor.graph.setEnabled(false);
       return answer;
     };
+    const loadMessage = EditorUi.prototype.createLoadMessage;
+    EditorUi.prototype.createLoadMessage = function (event) {
+      const message = loadMessage.call(this, event);
+      if (event === 'load' && this.pages?.length > 1 && this.pages.length <= ${MAX_DIAGRAM_PAGES}) {
+        message.piPages = this.pages.map((page) => String(page.getName() ?? '').slice(0, ${MAX_PAGE_NAME}));
+      }
+      return message;
+    };
+    // Draw.io's quiet page switch changes the view without adding an undo entry.
+    const select = EditorUi.prototype.selectPage;
+    EditorUi.prototype.selectPage = function (page, _quiet, state) {
+      const previous = this.currentPage;
+      const answer = select.call(this, page, true, state);
+      if (this === embeddedUi && this.currentPage !== previous) {
+        send(JSON.stringify({ event: 'drawio-page', index: this.getSelectedPageIndex() }));
+      }
+      return answer;
+    };
   }
-  const channel = new MessageChannel();
-  const port = channel.port1;
-  const send = port.postMessage.bind(port);
   port.postMessage = function (data) { send(data); };
   EditorUi.prototype.embedMessageSource = port;
   // In 31.4.2 the stock Save action posts to window.parent directly, unlike load/export.
   // Route the action through the same port and let Pi Roam acknowledge persistence.
   const initializeEmbed = EditorUi.prototype.initializeEmbedMode;
   EditorUi.prototype.initializeEmbedMode = function () {
+    embeddedUi = this;
     const save = this.actions.get('save');
     if (save != null) save.funct = () => {
-      if (root.dataset.readonly === 'true') return;
+      if (readOnly) return;
       const graph = this.editor.graph;
       if (graph.isEditing()) graph.stopEditing(!graph.isInvokesStopCellEditing());
       send(JSON.stringify({ event: 'save', xml: this.getFileData(true) }));
@@ -65,6 +86,17 @@ window.ICON_SERVICE_PATH = null;
     if (event.source !== port) event.stopImmediatePropagation();
   }, true);
   port.onmessage = function (event) {
+    if (readOnly && typeof event.data === 'string' && event.data.length <= 128) {
+      let message;
+      try { message = JSON.parse(event.data); } catch { /* upstream handles its own messages */ }
+      if (message?.action === 'drawio-select-page') {
+        const index = message.index;
+        if (Number.isInteger(index) && index >= 0 && index < (embeddedUi?.pages?.length ?? 0)) {
+          embeddedUi.selectPage(embeddedUi.pages[index], true);
+        }
+        return;
+      }
+    }
     window.dispatchEvent(new MessageEvent('message', { source: port, data: event.data }));
   };
   window.parent.postMessage(JSON.stringify({ event: 'drawio-connect', token: root.dataset.token }), '*', [channel.port2]);

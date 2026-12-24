@@ -6,9 +6,9 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { type DiagramSnapshot, type DiagramTarget, DrawioService, FRAME_ROUTE } from "../contract.ts";
-import { filesTarget } from "../protocol.ts";
+import { filesTarget, framePages } from "../protocol.ts";
 import web from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -103,7 +103,7 @@ function broadcast(data: string, origin: string, source: Window | null, ports: M
 	window.dispatchEvent(event);
 }
 
-async function connect() {
+async function connect(loadDetails?: Record<string, unknown>) {
 	const iframe = await waitFor(() => {
 		const result = document.querySelector("iframe");
 		assert.ok(result);
@@ -123,7 +123,7 @@ async function connect() {
 	send({ event: "init" });
 	await waitFor(() => assert.equal(all[0]?.action, "load"));
 	assert.equal(all[0]?.xml, xml);
-	send({ event: "load" });
+	send({ event: "load", ...loadDetails });
 	await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="ready"]')));
 	return {
 		send,
@@ -213,6 +213,44 @@ it("regenerates native SVG with a correlated export response; read-only frames c
 			await page.close(ctx);
 		}
 	}
+});
+
+it("lists decoded pages as text and selects them without requesting a save", async () => {
+	const writes: { content: string; expected: string }[] = [];
+	const page = await pageFor(async () => ({ writable: false, xml, revision, frame }), writes);
+	try {
+		page.render(<Viewer file={fileNamed("test.drawio")} />);
+		const port = await connect({ piPages: ["Overview", "<b>Draft</b>", ""], currentPage: 0 });
+		try {
+			const select = document.querySelector("select");
+			assert.ok(select);
+			assert.deepEqual(
+				[...select.options].map((option) => option.text),
+				["Overview", "<b>Draft</b>", "Page 3"],
+			);
+			assert.equal(select.value, "0");
+			fireEvent.change(select, { target: { value: "1" } });
+			await waitFor(() => assert.deepEqual(port.all[1], { action: "drawio-select-page", index: 1 }));
+			port.send({ event: "drawio-page", index: 99 });
+			port.send({ event: "drawio-page", index: 1 });
+			port.send({ event: "save", xml });
+			await waitFor(() => assert.equal(select.value, "1"));
+			assert.ok(document.querySelector('[data-drawio-status="ready"]'));
+			assert.deepEqual(writes, []);
+			assert.deepEqual(page.errors, []);
+		} finally {
+			port.close();
+		}
+	} finally {
+		await page.close(ctx);
+	}
+});
+
+it("ignores single-page, malformed or oversized page lists from the frame", () => {
+	assert.equal(framePages({ piPages: ["Only"], currentPage: 0 }), undefined);
+	assert.equal(framePages({ piPages: ["First", 5], currentPage: 0 }), undefined);
+	assert.equal(framePages({ piPages: ["First", "Last"], currentPage: -1 }), undefined);
+	assert.equal(framePages({ piPages: Array(101).fill("Page"), currentPage: 3 }), undefined);
 });
 
 it("reports unreadable diagrams without mounting an iframe", async () => {

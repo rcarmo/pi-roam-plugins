@@ -23,6 +23,25 @@
 	margin-inline: auto;
 	object-fit: contain;
 }
+.drawio-navigation,
+.drawio-navigation label {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.drawio-navigation {
+	flex-wrap: wrap;
+}
+.drawio-navigation label {
+	min-width: 0;
+	padding-inline-end: 0.75rem;
+}
+.drawio-navigation select {
+	min-width: 0;
+	font: inherit;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-surface);
+}
 .drawio-status {
 	display: flex;
 	align-items: center;

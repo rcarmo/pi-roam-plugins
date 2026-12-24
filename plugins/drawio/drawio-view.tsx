@@ -12,7 +12,15 @@ import {
 	type SaveResult,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { filesTarget, framePort, frameToken, protocolObject, svgSaveData } from "./protocol.ts";
+import {
+	filesTarget,
+	framePageIndex,
+	framePages,
+	framePort,
+	frameToken,
+	protocolObject,
+	svgSaveData,
+} from "./protocol.ts";
 
 const NO_READ = [] as const;
 const IMAGE_LIMIT = 8 * 1024 * 1024;
@@ -234,11 +242,13 @@ export function DrawioFrame({
 	const ref = useRef<HTMLIFrameElement>(null);
 	const saveRef = useRef(save);
 	const requestSave = useRef<() => void>(undefined);
+	const selectPage = useRef<(index: number) => void>(undefined);
 	saveRef.current = save;
 	const { t } = useMessages(messages);
 	const [src, setSrc] = useState<string>();
 	const [status, setStatus] = useState<ViewState>("loading");
 	const [error, setError] = useState<string>();
+	const [pages, setPages] = useState<ReturnType<typeof framePages>>();
 	useEffect(() => {
 		const frame = snapshot.frame;
 		const token = frame && frameToken(frame);
@@ -248,6 +258,7 @@ export function DrawioFrame({
 		let closed = false;
 		let initialized = false;
 		let loaded = false;
+		let pageCount = 0;
 		let conflict = false;
 		let saving = false;
 		let edits = 0;
@@ -294,8 +305,21 @@ export function DrawioFrame({
 				loaded = true;
 				clearTimeout(setupTimer);
 				if (snapshot.writable) requestSave.current = () => send({ action: "invokeAction", actionName: "save" });
+				else {
+					const list = framePages(msg);
+					pageCount = list?.names.length ?? 0;
+					setPages(list);
+					selectPage.current = (index) => {
+						if (framePageIndex(index, pageCount) !== undefined) send({ action: "drawio-select-page", index });
+					};
+				}
 				setError(undefined);
 				setStatus("ready");
+				return;
+			}
+			if (loaded && !snapshot.writable && msg.event === "drawio-page") {
+				const active = framePageIndex(msg.index, pageCount);
+				if (active !== undefined) setPages((list) => list && { ...list, active });
 				return;
 			}
 			if (!loaded || !snapshot.writable || conflict) return;
@@ -354,6 +378,7 @@ export function DrawioFrame({
 			if (exportPending) clearTimeout(exportPending.timer);
 			window.removeEventListener("message", bind);
 			requestSave.current = undefined;
+			selectPage.current = undefined;
 			port?.close();
 		};
 	}, [snapshot, path, t]);
@@ -372,7 +397,27 @@ export function DrawioFrame({
 					</button>
 				</p>
 			)}
-			{!snapshot.writable && <p className="drawio-note">{t("readOnly")}</p>}
+			{!snapshot.writable && (
+				<div className="drawio-navigation">
+					<p className="drawio-note">{t("readOnly")}</p>
+					{pages && (
+						<label>
+							{t("page")}
+							<select
+								value={pages.active}
+								onChange={(event) => selectPage.current?.(Number(event.currentTarget.value))}
+							>
+								{pages.names.map((name, index) => (
+									// biome-ignore lint/suspicious/noArrayIndexKey: The read-only list is fixed for this frame; page names may repeat.
+									<option key={index} value={index}>
+										{name || t("pageNumber", index + 1)}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
+				</div>
+			)}
 			<div className="drawio-status">
 				{snapshot.writable && (
 					<button
