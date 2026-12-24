@@ -31,7 +31,10 @@ const filterEnv = (process.env.SELECTED_PLUGINS ?? "")
 	.filter(Boolean);
 
 const entries = await readdir(join(repoRoot, "plugins"), { withFileTypes: true });
-const allSlugs = entries.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort();
+const allSlugs = entries
+	.filter((e) => e.isDirectory() && !e.name.startsWith("."))
+	.map((e) => e.name)
+	.sort();
 const slugs = filterEnv.length > 0 ? allSlugs.filter((s) => filterEnv.includes(s)) : allSlugs;
 
 for (const slug of slugs) {
@@ -42,6 +45,15 @@ for (const slug of slugs) {
 	const pageTests = files.filter((f) => f.endsWith(".test.tsx")).map((f) => join(testDir, f));
 
 	if (serverTests.length > 0) {
+		// Run Draw.io against its bundled editor whenever Chromium is available. The host driver still needs its opt-in.
+		const chromium =
+			slug === "drawio"
+				? (process.env.CHROMIUM_BIN ?? Bun.which("chromium") ?? Bun.which("chromium-browser"))
+				: undefined;
+		const env =
+			chromium && process.env.PI_ROAM_BROWSER_TESTS !== "0"
+				? { ...process.env, CHROMIUM_BIN: chromium, PI_ROAM_BROWSER_TESTS: "1" }
+				: process.env;
 		console.log(`Running server tests for plugins/${slug}...`);
 		const proc = Bun.spawn(
 			[
@@ -53,7 +65,7 @@ for (const slug of slugs) {
 				"--test-timeout=120000",
 				...serverTests,
 			],
-			{ cwd: repoRoot, stdout: "inherit", stderr: "inherit" },
+			{ cwd: repoRoot, env, stdout: "inherit", stderr: "inherit" },
 		);
 		if ((await proc.exited) !== 0) process.exit(1);
 	}

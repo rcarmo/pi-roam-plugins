@@ -33,7 +33,7 @@ import { stageDrawio } from "./stage.ts";
 it(
 	"edits and saves XML and SVG offline from Files, and opens read-only for a viewer",
 	{
-		skip: BROWSER_SKIP || (!process.env.RCARMO_DRAWIO_WAR && "set RCARMO_DRAWIO_WAR to the pinned archive"),
+		skip: BROWSER_SKIP,
 		timeout: 90_000,
 	},
 	async (test) => {
