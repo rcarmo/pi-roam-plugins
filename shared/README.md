@@ -1,0 +1,28 @@
+# Reusable components
+
+Use this index before adding a component or helper to a plugin. Everything listed under **Shared source** ships with the Git catalog. Plugins import it from `shared/`; they do not have to enable another plugin to use it.
+
+## Shared source
+
+| Component | Use it for | Entry point | Consumers |
+| --- | --- | --- | --- |
+| [Workspace file finder](workspace-finder/README.md) | A path input with fuzzy matches, highlights, keyboard completion, and direct file or folder opens. | Web: [`WorkspacePathFinder`](workspace-finder/path-typeahead.tsx). Server: [`WorkspaceSearchPool`](workspace-finder/file-search.ts). Wire schemas: [`schema.ts`](workspace-finder/schema.ts). | [Editor](../plugins/editor/), [Viewer](../plugins/viewer/) |
+
+## Provided by Pi Roam
+
+| Need | Use | Reference |
+| --- | --- | --- |
+| Settings rows and inline errors | `RowList`, `CheckRow`, `ValueRow`, `RowNote`, and `ErrorLine` from `@earendil-works/pi-roam/v1/web` | [Editor settings](../plugins/editor/web.tsx) |
+| Themed buttons, layout, and option controls | `Button`, `Stack`, `Dropdown`, and `SegmentedControl` from `@earendil-works/elanor-react` | [Workspace finder](workspace-finder/path-typeahead.tsx), [Viewer settings](../plugins/viewer/web.tsx) |
+| Edit collaborative plain text or Markdown | `TextEditor` with `useCollabText` from `@earendil-works/pi-roam/v1/web` | [Host component source](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/src/api/v1/web/text-editor.ts) |
+
+These are host imports. Do not list the host packages as plugin runtime dependencies.
+
+## Candidates to extract
+
+These still have plugin-specific implementations. Use the linked code as a reference, not as a shared import.
+
+- **Pane-close requests.** [Editor](../plugins/editor/pane-close.worker.ts), [Viewer](../plugins/viewer/pane-close.worker.ts), and [Plan](../plugins/plan/pane-close.worker.ts) use the same event-and-admission pattern. A helper could handle request sequencing and session admission while each plugin defines which tabs it can close.
+- **Markdown source highlighting.** [Editor](../plugins/editor/editor-view.tsx) and [Plan](../plugins/plan/plan-source.tsx) both style CodeMirror Markdown source. Look for a common theme mapping that leaves each plugin's editing logic intact.
+
+When you extract a component, add a shared-source entry with its import, supported facet, consumers, and a link to its adoption guide. Document which permissions and actions the consumer must supply, and cover the shared behaviour in consumer tests.
