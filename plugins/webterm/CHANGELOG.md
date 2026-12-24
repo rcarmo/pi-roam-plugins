@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1]
+
+- Show terminals opened by agents or other viewers in the same session, including windows opened before the pane was shown. Report connection failures and offer a retry.
+- Name the session tab Ghostty. Use a terminal list on wide panes, a compact switcher on narrow panes, and a quiet status line below the terminal. Search, prompt navigation, upload and export remain in the command palette.
+
+- `rcarmo__webterm__pane__close` closes the Ghostty pane without ending its shells.
+
 ## [0.1.0] - 2026-12-24
 
 - Added persistent `KeptTerminals` (`scope: "rcarmo.webterm"`) server management across `This device` and SSH `pi-env` machines with `Use` vs `Read` (**Watching only**) RBAC enforcement and single-driver `4001` WebSocket handoff.

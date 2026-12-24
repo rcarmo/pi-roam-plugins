@@ -4,8 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type SessionId, until, uuidv7 } from "@earendil-works/pi-roam/v1";
+import {
+	owner,
+	person,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	buildWebtermSpawnEnv,
@@ -17,6 +25,7 @@ import {
 	sanitizeWebtermUploadName,
 	stripVtToPlainText,
 	VtMetadataScanner,
+	WebtermService,
 } from "../contract.ts";
 import { webtermRoute } from "../contract.web.ts";
 
@@ -69,7 +78,7 @@ it("scans OSC 0/7/133/7501 & standalone BEL, bounds retained ring, encodes tmux 
 	assert.equal(webtermRoute.parse(webtermRoute.format("wt_123"))?.value, "wt_123");
 });
 
-it("opens, sends input, reads output, exports HTML, lists, and closes terminals via rcarmo__webterm Code Mode tools", async () => {
+it("publishes agent-opened Webterms to current and late authorized viewers", async () => {
 	const stageRoot = await mkdtemp(join(tmpdir(), "rcarmo-webterm-stage-"));
 	const stagedPlugin = join(stageRoot, "webterm");
 	await cp(ROOT, stagedPlugin, { recursive: true });
@@ -78,44 +87,111 @@ it("opens, sends input, reads output, exports HTML, lists, and closes terminals 
 	try {
 		const harness = await testHarness(server, { plugins: [stagedPlugin, TEST_PLACES] }, context);
 		try {
-			let toolOutput = "";
-			harness.respond([
-				() =>
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `
-								const opened = await tools.rcarmo__webterm__terminal__open({
-									name: "build",
-									command: "printf 'WEBTERM_OK\\\\n'"
-								});
-								await tools.rcarmo__webterm__terminal__send({
-									terminal: opened.id,
-									keys: ["echo SECOND_LINE", "Enter"]
-								});
-								const listed = await tools.rcarmo__webterm__terminal__list({});
-								const cap = await tools.rcarmo__webterm__terminal__capture({
-									terminal: opened.id,
-									format: "html"
-								});
-								const closed = await tools.rcarmo__webterm__terminal__close({
-									terminal: opened.id
-								});
-								return { id: opened.id, count: listed.terminals.length, mime: cap.mime, closed: closed.closed };
-							`,
-						}),
-						{ stopReason: "toolUse" },
-					),
-				(req) => {
-					toolOutput = JSON.stringify(req.messages.at(-1));
-					return fauxAssistantMessage("Webterm verified.");
-				},
-			]);
+			const { session } = harness;
+			const admin = await server.client(await owner(server, context), context);
+			const runTools = async (code: string) => {
+				harness.respond([
+					() => fauxAssistantMessage(fauxToolCall(CODEMODE_TOOL_NAME, { code }), { stopReason: "toolUse" }),
+					() => fauxAssistantMessage("Webterm verified."),
+				]);
+				assert.equal((await harness.ask("Run these Webterm tools", context)).status, "done");
+				const result = harness.results().at(-1);
+				assert.ok(result && !result.isError, result?.text);
+				return result.text;
+			};
 
-			const turn = await harness.ask("Run webterm lifecycle", context);
-			assert.equal(turn.status, "done");
-			assert.match(toolOutput, /\\"count\\":1/);
-			assert.match(toolOutput, /text\/html/);
-			assert.match(toolOutput, /\\"closed\\":true/);
+			await admin.root(async (call) => {
+				const service = await call.get(WebtermService, { session });
+				const followed = await service.terminals.watch(call);
+				let socket: WebSocket | undefined;
+				try {
+					assert.deepEqual(followed.value, []);
+					const result = await runTools(`
+						const opened = await tools.rcarmo__webterm__terminal__open({
+							name: "build",
+							command: "printf 'WEBTERM_OK\\n'"
+						});
+						await tools.rcarmo__webterm__terminal__send({ terminal: opened.id, keys: ["echo SECOND_LINE", "Enter"] });
+						const listed = await tools.rcarmo__webterm__terminal__list({});
+						const cap = await tools.rcarmo__webterm__terminal__capture({ terminal: opened.id, format: "html" });
+						return { count: listed.terminals.length, mime: cap.mime };
+					`);
+					assert.match(result, /"count":1/);
+					assert.match(result, /text\/html/);
+					const [opened] = await until(service.terminals, (rows) => rows.length === 1, within("agent open", call));
+					assert.ok(opened);
+					assert.equal(opened.name, "build");
+					assert.equal(opened.opener, "agent");
+
+					const late = await server.client(
+						await person(server, { name: "Late viewer", in: [session], role: "viewer" }, context),
+						context,
+					);
+					const ticket = await late.root(async (lateCall) => {
+						const lateService = await lateCall.get(WebtermService, { session });
+						const lateState = await lateService.terminals.watch(lateCall);
+						try {
+							assert.deepEqual(
+								lateState.value.map((row) => row.id),
+								[opened.id],
+							);
+							return await lateService.mintAttachTicket({ session, terminal: opened.id }, lateCall);
+						} finally {
+							await lateState.stop();
+						}
+					}, context);
+					assert.equal(ticket.access, "read");
+					const attached = new WebSocket(`ws://127.0.0.1:${server.port}${ticket.socketPath}`);
+					socket = attached;
+					await new Promise<void>((resolve, reject) => {
+						const deadline = setTimeout(() => reject(new Error("No ready frame from Webterm")), 10_000);
+						attached.addEventListener(
+							"close",
+							({ code, reason }) => {
+								clearTimeout(deadline);
+								reject(new Error(`Webterm closed before replay: ${code} ${reason}`));
+							},
+							{ once: true },
+						);
+						attached.addEventListener("message", ({ data }) => {
+							if (typeof data === "string" && data.startsWith('["ready",')) {
+								clearTimeout(deadline);
+								resolve();
+							}
+						});
+					});
+
+					const outsider = await server.client(await person(server, { name: "Outsider" }, context), context);
+					await assert.rejects(
+						outsider.root(async (guestCall) => {
+							const uninvited = await guestCall.get(WebtermService, { session });
+							const unread = await uninvited.terminals.watch(guestCall);
+							await unread.stop();
+						}, context),
+						/no access to this session/,
+					);
+					await assert.rejects(
+						service.listTerminals({ session: uuidv7() as SessionId }, call),
+						/scoped to its session/,
+					);
+
+					const paneClosed = await runTools("return await tools.rcarmo__webterm__pane__close({});");
+					assert.match(paneClosed, /"closed":true/);
+					assert.equal(
+						(await service.listTerminals({ session }, call)).terminals.some((row) => row.id === opened.id),
+						true,
+					);
+					assert.equal(attached.readyState, WebSocket.OPEN);
+					const closed = await runTools(`return await tools.rcarmo__webterm__terminal__close({
+						terminal: ${JSON.stringify(opened.id)}
+					});`);
+					assert.match(closed, /"closed":true/);
+					await until(service.terminals, (rows) => rows.length === 0, within("agent close", call));
+				} finally {
+					socket?.close();
+					await followed.stop();
+				}
+			}, context);
 		} finally {
 			await harness.close(context);
 		}
