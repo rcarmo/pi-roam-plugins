@@ -38,21 +38,29 @@ function ViewerTestHarness({
 }) {
 	const viewers = useRegistry(FileViewers);
 	const registered = viewers ? [...viewers.values()].some((v) => v.value.viewer === "rcarmo.editor.edit") : false;
+	// Mirror `pi.files/file-view.tsx`'s exact DOM wrapper (`[data-files-shown] > div > <EditorFileViewer />`)
 	return (
-		<div data-coding-session={testSession} style={{ width: "560px", height: "420px", display: "flex" }}>
+		<div
+			data-coding-session={testSession}
+			style={{ width: "560px", height: "420px", display: "flex", flexDirection: "column" }}
+		>
 			<span data-editor-registered={String(registered)} hidden />
-			<EditorFileViewer
-				file={{
-					name,
-					path,
-					size: 64,
-					text: async () => "fallback text",
-					url: async () => "",
-					page: async () => "",
-				}}
-				line={2}
-				onStatus={onStatus}
-			/>
+			<div data-files-shown="rcarmo.editor.edit" style={{ flex: "1 1 0", minBlockSize: 0 }}>
+				<div data-files-viewer-wrapper="">
+					<EditorFileViewer
+						file={{
+							name,
+							path,
+							size: 64,
+							text: async () => "fallback text",
+							url: async () => "",
+							page: async () => "",
+						}}
+						line={2}
+						onStatus={onStatus}
+					/>
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -197,6 +205,10 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
+		const holder = host.shadowRoot.firstElementChild as HTMLElement | null;
+		assert.equal(holder?.style.position, "absolute");
+		assert.equal(holder?.style.top, "0px");
+		assert.equal(holder?.style.bottom, "0px");
 		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
 		assert.ok(cmContent !== null);
 		const view = EditorView.findFromDOM(cmContent);

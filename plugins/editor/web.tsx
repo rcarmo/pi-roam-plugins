@@ -2,6 +2,7 @@
 // (`FileViewers`), registers the companion splittable `Editor` side-pane (`~side/rcarmo.editor.pane`),
 // and exposes `Your preferences -> Editor`.
 
+import "./editor-host.css";
 import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, lastName, Translations } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";

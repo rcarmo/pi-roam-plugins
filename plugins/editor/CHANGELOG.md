@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-24
+
+- Fixed full-pane height layout when switching a `pi.files` File tab to **Edit** (`[data-files-shown="rcarmo.editor.edit"]`): promoted `.sheetBody` and its active viewer wrapper `<div>` to a `flex: 1 1 0` column and anchored the Shadow-DOM CodeMirror container with `position: absolute; inset: 0` so the editor fills 100% of the pane above the footer without double scrollbars.
+
 ## [0.2.0] - 2026-12-24
 
 - Added workspace fuzzy file typeahead (`EditorService.findFiles` + `WorkspaceSearchPool`) to the **Editor** pane's path input, backed by a 90s-lingering `pi-env` `openFileSearch` in-memory index, `/dir/prefix` & `~/dir/prefix` step completion, `140 ms` adaptive debouncing, `AbortController` cancellation, 0ms optimistic narrowing, and a 64-entry LRU query cache.

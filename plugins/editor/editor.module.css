@@ -7,8 +7,7 @@
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
-	block-size: 100%;
-	min-block-size: 240px;
+	min-block-size: 0;
 	min-inline-size: 0;
 }
 
@@ -283,8 +282,9 @@
 }
 
 .cmHost {
+	position: relative;
 	flex: 1 1 0;
-	min-block-size: 200px;
+	min-block-size: 0;
 	min-inline-size: 0;
 }
 
