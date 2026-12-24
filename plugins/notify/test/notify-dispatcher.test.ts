@@ -136,6 +136,30 @@ it("seals secrets without plaintext leakage, strips Markdown when enabled, suppr
 		assert.equal(webhookBody.title, "Build failed");
 		assert.equal(webhookBody.message, "Check CI logs for api_service.");
 		assert.equal(calls[1]!.headers["x-notify-signature"], signWebhookPayload(calls[1]!.body, "WEBHOOK_HMAC_SECRET"));
+
+		// Verify 30-day retention cap: a delivery 31 days before `now` is pruned, while one 29 days old stays.
+		const baseMs = Date.parse("2027-02-01T12:00:00Z");
+		const dayMs = 86_400_000;
+		store.setQuietHours({ enabled: false, start: "23:00", end: "07:00", timezone: "UTC" });
+		await store.dispatch({
+			trigger: "agent",
+			title: "Expired entry",
+			message: "Older than 30 days",
+			nowMs: baseMs - 31 * dayMs,
+		});
+		await store.dispatch({
+			trigger: "agent",
+			title: "Recent entry",
+			message: "Within 30 days",
+			nowMs: baseMs - 29 * dayMs,
+		});
+		const afterRetention = store.status(baseMs).recentDeliveries.map((d) => d.title);
+		assert.equal(afterRetention.includes("Expired entry"), false);
+		assert.equal(afterRetention.includes("Recent entry"), true);
+
+		// Verify explicit log clear wipes all stored entries.
+		assert.ok(store.clearDeliveries() >= 1);
+		assert.equal(store.status(baseMs).recentDeliveries.length, 0);
 	} finally {
 		store.close();
 	}

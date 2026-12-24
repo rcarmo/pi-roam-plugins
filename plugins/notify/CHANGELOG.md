@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0] - 2026-12-24
+
+- Added compact Markdown preview with downsized headings (`h4`–`h6`) and a small **Markdown** / **Plaintext** toggle (`rcarmo.notify.log-format`) in the **Notify** viewer pane (`~side/rcarmo.notify.pane`).
+- Capped local notification log retention at **30 days** (`pruneExpired` on startup, dispatch, and status reads) and added **Clear local log** in **Your preferences → Notify**.
+
 ## [0.2.0] - 2026-12-24
 
 - Moved all channel credential forms, session trigger toggles, quiet-hour controls (`start`, `end`, `timezone`), and **Send test notification** exclusively into **Your preferences → Notify**, turning the session **Notify** side-pane (`~side/rcarmo.notify.pane`) into a pure read-only notification viewer.

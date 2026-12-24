@@ -68,7 +68,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 				trigger: "failed",
 				priority: "high",
 				title: "Session failed (01a2a27a)",
-				message: "Build check exited with code 1.",
+				message: "## Build report\n\nBuild check exited with **code 1**.",
 				channels: ["pushover"],
 				status: "sent",
 				error: null,
@@ -98,6 +98,9 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 									status: async () => status,
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
+									},
+									clearDeliveries: async () => {
+										throw new Error("viewer pane must never call clearDeliveries");
 									},
 									sendTest: async () => {
 										throw new Error("viewer pane must never call sendTest");
@@ -134,6 +137,20 @@ it("renders NotifySidePane strictly as a read-only notification viewer with zero
 		);
 		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Session failed/);
 		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Build check exited/);
+	});
+
+	// Default mode renders compact Markdown with downsized heading (`h4` for `## Build report`).
+	const mdHeading = document.querySelector<HTMLElement>('[data-notify-body="markdown"] [data-notify-md-heading="2"]');
+	assert.ok(mdHeading !== null);
+	assert.equal(mdHeading.tagName.toLowerCase(), "h4");
+	assert.equal(mdHeading.textContent, "Build report");
+
+	// Clicking the small Plaintext toggle switches to literal unrendered Markdown text.
+	await page.user.click(document.querySelector<HTMLButtonElement>('[data-notify-format="plain"]')!);
+	await waitFor(() => {
+		const plain = document.querySelector<HTMLElement>('[data-notify-body="plain"]');
+		assert.ok(plain !== null);
+		assert.match(plain.textContent ?? "", /## Build report/);
 	});
 
 	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.
@@ -195,6 +212,10 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 										if (input.quietHours) {
 											currentStatus = { ...currentStatus, quietHours: input.quietHours };
 										}
+										return currentStatus;
+									},
+									clearDeliveries: async () => {
+										currentStatus = { ...currentStatus, recentDeliveries: [] };
 										return currentStatus;
 									},
 									sendTest: async () => {
@@ -278,10 +299,20 @@ it("configures Pushover, Markdown stripping, quiet hours, and Test Notification 
 		assert.equal(currentStatus.quietHours.start, "22:30");
 	});
 
-	// Send test notification and confirm inline feedback.
+	// Send test notification and confirm inline feedback + stored log count, then clear local log.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-test] button")!);
 	await waitFor(() => {
 		assert.match(document.querySelector("[data-notify-test-result]")?.textContent ?? "", /Test notification sent/);
+		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "1 stored");
+	});
+
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-clear-log] button")!);
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "0 stored");
+		assert.match(
+			document.querySelector("[data-notify-test-result]")?.textContent ?? "",
+			/Cleared local notification log/,
+		);
 	});
 
 	assert.deepEqual(page.errors, []);

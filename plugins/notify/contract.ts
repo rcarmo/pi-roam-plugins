@@ -28,6 +28,12 @@ export {
 	validateHttpsDestinationUrl,
 } from "./policy.ts";
 
+export const NOTIFY_RETENTION_DAYS = 30;
+export const NOTIFY_RETENTION_MS = NOTIFY_RETENTION_DAYS * 86_400_000;
+
+export const NotifyLogFormatSchema = oneOf("markdown", "plain");
+export type NotifyLogFormat = Static<typeof NotifyLogFormatSchema>;
+
 export const NotifyPrioritySchema = oneOf("low", "normal", "high");
 export type NotifyPriority = Static<typeof NotifyPrioritySchema>;
 
@@ -130,6 +136,13 @@ export const NotifyPanePreference = notifyPlugin.preference<boolean>("pane", {
 	default: true,
 });
 
+/** Personal preference choosing Markdown preview or raw plaintext in the Notify viewer pane. */
+export const NotifyLogFormatPreference = notifyPlugin.preference<NotifyLogFormat>("log-format", {
+	version: 1,
+	schema: NotifyLogFormatSchema,
+	default: "markdown",
+});
+
 /** Personal preference toggling whether Markdown formatting is stripped into plain text before dispatching alerts. */
 export const NotifyStripMarkdownPreference = notifyPlugin.preference<boolean>("strip-markdown", {
 	version: 1,
@@ -163,6 +176,7 @@ export const NotifyAdmin = notifyPlugin.remote("admin", {
 	methods: {
 		status: method(obj({}), NotifyPublicStatusSchema),
 		configure: method(ConfigureNotifyInputSchema, NotifyPublicStatusSchema),
+		clearDeliveries: method(obj({}), NotifyPublicStatusSchema),
 		sendTest: method(
 			obj({
 				title: opt(str({ max: 160 })),
