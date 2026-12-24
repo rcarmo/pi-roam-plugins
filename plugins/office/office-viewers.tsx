@@ -70,14 +70,21 @@ function useOfficeLoader<T>(
 				return;
 			}
 			setLoaded({ file, value: res.value });
-			reportStatus({ kind: "shown" });
 		});
 		return () => {
 			controller.abort();
 		};
 	}, [file, load]);
 
-	return loaded?.file === file ? loaded.value : undefined;
+	const currentValue = loaded?.file === file ? loaded.value : undefined;
+	const readyFile = currentValue !== undefined ? file : undefined;
+	useEffect(() => {
+		if (readyFile !== undefined) {
+			reportStatus({ kind: "shown" });
+		}
+	}, [readyFile]);
+
+	return currentValue;
 }
 
 async function fetchViewedBytes(file: ViewedFile, ctx: Context): Promise<Uint8Array> {
