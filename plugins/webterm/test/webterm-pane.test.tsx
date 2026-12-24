@@ -51,7 +51,6 @@ afterEach(async () => {
 
 it("renders Webterm windows, bell & OSC 7501 badges, Mod+F regex search bar, and Watching only read-only mode", async () => {
 	const attachAccess: "use" | "read" = "use";
-	const exportedFormats: string[] = [];
 
 	const sampleSummary: WebtermSummary = {
 		id: "wt_demo_1",
@@ -116,7 +115,6 @@ it("renders Webterm windows, bell & OSC 7501 badges, Mod+F regex search bar, and
 										exitCode: null,
 									}),
 									exportCapture: async ({ format }) => {
-										exportedFormats.push(format);
 										return {
 											filename: `webterm-1.${format}`,
 											mime: "text/plain; charset=utf-8",
@@ -173,7 +171,7 @@ it("renders Webterm windows, bell & OSC 7501 badges, Mod+F regex search bar, and
 	});
 
 	// Toggle search bar, enter regex query, and verify match count.
-	fireEvent.click(document.querySelector<HTMLButtonElement>("[data-webterm-find]")!);
+	fireEvent.keyDown(document.querySelector<HTMLElement>("[data-webterm-pane]")!, { key: "f", ctrlKey: true });
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-webterm-search-bar]") !== null);
 	});
@@ -184,12 +182,14 @@ it("renders Webterm windows, bell & OSC 7501 badges, Mod+F regex search bar, and
 		assert.equal(document.querySelector("[data-webterm-search-count]")?.textContent, "1 / 1");
 	});
 
-	// Trigger HTML export from the Export dropdown.
-	const exportSelect = document.querySelector<HTMLSelectElement>("[data-webterm-export-select]")!;
-	fireEvent.change(exportSelect, { target: { value: "html" } });
-	await waitFor(() => {
-		assert.deepEqual(exportedFormats, ["html"]);
-	});
+	const header = document.querySelector("[data-webterm-list]");
+	assert.ok(header);
+	assert.equal(
+		header.querySelectorAll("button").length,
+		2,
+		"window tab and New terminal are the only terminal-list buttons",
+	);
+	assert.equal(header.querySelector("select") === null, true, "exports stay in the command palette");
 });
 
 it("enforces Watching only read-only mode when machine Use access is absent", async () => {

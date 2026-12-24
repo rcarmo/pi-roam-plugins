@@ -5,7 +5,7 @@
 
 import "./webterm.css";
 import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	command,
@@ -15,10 +15,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
+	useHeld,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -32,6 +35,7 @@ import {
 	WebtermBidiPreference,
 	type WebtermFontSize,
 	WebtermFontSizePreference,
+	WebtermPaneClose,
 	WebtermPanePreference,
 	type WebtermRenderer,
 	WebtermRendererPreference,
@@ -41,6 +45,7 @@ import { WebtermIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { webtermPlugin } from "./plugin.ts";
 import {
+	CloseWebtermTerminalCommand,
 	ExportWebtermHtmlCommand,
 	ExportWebtermTextCommand,
 	ExportWebtermVtCommand,
@@ -50,11 +55,33 @@ import {
 	OpenWebtermPaneCommand,
 	OpenWebtermSettingsCommand,
 	PrevWebtermPromptCommand,
+	UploadWebtermFilesCommand,
 } from "./webterm-commands.ts";
 import { WebtermSidePane } from "./webterm-view.tsx";
 
 export { WebtermIcon } from "./icon.tsx";
 export { WebtermSidePane } from "./webterm-view.tsx";
+
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(WebtermPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${WebtermPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 function WebtermSessionCommands({ open }: SideCommandsProps<string | undefined>) {
 	useCommand(OpenWebtermPaneCommand, () => open(undefined));
@@ -67,6 +94,7 @@ function makeWebtermSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: WebtermIcon,
 		component: WebtermSidePane,
+		tabName: PaneCloseWatcher,
 		route: webtermRoute,
 		placement: "below",
 		keepMounted: true,
@@ -99,6 +127,8 @@ export default defineFacet((host, self) => {
 		ExportWebtermTextCommand,
 		ExportWebtermHtmlCommand,
 		ExportWebtermVtCommand,
+		CloseWebtermTerminalCommand,
+		UploadWebtermFilesCommand,
 		OpenWebtermSettingsCommand,
 	]) {
 		command(self, cmd);

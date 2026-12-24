@@ -21,9 +21,11 @@ import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins, SessionHarness, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { encodeShowTerminalId, WebtermExportFormatSchema, WebtermService, WebtermSummarySchema } from "./contract.ts";
+import { serveWebtermPaneClose, WebtermPaneCloseRequests } from "./pane-close.worker.ts";
 import { webtermPlugin } from "./plugin.ts";
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+	serveWebtermPaneClose(host);
 	contribute(host, webtermPlugin.id("tools"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
@@ -48,7 +50,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				const targetCwd = cwd ?? convLoc?.folder;
 
 				const created = await chord(async (ctx) => {
-					const svc = await ctx.get(WebtermService, {});
+					const svc = await ctx.get(WebtermService, { session });
 					const summary = await svc.openTerminal(
 						{
 							session,
@@ -88,7 +90,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				const session = runtime.value.session;
 				const res = await chord(
 					async (ctx) =>
-						(await ctx.get(WebtermService, {})).sendInput(
+						(await ctx.get(WebtermService, { session })).sendInput(
 							{
 								session,
 								terminal,
@@ -123,7 +125,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				const session = runtime.value.session;
 				const res = await chord(
 					async (ctx) =>
-						(await ctx.get(WebtermService, {})).readOutput(
+						(await ctx.get(WebtermService, { session })).readOutput(
 							{
 								session,
 								terminal,
@@ -154,7 +156,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				const session = runtime.value.session;
 				const res = await chord(
 					async (ctx) =>
-						(await ctx.get(WebtermService, {})).exportCapture(
+						(await ctx.get(WebtermService, { session })).exportCapture(
 							{
 								session,
 								terminal,
@@ -179,7 +181,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			execute: async (_args, _api, context) => {
 				const session = runtime.value.session;
 				const res = await chord(
-					async (ctx) => (await ctx.get(WebtermService, {})).listTerminals({ session }, ctx),
+					async (ctx) => (await ctx.get(WebtermService, { session })).listTerminals({ session }, ctx),
 					context,
 				);
 				return answered(res);
@@ -199,10 +201,24 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			execute: async ({ terminal }, _api, context) => {
 				const session = runtime.value.session;
 				const res = await chord(
-					async (ctx) => (await ctx.get(WebtermService, {})).closeTerminal({ session, terminal }, ctx),
+					async (ctx) => (await ctx.get(WebtermService, { session })).closeTerminal({ session, terminal }, ctx),
 					context,
 				);
 				return answered(res);
+			},
+		});
+
+		const closePaneTool = defineTool({
+			name: "rcarmo__webterm__pane__close",
+			description: "Close the open Ghostty pane in the current session without terminating background shells.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({
+				closed: lit(true),
+			}),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(WebtermPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
 			},
 		});
 
@@ -213,7 +229,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				description:
 					"Webterm Ghostty + Kitty-graphics terminals: open, send keys/text, read output, export text/HTML/VT captures, list, and close persistent session shells.",
 			},
-			tools: [openTool, sendTool, readTool, captureTool, listTool, closeTool],
+			tools: [openTool, sendTool, readTool, captureTool, listTool, closeTool, closePaneTool],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);
