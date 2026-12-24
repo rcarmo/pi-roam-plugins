@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1] - 2026-12-24
+
+- Unified font sizes (`--editor-font-size`, default `14px`) across **View** (`[data-files-markdown]` and `rcarmo.editor` Preview), **Edit** (CodeMirror), and **Source** (`pi.files.text`), and enabled soft line wrapping by default on **Source** as well.
+- Defaulted rendered Markdown prose and headings to **sans-serif** (`Niphra Sans`) and added a **Rendered typeface** (`Sans-serif` / `Serif`) Elanor dropdown in **Your preferences -> Editor**.
+- Revised heading scale (`1.75em / 1.45em / 1.24em / 1.1em`) and vertical spacing/padding across both View and Edit (`markdownHeadingLinesField`).
+- Replaced the collapsible frontmatter card with consistent **Obsidian-style frontmatter** across View and Edit: Elanor horizontal lines (`Separator`) and bold property headers with zero box chrome.
+
 ## [0.3.0] - 2026-12-24
 
 - Enabled soft line wrapping by default (`EditorLineWrapPreference` v2, `default: true`).

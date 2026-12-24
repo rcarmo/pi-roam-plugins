@@ -1,11 +1,13 @@
 /*
- * 1. Host layout bridge for `pi.files`'s File pane (`file-view.tsx`):
- *    Promotes `.sheetBody[data-files-shown="rcarmo.editor.edit"]` and its active wrapper `<div>`
- *    into a full-height flex column so CodeMirror fills 100% of the pane above `.sheetFoot`.
- * 2. Butterick (*Practical Typography*) Markdown styling for both `rcarmo.editor`'s Markdown preview
- *    (`[data-editor-markdown-preview]`) and `pi.files`'s Markdown tab (`[data-files-markdown]`):
- *    64ch measure, 1.52 body leading, restrained 1.28rem/1.13rem/1.02rem headings with ~3:1 top:bottom
- *    spacing, and compact frontmatter treatment.
+ * Host layout & typography bridge for `rcarmo.editor`:
+ * 1. Full-pane flex height for `[data-files-shown="rcarmo.editor.edit"]`.
+ * 2. Consistent font size (`var(--editor-font-size, 14px)`) across View (`[data-editor-markdown-preview]`,
+ *    `[data-files-markdown]`), Edit (CodeMirror), and Source (`[data-files-numbered]`).
+ * 3. Default soft line wrapping for `pi.files` Source (`[data-files-shown="pi.files.text"]`) synchronized
+ *    with `EditorLineWrapPreference` (`html[data-editor-line-wrap]`).
+ * 4. Sans-serif default (`--primitive-font-family-sans-serif`, switchable to `--primitive-font-family-serif`
+ *    via `html[data-editor-prose-font="serif"]`), revised Butterick heading hierarchy (`1.75em / 1.45em /
+ *    1.24em / 1.1em`) with clear proximity spacing, and Obsidian-style horizontal-line frontmatter (no box).
  */
 
 [data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"] {
@@ -23,109 +25,182 @@
 	min-inline-size: 0;
 }
 
-/* Butterick Practical Typography rules (unlayered overrides beat `@layer elanor.*`). */
+/* Consistent font size & line-height on `pi.files` Source (`pi.files.text`), plus soft line wrapping by default. */
+[data-files-numbered] :is([data-files-text], [data-files-gutter]) {
+	font-size: var(--editor-font-size, 14px);
+	line-height: 1.55;
+}
+
+html:not([data-editor-line-wrap="false"]) [data-files-shown="pi.files.text"] [data-files-numbered] {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+html:not([data-editor-line-wrap="false"]) [data-files-shown="pi.files.text"] [data-files-gutter] {
+	display: none;
+}
+
+html:not([data-editor-line-wrap="false"]) [data-files-shown="pi.files.text"] [data-files-text] {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+/* Rendered Markdown typography: sans-serif default (`Niphra Sans`), switchable to serif (`Niphra Serif`),
+ * sharing the exact `var(--editor-font-size)` base with Edit and Source. */
 :is([data-editor-markdown-preview], [data-files-markdown]) {
-	max-inline-size: 64ch;
-	font-size: 0.9375rem;
-	line-height: 1.52;
+	--editor-prose-family: var(--primitive-font-family-sans-serif, "Niphra Sans", "Helvetica Neue", Arial, sans-serif);
+	--semantic-typography-primary: 400 var(--editor-font-size, 14px) / 1.6 var(--editor-prose-family);
+	--semantic-typography-prose-primary-font-family: var(--editor-prose-family);
+	max-inline-size: 68ch;
+	font-family: var(--editor-prose-family);
+	font-size: var(--editor-font-size, 14px);
+	line-height: 1.6;
 	font-kerning: normal;
 	color: var(--semantic-color-text-primary);
 }
 
-:is([data-editor-markdown-preview], [data-files-markdown]) :is(p, ul, ol, blockquote, pre, table) {
-	font-size: 0.9375rem;
-	line-height: 1.52;
+html[data-editor-prose-font="serif"] :is([data-editor-markdown-preview], [data-files-markdown]) {
+	--editor-prose-family: var(--primitive-font-family-serif, "Niphra Serif", Georgia, serif);
 }
 
+[data-files-markdown] {
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-xx-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(p, ul, ol, li, blockquote, table, td, th) {
+	font-family: var(--editor-prose-family);
+	font-size: 1em;
+	line-height: 1.6;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(pre, code) {
+	font-size: 0.93em;
+}
+
+/* Confident heading scale (`1.75em / 1.45em / 1.24em / 1.1em`) & vertical padding/spacing
+ * (unlayered rules cleanly override `@layer elanor.*`). */
 :is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6) {
 	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-ui, var(--semantic-typography-prose-primary-font-family));
+	font-family: var(--editor-prose-family);
 	text-wrap: balance;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h1 {
-	font-size: 1.28rem;
-	line-height: 1.25;
-	font-weight: 620;
-	letter-spacing: -0.012em;
-	margin-block: 1.15em 0.35em;
+	font-size: 1.75em;
+	line-height: 1.24;
+	font-weight: 680;
+	letter-spacing: -0.016em;
+	margin-block: 1.65em 0;
+	padding-block: 0.12em 0.22em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h2 {
-	font-size: 1.13rem;
-	line-height: 1.3;
-	font-weight: 600;
-	letter-spacing: -0.008em;
-	margin-block: 1.1em 0.3em;
+	font-size: 1.45em;
+	line-height: 1.28;
+	font-weight: 650;
+	letter-spacing: -0.012em;
+	margin-block: 1.55em 0;
+	padding-block: 0.1em 0.18em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h3 {
-	font-size: 1.02rem;
-	line-height: 1.35;
-	font-weight: 600;
-	letter-spacing: -0.004em;
-	margin-block: 0.95em 0.25em;
+	font-size: 1.24em;
+	line-height: 1.34;
+	font-weight: 620;
+	letter-spacing: -0.006em;
+	margin-block: 1.35em 0;
+	padding-block: 0.08em 0.14em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h4 {
-	font-size: 0.94rem;
-	line-height: 1.4;
+	font-size: 1.1em;
+	line-height: 1.38;
 	font-weight: 600;
-	margin-block: 0.85em 0.2em;
+	margin-block: 1.2em 0;
+	padding-block: 0.06em 0.1em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h5 {
-	font-size: 0.84rem;
-	line-height: 1.4;
-	font-weight: 600;
-	letter-spacing: 0.035em;
-	text-transform: uppercase;
-	color: var(--semantic-color-text-secondary);
-	margin-block: 0.85em 0.2em;
+	font-size: 1em;
+	line-height: 1.42;
+	font-weight: 620;
+	letter-spacing: 0.01em;
+	margin-block: 1.1em 0;
+	padding-block: 0.04em 0.08em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) h6 {
-	font-size: 0.88rem;
-	line-height: 1.4;
-	font-style: italic;
-	font-weight: 500;
+	font-size: 0.95em;
+	line-height: 1.42;
+	font-weight: 600;
 	color: var(--semantic-color-text-secondary);
-	margin-block: 0.8em 0.2em;
+	margin-block: 1.05em 0;
+	padding-block: 0.04em 0.08em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) :is(h1, h2, h3, h4, h5, h6):first-child {
 	margin-block-start: 0;
 }
 
+/* Override `@layer elanor.prose`'s large post-heading gaps so headings anchor tightly to their own section (~3:1 ratio). */
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 + * {
+	margin-block-start: 0.5em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 + * {
+	margin-block-start: 0.44em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h3 + * {
+	margin-block-start: 0.36em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) :is(h4, h5, h6) + * {
+	margin-block-start: 0.3em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h1 + h2 {
+	margin-block-start: 0.6em;
+}
+
+:is([data-editor-markdown-preview], [data-files-markdown]) h2 + h3 {
+	margin-block-start: 0.5em;
+}
+
 :is([data-editor-markdown-preview], [data-files-markdown]) p + p {
-	margin-block-start: 0.68em;
+	margin-block-start: 0.85em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) li + li {
-	margin-block-start: 0.2em;
+	margin-block-start: 0.24em;
 }
 
 :is([data-editor-markdown-preview], [data-files-markdown]) table {
 	font-variant-numeric: tabular-nums;
-	font-size: 0.875rem;
+	font-size: 0.94em;
 }
 
-/* Tame CommonMark Setext-H2 frontmatter (`---\nkey: val\n---`) inside `pi.files`'s built-in Markdown tab! */
+/* Obsidian-style horizontal lines (no box) when CommonMark parses raw `---` frontmatter inside `pi.files`'s Markdown tab. */
 [data-files-markdown] :is(hr, [role="separator"]):first-child {
-	display: none;
+	margin-block: 0;
 }
 
 [data-files-markdown] :is(hr, [role="separator"]):first-child + h2 {
-	margin-block: 0 0.9em;
-	padding: 6px 10px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
+	margin-block: 0 1.4em;
+	padding-block: 0.5em 0.55em;
+	padding-inline: 0;
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: 0;
+	background: transparent;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-	font-size: 11.5px;
-	line-height: 1.45;
-	font-weight: 400;
+	font-family: var(--editor-prose-family);
+	font-size: 0.95em;
+	line-height: 1.7;
+	font-weight: 450;
 	letter-spacing: 0;
 	white-space: pre-line;
 }

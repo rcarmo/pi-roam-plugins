@@ -1,9 +1,9 @@
 // Pure mapping of Pi Roam's host Shiki `CodeColors` (`@earendil-works/elanor-code-themes`)
-// AND Markdown / Frontmatter syntax highlighting onto CSP-clean CodeMirror 6 `DecorationSet`
-// and `HighlightStyle` inside Shadow DOM (`adoptedStyleSheets`).
+// AND Markdown / Obsidian-style Frontmatter syntax & line decorations onto CSP-clean CodeMirror 6
+// `DecorationSet` and `HighlightStyle` inside Shadow DOM (`adoptedStyleSheets`).
 
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { type EditorState, type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { CodeColors } from "@earendil-works/pi-roam/v1/web";
 import { tags } from "@lezer/highlight";
@@ -29,6 +29,40 @@ const MARK_BY_CLASS: Readonly<Record<string, Decoration>> = {
 	"cm-shiki-string": Decoration.mark({ class: "cm-shiki-string" }),
 	"cm-shiki-number": Decoration.mark({ class: "cm-shiki-number" }),
 	"cm-shiki-type": Decoration.mark({ class: "cm-shiki-type" }),
+};
+
+const FM_OPEN_LINE = Decoration.line({ class: "cm-md-line-fm cm-md-line-fm-open" });
+const FM_ROW_LINE = Decoration.line({ class: "cm-md-line-fm cm-md-line-fm-row" });
+const FM_CLOSE_LINE = Decoration.line({ class: "cm-md-line-fm cm-md-line-fm-close" });
+const FM_KEY_MARK = Decoration.mark({ class: "cm-fm-key" });
+const FM_SEP_MARK = Decoration.mark({ class: "cm-fm-sep" });
+const FM_VAL_MARK = Decoration.mark({ class: "cm-fm-val" });
+
+const HEADING_LINE_DECOS: Readonly<Record<number, { normal: Decoration; first: Decoration }>> = {
+	1: {
+		normal: Decoration.line({ class: "cm-md-line-h1" }),
+		first: Decoration.line({ class: "cm-md-line-h1 cm-md-line-heading-first" }),
+	},
+	2: {
+		normal: Decoration.line({ class: "cm-md-line-h2" }),
+		first: Decoration.line({ class: "cm-md-line-h2 cm-md-line-heading-first" }),
+	},
+	3: {
+		normal: Decoration.line({ class: "cm-md-line-h3" }),
+		first: Decoration.line({ class: "cm-md-line-h3 cm-md-line-heading-first" }),
+	},
+	4: {
+		normal: Decoration.line({ class: "cm-md-line-h4" }),
+		first: Decoration.line({ class: "cm-md-line-h4 cm-md-line-heading-first" }),
+	},
+	5: {
+		normal: Decoration.line({ class: "cm-md-line-h5" }),
+		first: Decoration.line({ class: "cm-md-line-h5 cm-md-line-heading-first" }),
+	},
+	6: {
+		normal: Decoration.line({ class: "cm-md-line-h6" }),
+		first: Decoration.line({ class: "cm-md-line-h6 cm-md-line-heading-first" }),
+	},
 };
 
 export function shikiColorToClass(color: string | undefined): string | undefined {
@@ -74,7 +108,9 @@ export function buildShikiDecorations(doc: Text, colors: CodeColors): Decoration
 }
 
 /**
- * Decorates leading YAML/TOML frontmatter inside Markdown source buffers (`---` fences, keys, and values).
+ * Decorates leading YAML/TOML frontmatter in Obsidian horizontal-line style inside CodeMirror:
+ * - Elanor horizontal hairlines on opening/closing fences and between property rows (zero box/card background)
+ * - Bold property headers (`cm-fm-key`) and muted values (`cm-fm-val`) matching rendered Preview mode.
  */
 export function buildFrontmatterDecorations(doc: Text): DecorationSet {
 	if (doc.lines < 2) return Decoration.none;
@@ -83,19 +119,25 @@ export function buildFrontmatterDecorations(doc: Text): DecorationSet {
 	if (!parsed || parsed.endLine > doc.lines) return Decoration.none;
 
 	const ranges: Range<Decoration>[] = [];
-	const fenceMark = MARK_BY_CLASS["cm-shiki-punctuation"]!;
-	const keyMark = MARK_BY_CLASS["cm-shiki-variable"]!;
-	const valMark = MARK_BY_CLASS["cm-shiki-string"]!;
 	const commentMark = MARK_BY_CLASS["cm-shiki-comment"]!;
 
 	for (let ln = 1; ln <= parsed.endLine; ln += 1) {
 		const line = doc.line(ln);
-		if (line.from === line.to) continue;
 		const text = line.text;
-		if (ln === 1 || ln === parsed.endLine) {
-			ranges.push(fenceMark.range(line.from, line.to));
+		if (ln === 1) {
+			ranges.push(FM_OPEN_LINE.range(line.from));
+			if (line.from < line.to) ranges.push(FM_SEP_MARK.range(line.from, line.to));
 			continue;
 		}
+		if (ln === parsed.endLine) {
+			ranges.push(FM_CLOSE_LINE.range(line.from));
+			if (line.from < line.to) ranges.push(FM_SEP_MARK.range(line.from, line.to));
+			continue;
+		}
+
+		ranges.push(FM_ROW_LINE.range(line.from));
+		if (line.from === line.to) continue;
+
 		const trimStart = text.search(/\S/);
 		if (trimStart >= 0 && text[trimStart] === "#") {
 			ranges.push(commentMark.range(line.from + trimStart, line.to));
@@ -106,24 +148,82 @@ export function buildFrontmatterDecorations(doc: Text): DecorationSet {
 			const keyStart = line.from + kvMatch[1]!.length;
 			const keyEnd = keyStart + kvMatch[2]!.length;
 			const sepEnd = keyEnd + kvMatch[3]!.length;
-			ranges.push(keyMark.range(keyStart, keyEnd));
-			ranges.push(fenceMark.range(keyEnd, sepEnd));
+			ranges.push(FM_KEY_MARK.range(keyStart, keyEnd));
+			ranges.push(FM_SEP_MARK.range(keyEnd, sepEnd));
 			if (sepEnd < line.to) {
-				ranges.push(valMark.range(sepEnd, line.to));
+				ranges.push(FM_VAL_MARK.range(sepEnd, line.to));
 			}
 			continue;
 		}
 		const listMatch = text.match(/^(\s*-\s+)(.+)$/);
 		if (listMatch) {
 			const sepEnd = line.from + listMatch[1]!.length;
-			ranges.push(fenceMark.range(line.from, sepEnd));
+			ranges.push(FM_SEP_MARK.range(line.from, sepEnd));
 			if (sepEnd < line.to) {
-				ranges.push(valMark.range(sepEnd, line.to));
+				ranges.push(FM_VAL_MARK.range(sepEnd, line.to));
 			}
 		}
 	}
 
-	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges);
+	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges, true);
+}
+
+const HEADING_LEVEL_BY_NODE: Readonly<Record<string, number>> = {
+	ATXHeading1: 1,
+	SetextHeading1: 1,
+	ATXHeading2: 2,
+	SetextHeading2: 2,
+	ATXHeading3: 3,
+	ATXHeading4: 4,
+	ATXHeading5: 5,
+	ATXHeading6: 6,
+};
+
+function firstNonBlankLineAfter(doc: Text, afterLine: number): number {
+	for (let ln = afterLine + 1; ln <= doc.lines; ln += 1) {
+		if (doc.line(ln).text.trim().length > 0) return ln;
+	}
+	return afterLine + 1;
+}
+
+/**
+ * Applies proportional vertical padding & line-level heading scale to ATX/Setext headings
+ * in CodeMirror (outside frontmatter and fenced code blocks).
+ */
+export function buildMarkdownHeadingLineDecorations(state: EditorState): DecorationSet {
+	const doc = state.doc;
+	if (doc.length === 0) return Decoration.none;
+
+	const headSlice = doc.sliceString(0, Math.min(doc.length, 4096));
+	const parsedFm = parseMarkdownFrontmatter(headSlice);
+	const fmEndLine = parsedFm && parsedFm.endLine <= doc.lines ? parsedFm.endLine : 0;
+	const fmEndPos = fmEndLine > 0 ? doc.line(fmEndLine).to : -1;
+	const firstBodyLine = firstNonBlankLineAfter(doc, fmEndLine);
+
+	const ranges: Range<Decoration>[] = [];
+	const seenLines = new Set<number>();
+
+	syntaxTree(state).iterate({
+		enter(node) {
+			const level = HEADING_LEVEL_BY_NODE[node.name];
+			if (level === undefined) return;
+			if (node.from <= fmEndPos) return false;
+			const startLine = doc.lineAt(node.from);
+			const endLine = doc.lineAt(Math.max(node.from, node.to - 1));
+			const decoPair = HEADING_LINE_DECOS[level];
+			if (!decoPair) return false;
+			for (let ln = startLine.number; ln <= endLine.number; ln += 1) {
+				if (seenLines.has(ln)) continue;
+				seenLines.add(ln);
+				const lineObj = doc.line(ln);
+				const deco = ln === firstBodyLine ? decoPair.first : decoPair.normal;
+				ranges.push(deco.range(lineObj.from));
+			}
+			return false;
+		},
+	});
+
+	return ranges.length === 0 ? Decoration.none : Decoration.set(ranges, true);
 }
 
 export const markdownFrontmatterField = StateField.define<DecorationSet>({
@@ -137,33 +237,42 @@ export const markdownFrontmatterField = StateField.define<DecorationSet>({
 	provide: (field) => EditorView.decorations.from(field),
 });
 
+export const markdownHeadingLinesField = StateField.define<DecorationSet>({
+	create(state) {
+		return buildMarkdownHeadingLineDecorations(state);
+	},
+	update(current, tr) {
+		if (!tr.docChanged && syntaxTree(tr.state) === syntaxTree(tr.startState)) {
+			return current;
+		}
+		return buildMarkdownHeadingLineDecorations(tr.state);
+	},
+	provide: (field) => EditorView.decorations.from(field),
+});
+
 /**
- * Restrained Butterick-proportioned Lezer Markdown syntax highlighting for CodeMirror 6:
- * headings use subtle typographic steps (`1.12em / 1.06em / 1.02em`) instead of oversized banners,
- * and every token maps strictly to Elanor `--semantic-color-text-code-*` variables.
+ * Lezer Markdown syntax highlighting for CodeMirror 6 matched to rendered View heading hierarchy
+ * (`1.75em / 1.45em / 1.24em / 1.1em / 1em`) using Elanor `--semantic-color-*` tokens.
  */
 export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
 	{
 		tag: tags.heading1,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "650",
-		fontSize: "1.12em",
+		color: "var(--semantic-color-text-primary)",
+		fontWeight: "680",
 	},
 	{
 		tag: tags.heading2,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "620",
-		fontSize: "1.06em",
+		color: "var(--semantic-color-text-primary)",
+		fontWeight: "650",
 	},
 	{
 		tag: tags.heading3,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "600",
-		fontSize: "1.02em",
+		color: "var(--semantic-color-text-primary)",
+		fontWeight: "620",
 	},
 	{
 		tag: [tags.heading4, tags.heading5, tags.heading6, tags.heading],
-		color: "var(--semantic-color-text-code-keyword)",
+		color: "var(--semantic-color-text-primary)",
 		fontWeight: "600",
 	},
 	{ tag: tags.strong, fontWeight: "650" },
@@ -243,12 +352,12 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 	".cm-scroller": {
 		overflow: "auto",
 		fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-		lineHeight: "var(--semantic-typography-code-primary-line-height, 1.5)",
+		lineHeight: "1.55",
 	},
 	".cm-content": {
 		caretColor: "var(--semantic-color-text-primary)",
 		minHeight: "100%",
-		paddingBlock: "6px 24px",
+		paddingBlock: "8px 28px",
 	},
 	".cm-gutters": {
 		backgroundColor: "var(--semantic-color-background-canvas)",
@@ -299,6 +408,92 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 		padding: "3px 8px",
 		fontFamily: "var(--semantic-font-family-ui)",
 		fontSize: "12px",
+	},
+	// Obsidian-style frontmatter lines in Edit mode: Elanor horizontal lines + bold keys, zero box!
+	".cm-line.cm-md-line-fm": {
+		fontSize: "1em",
+		fontWeight: "400",
+		lineHeight: "1.55",
+	},
+	".cm-line.cm-md-line-fm span": {
+		fontSize: "1em",
+		fontWeight: "inherit",
+	},
+	".cm-line.cm-md-line-fm-open": {
+		paddingBlock: "2px 4px",
+		borderBottom: "var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary)",
+	},
+	".cm-line.cm-md-line-fm-row": {
+		paddingBlock: "4px",
+		borderBottom:
+			"var(--semantic-dimension-border-width-default) solid color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent)",
+	},
+	".cm-line.cm-md-line-fm-close": {
+		paddingBlock: "3px 5px",
+		marginBottom: "8px",
+		borderBottom: "var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary)",
+	},
+	".cm-line.cm-md-line-fm .cm-fm-key": {
+		color: "var(--semantic-color-text-primary)",
+		fontWeight: "650",
+	},
+	".cm-line.cm-md-line-fm .cm-fm-sep": {
+		color: "var(--semantic-color-text-secondary)",
+		fontWeight: "400",
+	},
+	".cm-line.cm-md-line-fm .cm-fm-val": {
+		color: "var(--semantic-color-text-secondary)",
+		fontWeight: "400",
+	},
+	// Markdown heading scale & vertical padding in Edit mode (matched to View `1.75em / 1.45em / 1.24em / 1.1em`)
+	".cm-line.cm-md-line-h1": {
+		fontSize: "1.75em",
+		lineHeight: "1.24",
+		fontWeight: "680",
+		letterSpacing: "-0.015em",
+		paddingTop: "0.7em",
+		paddingBottom: "0.22em",
+	},
+	".cm-line.cm-md-line-h2": {
+		fontSize: "1.45em",
+		lineHeight: "1.28",
+		fontWeight: "650",
+		letterSpacing: "-0.01em",
+		paddingTop: "0.62em",
+		paddingBottom: "0.18em",
+	},
+	".cm-line.cm-md-line-h3": {
+		fontSize: "1.24em",
+		lineHeight: "1.34",
+		fontWeight: "620",
+		letterSpacing: "-0.005em",
+		paddingTop: "0.5em",
+		paddingBottom: "0.14em",
+	},
+	".cm-line.cm-md-line-h4": {
+		fontSize: "1.1em",
+		lineHeight: "1.38",
+		fontWeight: "600",
+		paddingTop: "0.38em",
+		paddingBottom: "0.1em",
+	},
+	".cm-line.cm-md-line-h5": {
+		fontSize: "1em",
+		lineHeight: "1.42",
+		fontWeight: "620",
+		paddingTop: "0.28em",
+		paddingBottom: "0.08em",
+	},
+	".cm-line.cm-md-line-h6": {
+		fontSize: "0.95em",
+		lineHeight: "1.42",
+		fontWeight: "600",
+		color: "var(--semantic-color-text-secondary)",
+		paddingTop: "0.28em",
+		paddingBottom: "0.08em",
+	},
+	".cm-line.cm-md-line-heading-first": {
+		paddingTop: "0.14em",
 	},
 	// Elanor / Shiki token classes (`@earendil-works/elanor-code-themes`)
 	".cm-shiki-comment": {

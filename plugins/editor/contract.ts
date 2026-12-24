@@ -151,6 +151,9 @@ export type EditorTabSize = Static<typeof EditorTabSizeSchema>;
 export const EditorFontSizeSchema = oneOf(12, 13, 14, 16, 18);
 export type EditorFontSize = Static<typeof EditorFontSizeSchema>;
 
+export const EditorProseFontSchema = oneOf("sans", "serif");
+export type EditorProseFont = Static<typeof EditorProseFontSchema>;
+
 /** Personal preference toggling whether the standalone Editor pane appears in session `+` menus. */
 export const EditorPanePreference = editorPlugin.preference<boolean>("pane", {
 	version: 1,
@@ -165,11 +168,18 @@ export const EditorVimPreference = editorPlugin.preference<boolean>("vim-mode", 
 	default: false,
 });
 
-/** Personal preference setting the editor's monospace font size in pixels. */
+/** Personal preference setting the consistent font size (px) across View, Edit, and Source. */
 export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
-	version: 1,
+	version: 2,
 	schema: EditorFontSizeSchema,
-	default: 13,
+	default: 14,
+});
+
+/** Personal preference choosing sans-serif (default) or serif for rendered Markdown prose. */
+export const EditorProseFontPreference = editorPlugin.preference<EditorProseFont>("prose-font", {
+	version: 1,
+	schema: EditorProseFontSchema,
+	default: "sans",
 });
 
 /** Personal preference setting indentation / tab width (`2`, `4`, or `8` spaces). */

@@ -1,9 +1,10 @@
 // Web facet for `rcarmo.editor`: contributes the CodeMirror 6 + Shiki `Edit` viewer to `pi.files`
 // (`FileViewers`), registers the companion splittable `Editor` side-pane (`~side/rcarmo.editor.pane`),
-// and exposes `Your preferences -> Editor`.
+// syncs font size, line wrapping, and rendered prose typeface across View/Edit/Source, and exposes
+// `Your preferences -> Editor`.
 
 import "./editor-host.css";
-import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, lastName, Translations } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -31,13 +32,15 @@ import {
 	type SideCommandsProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import {
 	EDITOR_FILE_EXTENSIONS,
 	type EditorFontSize,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorPanePreference,
+	type EditorProseFont,
+	EditorProseFontPreference,
 	type EditorSpot,
 	type EditorTabSize,
 	EditorTabSizePreference,
@@ -124,15 +127,40 @@ export default defineFacet((host, self) => {
 
 function EditorHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean) => void }) {
 	const me = useMe();
-	const prefHold = useHeld(MyPreferences, { key: EditorPanePreference.name }, CURRENT);
+	const paneHold = useHeld(MyPreferences, { key: EditorPanePreference.name }, CURRENT);
+	const fontHold = useHeld(MyPreferences, { key: EditorFontSizePreference.name }, CURRENT);
+	const wrapHold = useHeld(MyPreferences, { key: EditorLineWrapPreference.name }, CURRENT);
+	const proseHold = useHeld(MyPreferences, { key: EditorProseFontPreference.name }, CURRENT);
+
 	const enabled =
-		prefHold.kind === "ready"
-			? readPreferenceValue(EditorPanePreference, prefHold.held.data.current)
+		paneHold.kind === "ready"
+			? readPreferenceValue(EditorPanePreference, paneHold.held.data.current)
 			: EditorPanePreference.default;
+	const fontSize =
+		fontHold.kind === "ready"
+			? readPreferenceValue(EditorFontSizePreference, fontHold.held.data.current)
+			: EditorFontSizePreference.default;
+	const lineWrap =
+		wrapHold.kind === "ready"
+			? readPreferenceValue(EditorLineWrapPreference, wrapHold.held.data.current)
+			: EditorLineWrapPreference.default;
+	const proseFont =
+		proseHold.kind === "ready"
+			? readPreferenceValue(EditorProseFontPreference, proseHold.held.data.current)
+			: EditorProseFontPreference.default;
 
 	useLayoutEffect(() => {
 		onMenuChange(enabled);
 	}, [enabled, onMenuChange]);
+
+	// Keep View (`[data-files-markdown]` & `[data-editor-markdown-preview]`), Edit, and Source
+	// (`[data-files-numbered]`) synchronized to the same font size, line wrap, and prose typeface!
+	useLayoutEffect(() => {
+		const root = document.documentElement;
+		root.style.setProperty("--editor-font-size", `${fontSize}px`);
+		root.dataset.editorLineWrap = lineWrap ? "true" : "false";
+		root.dataset.editorProseFont = proseFont;
+	}, [fontSize, lineWrap, proseFont]);
 
 	const signedIn = me?.kind === "person";
 	useCommand(OpenEditorSettingsCommand, signedIn ? () => openModalRoute(MeModalRoute, ["editor"]) : undefined);
@@ -147,10 +175,20 @@ function EditorPreferenceSection() {
 	const [paneEnabled, setPaneEnabled] = usePreference(EditorPanePreference);
 	const [vimEnabled, setVimEnabled] = usePreference(EditorVimPreference);
 	const [fontSize, setFontSize] = usePreference(EditorFontSizePreference);
+	const [proseFont, setProseFont] = usePreference(EditorProseFontPreference);
 	const [tabSize, setTabSize] = usePreference(EditorTabSizePreference);
 	const [whitespace, setWhitespace] = usePreference(EditorWhitespacePreference);
 	const [lineWrap, setLineWrap] = usePreference(EditorLineWrapPreference);
 	const action = useAction();
+
+	const proseFontItems = useMemo(
+		() =>
+			[
+				{ value: "sans" as const, label: t("proseFontSans") },
+				{ value: "serif" as const, label: t("proseFontSerif") },
+			] as const,
+		[t],
+	);
 
 	return (
 		<Stack
@@ -191,6 +229,48 @@ function EditorPreferenceSection() {
 					disabled={action.pending}
 					label={t("lineWrapLabel")}
 					onChange={(next) => void action.run((ctx) => setLineWrap(next, ctx))}
+				/>
+				<ValueRow
+					label={t("proseFontLabel")}
+					value={
+						<Dropdown.Root<EditorProseFont>
+							disabled={action.pending}
+							items={proseFontItems}
+							onValueChange={(next) => {
+								if (next === "sans" || next === "serif") {
+									void action.run((ctx) => setProseFont(next, ctx));
+								}
+							}}
+							value={proseFont}
+						>
+							<Dropdown.Trigger
+								aria-label={t("proseFontLabel")}
+								data-editor-prose-font-trigger=""
+								density="compact"
+							>
+								<Dropdown.Value />
+								<Dropdown.Icon />
+							</Dropdown.Trigger>
+							<Dropdown.Portal>
+								<Dropdown.Positioner sideOffset={4}>
+									<Dropdown.Popup>
+										<Dropdown.List>
+											{proseFontItems.map((item) => (
+												<Dropdown.Item
+													data-editor-prose-font-item={item.value}
+													key={item.value}
+													value={item.value}
+												>
+													<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
+													<Dropdown.ItemIndicator />
+												</Dropdown.Item>
+											))}
+										</Dropdown.List>
+									</Dropdown.Popup>
+								</Dropdown.Positioner>
+							</Dropdown.Portal>
+						</Dropdown.Root>
+					}
 				/>
 				<ValueRow
 					label={t("fontSizeLabel")}

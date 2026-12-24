@@ -448,12 +448,16 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
 		assert.equal(document.querySelector("[data-editor-save]"), null, "hides Save button for Read-only viewer");
 		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
+		assert.ok(
+			document.querySelector("[data-editor-prose-font-trigger]") !== null,
+			"renders Sans-serif / Serif typeface dropdown in Editor preferences",
+		);
 	});
 
 	assert.deepEqual(page.errors, []);
 });
 
-it("highlights Markdown syntax, renders compact frontmatter pills, and toggles Butterick Preview mode", async () => {
+it("renders consistent Obsidian-style frontmatter, heading line decorations, and sans-serif Preview mode", async () => {
 	let status: ViewerStatus = { kind: "loading" };
 	const mdDoc = [
 		"---",
@@ -531,25 +535,38 @@ it("highlights Markdown syntax, renders compact frontmatter pills, and toggles B
 		/>,
 	);
 
-	// 1. Verify compact frontmatter card + CodeMirror Markdown syntax highlighting spans inside ShadowRoot!
+	// 1. In Edit mode: NO collapsible frontmatter viewer above CodeMirror; instead CodeMirror decorates
+	//    Obsidian-style frontmatter lines (`.cm-md-line-fm` + bold `.cm-fm-key`) and heading lines (`.cm-md-line-h1`)!
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
-		const fm = document.querySelector("[data-editor-frontmatter]");
-		assert.ok(fm !== null, "renders compact frontmatter bar");
-		assert.match(fm.textContent ?? "", /Design Notes/);
-		assert.match(fm.textContent ?? "", /typography/);
+		assert.equal(
+			document.querySelector("[data-editor-frontmatter]"),
+			null,
+			"no separate collapsible frontmatter bar in Edit mode",
+		);
+		assert.equal(document.documentElement.dataset.editorProseFont, "sans");
+		assert.equal(document.documentElement.dataset.editorLineWrap, "true");
+		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "14px");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
-		const spans = host.shadowRoot.querySelectorAll(".cm-line span");
-		assert.ok(spans.length >= 4, "renders highlighted Markdown & frontmatter token spans in CodeMirror");
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-md-line-fm").length >= 3, "decorates frontmatter lines");
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-fm-key").length >= 2, "bolds frontmatter property keys");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-line-h1") !== null, "applies heading line scale & padding");
 	});
 
-	// 2. Click `Preview` toggle -> renders clean Markdown prose without raw YAML frontmatter!
+	// 2. Click `Preview` toggle -> renders Obsidian-style horizontal-line frontmatter + sans-serif Markdown prose!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
 	await waitFor(() => {
 		const preview = document.querySelector("[data-editor-markdown-preview]");
 		assert.ok(preview !== null, "renders Markdown preview surface");
+		assert.equal(preview.getAttribute("data-editor-prose"), "sans");
+
+		const fm = preview.querySelector("[data-editor-frontmatter]");
+		assert.ok(fm !== null, "renders Obsidian-style frontmatter properties in Preview");
+		assert.equal(fm.querySelectorAll('[role="separator"], hr').length, 2, "renders top and bottom Elanor lines");
+		assert.match(fm.textContent ?? "", /Design Notes/);
+		assert.match(fm.textContent ?? "", /typography/);
 		assert.match(preview.textContent ?? "", /Section Heading/);
 		assert.equal(preview.textContent?.includes("tags: [typography"), false, "strips raw YAML from prose preview");
 	});
