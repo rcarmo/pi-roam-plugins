@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-24
+
+- Moved all channel credential forms, session trigger toggles, quiet-hour controls (`start`, `end`, `timezone`), and **Send test notification** exclusively into **Your preferences → Notify**, turning the session **Notify** side-pane (`~side/rcarmo.notify.pane`) into a pure read-only notification viewer.
+- Added **Strip Markdown from notifications** (`stripMarkdown`), converting CommonMark and GFM headings, emphasis, links, lists, tables, and code fences into clean plain text while preserving `snake_case` identifiers and literal code spans.
+- Registered `strip-markdown`, `triggers`, and `quiet-hours` in `pi.preferences` (`MyPreferences`) with live synchronization to the server dispatcher mirror.
+
 ## [0.1.1] - 2026-12-24
 
 - Separated browser-safe URL policy and quiet-hour helpers (`policy.ts`) from the server SQLite dispatcher so the web bundle contains zero Node built-in imports, and normalized side-part route formatting for `rcarmo__notify__pane__open`.

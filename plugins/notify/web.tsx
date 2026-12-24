@@ -1,5 +1,6 @@
-// Web facet for `rcarmo.notify`: registers the splittable Notify side-pane (`~side/rcarmo.notify.pane`),
-// `Your preferences -> Notify` (including Test Notification & per-trigger toggles), and `Cmd+K` commands.
+// Web facet for `rcarmo.notify`: registers the read-only Notify viewer side-pane (`~side/rcarmo.notify.pane`),
+// `Your preferences -> Notify` (all channel, trigger, Markdown-stripping, and quiet-hour settings + Test Notification),
+// and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -37,7 +38,7 @@ import { NotifySettingsPanel, NotifySidePane } from "./notify-pane.tsx";
 import { notifyPlugin } from "./plugin.ts";
 
 export { NotifyIcon } from "./icon.tsx";
-export { NotifySettingsPanel, NotifySidePane } from "./notify-pane.tsx";
+export { NotifySettingsPanel, NotifySidePane, NotifyViewerPanel } from "./notify-pane.tsx";
 
 const CURRENT = ["current"] as const;
 

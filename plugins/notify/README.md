@@ -1,16 +1,23 @@
 # Notify
 
-Pushover and HTTPS Web Push / webhook operator alerts (`rcarmo.notify`) with `pi.secrets` vault sealing, session transition triggers, quiet-hour suppression, and `rcarmo__notify__push__send`.
+Send Pushover and HTTPS Web Push or webhook alerts when sessions finish, need input, or fail. Configure channels, trigger rules, Markdown stripping, and quiet hours in **Your preferences → Notify**, and open **Notify** from a session's **+** menu to inspect recent deliveries.
 
-## Features
+## Configure in preferences
 
-- **`pi.secrets`-sealed credentials:** Seals Pushover App/User keys and HTTPS Web Push / webhook signing secrets exclusively with Pi Roam's primary vault (`Secrets.seal` / `Secrets.unseal`), zeroing decrypted buffers immediately after use and never exposing secret values to session workers or transcripts.
-- **Outbound HTTPS URL policy bounds:** Enforces `https:` destinations and rejects loopback (`localhost`, `127.0.0.1`, `::1`) and RFC1918/link-local private network addresses.
-- **Session transitions & quiet hours:** Watches session completion and failure transitions with per-trigger toggles and IANA-zoned quiet hours (suppressing `low` and `normal` alerts while allowing `high`-priority failures through).
-- **Code Mode tools (`rcarmo__notify`):** Exposes `push__send`, `status`, and `pane__open`.
-- **Preferences & side-pane (`~side/rcarmo.notify.pane`):** Configure channels, send a test notification, toggle triggers, and inspect recent deliveries from **Your preferences -> Notify** or the **Notify** session pane.
+Open **Your settings → Your preferences → Notify** (or run **Open notify settings…** from the command palette):
 
-## How notification routing works
+- **Enable notify pane:** Shows or hides **Notify** in session **+** menus and the command palette.
+- **Pushover (`pi.secrets`) & HTTPS Web Push / webhook (`pi.secrets`):** Seals credentials on the server with Pi Roam's active vault key (`Secrets.seal` / `Secrets.unseal`). Plaintext tokens, keys, and ciphertexts never enter `pi.preferences`, browser storage, worker processes, or transcripts; only masked hints (`user ••••1234` or `https://host`) return to the form. Outbound webhook URLs must use `https:` and cannot target loopback or private RFC1918/link-local hosts.
+- **Triggers & Markdown stripping:** Choose which automatic session transitions dispatch alerts (**Alert when a session fails**, **Alert when a session needs input**, **Alert when a background run completes**) and toggle **Strip Markdown from notifications** to convert headings, emphasis, links, lists, tables, and code fences into clean plain text before delivery.
+- **Quiet hours & test delivery:** Enable **Suppress low and normal alerts during quiet hours** with an `HH:MM` window and IANA timezone (`high`-priority alerts and **Send test notification** still deliver).
+
+## View recent notifications
+
+Choose **+ → Notify** in a session to open the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries with their status, trigger, priority, channels, timestamp, and message, plus buttons to refresh or jump to **Your preferences → Notify**.
+
+## How it works
+
+Non-secret rules (`pane`, `strip-markdown`, `triggers`, and `quiet-hours`) are registered in `pi.preferences` and mirrored on the server so background workers can evaluate transitions when no browser tab is open. Channel secrets are sealed separately in `notify.sqlite` with `pi.secrets` and unsealed in memory only during outbound HTTPS dispatch, zeroing temporary buffers immediately afterward.
 
 ```mermaid
 ---
@@ -19,16 +26,24 @@ config:
     curve: step
 ---
 flowchart LR
+  Prefs["`**Your preferences**
+Rules and test alert`"]
   Worker["`**Session worker**
-push__send & transitions`"]
-  Gate["`**Notify gateway**
-Triggers & quiet hours`"]
-  Vault["`**pi.secrets**
-AES-256-GCM unseal`"]
+push__send and transitions`"]
+  subgraph Server["Pi Roam server"]
+    Gate["`**Notify gateway**
+Triggers, Markdown, quiet hours`"]
+    Vault["`**pi.secrets**
+AES-256-GCM seal and unseal`"]
+  end
+  Viewer["`**Notify pane**
+Read-only delivery viewer`"]
   Out["`**HTTPS channels**
-Pushover · Web Push`"]
+Pushover and Web Push`"]
+  Prefs --> Gate
   Worker --> Gate
-  Vault --> Gate
+  Vault <--> Gate
+  Gate --> Viewer
   Gate --> Out
 ```
 

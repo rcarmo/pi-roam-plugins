@@ -1,4 +1,4 @@
-// Outbound HTTPS policy validation, quiet-hour suppression, HMAC-SHA256 signing,
+// Outbound HTTPS policy validation, quiet-hour suppression, Markdown stripping, HMAC-SHA256 signing,
 // Pushover + Web Push / Webhook delivery, and sealed-envelope SQLite store for `rcarmo.notify`.
 
 import { createHmac } from "node:crypto";
@@ -7,17 +7,25 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
-import type {
-	NotifyDeliveryRecord,
-	NotifyPriority,
-	NotifyPublicStatus,
-	NotifyQuietHours,
-	NotifyTriggerKind,
-	NotifyTriggersConfig,
+import {
+	DEFAULT_NOTIFY_QUIET_HOURS,
+	DEFAULT_NOTIFY_TRIGGERS,
+	type NotifyDeliveryRecord,
+	type NotifyPriority,
+	type NotifyPublicStatus,
+	type NotifyQuietHours,
+	type NotifyTriggerKind,
+	type NotifyTriggersConfig,
 } from "./contract.ts";
-import { isQuietNow, parseNotifyClockMinutes, shouldSuppressAlert, validateHttpsDestinationUrl } from "./policy.ts";
+import {
+	isQuietNow,
+	parseNotifyClockMinutes,
+	shouldSuppressAlert,
+	stripNotifyMarkdown,
+	validateHttpsDestinationUrl,
+} from "./policy.ts";
 
-export { isQuietNow, shouldSuppressAlert, validateHttpsDestinationUrl };
+export { isQuietNow, shouldSuppressAlert, stripNotifyMarkdown, validateHttpsDestinationUrl };
 export const PUSHOVER_API_URL = "https://api.pushover.net/1/messages.json";
 const MAX_DELIVERY_HISTORY = 60;
 
@@ -111,6 +119,13 @@ export class NotifyStore {
 		this.#db.close();
 	}
 
+	hasConfig(key: string): boolean {
+		const row = this.#db.prepare("SELECT 1 AS present FROM notify_config WHERE key = ?").get(key) as
+			| { present: number }
+			| undefined;
+		return row !== undefined;
+	}
+
 	#getConfig<T>(key: string, fallback: T): T {
 		const row = this.#db.prepare("SELECT value FROM notify_config WHERE key = ?").get(key) as
 			| { value: string }
@@ -146,15 +161,16 @@ export class NotifyStore {
 		}
 		const appToken = secret.appToken.trim();
 		const userKey = secret.userKey.trim();
+		const device = secret.device?.trim();
 		if (!appToken || !userKey) throw new Error("Pushover requires both appToken and userKey.");
 		const sealed = await this.#vault.seal(
 			JSON.stringify({
 				appToken,
 				userKey,
-				...(secret.device?.trim() ? { device: secret.device.trim() } : {}),
+				...(device ? { device } : {}),
 			}),
 		);
-		const hint = `user ••••${userKey.slice(-4)}`;
+		const hint = device ? `user ••••${userKey.slice(-4)} (${device})` : `user ••••${userKey.slice(-4)}`;
 		this.#db
 			.prepare(
 				`INSERT INTO notify_sealed_secrets (channel, hint, sealed_json, updated_at_ms)
@@ -187,6 +203,14 @@ export class NotifyStore {
 			.run(hint, JSON.stringify(sealed), Date.now());
 	}
 
+	setStripMarkdown(enabled: boolean): void {
+		this.#setConfig("strip_markdown", Boolean(enabled));
+	}
+
+	stripMarkdown(): boolean {
+		return Boolean(this.#getConfig<boolean>("strip_markdown", false));
+	}
+
 	setTriggers(triggers: NotifyTriggersConfig): void {
 		this.#setConfig("triggers", triggers);
 	}
@@ -199,20 +223,11 @@ export class NotifyStore {
 	}
 
 	triggers(): NotifyTriggersConfig {
-		return this.#getConfig<NotifyTriggersConfig>("triggers", {
-			onFailed: true,
-			onNeedsYou: true,
-			onCompleted: false,
-		});
+		return this.#getConfig<NotifyTriggersConfig>("triggers", DEFAULT_NOTIFY_TRIGGERS);
 	}
 
 	quietHours(): NotifyQuietHours {
-		return this.#getConfig<NotifyQuietHours>("quiet_hours", {
-			enabled: false,
-			start: "23:00",
-			end: "07:00",
-			timezone: "UTC",
-		});
+		return this.#getConfig<NotifyQuietHours>("quiet_hours", DEFAULT_NOTIFY_QUIET_HOURS);
 	}
 
 	status(): NotifyPublicStatus {
@@ -231,6 +246,7 @@ export class NotifyStore {
 			pushoverHint: pushRow?.hint ?? null,
 			webhookConfigured: webRow !== undefined,
 			webhookHostHint: webRow?.hint ?? null,
+			stripMarkdown: this.stripMarkdown(),
 			triggers: this.triggers(),
 			quietHours: this.quietHours(),
 			recentDeliveries: rows.map((r) => ({
@@ -240,7 +256,7 @@ export class NotifyStore {
 				title: r.title,
 				message: r.message,
 				channels: JSON.parse(r.channels_json) as string[],
-				status: r.status as NotifyDeliveryRecord["status"],
+				status: r.status as NotifyDeliveryStatusFromRow,
 				error: r.error,
 				timestampMs: r.timestamp_ms,
 			})),
@@ -268,6 +284,12 @@ export class NotifyStore {
 		const nowMs = opts.nowMs ?? Date.now();
 		const priority = opts.priority ?? (opts.trigger === "failed" ? "high" : "normal");
 		const triggers = this.triggers();
+		const strip = this.stripMarkdown();
+
+		const rawTitle = opts.title.trim();
+		const rawMessage = opts.message.trim();
+		const title = strip ? stripNotifyMarkdown(rawTitle) || rawTitle : rawTitle;
+		const message = strip ? stripNotifyMarkdown(rawMessage) || rawMessage : rawMessage;
 
 		// Check per-trigger enablement for automatic session transitions.
 		if (!opts.force) {
@@ -275,8 +297,8 @@ export class NotifyStore {
 				return this.#record({
 					trigger: opts.trigger,
 					priority,
-					title: opts.title,
-					message: opts.message,
+					title,
+					message,
 					channels: [],
 					status: "skipped_disabled_trigger",
 					error: null,
@@ -287,8 +309,8 @@ export class NotifyStore {
 				return this.#record({
 					trigger: opts.trigger,
 					priority,
-					title: opts.title,
-					message: opts.message,
+					title,
+					message,
 					channels: [],
 					status: "skipped_disabled_trigger",
 					error: null,
@@ -299,8 +321,8 @@ export class NotifyStore {
 				return this.#record({
 					trigger: opts.trigger,
 					priority,
-					title: opts.title,
-					message: opts.message,
+					title,
+					message,
 					channels: [],
 					status: "skipped_disabled_trigger",
 					error: null,
@@ -315,8 +337,8 @@ export class NotifyStore {
 			return this.#record({
 				trigger: opts.trigger,
 				priority,
-				title: opts.title,
-				message: opts.message,
+				title,
+				message,
 				channels: [],
 				status: "suppressed_quiet_hours",
 				error: null,
@@ -333,8 +355,8 @@ export class NotifyStore {
 			return this.#record({
 				trigger: opts.trigger,
 				priority,
-				title: opts.title,
-				message: opts.message,
+				title,
+				message,
 				channels: [],
 				status: "skipped_unconfigured",
 				error: "No notification channels configured.",
@@ -350,8 +372,8 @@ export class NotifyStore {
 				const form = new URLSearchParams({
 					token: pushover.appToken,
 					user: pushover.userKey,
-					title: opts.title,
-					message: opts.message,
+					title,
+					message,
 					priority: priority === "high" ? "1" : priority === "low" ? "-1" : "0",
 				});
 				if (pushover.device) form.set("device", pushover.device);
@@ -376,8 +398,8 @@ export class NotifyStore {
 				const payloadJson = JSON.stringify({
 					trigger: opts.trigger,
 					priority,
-					title: opts.title,
-					message: opts.message,
+					title,
+					message,
 					timestamp: new Date(nowMs).toISOString(),
 				});
 				const headers: Record<string, string> = {
@@ -404,8 +426,8 @@ export class NotifyStore {
 		return this.#record({
 			trigger: opts.trigger,
 			priority,
-			title: opts.title,
-			message: opts.message,
+			title,
+			message,
 			channels: sentChannels,
 			status: sentChannels.length > 0 ? "sent" : "failed",
 			error: errors.length > 0 ? errors.join("; ") : null,
@@ -442,3 +464,5 @@ export class NotifyStore {
 		return { id, ...entry };
 	}
 }
+
+type NotifyDeliveryStatusFromRow = NotifyDeliveryRecord["status"];
