@@ -1,10 +1,12 @@
-// Pure YAML (`---`) and TOML (`+++`) Markdown frontmatter parser for `rcarmo.editor`.
-// Extracts structured key/value & list properties for compact UI preview and strips the
-// raw frontmatter block before prose rendering so CommonMark never turns `---` into Setext H2s.
+// Pure YAML (`---`) and TOML (`+++`) Markdown frontmatter parser, Obsidian property type
+// classifier, and Shiki-aligned YAML tokenizer for `rcarmo.editor`.
+
+export type FrontmatterFieldKind = "tags" | "list" | "date" | "checkbox" | "number" | "link" | "text";
 
 export interface FrontmatterEntry {
 	readonly key: string;
 	readonly value: string | readonly string[];
+	readonly kind: FrontmatterFieldKind;
 }
 
 export interface ParsedFrontmatter {
@@ -25,6 +27,11 @@ const SHIKI_FALLBACK_BY_EXT: Readonly<Record<string, string>> = {
 	ini: "ini",
 	plist: "xml",
 };
+
+const TAG_FIELD_KEYS = new Set(["tags", "tag", "aliases", "alias", "cssclasses", "cssclass"]);
+const DATE_FIELD_KEYS = new Set(["created", "updated", "date", "modified", "published", "lastmod", "timestamp"]);
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const SLASH_DATE_RE = /^\d{1,2}\/\d{1,2}\/\d{2,4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?$/i;
 
 export function isMarkdownLanguage(language: string | undefined): boolean {
 	return language !== undefined && MARKDOWN_LANGS.has(language.toLowerCase());
@@ -60,8 +67,72 @@ function parseInlineBracketList(raw: string): string[] | null {
 	if (!inner) return [];
 	return inner
 		.split(",")
-		.map((part) => unquoteScalar(part))
+		.map((part) => unquoteScalar(part).replace(/^#/, "").trim())
 		.filter((part) => part.length > 0);
+}
+
+export function inferFrontmatterFieldKind(key: string, value: string | readonly string[]): FrontmatterFieldKind {
+	const lowerKey = key.toLowerCase();
+	if (lowerKey === "tags" || lowerKey === "tag") return "tags";
+	if (typeof value !== "string") return "list";
+	const v = value.trim();
+	if (DATE_FIELD_KEYS.has(lowerKey) && v.length > 0) return "date";
+	if (ISO_DATE_RE.test(v) || SLASH_DATE_RE.test(v)) return "date";
+	if (/^(?:true|false)$/i.test(v)) return "checkbox";
+	if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(v)) return "number";
+	if (/^https?:\/\/\S+$/i.test(v)) return "link";
+	return "text";
+}
+
+/**
+ * Formats ISO timestamps (`2026-07-07T21:48:00`) into clean readable dates (`07/07/2026, 09:48 PM`),
+ * leaving already human-formatted dates untouched.
+ */
+export function formatFrontmatterDate(raw: string): string {
+	const trimmed = raw.trim();
+	const m = ISO_DATE_RE.exec(trimmed);
+	if (!m) return trimmed;
+	const year = m[1]!;
+	const month = m[2]!;
+	const day = m[3]!;
+	const hourStr = m[4];
+	const minStr = m[5];
+	if (hourStr === undefined || minStr === undefined) {
+		return `${year}-${month}-${day}`;
+	}
+	const hour24 = Number(hourStr);
+	const ampm = hour24 >= 12 ? "PM" : "AM";
+	const hour12 = String(hour24 % 12 || 12).padStart(2, "0");
+	return `${month}/${day}/${year}, ${hour12}:${minStr} ${ampm}`;
+}
+
+function makeEntry(key: string, rawVal: string | readonly string[]): FrontmatterEntry {
+	const lowerKey = key.toLowerCase();
+	// In Obsidian, `tags: a, b` or `tags: single-tag` also renders as tag pills!
+	if (typeof rawVal === "string" && TAG_FIELD_KEYS.has(lowerKey)) {
+		const parts = rawVal
+			.split(/[,\s]+/)
+			.map((s) => s.replace(/^#/, "").trim())
+			.filter((s) => s.length > 0);
+		return {
+			key,
+			value: parts,
+			kind: lowerKey === "tags" || lowerKey === "tag" ? "tags" : "list",
+		};
+	}
+	if (Array.isArray(rawVal)) {
+		const cleaned = rawVal.map((s) => (TAG_FIELD_KEYS.has(lowerKey) ? s.replace(/^#/, "").trim() : s));
+		return {
+			key,
+			value: cleaned,
+			kind: inferFrontmatterFieldKind(key, cleaned),
+		};
+	}
+	return {
+		key,
+		value: rawVal,
+		kind: inferFrontmatterFieldKind(key, rawVal),
+	};
 }
 
 function parseYamlLines(lines: readonly string[]): FrontmatterEntry[] {
@@ -93,11 +164,7 @@ function parseYamlLines(lines: readonly string[]): FrontmatterEntry[] {
 			while (j < lines.length) {
 				const nextLine = lines[j]!;
 				const nextTrim = nextLine.trim();
-				if (!nextTrim) {
-					j += 1;
-					continue;
-				}
-				if (nextTrim.startsWith("#")) {
+				if (!nextTrim || nextTrim.startsWith("#")) {
 					j += 1;
 					continue;
 				}
@@ -115,30 +182,29 @@ function parseYamlLines(lines: readonly string[]): FrontmatterEntry[] {
 				break;
 			}
 			if (listItems.length > 0) {
-				entries.push({ key, value: listItems });
+				entries.push(makeEntry(key, listItems));
 				i = j;
 				continue;
 			}
 			if (textLines.length > 0) {
-				entries.push({ key, value: textLines.join(" ") });
+				entries.push(makeEntry(key, textLines.join(" ")));
 				i = j;
 				continue;
 			}
-			entries.push({ key, value: "" });
+			entries.push(makeEntry(key, ""));
 			i += 1;
 			continue;
 		}
 
 		const inlineList = parseInlineBracketList(rest);
 		if (inlineList !== null) {
-			entries.push({ key, value: inlineList });
+			entries.push(makeEntry(key, inlineList));
 		} else {
-			// Strip trailing inline YAML comment if unquoted
 			const cleaned =
 				rest.startsWith('"') || rest.startsWith("'")
 					? unquoteScalar(rest)
 					: unquoteScalar(rest.replace(/\s+#.*$/, ""));
-			entries.push({ key, value: cleaned });
+			entries.push(makeEntry(key, cleaned));
 		}
 		i += 1;
 	}
@@ -156,10 +222,7 @@ function parseTomlLines(lines: readonly string[]): FrontmatterEntry[] {
 		const key = match[1]!;
 		const rest = match[2]!.trim();
 		const inlineList = parseInlineBracketList(rest);
-		entries.push({
-			key,
-			value: inlineList !== null ? inlineList : unquoteScalar(rest),
-		});
+		entries.push(makeEntry(key, inlineList !== null ? inlineList : unquoteScalar(rest)));
 	}
 	return entries;
 }
@@ -181,7 +244,7 @@ export function parseMarkdownFrontmatter(markdown: string): ParsedFrontmatter | 
 
 	const format: "yaml" | "toml" = openFence === "+++" ? "toml" : "yaml";
 	let closeIdx = -1;
-	for (let i = 1; i < Math.min(rawLines.length, 160); i += 1) {
+	for (let i = 1; i < Math.min(rawLines.length, 200); i += 1) {
 		const candidate = rawLines[i]!.trim();
 		if (candidate === openFence || (format === "yaml" && candidate === "...")) {
 			closeIdx = i;
@@ -194,7 +257,6 @@ export function parseMarkdownFrontmatter(markdown: string): ParsedFrontmatter | 
 
 	const innerLines = rawLines.slice(1, closeIdx);
 	const entries = format === "yaml" ? parseYamlLines(innerLines) : parseTomlLines(innerLines);
-	// Require at least one valid key/value pair (or empty frontmatter with explicit fence) so horizontal rules aren't misread.
 	if (entries.length === 0 && innerLines.some((l) => l.trim().length > 0 && !l.trim().startsWith("#"))) {
 		return null;
 	}
@@ -214,7 +276,15 @@ export function parseMarkdownFrontmatter(markdown: string): ParsedFrontmatter | 
 	};
 }
 
-export type FrontmatterTokenRole = "punctuation" | "keyword" | "string" | "number" | "type" | "comment";
+// ── Shiki-aligned YAML/TOML Frontmatter Tokenizer ───────────────
+// Matches `@earendil-works/elanor-code-themes` Shiki `"yaml"` grammar 1:1:
+// - Keys (`title`, `created`, `tags`) -> `variable` (`--semantic-color-text-code-variable`)
+// - Punctuation (`:`, `=`, `-`, `[`, `]`, `,`) -> `punctuation` (`--semantic-color-text-code-punctuation`)
+// - Strings & list scalars -> `string` (`--semantic-color-text-code-string`)
+// - Booleans, nulls & numbers (`false`, `42`) -> `number` (`--semantic-color-text-code-number`)
+// - Comments (`# ...`) -> `comment` (`--semantic-color-text-code-comment`)
+
+export type FrontmatterTokenRole = "variable" | "punctuation" | "string" | "number" | "comment";
 
 export interface FrontmatterTokenSpan {
 	/** 1-based line number in the document. */
@@ -226,28 +296,32 @@ export interface FrontmatterTokenSpan {
 	readonly role: FrontmatterTokenRole;
 }
 
-const BOOL_OR_NULL_RE = /^(?:true|false|null|~|yes|no)$/i;
-const NUM_OR_DATE_RE =
-	/^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)$/i;
+const YAML_BOOL_NULL_NUM_RE = /^(?:true|false|null|~|yes|no|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)$/i;
 
-function classifyScalarRole(raw: string): FrontmatterTokenRole {
+function classifyYamlValueRole(raw: string): FrontmatterTokenRole | null {
 	const trimmed = raw.trim();
-	if (!trimmed) return "string";
+	if (!trimmed) return null;
 	if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
 		return "string";
 	}
-	if (BOOL_OR_NULL_RE.test(trimmed)) return "type";
-	if (NUM_OR_DATE_RE.test(trimmed)) return "number";
+	if (YAML_BOOL_NULL_NUM_RE.test(trimmed)) return "number";
+	// Unquoted ISO timestamps stay default `--semantic-color-text-code` in Shiki's `yaml` grammar,
+	// or `number` so dates read distinctly from prose strings!
+	if (ISO_DATE_RE.test(trimmed)) return "number";
 	return "string";
 }
 
-function pushValueTokens(spans: FrontmatterTokenSpan[], lineNum: number, lineText: string, valStartCol: number): void {
+function pushYamlValueSpans(
+	spans: FrontmatterTokenSpan[],
+	lineNum: number,
+	lineText: string,
+	valStartCol: number,
+): void {
 	const rawSlice = lineText.slice(valStartCol);
 	const leadWs = rawSlice.length - rawSlice.trimStart().length;
 	const col = valStartCol + leadWs;
 	if (col >= lineText.length) return;
 
-	// Split off unquoted trailing `# comment`
 	let valEnd = lineText.length;
 	const firstChar = lineText[col];
 	if (firstChar !== '"' && firstChar !== "'") {
@@ -263,7 +337,6 @@ function pushValueTokens(spans: FrontmatterTokenSpan[], lineNum: number, lineTex
 	const trimmed = valStr.trim();
 	if (!trimmed) return;
 
-	// Inline bracket array `[a, 42, true, "str"]`
 	if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
 		const openIdx = lineText.indexOf("[", col);
 		const closeIdx = lineText.lastIndexOf("]", valEnd - 1);
@@ -279,12 +352,8 @@ function pushValueTokens(spans: FrontmatterTokenSpan[], lineNum: number, lineTex
 				const itemStart = cursor + itemLead;
 				const itemStop = segEnd - itemTrail;
 				if (itemStop > itemStart) {
-					spans.push({
-						line: lineNum,
-						startCol: itemStart,
-						endCol: itemStop,
-						role: classifyScalarRole(lineText.slice(itemStart, itemStop)),
-					});
+					const role = classifyYamlValueRole(lineText.slice(itemStart, itemStop));
+					if (role) spans.push({ line: lineNum, startCol: itemStart, endCol: itemStop, role });
 				}
 				if (segEnd < closeIdx && lineText[segEnd] === ",") {
 					spans.push({ line: lineNum, startCol: segEnd, endCol: segEnd + 1, role: "punctuation" });
@@ -298,18 +367,13 @@ function pushValueTokens(spans: FrontmatterTokenSpan[], lineNum: number, lineTex
 
 	const endTrim = valEnd - (valStr.length - valStr.trimEnd().length);
 	if (endTrim > col) {
-		spans.push({
-			line: lineNum,
-			startCol: col,
-			endCol: endTrim,
-			role: classifyScalarRole(lineText.slice(col, endTrim)),
-		});
+		const role = classifyYamlValueRole(lineText.slice(col, endTrim));
+		if (role) spans.push({ line: lineNum, startCol: col, endCol: endTrim, role });
 	}
 }
 
 /**
- * Tokenizes leading YAML (`---`) or TOML (`+++`) frontmatter into line/column syntax spans
- * shared by both CodeMirror Edit view and `pi.files` Source view (`CSS.highlights`).
+ * Tokenizes leading YAML (`---`) or TOML (`+++`) frontmatter using Shiki's exact `"yaml"` token roles.
  */
 export function tokenizeFrontmatterSpans(
 	markdown: string,
@@ -341,11 +405,14 @@ export function tokenizeFrontmatterSpans(
 		if (kvMatch) {
 			const keyStart = kvMatch[1]!.length;
 			const keyEnd = keyStart + kvMatch[2]!.length;
+			const sepStart = text.indexOf(parsed.format === "toml" ? "=" : ":", keyEnd);
 			const sepEnd = keyEnd + kvMatch[3]!.length;
-			spans.push({ line: lineNum, startCol: keyStart, endCol: keyEnd, role: "keyword" });
-			spans.push({ line: lineNum, startCol: keyEnd, endCol: sepEnd, role: "punctuation" });
+			spans.push({ line: lineNum, startCol: keyStart, endCol: keyEnd, role: "variable" });
+			if (sepStart >= keyEnd) {
+				spans.push({ line: lineNum, startCol: sepStart, endCol: sepStart + 1, role: "punctuation" });
+			}
 			if (sepEnd < text.length) {
-				pushValueTokens(spans, lineNum, text, sepEnd);
+				pushYamlValueSpans(spans, lineNum, text, sepEnd);
 			}
 			continue;
 		}
@@ -358,7 +425,7 @@ export function tokenizeFrontmatterSpans(
 			}
 			const valCol = bulletMatch[1]!.length;
 			if (valCol < text.length) {
-				pushValueTokens(spans, lineNum, text, valCol);
+				pushYamlValueSpans(spans, lineNum, text, valCol);
 			}
 		}
 	}

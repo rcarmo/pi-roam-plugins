@@ -34,8 +34,8 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	assert.equal(EditorLivePreviewPreference.default, true, "Markdown live preview is enabled by default");
 	assert.equal(
 		EditorFontSizePreference.default,
-		16,
-		"consistent 16px (1rem) default font size across view/edit/source",
+		14,
+		"consistent 14px (0.875rem) default font size across view/edit/source",
 	);
 	assert.equal(EditorProseFontPreference.default, "sans", "rendered prose defaults to sans-serif");
 
@@ -57,8 +57,8 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	assert.ok(fm !== null);
 	assert.equal(fm.format, "yaml");
 	assert.equal(fm.entries.length, 4);
-	assert.deepEqual(fm.entries[2], { key: "tags", value: ["typography", "markdown", "roam"] });
-	assert.deepEqual(fm.entries[3], { key: "aliases", value: ["butterick", "prose"] });
+	assert.deepEqual(fm.entries[2], { key: "tags", value: ["typography", "markdown", "roam"], kind: "tags" });
+	assert.deepEqual(fm.entries[3], { key: "aliases", value: ["butterick", "prose"], kind: "list" });
 	assert.match(fm.body, /^# Heading One/);
 
 	const fmDeco = buildFrontmatterDecorations(Text.of(mdSample.split("\n")));
@@ -71,8 +71,8 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	const tokenizedFm = tokenizeFrontmatterSpans(mdSample);
 	assert.ok(tokenizedFm !== null);
 	assert.ok(
-		tokenizedFm.spans.some((s) => s.role === "keyword"),
-		"tokenizes YAML keys",
+		tokenizedFm.spans.some((s) => s.role === "variable"),
+		"tokenizes YAML keys as Shiki variable",
 	);
 	assert.ok(
 		tokenizedFm.spans.some((s) => s.role === "number"),

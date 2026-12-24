@@ -1,18 +1,28 @@
 // Web facet for `rcarmo.editor`: contributes the CodeMirror 6 + Shiki `Edit` viewer to `pi.files`
 // (`FileViewers`), registers the companion splittable `Editor` side-pane (`~side/rcarmo.editor.pane`),
-// syncs font size, line wrapping, and prose typeface across View/Edit/Source, prettifies frontmatter
-// in `pi.files.markdown` View, highlights YAML frontmatter in `pi.files.text` Source via `CSS.highlights`,
-// and exposes `Your preferences -> Editor`.
+// syncs `14px` font size, line wrapping, and prose typeface across View/Edit/Source, prettifies
+// Obsidian-style frontmatter in `pi.files.markdown` View (including multi-line YAML lists via
+// `EditorService.readFile` + DOM reconstruction), highlights YAML frontmatter in `pi.files.text`
+// Source via `CSS.highlights`, and exposes `Your preferences -> Editor`.
 
 import "./editor-host.css";
 import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, lastName, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	lastName,
+	PI_WORKSPACE,
+	Translations,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
 	type Command,
 	command,
 	ErrorLine,
+	type Held,
 	pageHold,
 	RowList,
 	RowNote,
@@ -33,7 +43,7 @@ import {
 	type SideCommandsProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import {
 	EDITOR_FILE_EXTENSIONS,
 	type EditorFontSize,
@@ -43,17 +53,21 @@ import {
 	EditorPanePreference,
 	type EditorProseFont,
 	EditorProseFontPreference,
+	EditorService,
 	type EditorSpot,
 	type EditorTabSize,
 	EditorTabSizePreference,
 	EditorVimPreference,
 	EditorWhitespacePreference,
+	extractMachineFromAddress,
 	type FrontmatterTokenRole,
+	type ParsedFrontmatter,
 	parseMarkdownFrontmatter,
 	tokenizeFrontmatterSpans,
 } from "./contract.ts";
 import { EditorPane, editorPaneRoute } from "./contract.web.ts";
 import { EditorFileViewer, EditorSidePane } from "./editor-view.tsx";
+import { buildFrontmatterDomElement } from "./frontmatter-dom.tsx";
 import { EditorIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { editorPlugin } from "./plugin.ts";
@@ -62,6 +76,7 @@ export { EditorFileViewer, EditorSidePane } from "./editor-view.tsx";
 export { EditorIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
+const EMPTY_READ = [] as const;
 
 export const EDITOR_FILE_VIEWER: FileViewer = {
 	viewer: editorPlugin.id("edit"),
@@ -130,77 +145,158 @@ export default defineFacet((host, self) => {
 	});
 });
 
+function isSeparatorEl(el: Element | null | undefined): boolean {
+	if (!el) return false;
+	return el.tagName === "HR" || el.getAttribute("role") === "separator";
+}
+
+const HEADING_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6"]);
+
 /**
- * Builds prettified Obsidian-style `<div data-editor-frontmatter>` DOM (bold field names + Elanor lines)
- * for `pi.files.markdown` containers where CommonMark rendered raw `---` frontmatter as Setext `<h2>`.
- * Never mutates React's `<Prose>` child subtree.
+ * Detects raw CommonMark-misparsed YAML frontmatter at the top of a `pi.files.markdown` `<Prose>`
+ * container — handling BOTH:
+ * 1. Scalar-only Setext H2 (`<hr/separator> + <h2>key: val...</h2>`)
+ * 2. Multi-block YAML with indented lists / paragraphs (`<hr/separator> + <p>/<ul>... + <hr/separator>`).
  */
-function enhanceBuiltInMarkdownFrontmatter(doc: Document): void {
+function findRawFrontmatterNodes(prose: Element): { elements: Element[]; reconstructedYaml: string } | null {
+	const children = Array.from(prose.children);
+	if (children.length < 2 || !isSeparatorEl(children[0])) return null;
+
+	const second = children[1]!;
+	// Case 1: Setext H2 (`---\ntitle: ...\ndate: ...\n---`)
+	if (second.tagName === "H2") {
+		const rawText = second.textContent ?? "";
+		if (/^[A-Za-z0-9_.-]+\s*:/.test(rawText.trim())) {
+			return {
+				elements: [children[0]!, second],
+				reconstructedYaml: `---\n${rawText}\n---`,
+			};
+		}
+		return null;
+	}
+
+	// Case 2: Multi-block YAML (`---\ntitle: ...\ntags:\n  - a\n  - b\n---`)
+	let closeIdx = -1;
+	const yamlLines: string[] = ["---"];
+	const scanLimit = Math.min(children.length, 16);
+	for (let i = 1; i < scanLimit; i += 1) {
+		const el = children[i]!;
+		if (isSeparatorEl(el)) {
+			closeIdx = i;
+			break;
+		}
+		if (HEADING_TAGS.has(el.tagName)) {
+			return null;
+		}
+		if (el.tagName === "UL" || el.tagName === "OL") {
+			for (const li of el.querySelectorAll(":scope > li")) {
+				yamlLines.push(`  - ${(li.textContent ?? "").trim()}`);
+			}
+		} else {
+			yamlLines.push((el.textContent ?? "").trim());
+		}
+	}
+
+	if (closeIdx < 2) return null;
+	yamlLines.push("---");
+	const joined = yamlLines.join("\n");
+	if (!/^[A-Za-z0-9_.-]+\s*:/m.test(joined)) return null;
+
+	return {
+		elements: children.slice(0, closeIdx + 1),
+		reconstructedYaml: joined,
+	};
+}
+
+type EditorPlainClient = Held<typeof EditorService, typeof EMPTY_READ>["plain"];
+const diskFrontmatterCache = new Map<string, ParsedFrontmatter | null>();
+const diskFrontmatterInFlight = new Set<string>();
+
+export function enhanceBuiltInMarkdownFrontmatter(doc: Document, client?: EditorPlainClient | undefined): void {
 	for (const container of doc.querySelectorAll<HTMLElement>("[data-files-markdown]")) {
 		const prose = Array.from(container.children).find((el) => !el.hasAttribute("data-editor-frontmatter"));
 		if (!prose) continue;
-		const first = prose.firstElementChild;
-		const second = first?.nextElementSibling;
-		const isSep =
-			first !== null &&
-			first !== undefined &&
-			(first.tagName === "HR" || first.getAttribute("role") === "separator");
-		const isH2 = second?.tagName === "H2";
-		if (!isSep || !isH2) continue;
 
-		const rawText = second.textContent ?? "";
-		if (!/^[A-Za-z0-9_.-]+\s*:/.test(rawText.trim())) continue;
+		const rawFm = findRawFrontmatterNodes(prose);
+		if (!rawFm) continue;
 
-		const parsed = parseMarkdownFrontmatter(`---\n${rawText}\n---`);
-		if (!parsed || parsed.entries.length === 0) continue;
-
-		const sig = rawText;
-		if (container.dataset.fmSig === sig && container.querySelector(":scope > [data-editor-frontmatter]")) {
-			continue;
+		// Hide all raw CommonMark frontmatter fragments (`<hr>`, `<p>`, `<ul>`, `<h2>`) without removing React nodes!
+		for (const el of rawFm.elements) {
+			el.setAttribute("data-editor-raw-fm-part", "");
 		}
-		container.querySelector(":scope > [data-editor-frontmatter]")?.remove();
+		const firstBodyEl = rawFm.elements[rawFm.elements.length - 1]?.nextElementSibling;
+		if (firstBodyEl) {
+			firstBodyEl.setAttribute("data-editor-raw-fm-after", "");
+		}
 
-		const fmRoot = doc.createElement("div");
-		fmRoot.setAttribute("data-editor-frontmatter", "yaml");
-		const dl = doc.createElement("dl");
-		dl.setAttribute("data-editor-frontmatter-fields", "");
-		for (const entry of parsed.entries) {
-			const row = doc.createElement("div");
-			row.setAttribute("data-editor-frontmatter-row", "");
-			const dt = doc.createElement("dt");
-			dt.setAttribute("data-editor-frontmatter-key", "");
-			dt.textContent = entry.key;
-			const dd = doc.createElement("dd");
-			dd.setAttribute("data-editor-frontmatter-value", "");
-			if (Array.isArray(entry.value)) {
-				const list = doc.createElement("span");
-				list.setAttribute("data-editor-frontmatter-list", "");
-				for (const item of entry.value) {
-					const tag = doc.createElement("span");
-					tag.setAttribute("data-editor-frontmatter-tag", "");
-					tag.textContent = item;
-					list.appendChild(tag);
-				}
-				dd.appendChild(list);
-			} else {
-				dd.textContent = String(entry.value) || "—";
+		const sheet = container.closest<HTMLElement>("[data-files-file]");
+		const filePath = sheet?.dataset.filesFile;
+		const workspace =
+			(container.closest<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim() as
+				| WorkspaceId
+				| undefined) ?? PI_WORKSPACE;
+		const machine = filePath ? extractMachineFromAddress(doc.location?.href ?? "", filePath) : undefined;
+		const cacheKey = filePath ? `${workspace}\0${machine ?? ""}\0${filePath}` : "";
+
+		// Use exact disk-parsed frontmatter if cached, else synchronous DOM-reconstructed YAML!
+		const exactCached = cacheKey ? diskFrontmatterCache.get(cacheKey) : undefined;
+		const parsed = exactCached ?? parseMarkdownFrontmatter(rawFm.reconstructedYaml);
+
+		if (parsed && parsed.entries.length > 0) {
+			const sig = JSON.stringify(parsed.entries);
+			if (container.dataset.fmSig !== sig || !container.querySelector(":scope > [data-editor-frontmatter]")) {
+				container.querySelector(":scope > [data-editor-frontmatter]")?.remove();
+				container.prepend(buildFrontmatterDomElement(doc, parsed));
+				container.dataset.fmSig = sig;
 			}
-			row.append(dt, dd);
-			dl.appendChild(row);
 		}
-		fmRoot.appendChild(dl);
-		container.prepend(fmRoot);
-		container.dataset.fmEnhanced = "true";
-		container.dataset.fmSig = sig;
+
+		// Fetch lossless raw UTF-8 frontmatter from `EditorService.readFile` once per file so multi-line
+		// scalar fields collapsed inside CommonMark `<h2>`/`<p>` are recovered with 100% fidelity!
+		if (
+			client &&
+			filePath &&
+			cacheKey &&
+			!diskFrontmatterCache.has(cacheKey) &&
+			!diskFrontmatterInFlight.has(cacheKey)
+		) {
+			diskFrontmatterInFlight.add(cacheKey);
+			void client
+				.readFile(
+					{
+						workspace,
+						...(machine !== undefined ? { machine } : {}),
+						path: filePath,
+					},
+					BACKGROUND_CONTEXT,
+				)
+				.then((snap) => {
+					const diskParsed = parseMarkdownFrontmatter(snap.content);
+					diskFrontmatterCache.set(cacheKey, diskParsed);
+					if (diskParsed && diskParsed.entries.length > 0 && container.isConnected) {
+						const nextSig = JSON.stringify(diskParsed.entries);
+						if (container.dataset.fmSig !== nextSig) {
+							container.querySelector(":scope > [data-editor-frontmatter]")?.remove();
+							container.prepend(buildFrontmatterDomElement(doc, diskParsed));
+							container.dataset.fmSig = nextSig;
+						}
+					}
+				})
+				.catch(() => {
+					diskFrontmatterCache.set(cacheKey, null);
+				})
+				.finally(() => {
+					diskFrontmatterInFlight.delete(cacheKey);
+				});
+		}
 	}
 }
 
 const HIGHLIGHT_NAMES: Readonly<Record<FrontmatterTokenRole, string>> = {
-	keyword: "rcarmo-fm-keyword",
+	variable: "rcarmo-fm-variable",
 	punctuation: "rcarmo-fm-punctuation",
 	string: "rcarmo-fm-string",
 	number: "rcarmo-fm-number",
-	type: "rcarmo-fm-type",
 	comment: "rcarmo-fm-comment",
 };
 
@@ -248,7 +344,7 @@ function makeDomRange(doc: Document, nodes: readonly TextNodeEntry[], absStart: 
 }
 
 /**
- * Applies zero-DOM-mutation `CSS.highlights` YAML syntax highlighting to leading frontmatter
+ * Applies zero-DOM-mutation `CSS.highlights` Shiki-YAML syntax highlighting to leading frontmatter
  * inside `pi.files.text` (`Source` view).
  */
 function syncSourceFrontmatterHighlights(doc: Document): void {
@@ -257,11 +353,10 @@ function syncSourceFrontmatterHighlights(doc: Document): void {
 	if (!cssAny?.highlights || typeof HighlightCtor !== "function") return;
 
 	const buckets: Record<FrontmatterTokenRole, Range[]> = {
-		keyword: [],
+		variable: [],
 		punctuation: [],
 		string: [],
 		number: [],
-		type: [],
 		comment: [],
 	};
 
@@ -271,7 +366,6 @@ function syncSourceFrontmatterHighlights(doc: Document): void {
 		const tokenized = tokenizeFrontmatterSpans(text);
 		if (!tokenized) continue;
 
-		// Map 1-based lines to absolute character offsets in `text`
 		const lineStarts: number[] = [0];
 		for (let i = 0; i < text.length && lineStarts.length <= tokenized.endLine; i += 1) {
 			if (text.charCodeAt(i) === 10) lineStarts.push(i + 1);
@@ -298,6 +392,11 @@ function syncSourceFrontmatterHighlights(doc: Document): void {
 
 function EditorHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean) => void }) {
 	const me = useMe();
+	const svcHold = useHeld(EditorService, {}, EMPTY_READ);
+	const client = svcHold.kind === "ready" ? svcHold.held.plain : undefined;
+	const clientRef = useRef<EditorPlainClient | undefined>(undefined);
+	clientRef.current = client;
+
 	const paneHold = useHeld(MyPreferences, { key: EditorPanePreference.name }, CURRENT);
 	const fontHold = useHeld(MyPreferences, { key: EditorFontSizePreference.name }, CURRENT);
 	const wrapHold = useHeld(MyPreferences, { key: EditorLineWrapPreference.name }, CURRENT);
@@ -331,13 +430,11 @@ function EditorHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean)
 		root.dataset.editorProseFont = proseFont;
 	}, [fontSize, lineWrap, proseFont]);
 
-	// Keep `pi.files.markdown` (prettified bold-field frontmatter) and `pi.files.text`
-	// (`CSS.highlights` YAML syntax highlighting) synchronized whenever File panes update!
 	useEffect(() => {
 		let raf = 0;
 		const runSync = () => {
 			raf = 0;
-			enhanceBuiltInMarkdownFrontmatter(document);
+			enhanceBuiltInMarkdownFrontmatter(document, client);
 			syncSourceFrontmatterHighlights(document);
 		};
 		const schedule = () => {
@@ -355,7 +452,7 @@ function EditorHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean)
 			observer.disconnect();
 			if (raf !== 0) window.cancelAnimationFrame(raf);
 		};
-	}, []);
+	}, [client]);
 
 	const signedIn = me?.kind === "person";
 	useCommand(OpenEditorSettingsCommand, signedIn ? () => openModalRoute(MeModalRoute, ["editor"]) : undefined);

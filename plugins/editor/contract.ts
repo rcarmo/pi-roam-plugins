@@ -25,8 +25,11 @@ import { editorPlugin } from "./plugin.ts";
 
 export {
 	type FrontmatterEntry,
+	type FrontmatterFieldKind,
 	type FrontmatterTokenRole,
 	type FrontmatterTokenSpan,
+	formatFrontmatterDate,
+	inferFrontmatterFieldKind,
 	isMarkdownLanguage,
 	normalizeEditorLanguage,
 	type ParsedFrontmatter,
@@ -178,11 +181,11 @@ export const EditorLivePreviewPreference = editorPlugin.preference<boolean>("liv
 	default: true,
 });
 
-/** Personal preference setting the consistent font size (px) across View, Edit, and Source (`16px` = `1rem` native default). */
+/** Personal preference setting the consistent font size (px) across View, Edit, and Source (`14px` = `0.875rem` native side-pane & code size). */
 export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
-	version: 3,
+	version: 4,
 	schema: EditorFontSizeSchema,
-	default: 16,
+	default: 14,
 });
 
 /** Personal preference choosing sans-serif (default) or serif for rendered Markdown prose. */

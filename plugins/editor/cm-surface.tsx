@@ -21,14 +21,22 @@ import {
 import { type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import { type EditorFontSize, type EditorProseFont, type EditorTabSize, isMarkdownLanguage } from "./contract.ts";
+import {
+	type EditorFontSize,
+	type EditorProseFont,
+	type EditorTabSize,
+	isMarkdownLanguage,
+	parseMarkdownFrontmatter,
+} from "./contract.ts";
 import { createMarkdownLivePreviewExtension } from "./live-preview.ts";
 import {
 	askedLineField,
 	ELANOR_SHADOW_EDITOR_THEME,
+	frontmatterMarkdownExtension,
 	markdownFrontmatterField,
 	markdownHighlightingExtension,
 	setAskedLineEffect,
+	setFrontmatterYamlColors,
 	setShikiDecorations,
 	shikiDecorationsField,
 } from "./shiki-decorations.ts";
@@ -99,7 +107,11 @@ function whitespaceExtension(show: boolean, inMarkdownLivePreview: boolean): Ext
 
 function languageSyntaxExtension(language: string | undefined): Extension {
 	if (isMarkdownLanguage(language)) {
-		return [markdown({ base: markdownLanguage }), markdownHighlightingExtension, markdownFrontmatterField];
+		return [
+			markdown({ base: markdownLanguage, extensions: [frontmatterMarkdownExtension] }),
+			markdownHighlightingExtension,
+			markdownFrontmatterField,
+		];
 	}
 	return [shikiDecorationsField];
 }
@@ -168,8 +180,12 @@ export function CodeMirrorShikiSurface({
 	const effectiveDocText = docState.rev === valueRevision ? docState.text : initialValue;
 
 	const [shownLines, setShownLines] = useState<ShownLines>({ from: 0, to: 128 });
-	// Only run host Shiki tokenizer for non-Markdown code/config languages.
-	const shikiColors = useCodeColors(isMarkdown ? "" : effectiveDocText, isMarkdown ? undefined : language, shownLines);
+	// For non-Markdown files, tokenize the visible buffer via host Shiki;
+	// for Markdown files, tokenize leading YAML/TOML frontmatter via host Shiki's real `yaml`/`toml` grammar!
+	const parsedFm = isMarkdown ? parseMarkdownFrontmatter(effectiveDocText.slice(0, 4096)) : null;
+	const shikiTargetCode = isMarkdown ? (parsedFm?.rawBlock ?? "") : effectiveDocText;
+	const shikiTargetLang = isMarkdown ? (parsedFm ? parsedFm.format : undefined) : language;
+	const shikiColors = useCodeColors(shikiTargetCode, shikiTargetLang, isMarkdown ? { from: 0, to: 200 } : shownLines);
 	const shikiColorsRef = useRef(shikiColors);
 	shikiColorsRef.current = shikiColors;
 
@@ -301,8 +317,12 @@ export function CodeMirrorShikiSurface({
 		activeSaveCallback = () => onSaveRef.current();
 		syncViewport(view);
 
-		if (!isMarkdownLanguage(language) && shikiColorsRef.current.lines.length > 0) {
-			view.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+		if (shikiColorsRef.current.lines.length > 0) {
+			if (isMarkdownLanguage(language)) {
+				view.dispatch({ effects: setFrontmatterYamlColors.of(shikiColorsRef.current) });
+			} else {
+				view.dispatch({ effects: setShikiDecorations.of(shikiColorsRef.current) });
+			}
 		}
 
 		return () => {
@@ -377,8 +397,12 @@ export function CodeMirrorShikiSurface({
 
 	useLayoutEffect(() => {
 		const v = viewRef.current;
-		if (!v || isMarkdown || shikiColors.lines.length === 0) return;
-		v.dispatch({ effects: setShikiDecorations.of(shikiColors) });
+		if (!v || shikiColors.lines.length === 0) return;
+		if (isMarkdown) {
+			v.dispatch({ effects: setFrontmatterYamlColors.of(shikiColors) });
+		} else {
+			v.dispatch({ effects: setShikiDecorations.of(shikiColors) });
+		}
 	}, [isMarkdown, shikiColors]);
 
 	useEffect(() => {

@@ -55,7 +55,6 @@ import {
 	LruQueryCache,
 	narrowCachedCandidates,
 	normalizeEditorLanguage,
-	type ParsedFrontmatter,
 	parseMarkdownFrontmatter,
 	splitHighlightedLabel,
 	TYPEAHEAD_DEBOUNCE_MS,
@@ -63,7 +62,10 @@ import {
 	type TypeaheadCandidate,
 } from "./contract.ts";
 import styles from "./editor.module.css";
+import { FrontmatterProperties } from "./frontmatter-dom.tsx";
 import { messages } from "./messages.ts";
+
+export { FrontmatterProperties } from "./frontmatter-dom.tsx";
 
 const CURRENT = ["current"] as const;
 const EMPTY_READ = [] as const;
@@ -158,39 +160,6 @@ interface RemoteConflictState {
 	readonly remoteContent: string;
 	readonly remoteSha256: string;
 	readonly remoteMtimeMs: number;
-}
-
-/**
- * Prettified Obsidian-style frontmatter rendered in View mode:
- * Elanor horizontal lines and bold field names (no box).
- */
-export function FrontmatterProperties({ frontmatter }: { readonly frontmatter: ParsedFrontmatter }) {
-	if (frontmatter.entries.length === 0) return null;
-
-	return (
-		<div data-editor-frontmatter={frontmatter.format}>
-			<dl data-editor-frontmatter-fields="">
-				{frontmatter.entries.map((entry) => (
-					<div data-editor-frontmatter-row="" key={entry.key}>
-						<dt data-editor-frontmatter-key="">{entry.key}</dt>
-						<dd data-editor-frontmatter-value="">
-							{Array.isArray(entry.value) ? (
-								<span data-editor-frontmatter-list="">
-									{entry.value.map((item) => (
-										<span data-editor-frontmatter-tag="" key={item}>
-											{item}
-										</span>
-									))}
-								</span>
-							) : (
-								String(entry.value) || "—"
-							)}
-						</dd>
-					</div>
-				))}
-			</dl>
-		</div>
-	);
 }
 
 /**

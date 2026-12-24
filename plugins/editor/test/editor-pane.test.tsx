@@ -457,13 +457,18 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 	assert.deepEqual(page.errors, []);
 });
 
-it("supports PiClaw-style Live Preview, YAML-highlighted frontmatter in Edit, and prettified bold-field frontmatter in View", async () => {
+it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsidian-style Properties with tag pills in View & pi.files.markdown", async () => {
 	let status: ViewerStatus = { kind: "loading" };
 	const mdDoc = [
 		"---",
-		"title: Design Notes",
-		"date: 2026-12-24",
-		"tags: [typography, markdown]",
+		"title: The Flashforge Creator 5 Pro",
+		"created: 2026-07-07T21:48:00",
+		"updated: 2026-07-25T18:07:00",
+		"tags:",
+		"  - 3dprinting",
+		"  - flashforge",
+		"  - orcaslicer",
+		"  - reviews",
 		"---",
 		"",
 		"# Section Heading",
@@ -532,18 +537,35 @@ it("supports PiClaw-style Live Preview, YAML-highlighted frontmatter in Edit, an
 		context,
 	);
 	page.render(
-		<ViewerTestHarness
-			name="notes.md"
-			onStatus={(st) => {
-				status = st;
-			}}
-			path="/workspace/notes.md"
-		/>,
+		<>
+			<ViewerTestHarness
+				name="flashforge.md"
+				onStatus={(st) => {
+					status = st;
+				}}
+				path="/workspace/flashforge.md"
+			/>
+			{/* Simulated `pi.files.markdown` container with multi-block YAML list frontmatter */}
+			<div data-files-file="/workspace/flashforge.md">
+				<div data-files-markdown="">
+					<div className="prose">
+						<hr />
+						<p>{"title: The Flashforge Creator 5 Pro\ncreated: 2026-07-07T21:48:00\ntags:"}</p>
+						<ul>
+							<li>3dprinting</li>
+							<li>flashforge</li>
+						</ul>
+						<hr />
+						<h1>Section Heading</h1>
+					</div>
+				</div>
+			</div>
+		</>,
 	);
 
 	// 1. In Edit mode (Live Preview ON by default):
-	//    - Frontmatter is YAML syntax-highlighted (`.cm-md-fm-yaml-line` + `.cm-shiki-keyword`)
-	//    - Body renders PiClaw-style Live Preview decorations (`.cm-md-h1-line`, `.cm-md-strong`, `.cm-md-checkbox`, `.cm-md-callout`)
+	//    - Frontmatter is Shiki-YAML syntax-highlighted (`.cm-md-fm-yaml-line` + `.cm-shiki-variable` keys + `.cm-shiki-string` values)
+	//    - `pi.files.markdown` ALSO gets prettified Obsidian-style Properties with tag pills!
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
 		assert.equal(
@@ -553,25 +575,37 @@ it("supports PiClaw-style Live Preview, YAML-highlighted frontmatter in Edit, an
 		);
 		assert.equal(document.documentElement.dataset.editorProseFont, "sans");
 		assert.equal(document.documentElement.dataset.editorLineWrap, "true");
-		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "16px");
+		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "14px");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
 		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
 		assert.ok(cmContent !== null);
 		assert.equal(getComputedStyle(cmContent).userSelect, "text", "enables user-select: text so caret renders");
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-md-fm-yaml-line").length >= 8, "marks YAML frontmatter lines");
 		assert.ok(
-			host.shadowRoot.querySelectorAll(".cm-md-fm-yaml-line").length >= 4,
-			"YAML-highlights frontmatter lines",
+			host.shadowRoot.querySelectorAll(".cm-shiki-variable").length >= 4,
+			"colors YAML field keys as Shiki variable",
 		);
-		assert.ok(host.shadowRoot.querySelectorAll(".cm-shiki-keyword").length >= 3, "colors YAML field keys");
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-shiki-string").length >= 4, "colors YAML string/tag values");
 		assert.ok(host.shadowRoot.querySelector(".cm-md-h1-line") !== null, "renders Live Preview H1 heading");
 		assert.ok(host.shadowRoot.querySelector(".cm-md-strong") !== null, "renders Live Preview bold span");
 		assert.ok(host.shadowRoot.querySelector("[data-editor-md-checkbox]") !== null, "renders clickable task checkbox");
 		assert.ok(host.shadowRoot.querySelector(".cm-md-callout") !== null, "renders Obsidian/GitHub callout");
+
+		const builtInMd = document.querySelector("[data-files-markdown]");
+		const builtInFm = builtInMd?.querySelector("[data-editor-frontmatter]");
+		assert.ok(
+			builtInFm !== null && builtInFm !== undefined,
+			"prettifies multi-block frontmatter in pi.files.markdown",
+		);
+		assert.ok(
+			builtInFm.querySelectorAll("[data-editor-frontmatter-pill]").length >= 2,
+			"renders rounded tag pills in pi.files.markdown",
+		);
 	});
 
-	// 2. Click `View` toggle -> renders prettified Obsidian-style frontmatter with bold field names + Markdown prose!
+	// 2. Click `View` toggle -> renders Obsidian-style Properties (icons, bold field names, formatted dates, rounded tag pills)!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
 	await waitFor(() => {
 		const preview = document.querySelector("[data-editor-markdown-preview]");
@@ -579,13 +613,15 @@ it("supports PiClaw-style Live Preview, YAML-highlighted frontmatter in Edit, an
 		assert.equal(preview.getAttribute("data-editor-prose"), "sans");
 
 		const fm = preview.querySelector("[data-editor-frontmatter]");
-		assert.ok(fm !== null, "renders prettified frontmatter in View");
-		const keys = [...fm.querySelectorAll("[data-editor-frontmatter-key]")].map((el) => el.textContent);
-		assert.deepEqual(keys, ["title", "date", "tags"], "renders bold field headers in View");
-		assert.match(fm.textContent ?? "", /Design Notes/);
-		assert.match(fm.textContent ?? "", /typography/);
+		assert.ok(fm !== null, "renders Obsidian-style Properties in View");
+		const labels = [...fm.querySelectorAll("[data-editor-frontmatter-label]")].map((el) => el.textContent);
+		assert.deepEqual(labels, ["title", "created", "updated", "tags"], "renders bold property labels");
+		assert.equal(fm.querySelectorAll("[data-editor-frontmatter-icon] svg").length, 4, "renders property-type icons");
+		const pills = [...fm.querySelectorAll("[data-editor-frontmatter-pill]")].map((el) => el.textContent);
+		assert.deepEqual(pills, ["3dprinting", "flashforge", "orcaslicer", "reviews"], "renders rounded tag pills");
+		assert.match(fm.textContent ?? "", /07\/07\/2026, 09:48 PM/, "formats ISO timestamps cleanly");
 		assert.match(preview.textContent ?? "", /Section Heading/);
-		assert.equal(preview.textContent?.includes("tags: [typography"), false, "strips raw YAML from prose view");
+		assert.equal(preview.textContent?.includes("  - 3dprinting"), false, "strips raw YAML from prose view");
 	});
 
 	assert.deepEqual(page.errors, []);

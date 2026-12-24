@@ -1192,12 +1192,12 @@ export function markdownLivePreviewTheme(proseFont: EditorProseFont): Extension 
 			color: "var(--semantic-color-text-primary)",
 		},
 		".cm-md-h1-line": { fontSize: "1.5em", fontWeight: "700", lineHeight: "1.25", letterSpacing: "-0.015em" },
-		".cm-md-h2-line": { fontSize: "1.32em", fontWeight: "650", lineHeight: "1.28", letterSpacing: "-0.01em" },
-		".cm-md-h3-line": { fontSize: "1.18em", fontWeight: "630", lineHeight: "1.32", letterSpacing: "-0.005em" },
-		".cm-md-h4-line": { fontSize: "1.08em", fontWeight: "620", lineHeight: "1.36" },
-		".cm-md-h5-line": { fontSize: "1.02em", fontWeight: "600", lineHeight: "1.4" },
+		".cm-md-h2-line": { fontSize: "1.3em", fontWeight: "650", lineHeight: "1.28", letterSpacing: "-0.01em" },
+		".cm-md-h3-line": { fontSize: "1.15em", fontWeight: "630", lineHeight: "1.32", letterSpacing: "-0.005em" },
+		".cm-md-h4-line": { fontSize: "1.05em", fontWeight: "620", lineHeight: "1.36" },
+		".cm-md-h5-line": { fontSize: "1em", fontWeight: "600", lineHeight: "1.4" },
 		".cm-md-h6-line": {
-			fontSize: "0.96em",
+			fontSize: "0.95em",
 			fontWeight: "600",
 			lineHeight: "1.4",
 			color: "var(--semantic-color-text-secondary)",
@@ -1231,7 +1231,7 @@ export function markdownLivePreviewTheme(proseFont: EditorProseFont): Extension 
 		".cm-md-strike": { textDecoration: "line-through", color: "var(--semantic-color-text-secondary)" },
 		".cm-md-inline-code": {
 			fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-			fontSize: "0.88em",
+			fontSize: "1em",
 			backgroundColor: "var(--semantic-color-background-fill-secondary)",
 			color: "var(--semantic-color-text-code)",
 			padding: "1px 5px",
@@ -1351,10 +1351,10 @@ export function markdownLivePreviewTheme(proseFont: EditorProseFont): Extension 
 			justifyContent: "center",
 			cursor: "pointer",
 		},
-		// Fenced code blocks
+		// Fenced code blocks (exact `1em` monospace matching Source & Edit!)
 		".cm-md-code-raw-line": {
 			fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-			fontSize: "0.9em",
+			fontSize: "1em",
 		},
 		".cm-md-code-fence-open": {
 			backgroundColor: "var(--semantic-color-background-fill-secondary)",
@@ -1393,8 +1393,8 @@ export function markdownLivePreviewTheme(proseFont: EditorProseFont): Extension 
 			backgroundColor: "var(--semantic-color-background-fill-secondary)",
 			color: "var(--semantic-color-text-code)",
 			fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-			fontSize: "0.9em",
-			lineHeight: "1.45",
+			fontSize: "1em",
+			lineHeight: "1.5",
 			borderLeft: "var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary)",
 			borderRight: "var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary)",
 			paddingInline: "12px",
