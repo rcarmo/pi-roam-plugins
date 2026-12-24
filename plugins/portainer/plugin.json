@@ -1,0 +1,19 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.portainer",
+	"version": "0.1.0",
+	"title": "Portainer",
+	"description": "Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows.",
+	"icon": "layers",
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.harness",
+		"pi.preferences",
+		"pi.secrets",
+		"pi.sessions",
+		"pi.transcript"
+	],
+	"default": "off"
+}
