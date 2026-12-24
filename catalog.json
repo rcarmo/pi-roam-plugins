@@ -144,7 +144,7 @@
       "pluginName": "rcarmo.notify",
       "packageName": "@rcarmo/pi-roam-plugin-notify",
       "title": "Notify",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "description": "Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, session transition triggers, and quiet-hour suppression.",
       "icon": "bolt",
       "iconSvg": "plugins/notify/icon.svg",

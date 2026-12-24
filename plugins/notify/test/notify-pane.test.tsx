@@ -53,15 +53,28 @@ afterEach(async () => {
 	}
 });
 
-it("seals Pushover credentials, toggles trigger rules, and dispatches Test Notification", async () => {
-	let currentStatus: NotifyPublicStatus = {
-		pushoverConfigured: false,
-		pushoverHint: null,
+it("renders NotifySidePane strictly as a read-only notification viewer with zero configuration forms", async () => {
+	const status: NotifyPublicStatus = {
+		pushoverConfigured: true,
+		pushoverHint: "user ••••4321",
 		webhookConfigured: false,
 		webhookHostHint: null,
+		stripMarkdown: true,
 		triggers: { onFailed: true, onNeedsYou: true, onCompleted: false },
 		quietHours: { enabled: false, start: "23:00", end: "07:00", timezone: "UTC" },
-		recentDeliveries: [],
+		recentDeliveries: [
+			{
+				id: uuidv7(),
+				trigger: "failed",
+				priority: "high",
+				title: "Session failed (01a2a27a)",
+				message: "Build check exited with code 1.",
+				channels: ["pushover"],
+				status: "sent",
+				error: null,
+				timestampMs: Date.parse("2026-12-24T08:15:00Z"),
+			},
+		],
 	};
 
 	page = await pageStandIns(
@@ -82,6 +95,88 @@ it("seals Pushover credentials, toggles trigger rules, and dispatches Test Notif
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
+									status: async () => status,
+									configure: async () => {
+										throw new Error("viewer pane must never call configure");
+									},
+									sendTest: async () => {
+										throw new Error("viewer pane must never call sendTest");
+									},
+								};
+							},
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+			],
+			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<StandaloneNotifyPane />);
+
+	await waitFor(() => {
+		assert.equal(
+			document.querySelector("[data-notify-viewer-summary]")?.textContent,
+			"1 notification · 1 channel active",
+		);
+		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Session failed/);
+		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /Build check exited/);
+	});
+
+	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.
+	const paneRoot = document.querySelector('[data-notify-pane="ready"]')!;
+	assert.equal(paneRoot.querySelectorAll("form").length, 0);
+	assert.equal(paneRoot.querySelectorAll("input").length, 0);
+	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
+	assert.equal(paneRoot.querySelector("[data-notify-test]"), null);
+	assert.ok(paneRoot.querySelector("[data-notify-open-settings] button") !== null);
+	assert.ok(paneRoot.querySelector("[data-notify-refresh] button") !== null);
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("configures Pushover, Markdown stripping, quiet hours, and Test Notification inside Your preferences -> Notify", async () => {
+	let currentStatus: NotifyPublicStatus = {
+		pushoverConfigured: false,
+		pushoverHint: null,
+		webhookConfigured: false,
+		webhookHostHint: null,
+		stripMarkdown: false,
+		triggers: { onFailed: true, onNeedsYou: true, onCompleted: false },
+		quietHours: { enabled: false, start: "23:00", end: "07:00", timezone: "UTC" },
+		recentDeliveries: [],
+	};
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+			},
+			preferences: [[NotifyPanePreference, true]],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							NotifyAdmin,
+							(_params, _principal, _admitted, self) => {
+								const rev = self.writable(1);
+								return {
+									revision: self.derive([rev], ([r]) => r),
 									status: async () => currentStatus,
 									configure: async (input) => {
 										if (input.pushover) {
@@ -91,8 +186,14 @@ it("seals Pushover credentials, toggles trigger rules, and dispatches Test Notif
 												pushoverHint: `user ••••${input.pushover.userKey.slice(-4)}`,
 											};
 										}
+										if (input.stripMarkdown !== undefined) {
+											currentStatus = { ...currentStatus, stripMarkdown: input.stripMarkdown };
+										}
 										if (input.triggers) {
 											currentStatus = { ...currentStatus, triggers: input.triggers };
+										}
+										if (input.quietHours) {
+											currentStatus = { ...currentStatus, quietHours: input.quietHours };
 										}
 										return currentStatus;
 									},
@@ -133,15 +234,18 @@ it("seals Pushover credentials, toggles trigger rules, and dispatches Test Notif
 				"coding",
 			],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
-			address: "/",
+			address: "/?modal=pi.chrome.me/notify",
 		},
 		context,
 	);
-	page.render(<StandaloneNotifyPane />);
+	page.render(<PreferencesProbe />);
 
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "0 channels sealed");
 	});
+
+	// Preferences contains settings only, not the Recent deliveries viewer list.
+	assert.equal(document.querySelector("[data-notify-deliveries]"), null);
 
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-token"]')!, {
 		target: { value: "azGDORePK8gMaC0Q" },
@@ -156,16 +260,34 @@ it("seals Pushover credentials, toggles trigger rules, and dispatches Test Notif
 		assert.equal(document.querySelector("[data-notify-pushover-hint]")?.textContent, "user ••••4321");
 	});
 
-	// Click `Send test notification` and verify delivery log updates.
+	// Toggle Strip Markdown from notifications.
+	const stripCheckbox = document.querySelector<HTMLElement>(
+		'[data-notify-strip-markdown][role="checkbox"], [data-notify-strip-markdown] [role="checkbox"]',
+	)!;
+	await page.user.click(stripCheckbox);
+	await waitFor(() => {
+		assert.equal(currentStatus.stripMarkdown, true);
+	});
+
+	// Edit quiet hours window and save.
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="quiet-start"]')!, {
+		target: { value: "22:30" },
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-quiet] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.quietHours.start, "22:30");
+	});
+
+	// Send test notification and confirm inline feedback.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-test] button")!);
 	await waitFor(() => {
-		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /sent/);
+		assert.match(document.querySelector("[data-notify-test-result]")?.textContent ?? "", /Test notification sent/);
 	});
 
 	assert.deepEqual(page.errors, []);
 });
 
-it("displays owner-only refusal cleanly and toggles NotifyPanePreference", async () => {
+it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePreference", async () => {
 	page = await pageStandIns(
 		{
 			tree: {
@@ -206,7 +328,7 @@ it("displays owner-only refusal cleanly and toggles NotifyPanePreference", async
 	page.render(<PreferencesProbe />);
 
 	await waitFor(() => {
-		assert.ok(document.querySelector('[data-notify-pane="unavailable"]') !== null);
+		assert.ok(document.querySelector('[data-notify-settings-panel="unavailable"]') !== null);
 		assert.equal(document.querySelector("[data-notify-opens]")?.getAttribute("data-notify-opens"), "menu");
 	});
 

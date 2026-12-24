@@ -1,17 +1,31 @@
-// Server facet for `rcarmo.notify`: seals Pushover and HTTPS webhook/Web Push credentials exclusively
-// via `pi.secrets` (`Secrets.seal`/`Secrets.unseal`), serves owner-only `NotifyAdmin`, and serves
-// worker-scoped `NotifyWorkerGateway` for `rcarmo__notify__push__send` and session transitions.
+// Server facet for `rcarmo.notify`: contributes non-secret preferences into `pi.preferences`,
+// seals Pushover and HTTPS webhook/Web Push credentials exclusively via `pi.secrets` (`Secrets.seal`/`Secrets.unseal`),
+// serves owner-only `NotifyAdmin` (backing `Your preferences -> Notify` and the read-only `Notify` viewer pane),
+// and serves worker-scoped `NotifyWorkerGateway` for `rcarmo__notify__push__send` and session transitions.
 
 import { join } from "node:path";
 import { allow, BACKGROUND_CONTEXT, constant, defineFacet, deny, invalid } from "@earendil-works/pi-roam/v1";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { NotifyAdmin, NotifyPanePreference, NotifyWorkerGateway } from "./contract.ts";
+import {
+	NotifyAdmin,
+	NotifyPanePreference,
+	NotifyQuietHoursPreference,
+	NotifyStripMarkdownPreference,
+	NotifyTriggersPreference,
+	NotifyWorkerGateway,
+} from "./contract.ts";
 import { NotifyStore, type SecretVaultSealAdapter } from "./dispatcher.ts";
 
 export default defineFacet((host, self) => {
-	self.contribute(Preferences, [NotifyPanePreference]);
+	self.contribute(Preferences, [
+		NotifyPanePreference,
+		NotifyStripMarkdownPreference,
+		NotifyTriggersPreference,
+		NotifyQuietHoursPreference,
+	]);
 
 	let store: NotifyStore | undefined;
 	let activeDataDir: string | undefined;
@@ -56,13 +70,81 @@ export default defineFacet((host, self) => {
 		return store;
 	};
 
-	// 1. Owner-only `NotifyAdmin` contract (configuration + Test Notification).
+	// 1. Owner-only `NotifyAdmin` contract (configuration in `Your preferences -> Notify` + viewer status).
 	host.serve(
 		NotifyAdmin,
 		(_params, _principal, _admitted, svcSelf) => {
 			const runtime = svcSelf.registry(ServerRuntime);
 			const secrets = svcSelf.get(Secrets, {});
+			const stripPref = svcSelf.get(MyPreferences, { key: NotifyStripMarkdownPreference.name });
+			const triggersPref = svcSelf.get(MyPreferences, { key: NotifyTriggersPreference.name });
+			const quietPref = svcSelf.get(MyPreferences, { key: NotifyQuietHoursPreference.name });
 			const revCell = svcSelf.writable(revision);
+
+			// Hydrate headless SQLite mirror from owner `MyPreferences` when `notify_config` is empty (e.g. after backup
+			// restore), preserve existing v0.1.x `notify_config` rows on upgrade, and propagate subsequent preference edits.
+			let seenStrip = false;
+			svcSelf.on(stripPref.current, ({ value }) => {
+				const s = ensureStore(runtime.value.dataDir, secrets);
+				const next = readPreferenceValue(NotifyStripMarkdownPreference, value);
+				const initial = !seenStrip;
+				seenStrip = true;
+				if (!s.hasConfig("strip_markdown")) {
+					if (next !== NotifyStripMarkdownPreference.default) {
+						s.setStripMarkdown(next);
+						bumpRevision();
+					}
+					return;
+				}
+				if (!initial && s.stripMarkdown() !== next) {
+					s.setStripMarkdown(next);
+					bumpRevision();
+				}
+			});
+			let seenTriggers = false;
+			svcSelf.on(triggersPref.current, ({ value }) => {
+				const s = ensureStore(runtime.value.dataDir, secrets);
+				const next = readPreferenceValue(NotifyTriggersPreference, value);
+				const initial = !seenTriggers;
+				seenTriggers = true;
+				if (!s.hasConfig("triggers")) {
+					if (JSON.stringify(next) !== JSON.stringify(NotifyTriggersPreference.default)) {
+						s.setTriggers(next);
+						bumpRevision();
+					}
+					return;
+				}
+				if (!initial && JSON.stringify(s.triggers()) !== JSON.stringify(next)) {
+					s.setTriggers(next);
+					bumpRevision();
+				}
+			});
+			let seenQuiet = false;
+			svcSelf.on(quietPref.current, ({ value }) => {
+				const s = ensureStore(runtime.value.dataDir, secrets);
+				const next = readPreferenceValue(NotifyQuietHoursPreference, value);
+				const initial = !seenQuiet;
+				seenQuiet = true;
+				if (!s.hasConfig("quiet_hours")) {
+					if (JSON.stringify(next) !== JSON.stringify(NotifyQuietHoursPreference.default)) {
+						try {
+							s.setQuietHours(next);
+							bumpRevision();
+						} catch {
+							// Ignore invalid persisted value.
+						}
+					}
+					return;
+				}
+				if (!initial && JSON.stringify(s.quietHours()) !== JSON.stringify(next)) {
+					try {
+						s.setQuietHours(next);
+						bumpRevision();
+					} catch {
+						// Ignore invalid persisted value and preserve current usable state.
+					}
+				}
+			});
 
 			svcSelf.onLive(async (ctx) => {
 				const listener = (nextRev: number) => revCell.set(nextRev);
@@ -83,7 +165,7 @@ export default defineFacet((host, self) => {
 			return {
 				revision: svcSelf.derive([revCell], ([r]) => r),
 				status: async () => ensureStore(runtime.value.dataDir, secrets).status(),
-				configure: async (input) => {
+				configure: async (input, ctx) => {
 					const s = ensureStore(runtime.value.dataDir, secrets);
 					try {
 						if (input.pushover !== undefined) {
@@ -92,11 +174,23 @@ export default defineFacet((host, self) => {
 						if (input.webhook !== undefined) {
 							await s.setWebhookSecret(input.webhook);
 						}
+						if (input.stripMarkdown !== undefined) {
+							s.setStripMarkdown(input.stripMarkdown);
+							await stripPref
+								.set({ version: NotifyStripMarkdownPreference.version, value: input.stripMarkdown }, ctx)
+								.catch(() => {});
+						}
 						if (input.triggers !== undefined) {
 							s.setTriggers(input.triggers);
+							await triggersPref
+								.set({ version: NotifyTriggersPreference.version, value: input.triggers }, ctx)
+								.catch(() => {});
 						}
 						if (input.quietHours !== undefined) {
 							s.setQuietHours(input.quietHours);
+							await quietPref
+								.set({ version: NotifyQuietHoursPreference.version, value: input.quietHours }, ctx)
+								.catch(() => {});
 						}
 						bumpRevision();
 						return s.status();

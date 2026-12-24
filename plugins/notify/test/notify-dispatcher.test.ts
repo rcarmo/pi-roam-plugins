@@ -8,12 +8,55 @@ import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/pi-
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { NotifyStore, PUSHOVER_API_URL, signWebhookPayload, validateHttpsDestinationUrl } from "../dispatcher.ts";
+import {
+	NotifyStore,
+	PUSHOVER_API_URL,
+	signWebhookPayload,
+	stripNotifyMarkdown,
+	validateHttpsDestinationUrl,
+} from "../dispatcher.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const fakeVaultId = ids.thing("vault") as ThingId;
 
-it("seals secrets without plaintext leakage, enforces HTTPS URL bounds, suppresses quiet hours, and delivers Pushover + HMAC webhooks", async () => {
+it("strips CommonMark and GFM syntax into clean plain text while preserving snake_case and code spans", () => {
+	const md = [
+		"### **Deploy failed** in `prod_us_east` ###",
+		"",
+		'> Check [CI logs](https://ci.example.com/run/42 "Run 42") and ~~old_job~~ _now_.',
+		"- [x] Verified `a * b < c`",
+		"1. Re-run build<br>immediately",
+		"",
+		"| Service | Status |",
+		"| --- | :---: |",
+		"| api_gw | **down** |",
+		"",
+		"```sh",
+		"bun run check && echo *literal*",
+		"```",
+	].join("\n");
+
+	assert.equal(
+		stripNotifyMarkdown(md),
+		[
+			"Deploy failed in prod_us_east",
+			"",
+			"Check CI logs and old_job now.",
+			"Verified a * b < c",
+			"Re-run build",
+			"immediately",
+			"",
+			"Service · Status",
+			"api_gw · down",
+			"",
+			"bun run check && echo *literal*",
+		].join("\n"),
+	);
+	assert.equal(stripNotifyMarkdown("[](https://status.example.com)"), "https://status.example.com");
+	assert.equal(stripNotifyMarkdown("![Build badge](https://img.example.com/b.svg)"), "Build badge");
+});
+
+it("seals secrets without plaintext leakage, strips Markdown when enabled, suppresses quiet hours, and delivers Pushover + HMAC webhooks", async () => {
 	// URL destination bounds
 	assert.throws(() => validateHttpsDestinationUrl("http://notify.example.com/hook"), /must use https:/);
 	assert.throws(() => validateHttpsDestinationUrl("https://localhost:8443/hook"), /restricted by policy/);
@@ -53,6 +96,7 @@ it("seals secrets without plaintext leakage, enforces HTTPS URL bounds, suppress
 		const rawPush = store.rawSealedJsonFor("pushover") ?? "";
 		assert.equal(rawPush.includes("SUPER_SECRET"), false);
 		assert.equal(store.status().pushoverHint, "user ••••9876");
+		assert.equal(store.status().stripMarkdown, false);
 
 		// Configure quiet hours 23:00–07:00 UTC: normal alert at 23:30 UTC is suppressed, high-priority delivers!
 		store.setQuietHours({ enabled: true, start: "23:00", end: "07:00", timezone: "UTC" });
@@ -68,17 +112,29 @@ it("seals secrets without plaintext leakage, enforces HTTPS URL bounds, suppress
 		assert.equal(suppressed.status, "suppressed_quiet_hours");
 		assert.equal(calls.length, 0);
 
+		// Enable Markdown stripping and verify both Pushover and signed webhook payloads receive stripped plain text.
+		store.setStripMarkdown(true);
+		assert.equal(store.status().stripMarkdown, true);
+
 		const urgent = await store.dispatch({
 			trigger: "failed",
-			title: "Build failed",
-			message: "Check CI logs",
+			title: "## **Build failed**",
+			message: "Check [CI logs](https://ci.example.com) for `api_service`.",
 			priority: "high",
 			nowMs: lateMs,
 		});
 		assert.equal(urgent.status, "sent");
+		assert.equal(urgent.title, "Build failed");
+		assert.equal(urgent.message, "Check CI logs for api_service.");
 		assert.deepEqual(urgent.channels, ["pushover", "webhook"]);
 		assert.equal(calls.length, 2);
 		assert.equal(calls[0]!.url, PUSHOVER_API_URL);
+		const pushParams = new URLSearchParams(calls[0]!.body);
+		assert.equal(pushParams.get("title"), "Build failed");
+		assert.equal(pushParams.get("message"), "Check CI logs for api_service.");
+		const webhookBody = JSON.parse(calls[1]!.body) as { title: string; message: string };
+		assert.equal(webhookBody.title, "Build failed");
+		assert.equal(webhookBody.message, "Check CI logs for api_service.");
 		assert.equal(calls[1]!.headers["x-notify-signature"], signWebhookPayload(calls[1]!.body, "WEBHOOK_HMAC_SECRET"));
 	} finally {
 		store.close();
@@ -107,7 +163,11 @@ it("executes rcarmo__notify__push__send end-to-end from an isolated session work
 									priority: "normal"
 								});
 								await tools.rcarmo__notify__pane__open({});
-								return { pushoverConfigured: st.pushoverConfigured, deliveryStatus: sent.delivery.status };
+								return {
+									pushoverConfigured: st.pushoverConfigured,
+									stripMarkdown: st.stripMarkdown,
+									deliveryStatus: sent.delivery.status
+								};
 							`,
 						}),
 						{ stopReason: "toolUse" },
@@ -121,6 +181,7 @@ it("executes rcarmo__notify__push__send end-to-end from an isolated session work
 			const turn = await harness.ask("Send operator nudge", context);
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"pushoverConfigured\\":false/);
+			assert.match(toolOutput, /\\"stripMarkdown\\":false/);
 			assert.match(toolOutput, /\\"deliveryStatus\\":\\"skipped_unconfigured\\"/);
 		} finally {
 			await harness.close(context);

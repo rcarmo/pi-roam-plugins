@@ -1,5 +1,5 @@
 // Shared wire schemas, preferences, and owner/worker remote contracts for `rcarmo.notify`.
-// Plaintext credentials never cross worker or read responses: secrets are sealed exclusively via `pi.secrets`.
+// Plaintext credentials never cross worker, preference, or read responses: secrets are sealed exclusively via `pi.secrets`.
 
 import {
 	arr,
@@ -24,6 +24,7 @@ export {
 	isQuietNow,
 	parseNotifyClockMinutes,
 	shouldSuppressAlert,
+	stripNotifyMarkdown,
 	validateHttpsDestinationUrl,
 } from "./policy.ts";
 
@@ -49,6 +50,12 @@ export const NotifyTriggersConfigSchema = obj({
 });
 export type NotifyTriggersConfig = Static<typeof NotifyTriggersConfigSchema>;
 
+export const DEFAULT_NOTIFY_TRIGGERS: NotifyTriggersConfig = {
+	onFailed: true,
+	onNeedsYou: true,
+	onCompleted: false,
+};
+
 export const NotifyQuietHoursSchema = obj({
 	enabled: bool(),
 	start: str({ min: 4, max: 5 }),
@@ -56,6 +63,13 @@ export const NotifyQuietHoursSchema = obj({
 	timezone: str({ min: 1, max: 120 }),
 });
 export type NotifyQuietHours = Static<typeof NotifyQuietHoursSchema>;
+
+export const DEFAULT_NOTIFY_QUIET_HOURS: NotifyQuietHours = {
+	enabled: false,
+	start: "23:00",
+	end: "07:00",
+	timezone: "UTC",
+};
 
 export const NotifyDeliveryRecordSchema = obj({
 	id: str(),
@@ -75,6 +89,7 @@ export const NotifyPublicStatusSchema = obj({
 	pushoverHint: union([str(), nul()]),
 	webhookConfigured: bool(),
 	webhookHostHint: union([str(), nul()]),
+	stripMarkdown: bool(),
 	triggers: NotifyTriggersConfigSchema,
 	quietHours: NotifyQuietHoursSchema,
 	recentDeliveries: arr(NotifyDeliveryRecordSchema),
@@ -102,19 +117,41 @@ export const ConfigureNotifyInputSchema = obj({
 			nul(),
 		]),
 	),
+	stripMarkdown: opt(bool()),
 	triggers: opt(NotifyTriggersConfigSchema),
 	quietHours: opt(NotifyQuietHoursSchema),
 });
 export type ConfigureNotifyInput = Static<typeof ConfigureNotifyInputSchema>;
 
-/** Personal preference toggling whether Notify appears in session `+` menus and `Cmd+K`. */
+/** Personal preference toggling whether the Notify viewer appears in session `+` menus and `Cmd+K`. */
 export const NotifyPanePreference = notifyPlugin.preference<boolean>("pane", {
 	version: 1,
 	schema: bool(),
 	default: true,
 });
 
-/** Owner-only server administration contract (`pi.secrets`-sealed credentials + Test Notification). */
+/** Personal preference toggling whether Markdown formatting is stripped into plain text before dispatching alerts. */
+export const NotifyStripMarkdownPreference = notifyPlugin.preference<boolean>("strip-markdown", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+/** Personal preference storing per-transition automatic alert triggers. */
+export const NotifyTriggersPreference = notifyPlugin.preference<NotifyTriggersConfig>("triggers", {
+	version: 1,
+	schema: NotifyTriggersConfigSchema,
+	default: DEFAULT_NOTIFY_TRIGGERS,
+});
+
+/** Personal preference storing quiet-hour suppression rules. */
+export const NotifyQuietHoursPreference = notifyPlugin.preference<NotifyQuietHours>("quiet-hours", {
+	version: 1,
+	schema: NotifyQuietHoursSchema,
+	default: DEFAULT_NOTIFY_QUIET_HOURS,
+});
+
+/** Owner-only server contract backing `Your preferences -> Notify` (`pi.secrets` sealing + Test Notification) and the read-only `Notify` viewer pane. */
 export const NotifyAdmin = notifyPlugin.remote("admin", {
 	version: 1,
 	params: {},

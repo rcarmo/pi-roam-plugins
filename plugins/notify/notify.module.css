@@ -1,5 +1,5 @@
 /*
- * Theme-native Elanor styles for `rcarmo.notify` (`~side/rcarmo.notify.pane` & preferences).
+ * Theme-native Elanor styles for `rcarmo.notify` (`~side/rcarmo.notify.pane` viewer & `Your preferences -> Notify`).
  * Pure `--semantic-*` tokens and `color-mix(in oklch, ...)` — zero hardcoded `#hex` or `rgb(...)`.
  */
 
@@ -9,6 +9,13 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.settingsWrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
 	min-inline-size: 0;
 }
 
@@ -69,11 +76,16 @@
 		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
 }
 
+.section:last-child {
+	border-block-end: none;
+}
+
 .sectionHeading {
 	margin: 0;
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
@@ -119,6 +131,13 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+.testResult {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 12px;
+}
+
 .list {
 	list-style: none;
 	margin: 0;
@@ -130,8 +149,8 @@
 .deliveryRow {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	padding-block: 6px;
+	gap: 3px;
+	padding-block: 8px;
 	border-block-end: var(--semantic-dimension-border-width-default) solid
 		color-mix(in oklch, var(--semantic-color-border-secondary) 44%, transparent);
 	font: var(--semantic-typography-ui-secondary);
@@ -144,9 +163,37 @@
 
 .deliveryHead {
 	display: flex;
+	align-items: baseline;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
 	font-variant-numeric: tabular-nums;
+}
+
+.deliveryTitle {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected, 500);
+}
+
+.deliveryMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.deliveryMessage {
+	color: var(--semantic-color-text-primary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.deliveryError {
+	color: var(--semantic-color-text-negative);
+	font-size: 11.5px;
+	overflow-wrap: anywhere;
 }
 
 .statusOk {
@@ -159,6 +206,12 @@
 
 .statusErr {
 	color: var(--semantic-color-text-negative);
+}
+
+.emptyBox {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
 }
 
 .empty {

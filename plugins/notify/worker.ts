@@ -60,7 +60,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const statusTool = defineTool({
 			name: "rcarmo__notify__status",
 			description:
-				"Read configured notification channels (boolean flags & masked hints), trigger rules, quiet hours, and recent deliveries.",
+				"Read configured notification channels (boolean flags & masked hints), trigger rules, Markdown stripping, quiet hours, and recent deliveries.",
 			parameters: obj({}),
 			structuredOutputSchema: NotifyPublicStatusSchema,
 			replay: "safe",
@@ -70,7 +70,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const openPaneTool = defineTool({
 			name: "rcarmo__notify__pane__open",
-			description: "Open the Notify side-pane beside the conversation for everyone viewing this session.",
+			description:
+				"Open the Notify viewer side-pane beside the conversation to inspect recent notification deliveries.",
 			parameters: obj({}),
 			structuredOutputSchema: obj({ opened: lit(true) }),
 			replay: "safe",
