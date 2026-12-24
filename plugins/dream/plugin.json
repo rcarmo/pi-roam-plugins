@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.dream",
+	"version": "0.1.0",
+	"title": "Dream",
+	"description": "Nightly 4-phase memory consolidation, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.",
+	"icon": "neurology",
+	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.preferences", "pi.sessions", "pi.transcript"],
+	"default": "off"
+}
