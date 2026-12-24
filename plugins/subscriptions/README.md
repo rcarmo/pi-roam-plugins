@@ -2,6 +2,18 @@
 
 Provider subscription window, pacing, and prepaid credit meters for Pi Roam, with a frameless bottom sidebar pane, a permanent footer gauge with a rich popover, and a splittable session pane.
 
+## Screenshots
+
+These examples use fictional providers, original logos, and sample usage and billing data.
+
+**Session pane.** Open **Subscriptions** from the session’s **+** menu to see what you’ve used, when each window resets, and whether you’re on pace. In this example, Kiteforge AI is ahead of pace in the five-hour window but behind pace for the week.
+
+[![Light-mode Subscriptions pane. Kiteforge AI has used 64% of its five-hour allowance and 27% of its weekly allowance. Mint Lantern has $48.60 in available credit.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/subscriptions-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/subscriptions-pane.png)
+
+**Sidebar and footer gauge.** Open the ring beside **Inbox** for a quick look at the current allowance and any prepaid balance.
+
+[![Dark-mode sidebar with the footer gauge expanded beside Inbox. The popover shows 36% of Kiteforge AI’s current allowance left and $48.60 in Mint Lantern credit.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/subscriptions-footer.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/subscriptions-footer.png)
+
 ## Features
 
 - **Matches Pi Roam model providers**: Discovers configured `ModelProvider` Things across Global and workspaces (using native Pi Roam `ProviderMark` icons) for **GitHub Copilot**, **Anthropic**, **OpenAI** (ChatGPT OAuth), **OpenAI Codex**, **OpenCode Go**, **Radius** (both Global Radius accounts and custom gateways), **xAI**, **OpenRouter**, **DeepSeek**, **Moonshot AI**, and **Moonshot AI CN**.
