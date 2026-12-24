@@ -7,8 +7,8 @@
       "pluginName": "rcarmo.dream",
       "packageName": "@rcarmo/pi-roam-plugin-dream",
       "title": "Dream",
-      "version": "0.1.0",
-      "description": "Nightly 4-phase memory consolidation, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.",
+      "version": "0.2.0",
+      "description": "Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.",
       "icon": "neurology",
       "iconSvg": "plugins/dream/icon.svg",
       "default": "off",
@@ -23,6 +23,7 @@
         "pi.commands",
         "pi.harness",
         "pi.preferences",
+        "pi.providers",
         "pi.sessions",
         "pi.transcript"
       ],
@@ -32,7 +33,8 @@
         "fts5",
         "journal",
         "memory",
-        "notes"
+        "notes",
+        "summarizer"
       ],
       "compatibleVersions": "^1.10.0",
       "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/dream/",

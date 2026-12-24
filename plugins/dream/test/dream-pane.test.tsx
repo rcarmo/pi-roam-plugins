@@ -7,7 +7,14 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { DreamPanePreference, DreamService, type DreamStatus } from "../contract.ts";
+import {
+	DEFAULT_DREAM_PROMPT,
+	DEFAULT_DREAM_SYNTHESIZER,
+	DreamPanePreference,
+	DreamService,
+	type DreamStatus,
+	EMPTY_DREAM_MODEL_USAGE,
+} from "../contract.ts";
 import { dreamPaneRoute } from "../contract.web.ts";
 import dreamWeb, { DreamIcon, DreamSidePane } from "../web.tsx";
 
@@ -15,6 +22,19 @@ const pi = ids.workspace("pi");
 const testSession = ids.session("dream-demo");
 const EMPTY_PIECE: readonly string[] = [];
 const NOOP = () => {};
+
+const BUILT_INS = [
+	"things",
+	"chrome",
+	"commands",
+	"preferences",
+	"providers",
+	"sessions",
+	"transcript",
+	"mentions",
+	"layout",
+	"coding",
+] as const;
 
 function StandaloneDreamPane() {
 	const route = useHostedRoute(dreamPaneRoute, EMPTY_PIECE, NOOP);
@@ -53,17 +73,36 @@ afterEach(async () => {
 	}
 });
 
-it("renders FTS5 coverage, searches revision-cited chunks, and triggers Dream consolidation", async () => {
-	let currentStatus: DreamStatus = {
+it("renders DreamSidePane as a pure search & recall viewer with compact Markdown/Plaintext toggle", async () => {
+	const currentStatus: DreamStatus = {
+		piWorkspace: pi,
 		notesDir: "/data/dream/notes",
 		autoDreamEnabled: true,
 		autoDreamCron: "0 3 * * *",
+		synthesizer: DEFAULT_DREAM_SYNTHESIZER,
+		synthesizerUsage: { ...EMPTY_DREAM_MODEL_USAGE, calls: 1, totalTokens: 88 },
 		filesIndexed: 3,
 		chunksIndexed: 14,
 		pendingSignals: 2,
 		lastIndexedAtMs: Date.now(),
-		lastDreamAtMs: null,
-		recentRuns: [],
+		lastDreamAtMs: Date.now(),
+		recentRuns: [
+			{
+				runId: uuidv7(),
+				trigger: "scheduled",
+				daysWindow: 1,
+				status: "consolidated",
+				signalsProcessed: 2,
+				filesIndexed: 3,
+				chunksIndexed: 14,
+				journalPath: "daily/2026-12-24.md",
+				startedAtMs: Date.now(),
+				finishedAtMs: Date.now(),
+				error: null,
+				synthesized: true,
+				dreamTokens: 88,
+			},
+		],
 	};
 
 	page = await pageStandIns(
@@ -85,16 +124,12 @@ it("renders FTS5 coverage, searches revision-cited chunks, and triggers Dream co
 								return {
 									revision: self.derive([rev], ([r]) => r),
 									status: async () => currentStatus,
-									configure: async (opts) => {
-										currentStatus = {
-											...currentStatus,
-											...(opts.autoDreamEnabled !== undefined
-												? { autoDreamEnabled: opts.autoDreamEnabled }
-												: {}),
-										};
-										return currentStatus;
+									configure: async () => {
+										throw new Error("viewer pane must never call configure");
 									},
-									rebuildIndex: async () => currentStatus,
+									rebuildIndex: async () => {
+										throw new Error("viewer pane must never call rebuildIndex");
+									},
 									queryNotes: async ({ query }) => ({
 										results: [
 											{
@@ -103,10 +138,119 @@ it("renders FTS5 coverage, searches revision-cited chunks, and triggers Dream co
 												path: "daily/2026-12-24.md",
 												startLine: 1,
 												endLine: 4,
-												text: `Matched note for ${query}`,
+												text: `## Raft Quorum\n\nMatched **${query}** note.`,
 											},
 										],
 									}),
+									getNoteChunk: async () => {
+										throw new Error("unused");
+									},
+									recordSignal: async () => ({ recorded: true as const }),
+									runDream: async () => {
+										throw new Error("viewer pane must never call runDream");
+									},
+								};
+							},
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [...BUILT_INS],
+			facets: [{ name: "rcarmo.dream", facet: dreamWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<StandaloneDreamPane />);
+
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-dream-coverage]")?.textContent, "3 files · 14 chunks");
+		assert.match(document.querySelector("[data-dream-runs]")?.textContent ?? "", /synthesized \(88 tok\)/);
+	});
+
+	// Viewer has zero checkboxes, zero rebuild/consolidate buttons, and only the search input.
+	const paneRoot = document.querySelector('[data-dream-pane="ready"]')!;
+	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
+	assert.equal(paneRoot.querySelector("[data-dream-rebuild]"), null);
+	assert.equal(paneRoot.querySelector("[data-dream-run]"), null);
+	assert.ok(paneRoot.querySelector("[data-dream-open-settings] button") !== null);
+
+	// Search notes and verify compact Markdown rendering with downsized heading (`h4` for `## Raft Quorum`).
+	fireEvent.change(document.querySelector<HTMLInputElement>("[data-dream-search-input]")!, {
+		target: { value: "failover" },
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-search-submit] button")!);
+	await waitFor(() => {
+		const results = document.querySelector("[data-dream-results]");
+		assert.ok(results !== null);
+		assert.match(results.textContent ?? "", /daily\/2026-12-24\.md:L1–L4/);
+	});
+
+	const mdHeading = document.querySelector<HTMLElement>('[data-dream-body="markdown"] [data-dream-md-heading="2"]');
+	assert.ok(mdHeading !== null);
+	assert.equal(mdHeading.tagName.toLowerCase(), "h4");
+	assert.equal(mdHeading.textContent, "Raft Quorum");
+
+	// Switch small header toggle to Plaintext and confirm raw Markdown syntax renders verbatim.
+	await page.user.click(document.querySelector<HTMLButtonElement>('[data-dream-format="plain"]')!);
+	await waitFor(() => {
+		const plain = document.querySelector<HTMLElement>('[data-dream-body="plain"]');
+		assert.ok(plain !== null);
+		assert.match(plain.textContent ?? "", /## Raft Quorum/);
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("configures Dream synthesis (default off + prompt editor), schedule, rebuild, and manual consolidation in Preferences", async () => {
+	let currentStatus: DreamStatus = {
+		piWorkspace: pi,
+		notesDir: "/data/dream/notes",
+		autoDreamEnabled: true,
+		autoDreamCron: "0 3 * * *",
+		synthesizer: DEFAULT_DREAM_SYNTHESIZER,
+		synthesizerUsage: EMPTY_DREAM_MODEL_USAGE,
+		filesIndexed: 3,
+		chunksIndexed: 14,
+		pendingSignals: 2,
+		lastIndexedAtMs: Date.now(),
+		lastDreamAtMs: null,
+		recentRuns: [],
+	};
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+			},
+			preferences: [[DreamPanePreference, true]],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							DreamService,
+							(_params, _principal, _admitted, self) => {
+								const rev = self.writable(1);
+								return {
+									revision: self.derive([rev], ([r]) => r),
+									status: async () => currentStatus,
+									configure: async (opts) => {
+										currentStatus = {
+											...currentStatus,
+											...(opts.notesDir ? { notesDir: opts.notesDir } : {}),
+											...(opts.autoDreamEnabled !== undefined
+												? { autoDreamEnabled: opts.autoDreamEnabled }
+												: {}),
+											...(opts.autoDreamCron ? { autoDreamCron: opts.autoDreamCron } : {}),
+											...(opts.synthesizer ? { synthesizer: opts.synthesizer } : {}),
+										};
+										return currentStatus;
+									},
+									rebuildIndex: async () => currentStatus,
+									queryNotes: async () => ({ results: [] }),
 									getNoteChunk: async () => {
 										throw new Error("unused");
 									},
@@ -141,45 +285,56 @@ it("renders FTS5 coverage, searches revision-cited chunks, and triggers Dream co
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.dream", facet: dreamWeb }],
-			address: "/",
+			address: "/?modal=pi.chrome.me/dream",
 		},
 		context,
 	);
-	page.render(<StandaloneDreamPane />);
+	page.render(<PreferencesProbe />);
 
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-dream-coverage]")?.textContent, "3 files · 14 chunks");
+		assert.equal(document.querySelector("[data-dream-summary]")?.textContent, "3 files · 14 chunks · 2 pending");
+		assert.equal(document.querySelector("[data-dream-model-usage]")?.textContent, "0 tokens");
 	});
 
-	// Search notes and inspect citation line range + revision hash.
-	fireEvent.change(document.querySelector<HTMLInputElement>("[data-dream-search-input]")!, {
-		target: { value: "failover" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-search-submit] button")!);
+	// Synthesizer defaults to OFF and exposes the editable default consolidation prompt + ModelPicker.
+	const synthCheckbox = document.querySelector<HTMLElement>(
+		'[data-dream-synthesizer-enabled][role="checkbox"], [data-dream-synthesizer-enabled] [role="checkbox"]',
+	)!;
+	assert.equal(synthCheckbox.getAttribute("aria-checked"), "false");
+	const promptInput = document.querySelector<HTMLTextAreaElement>('[data-dream-input="dream-prompt"]')!;
+	assert.equal(promptInput.value, DEFAULT_DREAM_PROMPT);
+
+	await page.user.click(synthCheckbox);
 	await waitFor(() => {
-		const results = document.querySelector("[data-dream-results]");
-		assert.ok(results !== null);
-		assert.match(results.textContent ?? "", /daily\/2026-12-24\.md:L1–L4/);
-		assert.match(results.textContent ?? "", /Matched note for failover/);
+		assert.equal(currentStatus.synthesizer.enabled, true);
 	});
 
-	// Trigger manual Dream consolidation.
+	fireEvent.change(promptInput, { target: { value: "Group bullets by subsystem." } });
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-save-prompt] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.synthesizer.prompt, "Group bullets by subsystem.");
+	});
+
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-reset-prompt] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.synthesizer.prompt, DEFAULT_DREAM_PROMPT);
+	});
+
+	// Edit cron schedule, trigger Consolidate now, and verify feedback.
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-dream-input="auto-cron"]')!, {
+		target: { value: "30 2 * * *" },
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-save-config] button")!);
+	await waitFor(() => {
+		assert.equal(currentStatus.autoDreamCron, "30 2 * * *");
+	});
+
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-run] button")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-dream-coverage]")?.textContent, "4 files · 18 chunks");
-		assert.match(document.querySelector("[data-dream-runs]")?.textContent ?? "", /consolidated/);
+		assert.equal(document.querySelector("[data-dream-summary]")?.textContent, "4 files · 18 chunks · 0 pending");
+		assert.match(document.querySelector("[data-dream-action-result]")?.textContent ?? "", /Consolidated 2 signals/);
 	});
 
 	assert.deepEqual(page.errors, []);
@@ -207,17 +362,7 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.dream", facet: dreamWeb }],
 			address: "/?modal=pi.chrome.me/dream",
 		},
@@ -232,6 +377,7 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-dream-pane="unavailable"]') !== null);
+		assert.ok(document.querySelector('[data-dream-settings-panel="unavailable"]') !== null);
 		assert.equal(document.querySelector("[data-dream-opens]")?.getAttribute("data-dream-opens"), "menu");
 	});
 
