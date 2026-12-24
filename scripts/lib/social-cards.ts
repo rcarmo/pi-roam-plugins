@@ -28,6 +28,7 @@ const TEXT_X = 464;
 // Leave breathing room before the right end of the footer rule.
 const TEXT_WIDTH = 680;
 const DESC_SIZE = 33;
+const DESC_FONT = "sans";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const RASTER_FONTS = ["NiphraSerif", "NiphraSans-latin", "NiphraMono-latin"];
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -98,7 +99,10 @@ function layout(card: SocialCard, options: ResvgRenderOptions) {
 			width(card.title, titleSize, options) <= TEXT_WIDTH
 				? card.title
 				: ellipsize(card.title, (text) => width(text, titleSize, options) <= TEXT_WIDTH),
-		lines: wrapSocialDescription(card.description, (text) => width(text, DESC_SIZE, options) <= TEXT_WIDTH),
+		lines: wrapSocialDescription(
+			card.description,
+			(text) => width(text, DESC_SIZE, options, DESC_FONT) <= TEXT_WIDTH,
+		),
 		identifier:
 			width(card.identifier, 23, options, "mono") <= TEXT_WIDTH
 				? card.identifier
@@ -133,7 +137,7 @@ function svg(card: SocialCard, placed: ReturnType<typeof layout>, scheme: Scheme
 			`id="og-headline" fill="${colours.fg}" font-weight="400"`,
 		),
 		...placed.lines.map((line, i) =>
-			textSvg(line, "serif", DESC_SIZE, TEXT_X, 334 + i * 41, `id="og-line-${i}" fill="${colours.muted}"`),
+			textSvg(line, DESC_FONT, DESC_SIZE, TEXT_X, 334 + i * 41, `id="og-line-${i}" fill="${colours.muted}"`),
 		),
 		textSvg(placed.identifier, "mono", 23, TEXT_X, 521, `id="og-identifier" fill="${colours.muted}"`),
 	].join("\n  ");

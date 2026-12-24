@@ -72,6 +72,14 @@ describe("static catalog site layout & copy hygiene", () => {
 			expect(css).toContain(`--font-${token}: "Niphra ${family}"`);
 			expect(css).toContain(`font-family: 'Niphra ${family}'`);
 		}
+		for (const rule of [
+			/body\s*\{[^}]*font-family: var\(--font-sans\)/,
+			/\.card-desc\s*\{[^}]*font-family: var\(--font-sans\)/,
+			/\.hero h1\s*\{[^}]*font-family: var\(--font-serif\)/,
+			/\.prose h6\s*\{[^}]*font-family: var\(--font-serif\)/,
+		]) {
+			expect(css).toMatch(rule);
+		}
 		const urls = [...css.matchAll(/url\('\.(\/fonts\/niphra-[^']+\.woff2)'\)/g)].map((match) => match[1]);
 		expect(urls.length).toBeGreaterThanOrEqual(3);
 		const fontDir = dirname(dirname(join(assets, urls[0])));

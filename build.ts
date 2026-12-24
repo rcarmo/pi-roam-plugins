@@ -221,14 +221,14 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 1.125rem;
   line-height: 1.54;
   background: var(--bg);
   color: var(--fg);
   font-kerning: normal;
   font-variant-ligatures: common-ligatures contextual;
-  font-variant-numeric: oldstyle-nums proportional-nums;
+  font-variant-numeric: lining-nums proportional-nums;
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -614,7 +614,7 @@ main {
   overflow-wrap: anywhere;
 }
 .card-desc {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 0.96rem;
   line-height: 1.44;
   color: var(--muted);
@@ -665,7 +665,7 @@ main {
   width: min(var(--col-prose), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
 }
-.prose h1, .prose h2, .prose h3, .prose h4 {
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.2;
