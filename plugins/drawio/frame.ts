@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
 import { assetMime, type ClientAssets, rasterAsset } from "./client-archive.ts";
 import { FRAME_ROUTE, MAX_DIAGRAM_PAGES, MAX_PAGE_NAME } from "./contract.ts";
+import { FRAME_IMAGE_EXPORT } from "./frame-image-export.ts";
 
 const MAX_LEASES = 256;
 const LEASE_MS = 2 * 60 * 60 * 1000;
@@ -40,6 +41,8 @@ window.ICON_SERVICE_PATH = null;
   const port = channel.port1;
   const send = port.postMessage.bind(port);
   let embeddedUi;
+  let imageInFlight = false;
+${FRAME_IMAGE_EXPORT}
   if (readOnly) {
     const setData = EditorUi.prototype.setFileData;
     EditorUi.prototype.setFileData = function () {
@@ -86,14 +89,29 @@ window.ICON_SERVICE_PATH = null;
     if (event.source !== port) event.stopImmediatePropagation();
   }, true);
   port.onmessage = function (event) {
-    if (readOnly && typeof event.data === 'string' && event.data.length <= 128) {
+    if (typeof event.data === 'string' && event.data.length <= 128) {
       let message;
       try { message = JSON.parse(event.data); } catch { /* upstream handles its own messages */ }
       if (message?.action === 'drawio-select-page') {
         const index = message.index;
-        if (Number.isInteger(index) && index >= 0 && index < (embeddedUi?.pages?.length ?? 0)) {
+        if (readOnly && Number.isInteger(index) && index >= 0 && index < (embeddedUi?.pages?.length ?? 0)) {
           embeddedUi.selectPage(embeddedUi.pages[index], true);
         }
+        return;
+      }
+      if (message?.action === 'drawio-export-image') {
+        const { id, format } = message;
+        if (!Number.isSafeInteger(id) || id < 1 || (format !== 'png' && format !== 'svg')) return;
+        const reply = { event: 'drawio-image', id, format };
+        if (!embeddedUi || imageInFlight) {
+          send(reply);
+          return;
+        }
+        imageInFlight = true;
+        void renderStandalone(embeddedUi, format).then(
+          (blob) => send({ ...reply, blob }),
+          () => send(reply)
+        ).finally(() => { imageInFlight = false; });
         return;
       }
     }

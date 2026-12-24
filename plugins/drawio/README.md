@@ -8,7 +8,13 @@ Open the file from **Files**. Use **Draw.io** for `.drawio` and `.dio`, or **SVG
 
 With **Use** on the file's machine, press **Save** above or inside Draw.io to write back to the same file. For a diagram SVG, Save regenerates the picture and embeds the updated diagram XML. Draw.io renders the current page in the SVG preview and embeds the full diagram. People with **Read** can view diagrams in the folders and uploads they can reach in Files. Their editor opens read-only. For a multi-page diagram, choose **Page** above the preview to switch pages. You can use the keyboard, and switching pages does not edit or save the file.
 
-A save checks the file's revision. If another writer has changed or removed it, the pane keeps your edits and refuses to overwrite the file. **Reload from disk** discards your edits. The check and write are separate operations, so another process can still change the file between them. The plugin does not autosave or provide Save As, separate PNG/SVG exports or cloud features.
+A save checks the file's revision. If another writer has changed or removed it, the pane keeps your edits and refuses to overwrite the file. **Reload from disk** discards your edits. The check and write are separate operations, so another process can still change the file between them. The plugin does not autosave or provide Save As or cloud features.
+
+## Export an image
+
+Choose **Export PNG** or **Export SVG** to download an image of the current page. Both exports work offline, including in read-only previews. They leave the open diagram unchanged and do not write to its machine. An exported SVG is a standalone image without the editable diagram data; **Save** on a `.drawio.svg` file still embeds the full diagram.
+
+Exports are limited to 4 MiB. PNG images are scaled down if either dimension would exceed 4,096 pixels. Remote images and fonts may not appear in the export.
 
 ## Code Mode
 

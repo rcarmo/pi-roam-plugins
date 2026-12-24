@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-drawio",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"description": "Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode.",
 	"type": "module",
 	"license": "MIT",

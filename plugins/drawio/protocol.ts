@@ -1,6 +1,13 @@
 import { checkValue, segmentsPath, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { type DiagramTarget, FRAME_ROUTE, MAX_DIAGRAM_BYTES, MAX_DIAGRAM_PAGES, MAX_PAGE_NAME } from "./contract.ts";
+import {
+	type DiagramTarget,
+	FRAME_ROUTE,
+	MAX_DIAGRAM_BYTES,
+	MAX_DIAGRAM_PAGES,
+	MAX_EXPORT_BYTES,
+	MAX_PAGE_NAME,
+} from "./contract.ts";
 
 /** ViewedFile has no workspace or machine field in Files 1.10/1.11. Its own signed download URL names both. */
 export function filesTarget(url: string, origin: string, path: string): DiagramTarget | undefined {
@@ -58,6 +65,18 @@ export function framePages(event: Record<string, unknown>): { names: string[]; a
 	if (!names.every((name): name is string => typeof name === "string" && name.length <= MAX_PAGE_NAME)) return;
 	const active = framePageIndex(event.currentPage, names.length);
 	if (active !== undefined) return { names, active };
+}
+
+export type ImageFormat = "png" | "svg";
+export type ImageRequest = { id: number; format: ImageFormat };
+
+/** An unrelated response is ignored; a correlated invalid response fails the export. */
+export function imageExportResult(data: unknown, pending: ImageRequest): Blob | null | undefined {
+	if (!data || typeof data !== "object" || !("event" in data) || data.event !== "drawio-image") return;
+	if (!("id" in data) || data.id !== pending.id || !("format" in data) || data.format !== pending.format) return;
+	const blob = "blob" in data ? data.blob : undefined;
+	const mime = pending.format === "png" ? "image/png" : "image/svg+xml";
+	return blob instanceof Blob && blob.type === mime && blob.size > 0 && blob.size <= MAX_EXPORT_BYTES ? blob : null;
 }
 
 export function svgSaveData(event: Record<string, unknown>, id: number): string | undefined {

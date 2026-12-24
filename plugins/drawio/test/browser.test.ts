@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
 	BACKGROUND_CONTEXT as ctx,
 	type FolderPath,
@@ -27,6 +28,7 @@ import {
 	targetPath,
 	testHarness,
 } from "@earendil-works/pi-roam/v1/testing";
+import { MAX_PNG_SIDE } from "../contract.ts";
 import { parseDiagram } from "../mxgraph-xml.ts";
 import { stageDrawio } from "./stage.ts";
 
@@ -44,11 +46,23 @@ const multiplePagesSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" he
 	.replaceAll("<", "&lt;")
 	.replaceAll("\n", "&#10;")}"><rect width="180" height="50"/></svg>`;
 
+async function readDownload(path: string) {
+	for (let delay = 0; delay < 10_000; delay += 100) {
+		try {
+			return await readFile(path);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+		await sleep(100);
+	}
+	throw new Error(`Chromium did not download ${path}`);
+}
+
 it(
-	"edits and saves XML and SVG offline, and navigates decoded pages as a read-only Files viewer",
+	"edits, previews and exports diagrams offline in Chromium without giving a reader write access",
 	{
 		skip: BROWSER_SKIP,
-		timeout: 90_000,
+		timeout: 105_000,
 	},
 	async (test) => {
 		const { plugin, close } = await stageDrawio();
@@ -156,6 +170,14 @@ it(
 				);
 				assert.equal(await browser.evaluate("document.querySelector('.drawio-save') === null"), true);
 				assert.equal(await browser.evaluate("document.querySelector('.drawio-navigation select') === null"), true);
+				const downloadPath = join(server.home, "browser-downloads");
+				await mkdir(downloadPath);
+				await browser.call("Browser.setDownloadBehavior", {
+					behavior: "allow",
+					browserContextId: browser.context,
+					downloadPath,
+				});
+
 				for (const [name, content] of [
 					["pages.drawio", multiplePages],
 					["pages.drawio.svg", multiplePagesSvg],
@@ -189,6 +211,29 @@ it(
 						await browser.evaluate(`document.activeElement === document.querySelector('${select}')`),
 						true,
 					);
+					if (name.endsWith(".svg")) {
+						await browser.click(".drawio-export-svg");
+						const vector = (await readDownload(join(downloadPath, "pages-export.svg"))).toString("utf8");
+						assert.match(vector, /^<svg\b/);
+						assert.match(vector, /Second page shape/);
+						assert.doesNotMatch(vector, /First page shape|\bcontent=|mxfile/);
+						await browser.click(".drawio-export-png");
+						const png = await readDownload(join(downloadPath, "pages-export.png"));
+						assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+						assert.ok(png.readUInt32BE(16) > 16 && png.readUInt32BE(16) <= MAX_PNG_SIDE);
+						assert.ok(png.readUInt32BE(20) > 16 && png.readUInt32BE(20) <= MAX_PNG_SIDE);
+						// Simulate the parent refusing the image URL without changing the open diagram.
+						await browser.evaluate(`(() => {
+							const original = URL.createObjectURL;
+							URL.createObjectURL = () => { URL.createObjectURL = original; throw new Error('Test download refusal'); };
+						})()`);
+						await browser.click(".drawio-export-svg");
+						await browser.wait(
+							"document.querySelector('.drawio-view [role=alert]')?.textContent.includes('Could not export')",
+						);
+						await browser.evaluate(`document.querySelector('${select}').focus()`);
+					}
+
 					await key("ArrowUp", "ArrowUp", 38);
 					await browser.wait(`document.querySelector('${select}').value === '0'`);
 					assert.notEqual(await preview(), second);

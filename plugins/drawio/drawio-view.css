@@ -44,9 +44,11 @@
 }
 .drawio-status {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	gap: 0.5rem;
 	padding-inline: 0.75rem;
 }
 .drawio-status output:empty {
-	padding: 0;
+	display: none;
 }

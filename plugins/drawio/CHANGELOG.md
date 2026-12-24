@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4]
+
+- Download a standalone PNG or SVG of the current diagram page. Export works offline and leaves the diagram unchanged, including in read-only previews.
+
 ## [0.1.3]
 
 - Open any page of a read-only Draw.io diagram from the **Page** picker above the preview. The picker supports the keyboard and only appears for multi-page diagrams.

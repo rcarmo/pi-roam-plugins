@@ -18,16 +18,36 @@ import {
 	framePages,
 	framePort,
 	frameToken,
+	type ImageFormat,
+	type ImageRequest,
+	imageExportResult,
 	protocolObject,
 	svgSaveData,
 } from "./protocol.ts";
 
 const NO_READ = [] as const;
+const IMAGE_EXPORT_TIMEOUT = 15_000;
 const IMAGE_LIMIT = 8 * 1024 * 1024;
 type Client = Held<typeof DrawioService, typeof NO_READ>["plain"];
 type ReportStatus = (status: ViewerStatus) => void;
 function errorText(err: unknown) {
 	return err instanceof Error ? err.message : String(err);
+}
+
+/** Download on the reader's browser. Never turn exports into workspace writes. */
+function downloadImage(path: string, format: ImageFormat, blob: Blob) {
+	const name = lastName(path).replace(/\.(?:drawio|dio)(?:\.svg)?$/i, "") || "diagram";
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = `${name}-export.${format}`;
+	document.body.append(link);
+	try {
+		link.click();
+	} finally {
+		link.remove();
+		setTimeout(() => URL.revokeObjectURL(url), 1000);
+	}
 }
 
 export function DrawioFileViewer({ file, onStatus }: FileViewerProps) {
@@ -242,12 +262,14 @@ export function DrawioFrame({
 	const ref = useRef<HTMLIFrameElement>(null);
 	const saveRef = useRef(save);
 	const requestSave = useRef<() => void>(undefined);
+	const requestImage = useRef<(format: ImageFormat) => void>(undefined);
 	const selectPage = useRef<(index: number) => void>(undefined);
 	saveRef.current = save;
 	const { t } = useMessages(messages);
 	const [src, setSrc] = useState<string>();
 	const [status, setStatus] = useState<ViewState>("loading");
 	const [error, setError] = useState<string>();
+	const [exportingImage, setExportingImage] = useState(false);
 	const [pages, setPages] = useState<ReturnType<typeof framePages>>();
 	useEffect(() => {
 		const frame = snapshot.frame;
@@ -263,7 +285,9 @@ export function DrawioFrame({
 		let saving = false;
 		let edits = 0;
 		let saveId = 0;
-		let exportPending: { id: number; timer: ReturnType<typeof setTimeout>; edits: number } | undefined;
+		let imageId = 0;
+		let imagePending: (ImageRequest & { timer: ReturnType<typeof setTimeout> }) | undefined;
+		let svgSavePending: { id: number; timer: ReturnType<typeof setTimeout>; edits: number } | undefined;
 		const setupTimer = setTimeout(() => setError(t("frameFailed")), 20_000);
 		const send = (message: Record<string, unknown>) => port?.postMessage(JSON.stringify(message));
 		async function commit(content: string, savingAt: number) {
@@ -294,6 +318,22 @@ export function DrawioFrame({
 			}
 		}
 		function received(event: MessageEvent) {
+			if (loaded && imagePending) {
+				const image = imageExportResult(event.data, imagePending);
+				if (image !== undefined) {
+					const { format, timer } = imagePending;
+					clearTimeout(timer);
+					imagePending = undefined;
+					setExportingImage(false);
+					try {
+						if (image) downloadImage(path, format, image);
+						else setError(t("exportImageFailed"));
+					} catch {
+						setError(t("exportImageFailed"));
+					}
+					return;
+				}
+			}
 			const msg = protocolObject(event.data);
 			if (!msg) return;
 			if (msg.event === "init" && !initialized) {
@@ -304,6 +344,22 @@ export function DrawioFrame({
 			if (msg.event === "load" && initialized && !loaded) {
 				loaded = true;
 				clearTimeout(setupTimer);
+				requestImage.current = (format) => {
+					if (imagePending || closed) return;
+					const id = ++imageId;
+					setError(undefined);
+					setExportingImage(true);
+					imagePending = {
+						id,
+						format,
+						timer: setTimeout(() => {
+							imagePending = undefined;
+							setExportingImage(false);
+							setError(t("exportImageFailed"));
+						}, IMAGE_EXPORT_TIMEOUT),
+					};
+					send({ action: "drawio-export-image", id, format });
+				};
 				if (snapshot.writable) requestSave.current = () => send({ action: "invokeAction", actionName: "save" });
 				else {
 					const list = framePages(msg);
@@ -325,7 +381,7 @@ export function DrawioFrame({
 			if (!loaded || !snapshot.writable || conflict) return;
 			if (msg.event === "autosave") {
 				edits++;
-				if (!saving && !exportPending) setStatus("unsaved");
+				if (!saving && !svgSavePending) setStatus("unsaved");
 				return;
 			}
 			if (
@@ -333,7 +389,7 @@ export function DrawioFrame({
 				typeof msg.xml === "string" &&
 				msg.xml.length <= MAX_DIAGRAM_BYTES &&
 				!saving &&
-				!exportPending
+				!svgSavePending
 			) {
 				if (diagramKind(path) !== "svg") {
 					void commit(msg.xml, edits);
@@ -342,11 +398,11 @@ export function DrawioFrame({
 				const id = ++saveId;
 				setStatus("saving");
 				setError(undefined);
-				exportPending = {
+				svgSavePending = {
 					id,
 					edits,
 					timer: setTimeout(() => {
-						exportPending = undefined;
+						svgSavePending = undefined;
 						setStatus("unsaved");
 						setError(t("exportFailed"));
 						send({ action: "status", modified: true });
@@ -355,12 +411,12 @@ export function DrawioFrame({
 				send({ action: "export", format: "xmlsvg", asText: true, embedImages: false, piSaveId: id });
 				return;
 			}
-			if (exportPending) {
-				const svg = svgSaveData(msg, exportPending.id);
+			if (svgSavePending) {
+				const svg = svgSaveData(msg, svgSavePending.id);
 				if (svg !== undefined) {
-					const requestedAt = exportPending.edits;
-					clearTimeout(exportPending.timer);
-					exportPending = undefined;
+					const requestedAt = svgSavePending.edits;
+					clearTimeout(svgSavePending.timer);
+					svgSavePending = undefined;
 					void commit(svg, requestedAt);
 				}
 			}
@@ -375,9 +431,11 @@ export function DrawioFrame({
 		return () => {
 			closed = true;
 			clearTimeout(setupTimer);
-			if (exportPending) clearTimeout(exportPending.timer);
+			if (svgSavePending) clearTimeout(svgSavePending.timer);
+			if (imagePending) clearTimeout(imagePending.timer);
 			window.removeEventListener("message", bind);
 			requestSave.current = undefined;
+			requestImage.current = undefined;
 			selectPage.current = undefined;
 			port?.close();
 		};
@@ -429,6 +487,27 @@ export function DrawioFrame({
 						{t("save")}
 					</button>
 				)}
+				{status !== "loading" && (
+					<>
+						<button
+							className="drawio-export-png"
+							type="button"
+							disabled={exportingImage}
+							onClick={() => requestImage.current?.("png")}
+						>
+							{t("exportPng")}
+						</button>
+						<button
+							className="drawio-export-svg"
+							type="button"
+							disabled={exportingImage}
+							onClick={() => requestImage.current?.("svg")}
+						>
+							{t("exportSvg")}
+						</button>
+					</>
+				)}
+				<output className="drawio-note">{exportingImage ? t("exportingImage") : null}</output>
 				<output className="drawio-note">
 					{status === "loading"
 						? t("loading")
