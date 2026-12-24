@@ -1,4 +1,4 @@
-// Web-only side-part token and route shape for the `rcarmo.powertoys` Timing pane.
+// Web-only side-part token and route shape for `rcarmo.powertoys` (`Timing`).
 
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";

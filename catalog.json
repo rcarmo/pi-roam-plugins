@@ -326,7 +326,7 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.4.2",
+      "version": "0.5.0",
       "description": "Opt-in Pi Roam UX enhancements: sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",

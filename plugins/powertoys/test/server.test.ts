@@ -30,9 +30,12 @@ import {
 	emptyRecordedTimingState,
 	FocusTitlePreference,
 	formatTimingZoom,
+	formatToolArgsPreview,
 	HideInvitePreference,
+	horizontalSawtoothBandPath,
 	readStoredComposerHeight,
 	stepTimingZoom,
+	summarizeToolArgs,
 	TimingPanePreference,
 	writeStoredComposerHeight,
 } from "../contract.ts";
@@ -44,6 +47,38 @@ const preferencesStub = defineFacet((host) => {
 	host.serve(Preferences, {
 		compose: (entries, { report }) => collectedByKey(entries, ({ name }) => name, report),
 	});
+});
+
+it("summarizes and scrubs tool arguments and builds horizontal zigzag middle-elision breaks", () => {
+	assert.equal(
+		summarizeToolArgs("bash", { command: "git status -sb\n&& bun run check" }),
+		"git status -sb && bun run check",
+	);
+	assert.equal(
+		summarizeToolArgs("read", { path: "plugins/powertoys/timing.ts", offset: 120 }),
+		"plugins/powertoys/timing.ts:120",
+	);
+	assert.equal(
+		summarizeToolArgs("edit", {
+			path: "plugins/powertoys/timing.ts",
+			edits: [
+				{ oldText: "a", newText: "b" },
+				{ oldText: "c", newText: "d" },
+			],
+		}),
+		"plugins/powertoys/timing.ts (2 edits)",
+	);
+	assert.equal(
+		summarizeToolArgs("codemode", { code: "// @options: {}\nawait tools.rcarmo__plan__patch({ patches: [] });" }),
+		"plan.patch",
+	);
+	const scrubbed = formatToolArgsPreview({ apiKey: "sk-supersecret1234567890", note: "Bearer tok_abcdef1234567890" })!;
+	assert.ok(!scrubbed.includes("sk-supersecret"));
+	assert.ok(!scrubbed.includes("tok_abcdef"));
+	assert.ok(scrubbed.includes("[redacted]"));
+
+	const hPath = horizontalSawtoothBandPath(0, 320, 40, 20);
+	assert.match(hPath, /^M0,40L.*Z$/);
 });
 
 it("clamps manual composer heights to responsive desktop and mobile bounds and persists cleanly", () => {
@@ -352,10 +387,16 @@ it("builds server & worker facets, registers all four preferences, and captures 
 		try {
 			harness.respond([
 				() =>
-					fauxAssistantMessage(fauxToolCall("pi__things__workspace__workspaces", {}), {
-						stopReason: "toolUse",
-					}),
-				() => fauxAssistantMessage("Listed workspaces and verified timing."),
+					fauxAssistantMessage(
+						[
+							fauxToolCall("pi__things__workspace__workspaces", {}),
+							fauxToolCall("codemode", {
+								code: "await tools.rcarmo__powertoys__timing__close({}); return 'ok';",
+							}),
+						],
+						{ stopReason: "toolUse" },
+					),
+				() => fauxAssistantMessage("Listed workspaces and verified timing and close tools."),
 			]);
 			const sub = await harness.ask("Run a tool step and record timing", context);
 			assert.equal(sub.status, "done");
@@ -363,11 +404,23 @@ it("builds server & worker facets, registers all four preferences, and captures 
 			const page = await harness.host.root(async (rootCtx) => {
 				const timing = await rootCtx.get(SessionTiming, { session: harness.session });
 				assert.ok(timing.timing !== undefined);
+				assert.ok(timing.timingCloseSeq !== undefined);
+				const closeSeqWatch = await timing.timingCloseSeq.watch(rootCtx);
+				try {
+					assert.equal(closeSeqWatch.value, 1, "timing__close increments timingCloseSeq");
+				} finally {
+					await closeSeqWatch.stop();
+				}
 				return (await timing.timing({ conversation: ROOT_CONVERSATION, limit: 50 }, rootCtx)) as TimingPage;
 			}, context);
 			assert.equal(page.turns.length, 1);
 			assert.equal(page.turns[0]?.calls.length, 2);
-			assert.equal(page.turns[0]?.tools.length, 1);
+			assert.equal(page.turns[0]?.tools.length, 2);
+			assert.equal(page.turns[0]?.tools[1]?.nested.length, 1, "records nested timing__close call inside codemode");
+			assert.ok(
+				(page.turns[0]?.tools[1]?.argsSummary ?? "").includes("powertoys.timing.close"),
+				"summarizes codemode tool call targets cleanly",
+			);
 			assert.equal(page.turns[0]?.tools[0]?.call, 1);
 			assert.equal(page.turns[0]?.tools[0]?.returnsTo, 2);
 			assert.ok((page.turns[0]?.calls[0]?.requestBytes ?? 0) > 0, "captures live provider payload size");

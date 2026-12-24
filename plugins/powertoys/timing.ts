@@ -22,6 +22,10 @@ export type TimingZoom = (typeof TIMING_ZOOMS)[number];
 
 export const TIMING_HEADER_HEIGHT = 24;
 export const TIMING_ROW_HEIGHT = 26;
+export const TIMING_DEFAULT_MAX_ROWS = 24;
+export const TIMING_ELISION_HEAD_ROWS = 10;
+export const TIMING_ELISION_TAIL_ROWS = 10;
+export const TIMING_ELISION_EXPAND_STEP = 20;
 
 const COMPACTION_ENTRY_KIND = "pi.compaction";
 const RESET_ENTRY_KIND = "pi.reset";
@@ -29,6 +33,25 @@ const SENDER_RE = /^<sender ([^>]*?)\/>\s*/;
 const SENDER_NAME_ATTR_RE = /\bname="([^"]*)"/;
 const SENDER_CONV_ATTR_RE = /\bkind="conversation"\s+conversation="([^"]*)"/;
 const MCP_TOOL_RE = /^mcp__([a-zA-Z0-9_-]+)__(.+)$/;
+const SECRET_KEY_RE = /(?:token|secret|password|passwd|authorization|api[_-]?key|cookie|credential)/i;
+const INLINE_SECRET_RE = /\b(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{12,})\b/g;
+const CODEMODE_TOOL_CALL_RE = /\btools\.([a-zA-Z0-9_]+)\s*\(/g;
+const PRIORITY_ARG_KEYS = [
+	"command",
+	"path",
+	"file",
+	"query",
+	"url",
+	"action",
+	"operation",
+	"name",
+	"title",
+	"id",
+	"session",
+	"conversation",
+	"prompt",
+	"text",
+] as const;
 
 export type WaitBand = {
 	readonly t: number;
@@ -69,9 +92,11 @@ export type ChartRowLayout =
 			readonly kind: "tool";
 			readonly y: number;
 			readonly label: string;
+			readonly argHint: string | null;
 			readonly sublabel: string | null;
 			readonly durationText: string;
 			readonly barLabel: string | null;
+			readonly barFallbackLabel: string | null;
 			readonly barLabelX: number;
 			readonly barLabelRoom: number;
 			readonly segments: readonly ChartBarSegment[];
@@ -83,15 +108,34 @@ export type ChartRowLayout =
 			readonly kind: "nested";
 			readonly y: number;
 			readonly label: string;
+			readonly argHint: string | null;
 			readonly sublabel: string | null;
 			readonly durationText: string;
 			readonly barLabel: string | null;
+			readonly barFallbackLabel: string | null;
 			readonly barLabelX: number;
 			readonly barLabelRoom: number;
 			readonly segments: readonly ChartBarSegment[];
 			readonly parentTool: TimingToolCall;
 			readonly nested: TimingNestedCall;
 			readonly subagent?: TimingSubagentRun;
+	  }
+	| {
+			readonly id: string;
+			readonly kind: "elision";
+			readonly y: number;
+			readonly label: string;
+			readonly sublabel: string | null;
+			readonly durationText: string;
+			readonly barLabel: string;
+			readonly segments: readonly ChartBarSegment[];
+			readonly hiddenCount: number;
+			readonly hiddenCalls: number;
+			readonly hiddenTools: number;
+			readonly hiddenSubagents: number;
+			readonly expandStep: number;
+			readonly spanStart: number | null;
+			readonly spanEnd: number | null;
 	  }
 	| {
 			readonly id: string;
@@ -154,6 +198,8 @@ export type TurnChartLayout = {
 	readonly t0: number;
 	readonly tEnd: number;
 	readonly live: boolean;
+	readonly totalRowCount: number;
+	readonly elidedRowCount: number;
 	readonly ticks: readonly ChartTick[];
 	readonly bands: readonly WaitBand[];
 	readonly rows: readonly ChartRowLayout[];
@@ -217,7 +263,196 @@ export function formatToolDisplay(rawName: string): { readonly label: string; re
 			return { label: `${parts[0]}.${parts.slice(1).join(".")}`, server: null };
 		}
 	}
+	if (rawName.startsWith("rcarmo__")) {
+		const parts = rawName.slice("rcarmo__".length).split("__");
+		if (parts.length >= 2) {
+			return { label: `${parts[0]}.${parts.slice(1).join(".")}`, server: null };
+		}
+	}
 	return { label: rawName, server: null };
+}
+
+function truncateClean(text: string, maxChars: number): string {
+	const clean = text.replace(/\s+/g, " ").trim();
+	if (!clean) return "";
+	return clean.length <= maxChars ? clean : `${clean.slice(0, Math.max(1, maxChars - 1))}…`;
+}
+
+function scrubSecretText(text: string): string {
+	return text.replace(INLINE_SECRET_RE, "[redacted]");
+}
+
+function scrubSecretValue(value: unknown, depth = 0): unknown {
+	if (value === null || value === undefined) return value;
+	if (typeof value === "string") return scrubSecretText(value);
+	if (typeof value !== "object") return value;
+	if (depth >= 3) return "[…]";
+	if (Array.isArray(value)) return value.slice(0, 8).map((item) => scrubSecretValue(item, depth + 1));
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 12)) {
+		out[k] = SECRET_KEY_RE.test(k) ? "[redacted]" : scrubSecretValue(v, depth + 1);
+	}
+	return out;
+}
+
+function parseArgsObject(rawArgs: unknown): Record<string, unknown> | null {
+	if (rawArgs === null || rawArgs === undefined) return null;
+	if (typeof rawArgs === "string") {
+		const trimmed = rawArgs.trim();
+		if (!trimmed) return null;
+		if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+			try {
+				const parsed = JSON.parse(trimmed) as unknown;
+				if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+					return parsed as Record<string, unknown>;
+				}
+			} catch {
+				return null;
+			}
+		}
+		return null;
+	}
+	if (typeof rawArgs === "object" && !Array.isArray(rawArgs)) {
+		return rawArgs as Record<string, unknown>;
+	}
+	return null;
+}
+
+/**
+ * Produces a concise single-line argument summary for waterfall labels and bars (e.g. `git status -sb`,
+ * `plugins/powertoys/timing.ts:200`, `rcarmo.plan.patch`, or `query="waterfall"`), scrubbing secret-like keys.
+ */
+export function summarizeToolArgs(toolName: string, rawArgs: unknown, maxChars = 72): string | null {
+	if (rawArgs === null || rawArgs === undefined) return null;
+	const parsed = parseArgsObject(rawArgs);
+	if (parsed !== null) {
+		const scrubbed = scrubSecretValue(parsed) as Record<string, unknown>;
+		if (typeof scrubbed.command === "string" && scrubbed.command.trim()) {
+			return truncateClean(scrubbed.command, maxChars) || null;
+		}
+		if (toolName === "codemode" && typeof scrubbed.code === "string" && scrubbed.code.trim()) {
+			const stripped = scrubbed.code.replace(/^\s*\/\/\s*@options[^\n]*\n?/, "").trim();
+			const called: string[] = [];
+			for (const m of stripped.matchAll(CODEMODE_TOOL_CALL_RE)) {
+				const disp = formatToolDisplay(m[1]!).label;
+				if (!called.includes(disp)) called.push(disp);
+				if (called.length >= 3) break;
+			}
+			if (called.length > 0) {
+				return truncateClean(called.join(", "), maxChars) || null;
+			}
+			return truncateClean(stripped, maxChars) || null;
+		}
+		if (typeof scrubbed.path === "string" && scrubbed.path.trim()) {
+			const lineSuffix =
+				typeof scrubbed.offset === "number" && Number.isFinite(scrubbed.offset) ? `:${scrubbed.offset}` : "";
+			const editsCount =
+				Array.isArray(scrubbed.edits) && scrubbed.edits.length > 0 ? ` (${scrubbed.edits.length} edits)` : "";
+			return truncateClean(`${scrubbed.path.trim()}${lineSuffix}${editsCount}`, maxChars) || null;
+		}
+
+		const picked: string[] = [];
+		for (const key of PRIORITY_ARG_KEYS) {
+			if (!(key in scrubbed)) continue;
+			const val = scrubbed[key];
+			if (val === undefined || val === null || val === "") continue;
+			if (typeof val === "string") {
+				picked.push(picked.length === 0 ? val : `${key}=${val}`);
+			} else if (typeof val === "number" || typeof val === "boolean") {
+				picked.push(`${key}=${String(val)}`);
+			}
+			if (picked.length >= 2) break;
+		}
+		if (picked.length > 0) {
+			return truncateClean(picked.join(" · "), maxChars) || null;
+		}
+
+		const entries = Object.entries(scrubbed).filter(([, v]) => v !== undefined && v !== null && v !== "");
+		if (entries.length === 0) return null;
+		const compact = entries
+			.slice(0, 3)
+			.map(([k, v]) => {
+				if (typeof v === "string") return `${k}=${truncateClean(v, 36)}`;
+				if (typeof v === "number" || typeof v === "boolean") return `${k}=${String(v)}`;
+				if (Array.isArray(v)) return `${k}=[${v.length}]`;
+				return `${k}={…}`;
+			})
+			.join(", ");
+		return truncateClean(compact, maxChars) || null;
+	}
+
+	if (typeof rawArgs === "string") {
+		const clean = truncateClean(scrubSecretText(rawArgs), maxChars);
+		return clean && clean !== "{}" ? clean : null;
+	}
+	return null;
+}
+
+/**
+ * Produces a scrubbed, truncated argument preview block (up to `maxChars`, default `220`) for hover tooltips.
+ */
+export function formatToolArgsPreview(rawArgs: unknown, maxChars = 220): string | null {
+	if (rawArgs === null || rawArgs === undefined) return null;
+	const parsed = parseArgsObject(rawArgs);
+	if (parsed !== null) {
+		const scrubbed = scrubSecretValue(parsed) as Record<string, unknown>;
+		if (Object.keys(scrubbed).length === 0) return null;
+		if (typeof scrubbed.command === "string" && Object.keys(scrubbed).length <= 2) {
+			const timeoutSuffix = typeof scrubbed.timeout === "number" ? `  # timeout=${scrubbed.timeout}s` : "";
+			const text = `${scrubbed.command.trim()}${timeoutSuffix}`;
+			return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1)}…`;
+		}
+		if (typeof scrubbed.code === "string") {
+			const code = scrubbed.code.trim();
+			return code.length <= maxChars ? code : `${code.slice(0, maxChars - 1)}…`;
+		}
+		try {
+			const json = JSON.stringify(scrubbed);
+			if (!json || json === "{}") return null;
+			return json.length <= maxChars ? json : `${json.slice(0, maxChars - 1)}…`;
+		} catch {
+			return null;
+		}
+	}
+	if (typeof rawArgs === "string") {
+		const scrubbed = scrubSecretText(rawArgs.trim());
+		if (!scrubbed || scrubbed === "{}") return null;
+		return scrubbed.length <= maxChars ? scrubbed : `${scrubbed.slice(0, maxChars - 1)}…`;
+	}
+	return null;
+}
+
+/** Vertical sawtooth/zigzag band path for collapsed parked-wait intervals along the X time axis. */
+export function sawtoothBandPath(x: number, w: number, y0: number, y1: number): string {
+	const step = 8;
+	const amp = 3.5;
+	let left = `M${r2(x)},${r2(y0)}`;
+	let right = "";
+	for (let y = y0, j = 0; y < y1; y += step, j++) {
+		left += `L${r2(x + (j % 2 ? amp : 0))},${r2(Math.min(y1, y + step))}`;
+	}
+	for (let y = y1, j = 0; y > y0; y -= step, j++) {
+		right += `L${r2(x + w - (j % 2 ? amp : 0))},${r2(Math.max(y0, y - step))}`;
+	}
+	return `${left}L${r2(x + w)},${r2(y1)}${right}Z`;
+}
+
+/**
+ * Horizontal sawtooth/zigzag break band path for elided middle rows along the Y step axis —
+ * geometric 90° twin of `sawtoothBandPath` so vertical wait breaks and horizontal step breaks share one visual language.
+ */
+export function horizontalSawtoothBandPath(x0: number, x1: number, y: number, h: number): string {
+	const step = 8;
+	const amp = 3;
+	let top = `M${r2(x0)},${r2(y)}`;
+	let bottom = "";
+	for (let x = x0, j = 0; x < x1; x += step, j++) {
+		top += `L${r2(Math.min(x1, x + step))},${r2(y + (j % 2 ? amp : 0))}`;
+	}
+	for (let x = x1, j = 0; x > x0; x -= step, j++) {
+		bottom += `L${r2(Math.max(x0, x - step))},${r2(y + h - (j % 2 ? amp : 0))}`;
+	}
+	return `${top}L${r2(x1)},${r2(y + h)}${bottom}Z`;
 }
 
 function unescapeXmlAttr(value: string): string {
@@ -449,6 +684,8 @@ export function computeTurnChartLayout(
 		readonly containerWidth: number;
 		readonly zoom: number;
 		readonly nowSec: number;
+		readonly maxRows?: number;
+		readonly expandedRows?: number;
 	},
 ): TurnChartLayout | null {
 	const zoom = normalizeTimingZoom(options.zoom);
@@ -538,7 +775,7 @@ export function computeTurnChartLayout(
 		Math.ceil(Math.max(X(tEnd) + rightPadPx - 1e-6, ...bands.map((b) => b.x + b.w + 8 - 1e-6))),
 	);
 
-	type RowSeed =
+	type ConcreteRowSeed =
 		| { kind: "call"; call: TimingModelCall; subagent?: TimingSubagentRun }
 		| { kind: "tool"; tool: TimingToolCall; subagent?: TimingSubagentRun }
 		| { kind: "nested"; parentTool: TimingToolCall; nested: TimingNestedCall; subagent?: TimingSubagentRun }
@@ -546,22 +783,30 @@ export function computeTurnChartLayout(
 		| { kind: "compact"; compact: TimingCompaction; subagent?: TimingSubagentRun }
 		| { kind: "activity"; activity: TimingActivity };
 
-	const seeds: RowSeed[] = [];
+	type RowSeed =
+		| ConcreteRowSeed
+		| {
+				kind: "elision";
+				hiddenSeeds: readonly ConcreteRowSeed[];
+				expandStep: number;
+		  };
+
+	const allSeeds: ConcreteRowSeed[] = [];
 	const emittedSubKeys = new Set<string>();
 
 	const pushSubagentRun = (sub: TimingSubagentRun) => {
 		if (emittedSubKeys.has(sub.key)) return;
 		emittedSubKeys.add(sub.key);
-		seeds.push({ kind: "subagent", subagent: sub });
+		allSeeds.push({ kind: "subagent", subagent: sub });
 		const st = sub.turn;
 		const pushSubTool = (tool: TimingToolCall) => {
-			seeds.push({ kind: "tool", tool, subagent: sub });
+			allSeeds.push({ kind: "tool", tool, subagent: sub });
 			for (const nested of tool.nested) {
-				seeds.push({ kind: "nested", parentTool: tool, nested, subagent: sub });
+				allSeeds.push({ kind: "nested", parentTool: tool, nested, subagent: sub });
 			}
 		};
 		for (const call of st.calls) {
-			seeds.push({ kind: "call", call, subagent: sub });
+			allSeeds.push({ kind: "call", call, subagent: sub });
 			for (const tool of st.tools) {
 				if (tool.call === call.index) pushSubTool(tool);
 			}
@@ -572,14 +817,14 @@ export function computeTurnChartLayout(
 			}
 		}
 		for (const compact of st.compactions) {
-			seeds.push({ kind: "compact", compact, subagent: sub });
+			allSeeds.push({ kind: "compact", compact, subagent: sub });
 		}
 	};
 
 	const pushToolAndNested = (tool: TimingToolCall) => {
-		seeds.push({ kind: "tool", tool });
+		allSeeds.push({ kind: "tool", tool });
 		for (const nested of tool.nested) {
-			seeds.push({ kind: "nested", parentTool: tool, nested });
+			allSeeds.push({ kind: "nested", parentTool: tool, nested });
 		}
 		for (const sub of subRuns) {
 			if (sub.parentToolKey === tool.key) pushSubagentRun(sub);
@@ -587,7 +832,7 @@ export function computeTurnChartLayout(
 	};
 
 	for (const call of turn.calls) {
-		seeds.push({ kind: "call", call });
+		allSeeds.push({ kind: "call", call });
 		for (const tool of turn.tools) {
 			if (tool.call === call.index) pushToolAndNested(tool);
 		}
@@ -601,11 +846,42 @@ export function computeTurnChartLayout(
 		if (!emittedSubKeys.has(sub.key)) pushSubagentRun(sub);
 	}
 	for (const compact of turn.compactions) {
-		seeds.push({ kind: "compact", compact });
+		allSeeds.push({ kind: "compact", compact });
 	}
 	for (const activity of turn.activities) {
-		seeds.push({ kind: "activity", activity });
+		allSeeds.push({ kind: "activity", activity });
 	}
+
+	const totalRowCount = allSeeds.length;
+	const maxRowsCap = options.maxRows !== undefined ? Math.max(4, options.maxRows) : TIMING_DEFAULT_MAX_ROWS;
+	const extraRows = Math.max(0, Math.floor(options.expandedRows ?? 0));
+	const baseHead = Math.min(TIMING_ELISION_HEAD_ROWS, Math.ceil((maxRowsCap - 1) / 2));
+	const baseTail = Math.min(TIMING_ELISION_TAIL_ROWS, Math.max(1, Math.floor((maxRowsCap - 1) / 2)));
+	const headKeep = baseHead + Math.ceil(extraRows / 2);
+	const tailKeep = baseTail + Math.floor(extraRows / 2);
+	const canElide =
+		Number.isFinite(maxRowsCap) &&
+		totalRowCount > maxRowsCap + extraRows &&
+		totalRowCount - (headKeep + tailKeep) >= 3;
+
+	let elidedRowCount = 0;
+	let elisionRowIdx: number | undefined;
+	const seeds: RowSeed[] = canElide
+		? (() => {
+				const hiddenSeeds = allSeeds.slice(headKeep, totalRowCount - tailKeep);
+				elidedRowCount = hiddenSeeds.length;
+				elisionRowIdx = headKeep;
+				return [
+					...allSeeds.slice(0, headKeep),
+					{
+						kind: "elision" as const,
+						hiddenSeeds,
+						expandStep: Math.min(hiddenSeeds.length, TIMING_ELISION_EXPAND_STEP),
+					},
+					...allSeeds.slice(totalRowCount - tailKeep),
+				];
+			})()
+		: [...allSeeds];
 
 	const height = TIMING_HEADER_HEIGHT + seeds.length * TIMING_ROW_HEIGHT;
 
@@ -693,6 +969,64 @@ export function computeTurnChartLayout(
 
 	const rows: ChartRowLayout[] = seeds.map((seed, idx) => {
 		const y = TIMING_HEADER_HEIGHT + idx * TIMING_ROW_HEIGHT;
+		if (seed.kind === "elision") {
+			let hiddenCalls = 0;
+			let hiddenTools = 0;
+			let hiddenSubagents = 0;
+			let minStart = Infinity;
+			let maxEnd = -Infinity;
+			for (const hs of seed.hiddenSeeds) {
+				if (hs.kind === "call") {
+					hiddenCalls += 1;
+					minStart = Math.min(minStart, hs.call.start);
+					maxEnd = Math.max(maxEnd, hs.call.end ?? hs.call.start);
+				} else if (hs.kind === "tool") {
+					hiddenTools += 1;
+					minStart = Math.min(minStart, hs.tool.start);
+					maxEnd = Math.max(maxEnd, hs.tool.end ?? hs.tool.start);
+				} else if (hs.kind === "nested") {
+					hiddenTools += 1;
+					minStart = Math.min(minStart, hs.nested.start);
+					maxEnd = Math.max(maxEnd, hs.nested.end ?? hs.nested.start);
+				} else if (hs.kind === "subagent") {
+					hiddenSubagents += 1;
+					const s0 = hs.subagent.turn.start ?? hs.subagent.turn.received;
+					if (s0 !== null) {
+						minStart = Math.min(minStart, s0);
+						maxEnd = Math.max(maxEnd, hs.subagent.turn.end ?? s0);
+					}
+				}
+			}
+			const hiddenCount = seed.hiddenSeeds.length;
+			const parts: string[] = [];
+			if (hiddenCalls > 0) parts.push(`${hiddenCalls}c`);
+			if (hiddenTools > 0) parts.push(`${hiddenTools}t`);
+			if (hiddenSubagents > 0) parts.push(`${hiddenSubagents} sub`);
+			const breakdown = parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+			const morePhrase =
+				seed.expandStep >= hiddenCount
+					? `click to show all ${hiddenCount}`
+					: `click to show ${seed.expandStep} more`;
+			return {
+				id: `elision-${idx}`,
+				kind: "elision",
+				y,
+				label: `⋯ ${hiddenCount} steps elided`,
+				sublabel: `+${seed.expandStep}`,
+				durationText:
+					Number.isFinite(minStart) && Number.isFinite(maxEnd) ? formatDurationSec(maxEnd - minStart) : "⋯",
+				barLabel: `⋯ ${hiddenCount} middle steps elided${breakdown} — ${morePhrase} ⋯`,
+				segments: [],
+				hiddenCount,
+				hiddenCalls,
+				hiddenTools,
+				hiddenSubagents,
+				expandStep: seed.expandStep,
+				spanStart: Number.isFinite(minStart) ? minStart : null,
+				spanEnd: Number.isFinite(maxEnd) ? maxEnd : null,
+			};
+		}
+
 		const scope = seed.kind !== "activity" && "subagent" in seed && seed.subagent ? seed.subagent.key : "root";
 
 		if (seed.kind === "subagent") {
@@ -773,15 +1107,18 @@ export function computeTurnChartLayout(
 			const mappedWaits = waitOffset > 0 ? t.waits.map((w) => w + waitOffset) : t.waits;
 			const segments = paintSegments(idx, x, right, role, t.end === null, mappedWaits);
 			const display = formatToolDisplay(t.name);
+			const argHint = t.argsSummary ?? summarizeToolArgs(t.name, t.argsPreview, 56);
 			const placement = bestBarLabelPlacement(idx);
 			return {
 				id: `${scope}:tool-${t.key}`,
 				kind: "tool",
 				y,
 				label: display.label,
+				argHint: argHint ?? null,
 				sublabel: t.modelUsage?.model ?? null,
 				durationText: t.end !== null ? formatDurationSec(t.end - t.start) : ownerLive ? "running" : "—",
-				barLabel: display.label,
+				barLabel: argHint ? `${display.label} · ${argHint}` : display.label,
+				barFallbackLabel: display.label,
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
@@ -799,16 +1136,19 @@ export function computeTurnChartLayout(
 			const role: ChartBarRole = n.status === "error" ? "fail" : "nested";
 			const segments = paintSegments(idx, x, right, role, n.end === null && n.status === "running");
 			const display = formatToolDisplay(n.name);
+			const argHint = n.argsSummary ?? summarizeToolArgs(n.name, n.argsPreview, 48);
 			const placement = bestBarLabelPlacement(idx);
 			return {
 				id: `${scope}:nested-${n.key}`,
 				kind: "nested",
 				y,
 				label: display.label,
+				argHint: argHint ?? null,
 				sublabel: n.modelUsage?.model ?? null,
 				durationText:
 					n.end !== null ? formatDurationSec(n.end - n.start) : n.status === "running" ? "running" : "—",
-				barLabel: display.label,
+				barLabel: argHint ? `${display.label} · ${argHint}` : display.label,
+				barFallbackLabel: display.label,
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
@@ -876,6 +1216,9 @@ export function computeTurnChartLayout(
 	const arrows: ChartDependencyArrow[] = [];
 	const rowMidY = (idx: number) => TIMING_HEADER_HEIGHT + idx * TIMING_ROW_HEIGHT + TIMING_ROW_HEIGHT / 2;
 
+	const crossesElision = (a: number, b: number) =>
+		elisionRowIdx !== undefined && Math.min(a, b) < elisionRowIdx && Math.max(a, b) > elisionRowIdx;
+
 	const emitScopeArrows = (
 		scope: string,
 		calls: readonly TimingModelCall[],
@@ -889,7 +1232,12 @@ export function computeTurnChartLayout(
 			if (tool.call !== null && tool.requested !== null) {
 				const cIdx = callRowIdx.get(scopeCallKey(scope, tool.call));
 				const callObj = calls.find((c) => c.index === tool.call);
-				if (cIdx !== undefined && callObj !== undefined && rowParts[cIdx]!.length > 0) {
+				if (
+					cIdx !== undefined &&
+					callObj !== undefined &&
+					rowParts[cIdx]!.length > 0 &&
+					!crossesElision(cIdx, tIdx)
+				) {
 					const x1 = rowParts[cIdx]!.at(-1)![1];
 					const x2 = rowParts[tIdx]![0]![0];
 					const minRow = Math.min(cIdx, tIdx);
@@ -917,7 +1265,12 @@ export function computeTurnChartLayout(
 			if (tool.returnsTo !== null && tool.end !== null) {
 				const nextIdx = callRowIdx.get(scopeCallKey(scope, tool.returnsTo));
 				const nextCall = calls.find((c) => c.index === tool.returnsTo);
-				if (nextIdx !== undefined && nextCall !== undefined && rowParts[nextIdx]!.length > 0) {
+				if (
+					nextIdx !== undefined &&
+					nextCall !== undefined &&
+					rowParts[nextIdx]!.length > 0 &&
+					!crossesElision(tIdx, nextIdx)
+				) {
 					const x1 = rowParts[tIdx]!.at(-1)![1];
 					const x2 = rowParts[nextIdx]![0]![0];
 					const minRow = Math.min(tIdx, nextIdx);
@@ -950,7 +1303,13 @@ export function computeTurnChartLayout(
 			const pIdx = toolRowIdx.get(scopeToolKey("root", sub.parentToolKey));
 			const sIdx = subRowIdx.get(sub.key);
 			const parentTool = turn.tools.find((tl) => tl.key === sub.parentToolKey);
-			if (pIdx !== undefined && sIdx !== undefined && rowParts[pIdx]!.length > 0 && rowParts[sIdx]!.length > 0) {
+			if (
+				pIdx !== undefined &&
+				sIdx !== undefined &&
+				rowParts[pIdx]!.length > 0 &&
+				rowParts[sIdx]!.length > 0 &&
+				!crossesElision(pIdx, sIdx)
+			) {
 				const x1 = rowParts[pIdx]![0]![0];
 				const x2 = rowParts[sIdx]![0]![0];
 				const minRow = Math.min(pIdx, sIdx);
@@ -983,6 +1342,8 @@ export function computeTurnChartLayout(
 		t0,
 		tEnd,
 		live,
+		totalRowCount,
+		elidedRowCount,
 		ticks,
 		bands,
 		rows,
@@ -1026,7 +1387,13 @@ export type RawStepMessage =
 			readonly usage: TimingTokenUsage;
 			readonly textChars: number;
 			readonly thinkingChars: number;
-			readonly calls: readonly { readonly id: string; readonly name: string; readonly argBytes: number }[];
+			readonly calls: readonly {
+				readonly id: string;
+				readonly name: string;
+				readonly argBytes: number;
+				readonly argsSummary?: string | null;
+				readonly argsPreview?: string | null;
+			}[];
 	  }
 	| {
 			readonly role: "toolResult";
@@ -1062,7 +1429,13 @@ export type LiveTimingSnapshot = {
 			readonly thinkingLevel: string | null;
 			readonly textChars: number;
 			readonly thinkingChars: number;
-			readonly calls: readonly { readonly id: string; readonly name: string; readonly argBytes: number }[];
+			readonly calls: readonly {
+				readonly id: string;
+				readonly name: string;
+				readonly argBytes: number;
+				readonly argsSummary?: string | null;
+				readonly argsPreview?: string | null;
+			}[];
 			readonly usage: TimingTokenUsage;
 		} | null;
 		readonly retry: { readonly from: number; readonly at: number; readonly error: string } | null;
@@ -1108,6 +1481,8 @@ type MutableTurn = {
 			requestedSec: number;
 			name: string;
 			argBytes: number;
+			argsSummary: string | null;
+			argsPreview: string | null;
 		}
 	>;
 };
@@ -1152,6 +1527,8 @@ function buildNestedCallsForTool(
 	if (recorded && recorded.length > 0) {
 		return recorded.map((obs, idx) => {
 			const display = formatToolDisplay(obs.name);
+			const preview = formatToolArgsPreview(obs.argsPreview);
+			const summary = summarizeToolArgs(obs.name, obs.argsPreview);
 			return {
 				key: `${parentCallId}:obs:${idx}:${obs.callId}`,
 				name: obs.name,
@@ -1160,7 +1537,8 @@ function buildNestedCallsForTool(
 				end: obs.endMs !== undefined ? obs.endMs / 1000 : null,
 				estimatedPlacement: false,
 				status: obs.endMs === undefined ? "running" : obs.isError ? "error" : "ok",
-				argsPreview: obs.argsPreview ?? null,
+				argsSummary: summary,
+				argsPreview: preview,
 				error: null,
 				modelUsage:
 					obs.usage !== undefined
@@ -1189,7 +1567,8 @@ function buildNestedCallsForTool(
 			end,
 			estimatedPlacement: true,
 			status: n.status,
-			argsPreview: n.args,
+			argsSummary: summarizeToolArgs(n.name, n.args),
+			argsPreview: formatToolArgsPreview(n.args),
 			error: n.error,
 			modelUsage: null,
 		};
@@ -1346,6 +1725,8 @@ export function buildTimingTurns(options: {
 						requestedSec: endSec,
 						name: tc.name,
 						argBytes: tc.argBytes,
+						argsSummary: tc.argsSummary ?? summarizeToolArgs(tc.name, tc.argsPreview),
+						argsPreview: tc.argsPreview ?? null,
 					});
 				}
 
@@ -1405,6 +1786,10 @@ export function buildTimingTurns(options: {
 							}
 						: null);
 
+				const resolvedPreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
+				const resolvedSummary =
+					origin?.argsSummary ?? summarizeToolArgs(msg.toolName, obs?.argsPreview ?? resolvedPreview);
+
 				ownerTurn.tools.push({
 					key: msg.toolCallId,
 					name: msg.toolName,
@@ -1416,6 +1801,8 @@ export function buildTimingTurns(options: {
 					end: endSec,
 					success: !msg.isError,
 					argumentBytes: origin?.argBytes ?? null,
+					argsSummary: resolvedSummary,
+					argsPreview: resolvedPreview,
 					resultChars: msg.chars,
 					resultImages: msg.images,
 					modelUsage,
@@ -1516,11 +1903,15 @@ export function buildTimingTurns(options: {
 						end: n.status === "done" ? (nEnd ?? nStart) : null,
 						estimatedPlacement: nObs === undefined,
 						status: n.status === "done" ? (n.isError ? "error" : "ok") : "running",
-						argsPreview: n.argsPreview,
+						argsSummary: summarizeToolArgs(n.name, n.argsPreview),
+						argsPreview: formatToolArgsPreview(n.argsPreview),
 						error: n.error,
 						modelUsage: null,
 					};
 				});
+
+			const livePreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
+			const liveSummary = origin?.argsSummary ?? summarizeToolArgs(slot.name, obs?.argsPreview ?? livePreview);
 
 			completedToolKeys.add(slot.callId);
 			activeTurn.tools.push({
@@ -1534,6 +1925,8 @@ export function buildTimingTurns(options: {
 				end: null,
 				success: null,
 				argumentBytes: origin?.argBytes ?? null,
+				argsSummary: liveSummary,
+				argsPreview: livePreview,
 				resultChars: null,
 				resultImages: 0,
 				modelUsage: null,
@@ -1547,6 +1940,9 @@ export function buildTimingTurns(options: {
 			if (completedToolKeys.has(callId)) continue;
 			const obs = recorded.tools[callId];
 			const display = formatToolDisplay(pending.name);
+			const pendingPreview = pending.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
+			const pendingSummary =
+				pending.argsSummary ?? summarizeToolArgs(pending.name, obs?.argsPreview ?? pendingPreview);
 			activeTurn.tools.push({
 				key: callId,
 				name: pending.name,
@@ -1558,6 +1954,8 @@ export function buildTimingTurns(options: {
 				end: null,
 				success: null,
 				argumentBytes: pending.argBytes,
+				argsSummary: pendingSummary,
+				argsPreview: pendingPreview,
 				resultChars: null,
 				resultImages: 0,
 				modelUsage: null,
