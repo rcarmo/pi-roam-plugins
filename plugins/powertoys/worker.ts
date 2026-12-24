@@ -80,6 +80,7 @@ import {
 	type LiveTimingSnapshot,
 	type RawStepEntry,
 	type RawStepMessage,
+	readSubagentToolTarget,
 	summarizeToolArgs,
 } from "./timing.ts";
 
@@ -104,6 +105,11 @@ export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 	checkpointWhen: () => false,
 	initial: emptyRecordedTimingState,
 });
+
+function subagentTargetField(name: string, args: unknown): { readonly subagentTarget?: string } {
+	const target = readSubagentToolTarget(name, args);
+	return target !== undefined ? { subagentTarget: target } : {};
+}
 
 function utf8Bytes(text: string): number {
 	return typeof Buffer !== "undefined" ? Buffer.byteLength(text, "utf8") : new TextEncoder().encode(text).byteLength;
@@ -351,6 +357,7 @@ class TimingCollector {
 			...(params.parentCallId !== undefined ? { parentCallId: params.parentCallId } : {}),
 			name: params.name,
 			startMs: params.nowMs,
+			...subagentTargetField(params.name, params.args),
 			...(argsPreview !== undefined ? { argsPreview } : {}),
 		};
 		if (params.parentCallId !== undefined) {
@@ -615,6 +622,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 				id: string;
 				name: string;
 				argBytes: number;
+				subagentTarget?: string;
 				argsSummary: string | null;
 				argsPreview: string | null;
 			}[] = [];
@@ -626,6 +634,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 						id: part.id,
 						name: part.name,
 						argBytes: estimateJsonBytes(part.arguments),
+						...subagentTargetField(part.name, part.arguments),
 						argsSummary: summarizeToolArgs(part.name, part.arguments),
 						argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
 					});
@@ -684,6 +693,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 function readNestedCalls(recorded: NestedToolCalls) {
 	return recorded.calls.map((c) => ({
 		name: c.name,
+		...subagentTargetField(c.name, c.arguments),
 		args: c.arguments === undefined ? null : formatToolArgsPreview(c.arguments, ARGS_PREVIEW_LIMIT),
 		status: c.status,
 		durationMs: c.durationMs ?? null,
@@ -704,6 +714,7 @@ function readCodemodeCalls(message: ToolResultMessage) {
 	const listed = (message.details as { calls?: readonly CodemodeCallRecord[] } | undefined)?.calls ?? [];
 	return listed.map((c) => ({
 		name: c.name,
+		...subagentTargetField(c.name, c.args),
 		args: c.args ? formatToolArgsPreview(c.args, ARGS_PREVIEW_LIMIT) : null,
 		status: (c.status === "ok" || c.status === "error" ? c.status : "unfinished") as "ok" | "error" | "unfinished",
 		durationMs: c.durationMs ?? null,
@@ -729,10 +740,14 @@ function rawStepOfCached(
 		stepEntryCache.set(cacheKey, hit);
 		return hit;
 	}
+	const author = inputAuthor(entry);
 	const built: RawStepEntry = {
 		id: entry.id,
 		kind: entry.kind,
-		startsTurn: isSubmissionEntry(entry),
+		startsTurn: entry.kind === "pi.user" || author !== undefined,
+		...(author !== undefined
+			? { senderConversation: author.kind === "conversation" ? author.conversation : null }
+			: {}),
 		messages: (entry.model ?? []).map((m) => stepMessageOf(m, providerLabels)),
 	};
 	stepEntryCache.set(cacheKey, built);
@@ -812,6 +827,7 @@ function liveSnapshotOf(
 			callId: n.callId,
 			parentCallId: n.parentCallId,
 			name: n.name,
+			...subagentTargetField(n.name, n.arguments),
 			status: n.status,
 			argsPreview: formatToolArgsPreview(n.arguments, ARGS_PREVIEW_LIMIT),
 			durationMs: n.summary?.durationMs ?? null,

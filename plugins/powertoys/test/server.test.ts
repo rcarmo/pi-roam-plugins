@@ -152,6 +152,11 @@ it("keeps synthetic non-pi.user entries (timestamp=0 Plan snapshots) inside the 
 	})!;
 	assert.equal(planLayout.width, 480);
 	assert.ok(planLayout.ticks.length <= 12);
+	assert.deepEqual(
+		planLayout.rows.map((row) => row.kind),
+		["activity", "call"],
+	);
+	assert.equal(planTurns[0]!.activities[0]!.at, null, "synthetic context has no timestamp to plot");
 
 	// 2. Pathological 57-year span passed directly into `computeTurnChartLayout` stays bounded (`<= 64` ticks, `<= 32768px` width).
 	const outlierT0 = performance.now();
@@ -234,6 +239,111 @@ it("keeps synthetic non-pi.user entries (timestamp=0 Plan snapshots) inside the 
 	assert.ok(denseMs < 60, `expected 200-tool expanded layout <60ms, took ${denseMs.toFixed(2)}ms`);
 });
 
+it("places prompt and context updates chronologically within each lane without splitting tool groups", () => {
+	const call = (timestamp: number, toolId?: string) => ({
+		role: "assistant" as const,
+		timestamp,
+		durationMs: 1_000,
+		provider: "test",
+		model: "test",
+		responseModel: null,
+		api: "responses",
+		thinkingLevel: null,
+		stopReason: toolId ? "toolUse" : "stop",
+		errorMessage: null,
+		usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: null, cost: 0 },
+		textChars: 0,
+		thinkingChars: 0,
+		calls: toolId ? [{ id: toolId, name: "codemode", argBytes: 0 }] : [],
+	});
+	const promptUpdate = (timestamp: number) => ({
+		role: "system" as const,
+		timestamp,
+		sectionsChanged: ["context"],
+		sectionsRemoved: [],
+		toolsAdded: [],
+		toolsRemoved: [],
+	});
+	const [root] = buildTimingTurns({
+		entries: [
+			{ id: 1, kind: "pi.user", messages: [{ role: "user", timestamp: 100_000, text: "Run the tools" }] },
+			{ id: 2, kind: "pi.assistant", messages: [call(102_000, "tool")] },
+			{
+				id: 3,
+				kind: "pi.tool",
+				messages: [
+					{
+						role: "toolResult",
+						timestamp: 105_000,
+						durationMs: 2_000,
+						toolCallId: "tool",
+						toolName: "codemode",
+						isError: false,
+						chars: 0,
+						images: 0,
+						toolUsage: null,
+						nestedComplete: true,
+						nested: [{ name: "read", args: null, status: "ok", durationMs: 1_000, error: null }],
+					},
+				],
+			},
+			{
+				id: 4,
+				kind: "rcarmo.plan.context",
+				messages: [{ role: "user", timestamp: 0, text: "Mid-turn Plan snapshot" }],
+			},
+			{ id: 5, kind: "pi.assistant", messages: [call(106_000)] },
+			{ id: 6, kind: "pi.system", messages: [promptUpdate(102_000)] },
+		],
+		recorded: emptyRecordedTimingState(),
+		liveSnapshot: null,
+	});
+	const [child] = buildTimingTurns({
+		entries: [
+			{ id: 1, kind: "pi.user", messages: [{ role: "user", timestamp: 104_000, text: "Scout" }] },
+			{ id: 2, kind: "pi.system", messages: [promptUpdate(104_100)] },
+			{
+				id: 4,
+				kind: "rcarmo.plan.context",
+				messages: [{ role: "user", timestamp: 0, text: "Scout Plan snapshot" }],
+			},
+			{ id: 5, kind: "pi.assistant", messages: [call(104_200)] },
+		],
+		recorded: emptyRecordedTimingState(),
+		liveSnapshot: null,
+	});
+	assert.ok(root && child);
+	assert.equal(root.activities[0]!.at, null);
+	assert.equal(root.activities[0]!.sortAt, 105, "untimed context follows the work before it in the transcript");
+	const layout = computeTurnChartLayout(
+		{
+			...root,
+			subagents: [
+				{ key: "scout", conversation: "2", name: "scout", parentToolKey: "tool", archived: false, turn: child },
+			],
+		},
+		{ containerWidth: 480, zoom: 1, nowSec: 107 },
+	)!;
+	assert.deepEqual(
+		layout.rows.map((row) => row.kind),
+		["activity", "call", "tool", "nested", "subagent", "activity", "activity", "call", "activity", "call"],
+	);
+	const markers = layout.rows.filter((row) => row.kind === "activity");
+	assert.deepEqual(
+		markers.map((row) => row.id),
+		["sys-6-0", "scout:sys-2-0", "scout:entry-4-0", "entry-4-0"],
+	);
+	assert.deepEqual(
+		markers.map((row) => row.subagent?.conversation),
+		[undefined, "2", "2", undefined],
+	);
+	assert.deepEqual(
+		markers.map((row) => row.markerX !== null),
+		[true, true, false, false],
+	);
+	assert.equal(layout.t0, 100);
+});
+
 it("clamps manual composer heights to responsive desktop and mobile bounds and persists cleanly", () => {
 	assert.equal(clampComposerHeight(10, { width: 1440, height: 1000 }), COMPOSER_MIN_HEIGHT_DESKTOP);
 	assert.equal(clampComposerHeight(10, { width: 390, height: 844 }), COMPOSER_MIN_HEIGHT_MOBILE);
@@ -293,7 +403,14 @@ it("unions overlapping wait bands, auto-fits SVG horizontally at zoom=1, and rou
 	};
 	recorded.nestedByParent["tc-code"] = [
 		{ callId: "n1", parentCallId: "tc-code", name: "mcp__memento__search", startMs: 102_100, endMs: 103_400 },
-		{ callId: "n2", parentCallId: "tc-code", name: "pi__docs__tools__read", startMs: 102_150, endMs: 103_100 },
+		{
+			callId: "n2",
+			parentCallId: "tc-code",
+			name: "pi__subagents__tools__spawn",
+			startMs: 102_150,
+			endMs: 103_100,
+			subagentTarget: "scout",
+		},
 	];
 
 	const turns = buildTimingTurns({
@@ -508,7 +625,7 @@ it("unions overlapping wait bands, auto-fits SVG horizontally at zoom=1, and rou
 	assert.equal(
 		subLayout.arrows.length,
 		7,
-		"4 root arrows + 1 parent-tool->subagent spawn arrow + 2 subagent internal arrows",
+		"4 root arrows + 1 model-to-subagent launch arrow + 2 subagent internal arrows",
 	);
 });
 
