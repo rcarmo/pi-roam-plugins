@@ -12,6 +12,7 @@ import {
 	forbidden,
 	int,
 	invalid,
+	lit,
 	obj,
 	oneOf,
 	opt,
@@ -19,9 +20,10 @@ import {
 	str,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, conversationId, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
+	chord,
 	defineDoc,
 	defineExtension,
 	GenerationTask,
@@ -37,6 +39,7 @@ import {
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
+	Shows,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	applyPlanEdits,
@@ -410,15 +413,31 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				answered(await executeUnifiedAction({ action: "reset", expectedRevision }, context)),
 		});
 
+		const openPaneTool = defineTool({
+			name: `${PLAN_NAMESPACE}__pane__open`,
+			description: "Open the Plan checklist side-pane beside the conversation for everyone viewing this session.",
+			parameters: obj({ conversation: opt(ConversationKey) }),
+			structuredOutputSchema: obj({ opened: lit(true) }),
+			replay: "safe",
+			execute: async ({ conversation }, _api, context) => {
+				await chord(
+					async (ctx) =>
+						(await ctx.get(Shows, {})).showPart({ part: planPlugin.id("pane"), value: conversation ?? "" }, ctx),
+					context,
+				);
+				return answered({ opened: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: planPlugin.id("agent"),
 			namespace: {
 				name: PLAN_NAMESPACE,
 				description:
-					"Session plan: read, patch, update, edit, write, or reset the active session's 3-state checklist.",
+					"Session plan: read, patch, update, edit, write, reset, or open the active session's 3-state checklist pane.",
 				instructions: PLAN_NAMESPACE_INSTRUCTIONS,
 			},
-			tools: [unifiedPlanTool, readTool, patchTool, updateTool, editTool, writeTool, resetTool],
+			tools: [unifiedPlanTool, readTool, patchTool, updateTool, editTool, writeTool, resetTool, openPaneTool],
 			sections: [
 				{
 					key: "plan",

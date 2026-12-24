@@ -3,17 +3,26 @@
 // and serves `SessionTiming` for the Timing waterfall pane.
 
 import {
+	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	contribute,
 	defineFacet,
+	int,
 	invalid,
+	lit,
+	nul,
+	num,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	reportError,
+	str,
+	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type AssistantMessage,
 	admitBySessionAccess,
@@ -38,6 +47,7 @@ import {
 	ToolTask,
 	type Usage,
 	type UserMessage,
+	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -48,6 +58,7 @@ import {
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
+	Shows,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { PowertoysSystemMetrics, SystemMetricsSnapshotSchema } from "./contract.ts";
 import {
@@ -699,12 +710,15 @@ function entryStartsTurn(entry: EntryRecord): boolean {
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
 	const collector = new TimingCollector();
 
-	// 1. Install Durable hooks on `GenerationTask`, `ToolTask`, and `CompactionTask`, expose Code Mode system metrics tool, + LiveDoc observer.
+	// 1. Install Durable hooks on `GenerationTask`, `ToolTask`, and `CompactionTask`, expose Code Mode tools, + LiveDoc observer.
 	contribute(host, powertoysPlugin.id("timing-recorder"), (self) => {
+		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
+		const settings = self.registry(SessionSettings);
+		const session = runtime.value.session;
 
 		const systemMetricsTool = defineTool({
-			name: "system_metrics",
+			name: "rcarmo__powertoys__system_metrics",
 			description:
 				"Read live host CPU, RAM, buffer cache, swap, disk storage, Linux I/O pressure (PSI), Pi Roam server RSS/heap, and GPU metrics.",
 			parameters: obj({}),
@@ -719,14 +733,107 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				),
 		});
 
+		const TimingTurnSummarySchema = obj({
+			id: str(),
+			number: int({ min: 1 }),
+			status: str(),
+			prompt: union([str(), nul()]),
+			durationMs: union([num(), nul()]),
+			modelCalls: int({ min: 0 }),
+			toolCalls: int({ min: 0 }),
+			subagentRuns: int({ min: 0 }),
+		});
+
+		const TimingConversationSummarySchema = obj({
+			key: str(),
+			name: str(),
+			main: bool(),
+			archived: bool(),
+			live: bool(),
+		});
+
+		const TimingReadAnswerSchema = obj({
+			turns: arr(TimingTurnSummarySchema),
+			conversations: arr(TimingConversationSummarySchema),
+			more: bool(),
+			live: bool(),
+			firstEntry: union([int(), nul()]),
+		});
+
+		const timingReadTool = defineTool({
+			name: "rcarmo__powertoys__timing__read",
+			description:
+				"Read structured turn waterfall timing summaries (turn durations, model call counts, tool call counts, subagent runs, and conversation options) for this session.",
+			parameters: obj({
+				conversation: opt(ConversationKey),
+				limit: opt(int({ min: 1, max: 100 })),
+			}),
+			structuredOutputSchema: TimingReadAnswerSchema,
+			replay: "safe",
+			execute: async ({ conversation, limit }, _api, context) =>
+				answered(
+					await chord(async (ctx) => {
+						const st = settings.value;
+						const targetConv = conversation ?? (st?.known ? st.main : ("1" as ConversationKey));
+						const svc = await ctx.get(SessionTiming, { session });
+						if (!svc.timing) {
+							return { turns: [], conversations: [], more: false, live: false, firstEntry: null };
+						}
+						const page = (await svc.timing({ conversation: targetConv, limit: limit ?? 20 }, ctx)) as TimingPage;
+						return {
+							turns: page.turns.map((t) => ({
+								id: t.id,
+								number: t.number,
+								status: t.status,
+								prompt: t.prompt,
+								durationMs: t.start !== null && t.end !== null ? Math.max(0, t.end - t.start) : null,
+								modelCalls: t.calls.length,
+								toolCalls: t.tools.length,
+								subagentRuns: t.subagents?.length ?? 0,
+							})),
+							conversations: (page.conversations ?? []).map((c) => ({
+								key: c.key,
+								name: c.name,
+								main: c.main,
+								archived: c.archived,
+								live: c.live,
+							})),
+							more: page.more,
+							live: page.live,
+							firstEntry: page.firstEntry,
+						};
+					}, context),
+				),
+		});
+
+		const timingOpenTool = defineTool({
+			name: "rcarmo__powertoys__timing__open",
+			description:
+				"Open the Timing waterfall side-pane beside the conversation (optionally targeting a subagent `conversation` key).",
+			parameters: obj({ conversation: opt(ConversationKey) }),
+			structuredOutputSchema: obj({ opened: lit(true) }),
+			replay: "safe",
+			execute: async ({ conversation }, _api, context) => {
+				await chord(
+					async (ctx) =>
+						(await ctx.get(Shows, {})).showPart(
+							{ part: powertoysPlugin.id("timing"), value: conversation ?? "" },
+							ctx,
+						),
+					context,
+				);
+				return answered({ opened: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: powertoysPlugin.id("timing-hooks"),
 			namespace: {
 				name: "rcarmo__powertoys",
 				description:
-					"PowerToys diagnostics: read live host CPU, RAM, storage, Linux PSI I/O pressure, process RSS/heap, and GPU telemetry.",
+					"PowerToys diagnostics: read live host CPU/RAM/storage/I/O/RSS/GPU metrics, inspect session turn timing waterfalls, and open the Timing pane.",
 			},
-			tools: [systemMetricsTool],
+			tools: [systemMetricsTool, timingReadTool, timingOpenTool],
 			hooks: [
 				hook(GenerationTask, {
 					beforeRequest(request, api) {

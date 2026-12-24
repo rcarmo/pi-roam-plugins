@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-24
+
+- Added `rcarmo__themes__catalog__list` in Code Mode so session agents can introspect all 56 UI/syntax/terminal palettes and Default accent tint options.
+
 ## [0.1.3] - 2026-12-23
 
 - Cleaned user-facing descriptions, gallery lead text, and preset labels to remove internal project references.

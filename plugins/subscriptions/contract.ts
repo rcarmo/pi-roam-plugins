@@ -135,3 +135,21 @@ export const Subscriptions = subscriptionsPlugin.remote("subscriptions", {
 		),
 	},
 });
+
+/** Worker-scoped read-only contract returning redacted subscription windows & credit balances (zero OAuth tokens). */
+export const SubscriptionsWorkerReader = subscriptionsPlugin.remote("worker-reader", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		list: method(
+			obj({
+				refresh: opt(bool()),
+				providerId: opt(ProviderId),
+			}),
+			obj({ accounts: arr(SubscriptionAccountSchema) }),
+		),
+	},
+});

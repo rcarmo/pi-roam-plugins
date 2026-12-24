@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Separated browser-safe URL policy and quiet-hour helpers (`policy.ts`) from the server SQLite dispatcher so the web bundle contains zero Node built-in imports, and normalized side-part route formatting for `rcarmo__notify__pane__open`.
+
 ## [0.1.0] - 2026-12-24
 
 - Added `rcarmo.notify` (#4) delivering Pushover and HMAC-signed HTTPS Web Push / webhook notifications with credentials sealed exclusively in `pi.secrets` (`Secrets.seal` / `Secrets.unseal`).

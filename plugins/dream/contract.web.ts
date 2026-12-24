@@ -15,5 +15,5 @@ export const dreamPaneRoute: RouteShape<ConversationKey | undefined> = {
 		if (checkValue(ConversationKey, conversation) !== undefined) return undefined;
 		return { value: conversation as ConversationKey, inner };
 	},
-	format: (conversation) => (conversation === undefined ? [] : [conversation]),
+	format: (conversation) => (!conversation ? [] : [conversation]),
 };

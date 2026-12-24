@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+
+- Prefixed `rcarmo__powertoys__system_metrics` consistently under the `rcarmo__powertoys` namespace and added `rcarmo__powertoys__timing__read` and `rcarmo__powertoys__timing__open` so agents can inspect turn timing waterfalls and open the Timing pane.
+
 ## [0.4.0] - 2026-12-24
 
 - Added demand-driven **System** resource meters (`CPU`, `RAM`, `Free` disk space, Linux `I/O` PSI stall pressure, server `RSS`, `GPU` / `VRAM`, and `SWP`) docked directly below Subscriptions in the left sidebar (`[data-rcarmo-rail-slot="powertoys-meters"]`, order `20`), with live 30-sample OKLCH sparklines, collapsible summary mode, and an Elanor diagnostic `Popover`.

@@ -452,3 +452,15 @@ export const TelemetryAdmin = telemetryPlugin.remote("admin", {
 		),
 	},
 });
+
+/** Worker-safe read-only status contract for Code Mode introspection (`rcarmo__telemetry__status`). */
+export const TelemetryWorkerReader = telemetryPlugin.remote("worker-reader", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		status: method(obj({}), TelemetryStatusSchema),
+	},
+});

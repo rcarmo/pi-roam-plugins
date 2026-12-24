@@ -4,9 +4,12 @@
 // one-shot watches, and reading OAuth metadata via `ThingRecords` + `Secrets`).
 
 import {
+	allow,
 	type Context,
 	type Ctx,
+	constant,
 	defineFacet,
+	deny,
 	type Host,
 	idOf,
 	type KindName,
@@ -26,7 +29,13 @@ import { admitOwner, ServerRuntime, ThingRecords } from "@earendil-works/pi-roam
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { redactedAnswer } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
-import { isSubscriptionProvider, RailPanelPreference, type SubscriptionProvider, Subscriptions } from "./contract.ts";
+import {
+	isSubscriptionProvider,
+	RailPanelPreference,
+	type SubscriptionProvider,
+	Subscriptions,
+	SubscriptionsWorkerReader,
+} from "./contract.ts";
 import { createSubscriptionService, type ResolvedSubscriptionCredential } from "./service.ts";
 
 interface StoredSecretPayload {
@@ -300,5 +309,30 @@ export default defineFacet((host, self) => {
 			};
 		},
 		{ admit: admitOwner },
+	);
+
+	host.serve(
+		SubscriptionsWorkerReader,
+		(_params, _principal, _admitted, objSelf) => {
+			const runtime = objSelf.registry(ServerRuntime);
+			const service = createSubscriptionService({
+				redact: redactedAnswer,
+				listAccounts: async () => [],
+			});
+
+			return {
+				list: async ({ refresh, providerId }, callCtx) => ({
+					accounts: await service(providerId, refresh === true, () =>
+						runtime.value.host.root((rootCtx) => resolveAccountsForCaller(rootCtx, runtime.value.host), callCtx),
+					),
+				}),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				principal?.kind === "worker" || principal?.kind === "server"
+					? constant(allow({}))
+					: constant(deny("rcarmo.subscriptions: worker reader only")),
+		},
 	);
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-24
+
+- Added `rcarmo__plan__pane__open` so agents can open the **Plan** side-pane beside the conversation using Pi Roam's `Shows.showPart` pattern.
+
 ## [0.1.2] - 2026-12-24
 
 - Replaced the raw `<textarea>` in `Plan` edit mode with Pi Roam's built-in CodeMirror 6 `TextEditor` (`language="markdown"`), giving full-pane Markdown syntax highlighting, undo/redo history, and line wrapping while preserving optimistic revision conflict protection.

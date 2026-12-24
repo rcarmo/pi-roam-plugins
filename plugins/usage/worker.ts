@@ -11,6 +11,7 @@ import {
 	contribute,
 	defineFacet,
 	type KindName,
+	lit,
 	obj,
 	opt,
 	type PiRoamPrincipal,
@@ -41,6 +42,7 @@ import {
 	type Holding,
 	type OpenHarness,
 	SessionHarness,
+	Shows,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	type CacheRebillEvent,
@@ -283,14 +285,30 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				),
 		});
 
+		const openPaneTool = defineTool({
+			name: `${USAGE_NAMESPACE}__pane__open`,
+			description:
+				"Open the Usage token & cost charts side-pane beside the conversation for everyone viewing this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ opened: lit(true) }),
+			replay: "safe",
+			execute: async (_args, _api, context) => {
+				await chord(
+					async (ctx) => (await ctx.get(Shows, {})).showPart({ part: usagePlugin.id("pane"), value: "" }, ctx),
+					context,
+				);
+				return answered({ opened: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: usagePlugin.id("hooks"),
 			namespace: {
 				name: USAGE_NAMESPACE,
 				description:
-					"Token usage & FinOps ledger: inspect 7-day or 30-day token burn, cache hit rates, and prompt-cache re-bill diagnostics.",
+					"Token usage & FinOps ledger: inspect 7-day or 30-day token burn, cache hit rates, prompt-cache re-bills, and open the Usage pane.",
 			},
-			tools: [ledgerReadTool],
+			tools: [ledgerReadTool, openPaneTool],
 			hooks: [
 				hook(ToolTask, {
 					afterTool(call, result, api) {
