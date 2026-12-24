@@ -30,6 +30,7 @@ export const TIMING_MAX_CHART_TICKS = 64;
 export const TIMING_MAX_SVG_WIDTH = 32_768;
 
 const USER_ENTRY_KIND = "pi.user";
+const HARNESS_INPUT_ENTRY_KIND = "pi.harness.input";
 const COMPACTION_ENTRY_KIND = "pi.compaction";
 const RESET_ENTRY_KIND = "pi.reset";
 const SENDER_RE = /^<sender ([^>]*?)\/>\s*/;
@@ -1437,6 +1438,8 @@ export function computeTurnChartLayout(
 export type RawStepEntry = {
 	readonly id: number;
 	readonly kind: string;
+	/** `true` when `entry` is a genuine user/harness/drawn input submission (`pi.user` or `inputAuthor(entry)`). */
+	readonly startsTurn?: boolean;
 	readonly messages: readonly RawStepMessage[];
 };
 
@@ -1751,9 +1754,13 @@ export function buildTimingTurns(options: {
 			if (msg.role === "user") {
 				if (entry.kind === RESET_ENTRY_KIND) continue;
 				const msgAtSec = validTimestampSec(msg.timestamp);
-				// Only `pi.user` submissions start a new turn; synthetic plugin context entries
-				// (such as `rcarmo.plan.context` with `timestamp: 0`) stay inside the active turn.
-				if (entry.kind !== USER_ENTRY_KIND) {
+				const startsPromptTurn =
+					entry.startsTurn === true ||
+					(entry.startsTurn === undefined &&
+						(entry.kind === USER_ENTRY_KIND ||
+							entry.kind === HARNESS_INPUT_ENTRY_KIND ||
+							(msgAtSec !== null && SENDER_RE.test(msg.text.trimStart()))));
+				if (!startsPromptTurn) {
 					const turn = ensureCurrentTurn(entry.id, msgAtSec);
 					turn.activities.push({
 						key: `entry-${entry.id}-${mIdx}`,

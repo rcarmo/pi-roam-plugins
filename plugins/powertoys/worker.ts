@@ -22,7 +22,7 @@ import {
 	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type AssistantMessage,
 	admitBySessionAccess,
@@ -711,6 +711,10 @@ function readCodemodeCalls(message: ToolResultMessage) {
 	}));
 }
 
+function isSubmissionEntry(entry: EntryRecord): boolean {
+	return entry.kind === "pi.user" || inputAuthor(entry) !== undefined;
+}
+
 const stepEntryCache = new Map<string, RawStepEntry>();
 
 function rawStepOfCached(
@@ -728,6 +732,7 @@ function rawStepOfCached(
 	const built: RawStepEntry = {
 		id: entry.id,
 		kind: entry.kind,
+		startsTurn: isSubmissionEntry(entry),
 		messages: (entry.model ?? []).map((m) => stepMessageOf(m, providerLabels)),
 	};
 	stepEntryCache.set(cacheKey, built);
@@ -821,7 +826,7 @@ function liveSnapshotOf(
 }
 
 function entryStartsTurn(entry: EntryRecord): boolean {
-	return entry.kind === "pi.user" || entry.kind === "pi.compaction";
+	return entry.kind === "pi.compaction" || isSubmissionEntry(entry);
 }
 
 // --- `SessionTiming` Service ---
