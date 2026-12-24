@@ -89,12 +89,14 @@ it("keeps synthetic non-pi.user entries (timestamp=0 Plan snapshots) inside the 
 		entries: [
 			{
 				id: 100,
-				kind: "pi.user",
+				kind: "pi.harness.input",
+				startsTurn: true,
 				messages: [{ role: "user", timestamp: 1_798_122_400_000, text: '<sender name="Rui"/>Fix timing freeze' }],
 			},
 			{
 				id: 101,
 				kind: "rcarmo.plan.context",
+				startsTurn: false,
 				messages: [
 					{
 						role: "user",

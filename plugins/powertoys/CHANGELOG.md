@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.3] - 2026-12-24
+
+- Recognized `pi.harness.input` and drawn-input submissions (`inputAuthor(entry) !== undefined`) alongside `pi.user` as turn-starting entries in `SessionTiming` while keeping synthetic context entries (`rcarmo.plan.context`) attached inside the active turn.
+
 ## [0.5.2] - 2026-12-24
 
 - Fixed a catastrophic Timing pane freeze when sessions contain non-`pi.user` context entries (`rcarmo.plan.context`) or `NO_TIME` (`timestamp: 0`) messages, which previously anchored `t0 = 0` (`spanSec = 57 years`), clamped `pxPerSec >= 0.05` (`~90M px` SVG width), and generated ~500k SVG tick nodes per turn; non-`pi.user` context entries now attach inside the active turn, `pxPerSec` scales cleanly without a minimum floor, SVG width is capped at `32,768px`, and axis ticks are hard-capped at `64`.
