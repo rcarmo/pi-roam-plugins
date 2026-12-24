@@ -27,6 +27,7 @@ import {
 	askedLineField,
 	ELANOR_SHADOW_EDITOR_THEME,
 	markdownFrontmatterField,
+	markdownHeadingLinesField,
 	markdownHighlightingExtension,
 	setAskedLineEffect,
 	setShikiDecorations,
@@ -95,7 +96,7 @@ function whitespaceExtension(show: boolean): Extension {
 
 function languageSyntaxExtension(language: string | undefined): Extension {
 	if (isMarkdownLanguage(language)) {
-		return [markdown(), markdownHighlightingExtension, markdownFrontmatterField];
+		return [markdown(), markdownHighlightingExtension, markdownFrontmatterField, markdownHeadingLinesField];
 	}
 	return [shikiDecorationsField];
 }

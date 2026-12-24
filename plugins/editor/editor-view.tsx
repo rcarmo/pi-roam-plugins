@@ -1,9 +1,9 @@
 // Interactive CodeMirror 6 + Shiki / Markdown file editor (`FileViewers` `Edit` + `~side/rcarmo.editor.pane`),
-// with debounced workspace file typeahead, compact Markdown frontmatter preview, Butterick-proportioned
-// rendered Markdown preview, and inline Wrap (default on), Vim, and Preview toolbar toggles.
+// with debounced workspace file typeahead, Obsidian-style horizontal-line frontmatter across View & Edit,
+// sans-serif/serif rendered Markdown preview, and inline Wrap (default on), Vim, and Preview toolbar toggles.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Separator } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	lastName,
@@ -37,6 +37,7 @@ import {
 	type EditorFileSnapshot,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
+	EditorProseFontPreference,
 	EditorService,
 	type EditorSpot,
 	EditorTabSizePreference,
@@ -63,6 +64,7 @@ const EMPTY_READ = [] as const;
 export interface ResolvedEditorPrefs {
 	readonly vimMode: boolean;
 	readonly fontSize: (typeof EditorFontSizePreference)["default"];
+	readonly proseFont: (typeof EditorProseFontPreference)["default"];
 	readonly tabSize: (typeof EditorTabSizePreference)["default"];
 	readonly showWhitespace: boolean;
 	readonly lineWrap: boolean;
@@ -74,6 +76,7 @@ export function useEditorPreferences(): ResolvedEditorPrefs {
 	const [vimPref, setVimPref] = usePreference(EditorVimPreference);
 	const [wrapPref, setWrapPref] = usePreference(EditorLineWrapPreference);
 	const fontHold = useHeld(MyPreferences, { key: EditorFontSizePreference.name }, CURRENT);
+	const proseHold = useHeld(MyPreferences, { key: EditorProseFontPreference.name }, CURRENT);
 	const tabHold = useHeld(MyPreferences, { key: EditorTabSizePreference.name }, CURRENT);
 	const wsHold = useHeld(MyPreferences, { key: EditorWhitespacePreference.name }, CURRENT);
 	const toggleAction = useAction();
@@ -93,6 +96,10 @@ export function useEditorPreferences(): ResolvedEditorPrefs {
 			fontHold.kind === "ready"
 				? readPreferenceValue(EditorFontSizePreference, fontHold.held.data.current)
 				: EditorFontSizePreference.default,
+		proseFont:
+			proseHold.kind === "ready"
+				? readPreferenceValue(EditorProseFontPreference, proseHold.held.data.current)
+				: EditorProseFontPreference.default,
 		tabSize:
 			tabHold.kind === "ready"
 				? readPreferenceValue(EditorTabSizePreference, tabHold.held.data.current)
@@ -119,68 +126,38 @@ interface RemoteConflictState {
 	readonly remoteMtimeMs: number;
 }
 
-export function CompactFrontmatterCard({ frontmatter }: { readonly frontmatter: ParsedFrontmatter }) {
-	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(() => frontmatter.entries.length <= 8);
-
+/**
+ * Obsidian-style frontmatter properties rendered with Elanor `<Separator />` horizontal lines
+ * and bold property headers (no box, no card fill).
+ */
+export function FrontmatterProperties({ frontmatter }: { readonly frontmatter: ParsedFrontmatter }) {
 	if (frontmatter.entries.length === 0) return null;
 
 	return (
-		<aside className={styles.frontmatterBar} data-editor-frontmatter={frontmatter.format}>
-			<div className={styles.frontmatterHead}>
-				<button
-					aria-expanded={open}
-					className={styles.frontmatterToggle}
-					data-editor-frontmatter-toggle=""
-					onClick={() => setOpen((v) => !v)}
-					type="button"
-				>
-					<span
-						aria-hidden="true"
-						className={
-							open ? `${styles.frontmatterChevron} ${styles.frontmatterChevronOpen}` : styles.frontmatterChevron
-						}
-					>
-						<svg aria-hidden="true" fill="none" height="10" viewBox="0 0 12 12" width="10">
-							<path
-								d="M4.25 2.5L7.75 6L4.25 9.5"
-								stroke="currentColor"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								strokeWidth="1.5"
-							/>
-						</svg>
-					</span>
-					<span>
-						{t("frontmatterLabel")} · {frontmatter.entries.length}{" "}
-						{frontmatter.entries.length === 1 ? "field" : "fields"}
-					</span>
-				</button>
-			</div>
-
-			{open ? (
-				<div className={styles.frontmatterGrid} data-editor-frontmatter-fields="">
-					{frontmatter.entries.map((entry) => (
-						<div className={styles.frontmatterItem} key={entry.key}>
-							<span className={styles.frontmatterKey}>{entry.key}:</span>
+		<div className={styles.frontmatterProperties} data-editor-frontmatter={frontmatter.format}>
+			<Separator orientation="horizontal" />
+			<dl className={styles.frontmatterRows} data-editor-frontmatter-fields="">
+				{frontmatter.entries.map((entry) => (
+					<div className={styles.frontmatterRow} key={entry.key}>
+						<dt className={styles.frontmatterKey}>{entry.key}</dt>
+						<dd className={styles.frontmatterValue}>
 							{Array.isArray(entry.value) ? (
-								<span className={styles.frontmatterPills}>
+								<span className={styles.frontmatterList}>
 									{entry.value.map((item) => (
-										<span className={styles.frontmatterPill} key={item}>
+										<span className={styles.frontmatterTag} key={item}>
 											{item}
 										</span>
 									))}
 								</span>
 							) : (
-								<span className={styles.frontmatterScalar} title={String(entry.value)}>
-									{String(entry.value) || "—"}
-								</span>
+								String(entry.value) || "—"
 							)}
-						</div>
-					))}
-				</div>
-			) : null}
-		</aside>
+						</dd>
+					</div>
+				))}
+			</dl>
+			<Separator orientation="horizontal" />
+		</div>
 	);
 }
 
@@ -493,10 +470,6 @@ export function EditorFileViewer({
 
 					<ErrorLine text={error} />
 
-					{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
-						<CompactFrontmatterCard frontmatter={parsedFrontmatter} />
-					) : null}
-
 					{conflict ? (
 						<div className={styles.conflictBanner} data-editor-conflict="" role="alert">
 							<span>{t("statusConflict")}</span>
@@ -517,7 +490,10 @@ export function EditorFileViewer({
 
 					{isMd && markdownPreview ? (
 						<div className={styles.previewScroller}>
-							<div data-editor-markdown-preview="">
+							<div data-editor-markdown-preview="" data-editor-prose={prefs.proseFont}>
+								{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
+									<FrontmatterProperties frontmatter={parsedFrontmatter} />
+								) : null}
 								<Markdown text={parsedFrontmatter ? parsedFrontmatter.body : draft} />
 							</div>
 						</div>

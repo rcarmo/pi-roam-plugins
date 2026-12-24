@@ -10,7 +10,9 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	EditorFontSizePreference,
 	EditorLineWrapPreference,
+	EditorProseFontPreference,
 	extractMachineFromAddress,
 	LruQueryCache,
 	matchFuzzyPath,
@@ -27,6 +29,8 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
 	assert.equal(EditorLineWrapPreference.default, true, "soft line wrapping is enabled by default");
+	assert.equal(EditorFontSizePreference.default, 14, "consistent 14px default font size across view/edit/source");
+	assert.equal(EditorProseFontPreference.default, "sans", "rendered prose defaults to sans-serif");
 
 	// Parses YAML & TOML frontmatter and decorates frontmatter keys/values in CodeMirror
 	const mdSample = [
