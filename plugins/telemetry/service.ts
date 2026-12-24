@@ -19,16 +19,15 @@ import {
 	type TelemetryQueryScope,
 	type TelemetryStatus,
 	type TelemetryWeekly,
+	type TokenUsage,
 	telemetryMetricPrefix,
+	WEEKLY_WINDOW_DAYS,
 } from "./contract.ts";
-import type { WorkerCounter, WorkerReportArgs } from "./own.ts";
 import { telemetryPlugin } from "./plugin.ts";
 import { type FetchLike, probeQueryBackend, queryWeeklyFromBackend } from "./query.ts";
 import { MAX_SEND_BYTES, TokenTelemetryStore } from "./store.ts";
 
 export type CarbonSender = (host: string, port: number, payload?: string) => Promise<void>;
-
-export type ProviderSlugResolver = (counter: WorkerCounter) => Promise<string>;
 
 const TICK_INTERVAL_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 5_000;
@@ -209,9 +208,9 @@ export class TokenTelemetryService {
 		};
 	}
 
-	async queryWeekly(scope: TelemetryQueryScope): Promise<TelemetryWeekly> {
+	async queryWeekly(scope: TelemetryQueryScope, windowDays = WEEKLY_WINDOW_DAYS): Promise<TelemetryWeekly> {
 		const cfg = await this.config();
-		return queryWeeklyFromBackend(cfg, scope, this.#now(), this.#fetch);
+		return queryWeeklyFromBackend(cfg, scope, this.#now(), this.#fetch, windowDays);
 	}
 
 	async configure(input: unknown): Promise<TelemetryStatus> {
@@ -252,59 +251,28 @@ export class TokenTelemetryService {
 		});
 	}
 
-	async ingestWorkerReport(
-		session: string,
-		report: WorkerReportArgs,
-		resolveProvider: ProviderSlugResolver,
+	async recordUsageDeltas(
+		records: readonly {
+			readonly provider: string;
+			readonly model: string;
+			readonly timestamp?: number;
+			readonly delta: TokenUsage;
+		}[],
 	): Promise<void> {
 		return this.#serialize(async () => {
-			if (this.#closed) return;
+			if (this.#closed || records.length === 0) return;
 			const config = await this.config();
 			if (!config.enabled) return;
 			const db = this.#database();
-			const activeEpoch = Number(db.state("epoch") ?? 1);
-			if (report.epoch !== activeEpoch) return;
-
 			const now = this.#now();
-			const slugMemo = new Map<string, string>();
-			const resolveAll = async (items: readonly WorkerCounter[]) => {
-				const resolved: { id: string; provider: string; model: string; usage: WorkerCounter["usage"] }[] = [];
-				for (const item of items) {
-					let slug = slugMemo.get(item.providerRef) ?? db.providerSlug(item.providerRef, now);
-					if (!slug) {
-						slug = await resolveProvider(item);
-						if (slug && slug !== "unknown") {
-							db.saveProviderSlug(item.providerRef, slug, now);
-						}
-					}
-					const finalSlug = slug || graphiteSegment(item.providerRef);
-					slugMemo.set(item.providerRef, finalSlug);
-					resolved.push({
-						id: item.id,
-						provider: finalSlug,
-						model: item.model,
-						usage: item.usage,
-					});
-				}
-				return resolved;
-			};
-
-			const sourceKey = `session:${activeEpoch}:${session}`;
-			const isNewSource = !db.hasSource(sourceKey);
-			const baselineItems = isNewSource ? await resolveAll(report.baseline) : [];
-			const currentItems = await resolveAll(report.current);
-
+			const enabledAt = Number(db.state("enabledAt") ?? 0);
 			const pendingBefore = db.pending();
 			db.transaction(() => {
-				if (!db.hasSource(sourceKey)) {
-					for (const record of baselineItems) {
-						db.counter(sourceKey, record, true, now);
-					}
+				for (const item of records) {
+					if (item.timestamp !== undefined && enabledAt > 0 && item.timestamp < enabledAt) continue;
+					db.addDelta(graphiteSegment(item.provider), graphiteSegment(item.model), item.delta);
 				}
-				db.markSource(sourceKey, now);
-				for (const record of currentItems) {
-					db.counter(sourceKey, record, false, now);
-				}
+				db.trim(now);
 			});
 			if (db.pending() !== pendingBefore) {
 				this.#notify();

@@ -7,7 +7,7 @@
       "pluginName": "rcarmo.plan",
       "packageName": "@rcarmo/pi-roam-plugin-plan",
       "title": "Plan",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.",
       "icon": "view_agenda",
       "iconSvg": "plugins/plan/icon.svg",
@@ -177,35 +177,28 @@
       "pluginName": "rcarmo.telemetry",
       "packageName": "@rcarmo/pi-roam-plugin-telemetry",
       "title": "Telemetry",
-      "version": "0.2.1",
-      "description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
+      "version": "0.3.0",
+      "description": "Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage.",
       "icon": "steps",
       "iconSvg": "plugins/telemetry/icon.svg",
       "default": "off",
       "path": "plugins/telemetry",
       "facets": [
         "server",
-        "worker",
         "web"
       ],
       "requires": [
         "pi.chrome",
         "pi.commands",
-        "pi.harness",
         "pi.preferences",
-        "pi.providers",
-        "pi.sessions",
-        "pi.transcript"
+        "rcarmo.usage"
       ],
       "tags": [
-        "cache",
         "carbon",
-        "charts",
         "finops",
         "graphite",
         "metrics",
         "telemetry",
-        "tokens",
         "victoriametrics"
       ],
       "compatibleVersions": "^1.10.0",
@@ -214,7 +207,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.telemetry"
       },
-      "updatedAt": "2026-12-23",
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -254,6 +247,52 @@
         "enable": "pi-roam plugin on rcarmo.themes"
       },
       "updatedAt": "2026-12-23",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
+      "slug": "usage",
+      "pluginName": "rcarmo.usage",
+      "packageName": "@rcarmo/pi-roam-plugin-usage",
+      "title": "Usage",
+      "version": "0.1.0",
+      "description": "Local 30-day token and cost ledger, prompt-cache re-bill diagnostics, and Usage charts pane for Pi Roam.",
+      "icon": "monitoring",
+      "iconSvg": "plugins/usage/icon.svg",
+      "default": "off",
+      "path": "plugins/usage",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.harness",
+        "pi.preferences",
+        "pi.providers",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "caching",
+        "charts",
+        "cost",
+        "finops",
+        "tokens",
+        "usage"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/usage/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.usage"
+      },
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

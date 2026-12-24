@@ -1,7 +1,8 @@
 // Session Plan checklist side-pane (`~side/rcarmo.plan.pane`) for `rcarmo.plan`.
-// Provides completion progress meter, custom 3-state SVG status glyphs (`completed`, `in_progress`, `pending`),
-// 1-click interactive status toggling, raw Markdown editing with optimistic revision conflict protection
-// (preserving local drafts on conflict), and a `Submit to model` continuation action.
+// Follows Pi Roam's native `markdown-documents` design language: top action bar with progress meter,
+// flat borderless checklist rows (no item card bubbles), full-pane edge-to-edge Markdown editor with
+// smart checklist `Enter` continuation + `Cmd/Ctrl+S` save + optimistic revision conflict protection,
+// and `Submit to model` continuation.
 
 import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
@@ -21,11 +22,7 @@ import { messages } from "./messages.ts";
 import styles from "./plan.module.css";
 
 const PLAN_STATE_READ = ["plan"] as const;
-const timeFmt = new Intl.DateTimeFormat(undefined, {
-	hour: "2-digit",
-	minute: "2-digit",
-	second: "2-digit",
-});
+const LIST_CONT_RE = /^(\s*[-*+]\s+\[[ xX-]\])\s*(.*)$/;
 
 type PlanStatusKind = "info" | "ok" | "warning" | "error";
 
@@ -122,21 +119,27 @@ export function PlanChecklistView({
 	const { t } = useMessages(messages);
 	const canWrite = writer !== undefined;
 
-	// Local Markdown draft + pinned revision from when editing started.
 	const [draft, setDraft] = useState<string | null>(null);
 	const [draftBaseRevision, setDraftBaseRevision] = useState<number>(livePlan.revision);
 	const [conflictRemote, setConflictRemote] = useState<StructuredSessionPlan | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
 	const [status, setStatus] = useState<{ text: string; kind: PlanStatusKind }>(() => ({
-		text: livePlan.adopted ? t("statusLoaded") : t("statusDefault"),
+		text: livePlan.adopted ? `v${livePlan.revision}` : t("statusDefault"),
 		kind: "info",
 	}));
 
+	const editorRef = useRef<HTMLTextAreaElement | null>(null);
 	const editing = draft !== null;
 	const prevRevisionRef = useRef(livePlan.revision);
 
-	// Detect background remote changes while editing (never overwrite local `draft`!).
+	useEffect(() => {
+		if (editing) {
+			editorRef.current?.focus();
+		}
+	}, [editing]);
+
+	// Preserve local draft on remote concurrent updates without overwriting user typing.
 	useEffect(() => {
 		if (livePlan.revision === prevRevisionRef.current) return;
 		prevRevisionRef.current = livePlan.revision;
@@ -146,13 +149,14 @@ export function PlanChecklistView({
 			setStatus({ text: t("statusConflict"), kind: "warning" });
 		} else if (!editing) {
 			setStatus({
-				text: livePlan.adopted ? `${t("statusLoaded")} · v${livePlan.revision}` : t("statusDefault"),
+				text: livePlan.adopted ? `v${livePlan.revision}` : t("statusDefault"),
 				kind: "info",
 			});
 		}
 	}, [draft, draftBaseRevision, editing, livePlan, t]);
 
-	const parsed = useMemo(() => parsePlanMarkdown(livePlan.markdown), [livePlan.markdown]);
+	const activeMarkdown = editing ? draft : livePlan.markdown;
+	const parsed = useMemo(() => parsePlanMarkdown(activeMarkdown), [activeMarkdown]);
 	const summary = useMemo(() => summarisePlan(parsed.plan), [parsed.plan]);
 
 	const applyMutationOutcome = useCallback(
@@ -214,14 +218,14 @@ export function PlanChecklistView({
 					{ index: itemIndex, expectedRevision: livePlan.revision },
 					BACKGROUND_CONTEXT,
 				);
-				applyMutationOutcome(res, t("statusSaved"));
+				applyMutationOutcome(res, `v${res.ok ? res.plan.revision : livePlan.revision}`);
 			} catch (err) {
 				setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
 			} finally {
 				setBusy(false);
 			}
 		},
-		[applyMutationOutcome, busy, editing, livePlan.revision, t, writer],
+		[applyMutationOutcome, busy, editing, livePlan.revision, writer],
 	);
 
 	const handleReset = useCallback(async () => {
@@ -268,51 +272,147 @@ export function PlanChecklistView({
 
 	const handleEditorKeyDown = useCallback(
 		(e: KeyboardEvent<HTMLTextAreaElement>) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+			if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "s" || e.key === "Enter")) {
 				e.preventDefault();
 				void saveDraft(false);
+				return;
+			}
+			if (e.key === "Escape" && draft === livePlan.markdown && !conflictRemote) {
+				e.preventDefault();
+				cancelEditing();
+				return;
+			}
+			// Smart Markdown checklist continuation on `Enter`: `- [ ] text` -> `\n- [ ] `, or empty `- [ ] ` -> plain newline.
+			if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && draft !== null) {
+				const el = e.currentTarget;
+				const pos = el.selectionStart ?? draft.length;
+				const end = el.selectionEnd ?? pos;
+				if (pos !== end) return;
+				const lineStart = draft.lastIndexOf("\n", pos - 1) + 1;
+				const currentLine = draft.slice(lineStart, pos);
+				const m = LIST_CONT_RE.exec(currentLine);
+				if (!m) return;
+				e.preventDefault();
+				const itemText = m[2]!.trim();
+				if (!itemText) {
+					// Empty `- [ ] ` bullet: strip the empty bullet marker cleanly.
+					const nextVal = `${draft.slice(0, lineStart)}${draft.slice(pos)}`;
+					setDraft(nextVal);
+					queueMicrotask(() => el.setSelectionRange(lineStart, lineStart));
+					return;
+				}
+				const indent = /^(\s*)/.exec(currentLine)?.[1] ?? "";
+				const insert = `\n${indent}- [ ] `;
+				const nextVal = `${draft.slice(0, pos)}${insert}${draft.slice(pos)}`;
+				const nextPos = pos + insert.length;
+				setDraft(nextVal);
+				queueMicrotask(() => el.setSelectionRange(nextPos, nextPos));
 			}
 		},
-		[saveDraft],
+		[cancelEditing, conflictRemote, draft, livePlan.markdown, saveDraft],
 	);
 
 	const statusLabelFor = (s: PlanItemStatus): string =>
 		s === "completed" ? t("statusCompleted") : s === "in_progress" ? t("statusInProgress") : t("statusPending");
 
-	const footerTone =
+	const statusClass =
 		status.kind === "warning"
-			? `${styles.footer} ${styles.footerWarning}`
+			? `${styles.statusInline} ${styles.statusInlineWarning}`
 			: status.kind === "error"
-				? `${styles.footer} ${styles.footerError}`
+				? `${styles.statusInline} ${styles.statusInlineError}`
 				: status.kind === "ok"
-					? `${styles.footer} ${styles.footerOk}`
-					: styles.footer;
+					? `${styles.statusInline} ${styles.statusInlineOk}`
+					: styles.statusInline;
+
+	const draftLineCount = editing ? draft.split("\n").length : 0;
 
 	return (
 		<section aria-label={t("paneTitle")} className={styles.pane} data-plan-pane="ready">
-			<header className={styles.header}>
-				<div className={styles.titleGroup}>
-					<h2 className={styles.title}>{t("paneTitle")}</h2>
-					<span className={styles.revisionBadge} data-plan-revision="">
-						{livePlan.adopted ? `v${livePlan.revision}` : "default"}
-					</span>
+			<header className={styles.topBar}>
+				<div className={styles.metaCluster}>
+					<div className={styles.progress} data-plan-percent={summary.percent} data-plan-progress="">
+						<meter
+							aria-label={t("progressLabel")}
+							max={100}
+							min={0}
+							style={{ display: "none" }}
+							value={summary.percent}
+						/>
+						<span className={styles.progressTrack}>
+							<span className={styles.progressFill} style={{ inlineSize: `${summary.percent}%` }} />
+						</span>
+						<span className={styles.progressText} data-plan-progress-text="">
+							{summary.completed}/{summary.total} · {summary.percent}%
+						</span>
+					</div>
+					<output className={statusClass} data-plan-footer="" data-plan-revision="">
+						{status.text}
+					</output>
 				</div>
 
-				<div className={styles.progress} data-plan-percent={summary.percent} data-plan-progress="">
-					<meter
-						aria-label={t("progressLabel")}
-						max={100}
-						min={0}
-						style={{ display: "none" }}
-						value={summary.percent}
-					/>
-					<span className={styles.progressTrack}>
-						<span className={styles.progressFill} style={{ inlineSize: `${summary.percent}%` }} />
-					</span>
-					<span className={styles.progressText} data-plan-progress-text="">
-						{summary.completed}/{summary.total} · {summary.percent}%
-					</span>
-				</div>
+				{canWrite ? (
+					<div className={styles.barActions} data-plan-toolbar="">
+						{editing ? (
+							<>
+								<span data-plan-cancel="" style={{ display: "contents" }}>
+									<Button density="compact" disabled={busy} hierarchy="tertiary" onClick={cancelEditing}>
+										{t("cancelButton")}
+									</Button>
+								</span>
+								{conflictRemote ? (
+									<span data-plan-overwrite="" style={{ display: "contents" }}>
+										<Button
+											density="compact"
+											disabled={busy}
+											hierarchy="secondary"
+											onClick={() => void saveDraft(true)}
+										>
+											{t("overwriteButton")}
+										</Button>
+									</span>
+								) : null}
+								<span data-plan-save="" style={{ display: "contents" }}>
+									<Button
+										density="compact"
+										disabled={busy}
+										hierarchy="primary"
+										onClick={() => void saveDraft(false)}
+									>
+										{t("saveButton")}
+									</Button>
+								</span>
+							</>
+						) : (
+							<>
+								<span data-plan-reset="" style={{ display: "contents" }}>
+									<Button
+										density="compact"
+										disabled={busy}
+										hierarchy="tertiary"
+										onClick={() => void handleReset()}
+									>
+										{confirmingReset ? t("confirmResetButton") : t("resetButton")}
+									</Button>
+								</span>
+								<span data-plan-edit="" style={{ display: "contents" }}>
+									<Button density="compact" disabled={busy} hierarchy="secondary" onClick={startEditing}>
+										{t("editButton")}
+									</Button>
+								</span>
+								<span data-plan-submit="" style={{ display: "contents" }}>
+									<Button
+										density="compact"
+										disabled={busy || conflictRemote !== null}
+										hierarchy="primary"
+										onClick={() => void handleSubmitToModel()}
+									>
+										{t("submitButton")}
+									</Button>
+								</span>
+							</>
+						)}
+					</div>
+				) : null}
 			</header>
 
 			{conflictRemote ? (
@@ -321,14 +421,8 @@ export function PlanChecklistView({
 				</div>
 			) : null}
 
-			<div className={styles.body}>
-				{!canWrite ? (
-					<div data-plan-readonly="">
-						<RowNote>{t("readOnlyNotice")}</RowNote>
-					</div>
-				) : null}
-
-				{editing ? (
+			{editing ? (
+				<div className={styles.bodyEditing}>
 					<textarea
 						aria-label={t("markdownLabel")}
 						className={styles.editor}
@@ -336,11 +430,29 @@ export function PlanChecklistView({
 						disabled={busy}
 						onChange={(e) => setDraft(e.currentTarget.value)}
 						onKeyDown={handleEditorKeyDown}
+						placeholder="- [ ] First step&#10;- [-] Active step&#10;- [x] Completed step"
+						ref={editorRef}
 						spellCheck={false}
 						value={draft}
 					/>
-				) : (
-					<>
+					<div className={styles.editorHintBar}>
+						<span>
+							<code>[ ]</code> pending · <code>[-]</code> in progress (max 1) · <code>[x]</code> completed
+						</span>
+						<span>
+							{draftLineCount} {draftLineCount === 1 ? "line" : "lines"} · Ctrl/Cmd+S to save
+						</span>
+					</div>
+				</div>
+			) : (
+				<div className={styles.body}>
+					{!canWrite ? (
+						<div data-plan-readonly="">
+							<RowNote>{t("readOnlyNotice")}</RowNote>
+						</div>
+					) : null}
+
+					<div className={styles.readingMeasure}>
 						{parsed.explanation ? (
 							<blockquote className={styles.explanation} data-plan-explanation="">
 								{parsed.explanation}
@@ -399,81 +511,9 @@ export function PlanChecklistView({
 								})}
 							</ol>
 						)}
-					</>
-				)}
-			</div>
-
-			{canWrite ? (
-				<div className={styles.toolbar} data-plan-toolbar="">
-					{editing ? (
-						<>
-							<span data-plan-save="" style={{ display: "contents" }}>
-								<Button
-									density="compact"
-									disabled={busy}
-									hierarchy="primary"
-									onClick={() => void saveDraft(false)}
-								>
-									{t("saveButton")}
-								</Button>
-							</span>
-							{conflictRemote ? (
-								<span data-plan-overwrite="" style={{ display: "contents" }}>
-									<Button
-										density="compact"
-										disabled={busy}
-										hierarchy="secondary"
-										onClick={() => void saveDraft(true)}
-									>
-										{t("overwriteButton")}
-									</Button>
-								</span>
-							) : null}
-							<span data-plan-cancel="" style={{ display: "contents" }}>
-								<Button density="compact" disabled={busy} hierarchy="secondary" onClick={cancelEditing}>
-									{t("cancelButton")}
-								</Button>
-							</span>
-						</>
-					) : (
-						<>
-							<span data-plan-edit="" style={{ display: "contents" }}>
-								<Button density="compact" disabled={busy} hierarchy="secondary" onClick={startEditing}>
-									{t("editButton")}
-								</Button>
-							</span>
-							<span data-plan-reset="" style={{ display: "contents" }}>
-								<Button
-									density="compact"
-									disabled={busy}
-									hierarchy="tertiary"
-									onClick={() => void handleReset()}
-								>
-									{confirmingReset ? t("confirmResetButton") : t("resetButton")}
-								</Button>
-							</span>
-						</>
-					)}
-
-					<span className={styles.spacer} />
-
-					<span data-plan-submit="" style={{ display: "contents" }}>
-						<Button
-							density="compact"
-							disabled={!canWrite || busy || conflictRemote !== null}
-							hierarchy="primary"
-							onClick={() => void handleSubmitToModel()}
-						>
-							{t("submitButton")}
-						</Button>
-					</span>
+					</div>
 				</div>
-			) : null}
-
-			<output className={footerTone} data-plan-footer="">
-				<span>{status.text}</span>
-				{livePlan.updatedAt && !editing ? <span>{timeFmt.format(new Date(livePlan.updatedAt))}</span> : null}
-			</output>
+			)}
 		</section>
 	);
 }

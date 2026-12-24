@@ -1,0 +1,335 @@
+// Server facet for `rcarmo.usage`: manages the 30-day local SQLite usage & prompt-cache ledger,
+// serves `UsageExporters` for loosely-coupled remote shippers (`rcarmo.telemetry`), serves `UsageAdmin`
+// for the Usage charts pane, and serves `SessionUsageFeed` for session workers and Code Mode inspection.
+
+import { join } from "node:path";
+import {
+	allow,
+	BACKGROUND_CONTEXT,
+	collectedByKey,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	type Host,
+	type PiRoamPrincipal,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { type UsageExporter, UsageExporters } from "./contract.server.ts";
+import {
+	DEFAULT_WINDOW_DAYS,
+	normalizeUsageSlug,
+	UsageAdmin,
+	type UsageLiveStatus,
+	UsagePanePreference,
+} from "./contract.ts";
+import { SessionUsageFeed, type WorkerUsageCounter } from "./own.ts";
+import { usagePlugin } from "./plugin.ts";
+import { LocalUsageStore } from "./store.ts";
+
+export function providerSlugFromKind(kind: string | undefined, name?: string | undefined): string | undefined {
+	if (!kind) return undefined;
+	if (kind === "pi.providers.compatible") {
+		return name?.trim() ? normalizeUsageSlug(name) : "compatible";
+	}
+	if (kind.startsWith("pi.providers.")) {
+		return normalizeUsageSlug(kind.slice("pi.providers.".length));
+	}
+	if (kind === "pi.radius.models") {
+		return "radius";
+	}
+	if (kind.endsWith(".faux") || kind === "faux") {
+		return name?.trim() ? normalizeUsageSlug(name) : "faux";
+	}
+	const dot = kind.lastIndexOf(".");
+	return dot > 0 && dot < kind.length - 1 ? normalizeUsageSlug(kind.slice(dot + 1)) : normalizeUsageSlug(kind);
+}
+
+async function resolveProviderSlug(
+	serverHost: Host<PiRoamPrincipal>,
+	store: LocalUsageStore,
+	counter: WorkerUsageCounter,
+): Promise<string> {
+	if (counter.providerRef === "unattributed") return "unattributed";
+	const cached = store.providerSlug(counter.providerRef);
+	if (cached) return cached;
+
+	const fromWorker = providerSlugFromKind(counter.providerKind, counter.providerName);
+	if (fromWorker) {
+		store.saveProviderSlug(counter.providerRef, fromWorker);
+		return fromWorker;
+	}
+
+	const resolved = await serverHost
+		.root(async (rootCtx) => {
+			try {
+				const things = await rootCtx.get(Things, {});
+				const thing = counter.providerRef as ThingId;
+				const kind = await things.kindOf({ thing }, rootCtx);
+				if (!kind) return undefined;
+				const name =
+					kind === "pi.providers.compatible" || kind.endsWith(".faux")
+						? ((await things.nameOf({ thing }, rootCtx)) ?? undefined)
+						: undefined;
+				return providerSlugFromKind(kind, name ?? counter.providerName);
+			} catch {
+				return undefined;
+			}
+		}, BACKGROUND_CONTEXT)
+		.catch(() => undefined);
+
+	const finalSlug = resolved ?? normalizeUsageSlug(counter.providerRef);
+	store.saveProviderSlug(counter.providerRef, finalSlug);
+	return finalSlug;
+}
+
+export default defineFacet((host, self) => {
+	self.contribute(Preferences, [UsagePanePreference]);
+
+	host.serve(UsageExporters, {
+		compose: (table, { report }) => collectedByKey(table, (exporter) => exporter.id, report),
+	});
+
+	let activeStore: LocalUsageStore | undefined;
+	let activeHostname = "This instance";
+	let currentExporters: readonly UsageExporter[] = [];
+
+	const liveState: {
+		status: UsageLiveStatus;
+		listeners: Set<() => void>;
+	} = {
+		status: {
+			revision: 0,
+			remoteAvailable: false,
+			remoteConfigured: false,
+			remoteLabel: null,
+		},
+		listeners: new Set(),
+	};
+
+	const notifyStatus = () => {
+		for (const fn of liveState.listeners) fn();
+	};
+
+	const refreshRemoteStatus = async () => {
+		const primary = currentExporters[0];
+		if (!primary) {
+			liveState.status = {
+				revision: liveState.status.revision + 1,
+				remoteAvailable: false,
+				remoteConfigured: false,
+				remoteLabel: null,
+			};
+			notifyStatus();
+			return;
+		}
+		try {
+			const st = await primary.status();
+			liveState.status = {
+				revision: liveState.status.revision + 1,
+				remoteAvailable: true,
+				remoteConfigured: st.configured,
+				remoteLabel: st.label,
+			};
+		} catch {
+			liveState.status = {
+				revision: liveState.status.revision + 1,
+				remoteAvailable: true,
+				remoteConfigured: false,
+				remoteLabel: null,
+			};
+		}
+		notifyStatus();
+	};
+
+	const ensureStore = (dataDir: string, hostname?: string): LocalUsageStore => {
+		if (hostname) activeHostname = hostname;
+		if (!activeStore) {
+			const dbPath = join(dataDir, "usage", "ledger.sqlite");
+			const legacyDbPath = join(dataDir, "telemetry", "usage.sqlite");
+			activeStore = new LocalUsageStore(dbPath, legacyDbPath);
+		}
+		return activeStore;
+	};
+
+	contribute(host, usagePlugin.id("service"), (svcSelf) => {
+		const runtime = svcSelf.registry(ServerRuntime);
+		const exportersReg = svcSelf.registry(UsageExporters);
+		let unsubExporters: (() => void)[] = [];
+
+		const syncExporters = () => {
+			for (const u of unsubExporters) u();
+			unsubExporters = [];
+			const map = exportersReg.value;
+			currentExporters = map ? [...map.values()].map((item) => item.value) : [];
+			for (const exp of currentExporters) {
+				if (exp.subscribe) {
+					unsubExporters.push(
+						exp.subscribe(() => {
+							void refreshRemoteStatus();
+						}),
+					);
+				}
+			}
+			void refreshRemoteStatus();
+		};
+
+		svcSelf.on(exportersReg, () => syncExporters());
+
+		svcSelf.open(
+			async () => {
+				const { dataDir, machine } = runtime.value;
+				const store = ensureStore(dataDir, machine.hostname);
+				syncExporters();
+				return store;
+			},
+			async (store) => {
+				for (const u of unsubExporters) u();
+				unsubExporters = [];
+				if (activeStore === store) activeStore = undefined;
+				store.close();
+			},
+		);
+	});
+
+	// Serve `UsageAdmin` to signed-in persons (viewers & owners) for the Usage charts pane.
+	host.serve(
+		UsageAdmin,
+		(_params, _principal, _admitted, adminSelf) => {
+			const runtime = adminSelf.registry(ServerRuntime);
+			const statusCell = adminSelf.writable(liveState.status);
+			const push = () => statusCell.set(liveState.status);
+
+			adminSelf.onLive(async (ctx) => {
+				liveState.listeners.add(push);
+				push();
+				try {
+					await new Promise<void>((resolve) => {
+						if (ctx.abortSignal?.aborted) {
+							resolve();
+							return;
+						}
+						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+					});
+				} finally {
+					liveState.listeners.delete(push);
+				}
+			});
+
+			return {
+				status: adminSelf.derive([statusCell], ([s]) => s),
+				queryUsage: async ({ scope, windowDays, session }) => {
+					const { dataDir, machine } = runtime.value;
+					const store = ensureStore(dataDir, machine.hostname);
+					const primaryExporter = currentExporters[0];
+
+					const localReport = store.queryReport({
+						windowDays,
+						...(session !== undefined ? { session } : {}),
+						targetLabel: session ? `Session ${session.slice(0, 8)}` : activeHostname,
+						remoteAvailable: liveState.status.remoteAvailable,
+						remoteConfigured: liveState.status.remoteConfigured,
+						remoteLabel: liveState.status.remoteLabel,
+					});
+
+					// Delegate to remote exporter when installed & configured and no single-session filter is active
+					// (always for `scope === "all"`, or when remote backend has multi-day history).
+					if (primaryExporter && liveState.status.remoteConfigured && !session) {
+						if (scope === "all") {
+							const remote = await primaryExporter.queryRemote({ scope, windowDays });
+							if (remote) {
+								return {
+									...remote,
+									remoteAvailable: true,
+									remoteConfigured: true,
+									remoteLabel: liveState.status.remoteLabel,
+									cacheRebills: localReport.cacheRebills,
+								};
+							}
+						}
+					}
+
+					return localReport;
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				principal?.kind === "person" || principal?.kind === "server" || principal === undefined
+					? constant(allow({}))
+					: constant(deny("usage: signed-in readers only")),
+		},
+	);
+
+	// Serve `SessionUsageFeed` to session workers (`principal.kind === "worker"`).
+	host.serve(
+		SessionUsageFeed,
+		(_params, _principal, { session }, feedSelf) => {
+			const runtime = feedSelf.registry(ServerRuntime);
+			const epochCell = feedSelf.writable(1);
+
+			return {
+				epoch: feedSelf.derive([epochCell], ([n]) => n),
+				report: async ({ baseline, counters, rebills }) => {
+					const { dataDir, machine } = runtime.value;
+					const store = ensureStore(dataDir, machine.hostname);
+
+					const resolvedCounters = await Promise.all(
+						counters.map(async (c) => ({
+							id: c.id,
+							provider: await resolveProviderSlug(runtime.value.host, store, c),
+							model: normalizeUsageSlug(c.model),
+							...(c.latestAt !== undefined ? { latestAt: c.latestAt } : {}),
+							usage: c.usage,
+						})),
+					);
+
+					const deltas = store.ingestCounters(session, resolvedCounters, {
+						baseline: Boolean(baseline),
+					});
+
+					if (rebills && rebills.length > 0) {
+						store.recordRebills(rebills);
+					}
+
+					if (deltas.length > 0) {
+						for (const exp of currentExporters) {
+							await exp.recordDeltas(deltas).catch(() => {});
+						}
+					}
+
+					if (deltas.length > 0 || (rebills && rebills.length > 0)) {
+						liveState.status = {
+							...liveState.status,
+							revision: liveState.status.revision + 1,
+						};
+						notifyStatus();
+					}
+					return null;
+				},
+				readLedger: async ({ windowDays, sessionOnly }) => {
+					const { dataDir, machine } = runtime.value;
+					const store = ensureStore(dataDir, machine.hostname);
+					return store.queryReport({
+						windowDays: windowDays ?? DEFAULT_WINDOW_DAYS,
+						...(sessionOnly ? { session } : {}),
+						targetLabel: sessionOnly ? `Session ${session.slice(0, 8)}` : activeHostname,
+						remoteAvailable: liveState.status.remoteAvailable,
+						remoteConfigured: liveState.status.remoteConfigured,
+						remoteLabel: liveState.status.remoteLabel,
+					});
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal?.kind === "worker" || principal?.kind === "server"
+						? allow({ session: principal.kind === "worker" ? principal.session : "server" })
+						: deny("usage: session workers only"),
+				),
+		},
+	);
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Redesigned `Plan` side-pane to match Pi Roam's `markdown-documents` UX: removed individual item card bubbles in favour of flat hairline rows, moved actions into the top bar, and made Edit mode a full-pane borderless Markdown editor with smart `Enter` checklist continuation and `Cmd/Ctrl+S` save.
+
 ## [0.1.0] - 2026-12-23
 
 - Added session-scoped `SessionPlanDoc` (`<= 64 KiB`, retaining state across conversation resets and compactions) normalizing 3-state checklist items (`pending` `[ ]`, `in_progress` `[-]`, `completed` `[x]`) with at most one `in_progress` item (#24).

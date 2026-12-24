@@ -26,15 +26,9 @@ export const DEFAULT_QUERY_PORT = 8086;
 export const DEFAULT_METRIC_PREFIX = "piroam";
 export const DEFAULT_INTERVAL_MINUTES = 15;
 export const WEEKLY_WINDOW_DAYS = 7;
+export const RETENTION_DAYS = 30;
 export const DAY_MS = 86_400_000;
 export const MAX_SAFE_COUNT = Number.MAX_SAFE_INTEGER;
-
-/** Shows or hides the Telemetry split pane in the session `+` menu and command palette. */
-export const TelemetryPanePreference = telemetryPlugin.preference<boolean>("telemetry-pane", {
-	version: 1,
-	schema: bool(),
-	default: true,
-});
 
 export const TelemetryConfigSchema = obj({
 	enabled: bool(),
@@ -132,14 +126,14 @@ export const WeeklyModelSeriesSchema = obj({
 	promptTokens: NonNegativeCount,
 	cost: NonNegativeCount,
 	hitRatePercent: union([num(), nul()]),
-	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	dailyTokens: arr(NonNegativeCount, { min: 1, max: RETENTION_DAYS }),
 });
 
 export type WeeklyModelSeries = Static<typeof WeeklyModelSeriesSchema>;
 
 export const WeeklyInstanceRouteSchema = obj({
 	routeKey: str(),
-	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	dailyTokens: arr(NonNegativeCount, { min: 1, max: RETENTION_DAYS }),
 });
 
 export const WeeklyInstanceSummarySchema = obj({
@@ -155,9 +149,9 @@ export const WeeklyInstanceSummarySchema = obj({
 	promptTokens: NonNegativeCount,
 	cost: NonNegativeCount,
 	hitRatePercent: union([num(), nul()]),
-	observedDays: arr(bool(), { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
-	dailyTokens: arr(NonNegativeCount, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
-	dailyHitRate: arr(union([num(), nul()]), { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	observedDays: arr(bool(), { min: 1, max: RETENTION_DAYS }),
+	dailyTokens: arr(NonNegativeCount, { min: 1, max: RETENTION_DAYS }),
+	dailyHitRate: arr(union([num(), nul()]), { min: 1, max: RETENTION_DAYS }),
 	byRoute: arr(WeeklyInstanceRouteSchema),
 });
 
@@ -190,7 +184,7 @@ export const TelemetryWeeklySchema = obj({
 	generatedAt: str(),
 	observedFirst: union([str(), nul()]),
 	observedLast: union([str(), nul()]),
-	days: arr(WeeklyDayBucketSchema, { min: WEEKLY_WINDOW_DAYS, max: WEEKLY_WINDOW_DAYS }),
+	days: arr(WeeklyDayBucketSchema, { min: 1, max: RETENTION_DAYS }),
 	series: arr(WeeklyModelSeriesSchema),
 	instances: arr(WeeklyInstanceSummarySchema),
 	totals: WeeklyTotalsSchema,
@@ -198,10 +192,10 @@ export const TelemetryWeeklySchema = obj({
 
 export type TelemetryWeekly = Static<typeof TelemetryWeeklySchema>;
 
-/** Returns the 7 ordered UTC `YYYY-MM-DD` date keys ending on `now`'s UTC date. */
-export function utcWeekDays(now: number): string[] {
+/** Returns `windowDays` ordered UTC `YYYY-MM-DD` date keys ending on `now`'s UTC date. */
+export function utcWeekDays(now: number, windowDays = WEEKLY_WINDOW_DAYS): string[] {
 	const endMidnight = Math.floor(now / DAY_MS) * DAY_MS;
-	const startMidnight = endMidnight - (WEEKLY_WINDOW_DAYS - 1) * DAY_MS;
+	const startMidnight = endMidnight - (windowDays - 1) * DAY_MS;
 	const days: string[] = [];
 	for (let t = startMidnight; t <= endMidnight; t += DAY_MS) {
 		days.push(new Date(t).toISOString().slice(0, 10));
@@ -209,16 +203,17 @@ export function utcWeekDays(now: number): string[] {
 	return days;
 }
 
-/** Builds an empty 7-day UTC report anchored at `now`. */
+/** Builds an empty UTC report anchored at `now`. */
 export function emptyWeeklyReport(options?: {
 	readonly now?: number;
+	readonly windowDays?: number;
 	readonly scope?: TelemetryQueryScope;
 	readonly backend?: TelemetryBackend;
 	readonly queryEndpoint?: string | null;
 	readonly targetLabel?: string;
 }): TelemetryWeekly {
 	const now = options?.now ?? Date.now();
-	const dayKeys = utcWeekDays(now);
+	const dayKeys = utcWeekDays(now, options?.windowDays ?? WEEKLY_WINDOW_DAYS);
 	const today = dayKeys[dayKeys.length - 1]!;
 	return {
 		scope: options?.scope ?? "instance",
@@ -451,6 +446,9 @@ export const TelemetryAdmin = telemetryPlugin.remote("admin", {
 		test: method(TelemetryConfigSchema, obj({ ok: bool(), queryBackend: TelemetryBackendSchema })),
 		flushNow: method(obj({}), obj({ flushedBatches: int({ min: 0 }), status: TelemetryStatusSchema })),
 		discard: method(obj({ confirmed: bool() }), TelemetryStatusSchema),
-		queryWeekly: method(obj({ scope: TelemetryQueryScopeSchema }), TelemetryWeeklySchema),
+		queryWeekly: method(
+			obj({ scope: TelemetryQueryScopeSchema, windowDays: opt(int({ min: 1, max: RETENTION_DAYS })) }),
+			TelemetryWeeklySchema,
+		),
 	},
 });

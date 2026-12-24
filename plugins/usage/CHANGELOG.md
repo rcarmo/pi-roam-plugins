@@ -1,0 +1,8 @@
+# Changelog
+
+## [0.1.0] - 2026-12-24
+
+- Extracted local token/cost collection and the **Usage** charts pane (`~side/rcarmo.usage.pane`) into `rcarmo.usage` (#5) with 30-day SQLite retention and automatic migration of existing counter baselines from `telemetry/usage.sqlite`.
+- Revised chart colours to group models by provider hue family and separate sibling models by stepped OKLCH luminance.
+- Added consecutive assistant prompt-cache miss detection (`Cache re-billed`) and `rcarmo__usage__ledger__read` Code Mode inspection.
+- Added the `UsageExporters` server registry so `This instance | All instances` and remote server details appear only when `rcarmo.telemetry` is installed.
