@@ -1,3 +1,4 @@
+import { pluginFile } from "@earendil-works/chord/plugins";
 import {
 	allow,
 	type Ctx,
@@ -12,12 +13,13 @@ import {
 import { callerOfPrincipal, Http, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { CLIENT_ARCHIVE, loadClientArchive } from "./client-archive.ts";
 import { type DiagramTarget, DrawioService, FRAME_ROUTE } from "./contract.ts";
 import { fileRevision, fileText, parseForPath, readBytes, reason, requireDiagramPath } from "./file-ops.ts";
 import { makeFrames } from "./frame.ts";
 
 export default defineFacet((host, self) => {
-	const frames = makeFrames();
+	const frames = makeFrames(() => loadClientArchive(pluginFile(CLIENT_ARCHIVE)));
 	self.contribute(Http, {
 		csp: { "frame-src": ["'self'"] },
 		routes: { [`GET ${FRAME_ROUTE}/:token/*`]: { crossSite: true, handler: frames.handle } },

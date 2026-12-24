@@ -1,18 +1,27 @@
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
+import { CLIENT_ARCHIVE, loadClientArchive } from "../client-archive.ts";
 import { makeFrames } from "../frame.ts";
 import { frameToken } from "../protocol.ts";
-import { loadWar } from "../war.ts";
 
 it("serves only client assets beneath a live opaque-frame lease", async () => {
 	const read: string[] = [];
-	const frames = makeFrames(async () => ({
-		read: async (name) => {
-			read.push(name);
-			return new TextEncoder().encode("asset");
-		},
-	}));
-	const url = await frames.issue(false);
+	let loads = 0;
+	const frames = makeFrames(async () => {
+		loads++;
+		return {
+			async read(name) {
+				read.push(name);
+				return name === "js/app.min.js" ? new TextEncoder().encode("asset") : undefined;
+			},
+		};
+	});
+	assert.equal(loads, 0);
+	const [url] = await Promise.all([frames.issue(false), frames.issue(true)]);
+	assert.equal(loads, 1);
 	const token = frameToken(url);
 	assert.ok(token);
 	const fetch = (path: string, key = token) =>
@@ -25,6 +34,7 @@ it("serves only client assets beneath a live opaque-frame lease", async () => {
 		"WEB-INF/private.js",
 		"js/page.html",
 		"js/%2E%2E/config.js",
+		"https://app.diagrams.net/js/app.min.js",
 	]) {
 		assert.equal((await fetch(name)).kind, "error");
 	}
@@ -42,14 +52,22 @@ it("serves only client assets beneath a live opaque-frame lease", async () => {
 	assert.equal((await fetch("js/PreConfig.js")).kind, "html");
 	assert.deepEqual(read, []);
 	assert.equal((await fetch("js/app.min.js")).kind, "html");
-	assert.deepEqual(read, ["js/app.min.js"]);
+	assert.deepEqual(await fetch("js/absent.js"), { kind: "error", status: 404 });
+	assert.deepEqual(read, ["js/app.min.js", "js/absent.js"]);
 });
 
-it("requires a pinned archive and fails closed before it issues a frame", async () => {
-	await assert.rejects(loadWar(undefined), /RCARMO_DRAWIO_WAR/);
-	await assert.rejects(loadWar(new URL("fixtures/example.drawio", import.meta.url).pathname), /archive/);
-	const frames = makeFrames(async () => {
-		throw new Error("offline archive unavailable");
-	});
-	await assert.rejects(frames.issue(true), /offline archive unavailable/);
+it("fails closed without downloads if the bundled editor is missing or corrupt", async (test) => {
+	const fetch = test.mock.method(globalThis, "fetch", () => assert.fail("unexpected fallback request"));
+	const dir = await mkdtemp(join(tmpdir(), "drawio-invalid-archive-"));
+	test.after(() => rm(dir, { force: true, recursive: true }));
+	const path = join(dir, "client.zip");
+	const frames = makeFrames(() => loadClientArchive(path));
+	await assert.rejects(frames.issue(true), /editor is missing.*Reinstall or update/);
+	await writeFile(path, "partial archive");
+	await assert.rejects(frames.issue(true), /expected size.*Reinstall or update/);
+	const corrupt = await readFile(new URL(`../${CLIENT_ARCHIVE}`, import.meta.url));
+	corrupt.writeUInt8(0, 0);
+	await writeFile(path, corrupt);
+	await assert.rejects(frames.issue(true), /failed its SHA-256 check.*Reinstall or update/);
+	assert.equal(fetch.mock.callCount(), 0);
 });

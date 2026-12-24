@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, type FolderPath, idOf, PI_WORKSPACE, ThingsList } from "@earendil-works/pi-roam/v1";
@@ -15,6 +15,7 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { CLIENT_ARCHIVE } from "../client-archive.ts";
 import { DrawioService } from "../contract.ts";
 import { filesTarget } from "../protocol.ts";
 
@@ -24,6 +25,13 @@ const xml = await readFile(new URL("fixtures/example.drawio", import.meta.url), 
 const svg = await readFile(new URL("fixtures/example.drawio.svg", import.meta.url), "utf8");
 
 it("uses real machine ticks and environment I/O, detects conflicts and exposes the Code Mode tools", async (test) => {
+	// A stale setting from 0.1.0 must not change which bytes the server serves.
+	const oldWar = process.env.RCARMO_DRAWIO_WAR;
+	process.env.RCARMO_DRAWIO_WAR = "/nonexistent/obsolete/draw.war";
+	test.after(() => {
+		if (oldWar === undefined) delete process.env.RCARMO_DRAWIO_WAR;
+		else process.env.RCARMO_DRAWIO_WAR = oldWar;
+	});
 	const { plugin, close } = await stageDrawio();
 	test.after(close);
 	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER, TEST_PLACES] }, ctx);
@@ -74,28 +82,37 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 				const { url } = await files.download({ path, lasts: "once" }, call);
 				assert.deepEqual(filesTarget(url, `http://127.0.0.1:${server.port}`, path), target);
 				const service = await call.get(DrawioService, {});
+				// Simulate a broken install before the first open. The XML still reaches the Files viewer.
+				const archive = join(plugin, CLIENT_ARCHIVE);
+				await rename(archive, `${archive}.away`);
+				try {
+					const missing = await service.open(target, call);
+					assert.equal(missing.xml, xml.trim());
+					assert.equal(missing.frame, undefined);
+					assert.match(missing.setupError ?? "", /editor is missing.*Reinstall or update/);
+				} finally {
+					await rename(`${archive}.away`, archive);
+				}
 				const original = await service.open(target, call);
 				assert.equal(original.writable, true);
 				assert.equal(original.xml, xml.trim());
-				if (process.env.RCARMO_DRAWIO_WAR) {
-					assert.ok(original.frame, original.setupError);
-					const response = await fetch(`http://127.0.0.1:${server.port}${original.frame}`);
-					assert.equal(response.status, 200);
-					assert.match(response.headers.get("content-security-policy") ?? "", /sandbox allow-scripts/);
-					const script = new URL("js/bootstrap.js", response.url);
-					const js = await fetch(script, {
-						headers: { origin: "null", "sec-fetch-site": "cross-site", "sec-fetch-dest": "script" },
-					});
-					assert.equal(js.status, 200);
-					assert.match(js.headers.get("content-type") ?? "", /^text\/javascript/);
-					assert.match(await js.text(), /urlParams/);
-					const image = await fetch(new URL("images/spin.gif", response.url), {
-						headers: { origin: "null", "sec-fetch-site": "cross-site", "sec-fetch-dest": "image" },
-					});
-					assert.equal(image.status, 200);
-					assert.match(image.headers.get("content-type") ?? "", /^image\/svg\+xml/);
-					assert.match(await image.text(), /href="data:image\/gif;base64,/);
-				} else assert.match(original.setupError ?? "", /RCARMO_DRAWIO_WAR/);
+				assert.ok(original.frame, original.setupError);
+				const response = await fetch(`http://127.0.0.1:${server.port}${original.frame}`);
+				assert.equal(response.status, 200);
+				assert.match(response.headers.get("content-security-policy") ?? "", /sandbox allow-scripts/);
+				const script = new URL("js/bootstrap.js", response.url);
+				const js = await fetch(script, {
+					headers: { origin: "null", "sec-fetch-site": "cross-site", "sec-fetch-dest": "script" },
+				});
+				assert.equal(js.status, 200);
+				assert.match(js.headers.get("content-type") ?? "", /^text\/javascript/);
+				assert.match(await js.text(), /urlParams/);
+				const image = await fetch(new URL("images/spin.gif", response.url), {
+					headers: { origin: "null", "sec-fetch-site": "cross-site", "sec-fetch-dest": "image" },
+				});
+				assert.equal(image.status, 200);
+				assert.match(image.headers.get("content-type") ?? "", /^image\/svg\+xml/);
+				assert.match(await image.text(), /href="data:image\/gif;base64,/);
 				const edited = xml.replace("Client", "Browser edit");
 				const saved = await service.save({ target, content: edited, expected: original.revision }, call);
 				assert.equal(saved.ok, true);
@@ -130,6 +147,7 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 				const service = await call.get(DrawioService, {});
 				const snapshot = await service.open(target, call);
 				assert.equal(snapshot.writable, false);
+				assert.ok(snapshot.frame, snapshot.setupError);
 				await assert.rejects(
 					service.save({ target, content: xml, expected: snapshot.revision }, call),
 					/requires Use/,

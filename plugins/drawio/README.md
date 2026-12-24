@@ -1,6 +1,6 @@
 # Draw.io
 
-Open, view and edit `.drawio`, `.dio`, `.drawio.svg` and `.dio.svg` files in Pi Roam's Files pane. The editor runs from an archive on the Pi Roam server. Code Mode can check diagram XML and describe its pages, nodes and edges.
+Open, view and edit `.drawio`, `.dio`, `.drawio.svg` and `.dio.svg` files in Pi Roam's Files pane. The plugin includes the offline editor. Code Mode can check diagram XML and describe its pages, nodes and edges.
 
 ## Open and save a diagram
 
@@ -19,17 +19,9 @@ A save checks the file's revision. If another writer has changed or removed it, 
 
 The parser accepts bare `mxGraphModel`, `mxfile` with plain or compressed pages, and SVG with embedded diagram XML. Files are limited to 2 MiB of UTF-8. These tools do not require the editor archive.
 
-## Prepare the offline editor
+## Bundled editor
 
-As a one-time operator step, place the [Draw.io 31.4.2 WAR](https://github.com/jgraph/drawio/releases/download/v31.4.2/draw.war) on the Pi Roam **server**, even when the diagrams are on an SSH machine. Set `RCARMO_DRAWIO_WAR` to its absolute path in the Pi Roam server process's environment. Start or restart Pi Roam with that setting. The expected SHA-256, also published in the [GitHub release metadata](https://api.github.com/repos/jgraph/drawio/releases/tags/v31.4.2), is:
-
-```text
-cfc35c3da0ad40f7b16f163e60eaef75b267919a97f939f6bf2f6f2ee608239b
-```
-
-The first diagram opened makes the server verify and retain the 54 MB archive in memory. The plugin serves selected client assets from those verified bytes. It does not extract the archive, download a replacement or fall back to a hosted editor. A missing or mismatched archive leaves the editor unavailable; the Files **Source** view and Code Mode still work. An editable SVG also has an image preview when the editor archive is unavailable.
-
-Draw.io is from JGraph Holdings Ltd and draw.io AG. See the [upstream source and licence](https://github.com/jgraph/drawio/tree/v31.4.2). The plugin's `notices/` directory includes the upstream licence and the archive's separate artwork, template and libavoid licences. The archive is provisioned separately and retains its own notices.
+Enable the plugin to open the editor. The first diagram opened makes Pi Roam check the size and SHA-256 of the bundled Draw.io 31.4.2 client archive and keep its 39 MB of compressed assets in server memory. There is no separate download, server setting or restart. If the bundle is missing or damaged, reinstall or update the plugin. Files **Source**, SVG image previews and Code Mode still work. The server does not fetch a replacement or use a hosted editor.
 
 ## How it works
 
@@ -45,18 +37,18 @@ flowchart LR
   Disk["Diagram file"] --> Access["Files access check"]
   Access --> Viewer["Files viewer"]
   Viewer <-->|"Private message channel"| Frame["Sandboxed Draw.io"]
-  War["Verified local archive"] --> Frame
+  Archive["Bundled client archive"] --> Frame
   Viewer --> Save["Save if revision matches"]
   Save --> Disk
 ```
 
-## Test the editor locally
+## Client source and tests
 
-The regular test suite uses page stand-ins. To run the Chromium test against the real editor, keep a verified archive at `.drawio-dev/draw.war` (ignored by Git) and run:
+Draw.io is from JGraph Holdings Ltd and draw.io AG. See the [upstream source and licence](https://github.com/jgraph/drawio/tree/v31.4.2). The plugin's `notices/` directory retains the upstream licence and the separate artwork, template and libavoid licences. The [bundle provenance](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/drawio/vendor/PROVENANCE.md) records the source, checksums and maintainer refresh steps.
+
+The Draw.io tests use the bundled ZIP. They also edit and save XML and SVG in a real browser when `chromium` or `chromium-browser` is on `PATH`. Set `CHROMIUM_BIN` to use another Chromium executable, or `PI_ROAM_BROWSER_TESTS=0` to skip this test.
 
 ```sh
-RCARMO_DRAWIO_WAR="$PWD/.drawio-dev/draw.war" \
-PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium \
 SELECTED_PLUGINS=drawio bun run test:plugins
 ```
 

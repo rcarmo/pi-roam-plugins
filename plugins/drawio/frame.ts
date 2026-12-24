@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { HttpRequest, HttpResponse } from "@earendil-works/pi-roam/v1/server";
+import { assetMime, type ClientAssets, rasterAsset } from "./client-archive.ts";
 import { FRAME_ROUTE } from "./contract.ts";
-import { assetMime, loadWar, rasterAsset, type WarAssets } from "./war.ts";
 
 const MAX_LEASES = 256;
 const LEASE_MS = 2 * 60 * 60 * 1000;
@@ -115,9 +115,9 @@ function assetText(bytes: Uint8Array, mime: string, h: Record<string, string>): 
 	return { kind: "html", body, headers: { ...h, "Content-Type": raster ? "image/svg+xml" : mime } };
 }
 
-export function makeFrames(load: () => Promise<WarAssets> = () => loadWar(process.env.RCARMO_DRAWIO_WAR)) {
+export function makeFrames(load: () => Promise<ClientAssets>) {
 	const leases = new Map<string, { expires: number; writable: boolean }>();
-	let assets: Promise<WarAssets> | undefined;
+	let assets: Promise<ClientAssets> | undefined;
 	function archive() {
 		assets ??= load().catch((err) => {
 			assets = undefined;
