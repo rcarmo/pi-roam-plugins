@@ -34,10 +34,10 @@ import { SchedulerPane, schedulerPaneRoute } from "./contract.web.ts";
 import { SchedulerIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { schedulerPlugin } from "./plugin.ts";
-import { SchedulerSidePane } from "./scheduler-pane.tsx";
+import { CloseSchedulerPaneCommand, SchedulerSettingsPanel, SchedulerSidePane } from "./scheduler-pane.tsx";
 
 export { SchedulerIcon } from "./icon.tsx";
-export { SchedulerSidePane } from "./scheduler-pane.tsx";
+export { CloseSchedulerPaneCommand, SchedulerSettingsPanel, SchedulerSidePane } from "./scheduler-pane.tsx";
 
 const CURRENT = ["current"] as const;
 
@@ -65,7 +65,7 @@ function makeSchedulerSidePart(inMenu: boolean): SessionPart {
 		icon: SchedulerIcon,
 		component: SchedulerSidePane,
 		route: schedulerPaneRoute,
-		keepMounted: false,
+		keepMounted: true,
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: SchedulerSessionCommands } : {}),
 	});
@@ -87,6 +87,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	pageHold(self, Hold);
 	command(self, OpenSchedulerPaneCommand);
+	command(self, CloseSchedulerPaneCommand);
 	command(self, OpenSchedulerSettingsCommand);
 	preferenceSection(self, {
 		name: "scheduler",
@@ -121,7 +122,7 @@ function SchedulerPreferenceSection() {
 	return (
 		<Stack
 			data-scheduler-settings=""
-			gap="small"
+			gap="medium"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
@@ -136,6 +137,7 @@ function SchedulerPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
+			<SchedulerSettingsPanel />
 		</Stack>
 	);
 }

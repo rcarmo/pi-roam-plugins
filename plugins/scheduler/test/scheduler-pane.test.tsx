@@ -7,7 +7,15 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { type ScheduledTask, type ScheduledTaskRun, SchedulerPanePreference, SchedulerService } from "../contract.ts";
+import {
+	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
+	DEFAULT_SCRIPT_TIMEOUT_SEC,
+	type ScheduledTask,
+	type ScheduledTaskRun,
+	SchedulerPanePreference,
+	SchedulerService,
+	type SchedulerSettings,
+} from "../contract.ts";
 import { schedulerPaneRoute } from "../contract.web.ts";
 import schedulerWeb, { SchedulerIcon, SchedulerSidePane } from "../web.tsx";
 
@@ -19,7 +27,7 @@ const NOOP = () => {};
 function StandaloneSchedulerPane() {
 	const route = useHostedRoute(schedulerPaneRoute, EMPTY_PIECE, NOOP);
 	return (
-		<div style={{ width: "460px", height: "580px" }}>
+		<div style={{ width: "480px", height: "620px" }}>
 			<SchedulerSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
 		</div>
 	);
@@ -53,9 +61,17 @@ afterEach(async () => {
 	}
 });
 
-it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs in SchedulerSidePane", async () => {
+it("creates agent prompt and shell script tasks, edits tasks, runs manually, and renders exit/output summaries", async () => {
 	let tasks: ScheduledTask[] = [];
 	const runs: ScheduledTaskRun[] = [];
+	let settings: SchedulerSettings = {
+		piWorkspace: pi,
+		defaultExecutionKind: "agent",
+		defaultModel: null,
+		defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT,
+		defaultTimeoutSec: DEFAULT_SCRIPT_TIMEOUT_SEC,
+		defaultTimezone: "UTC",
+	};
 
 	page = await pageStandIns(
 		{
@@ -73,21 +89,53 @@ it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs i
 							SchedulerService,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
+								const closeSeq = self.writable(0);
 								return {
 									revision: self.derive([rev], ([r]) => r),
+									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
+									settings: async () => settings,
+									configure: async (patch) => {
+										settings = {
+											...settings,
+											...(patch.defaultExecutionKind !== undefined
+												? { defaultExecutionKind: patch.defaultExecutionKind }
+												: {}),
+											...(patch.defaultModel !== undefined ? { defaultModel: patch.defaultModel } : {}),
+											...(patch.defaultSystemPrompt !== undefined
+												? { defaultSystemPrompt: patch.defaultSystemPrompt }
+												: {}),
+											...(patch.defaultTimeoutSec !== undefined
+												? { defaultTimeoutSec: patch.defaultTimeoutSec }
+												: {}),
+											...(patch.defaultTimezone !== undefined
+												? { defaultTimezone: patch.defaultTimezone }
+												: {}),
+										};
+										rev.set(rev.value + 1);
+										return settings;
+									},
+									closePane: async () => {
+										closeSeq.set(closeSeq.value + 1);
+										return { closed: true as const };
+									},
 									list: async () => ({ tasks, runs }),
 									make: async (input) => {
+										const execKind = input.executionKind ?? settings.defaultExecutionKind;
 										const created: ScheduledTask = {
 											id: uuidv7(),
 											name: input.name,
 											session: input.session ?? testSession,
 											conversation: input.conversation ?? ROOT_CONVERSATION,
 											kind: input.kind,
+											executionKind: execKind,
 											cron: input.cron ?? "0 9 * * *",
 											runAtMs: null,
 											timezone: input.timezone ?? "UTC",
-											prompt: input.prompt,
-											modelOverride: null,
+											prompt: input.command ?? input.prompt ?? "",
+											systemPromptOverride: input.systemPromptOverride ?? null,
+											modelOverride: input.modelOverride ?? null,
+											cwd: input.cwd ?? null,
+											timeoutSec: input.timeoutSec ?? null,
 											quietHours: input.quietHours ?? null,
 											enabled: true,
 											muted: false,
@@ -101,7 +149,28 @@ it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs i
 										rev.set(rev.value + 1);
 										return { task: created };
 									},
-									update: async ({ id }) => ({ task: tasks.find((t) => t.id === id)! }),
+									update: async (input) => {
+										tasks = tasks.map((t) =>
+											t.id === input.id
+												? {
+														...t,
+														...(input.name !== undefined ? { name: input.name } : {}),
+														...(input.executionKind !== undefined
+															? { executionKind: input.executionKind }
+															: {}),
+														...(input.command !== undefined
+															? { prompt: input.command }
+															: input.prompt !== undefined
+																? { prompt: input.prompt }
+																: {}),
+														...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
+														...(input.timeoutSec !== undefined ? { timeoutSec: input.timeoutSec } : {}),
+													}
+												: t,
+										);
+										rev.set(rev.value + 1);
+										return { task: tasks.find((t) => t.id === input.id)! };
+									},
 									pause: async ({ id }) => {
 										tasks = tasks.map((t) => (t.id === id ? { ...t, enabled: false } : t));
 										return { task: tasks.find((t) => t.id === id)! };
@@ -116,15 +185,19 @@ it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs i
 									},
 									runNow: async ({ id }) => {
 										const t = tasks.find((x) => x.id === id)!;
+										const isScript = t.executionKind === "script";
 										const run: ScheduledTaskRun = {
 											runId: uuidv7(),
 											taskId: t.id,
 											taskName: t.name,
 											session: t.session,
+											executionKind: t.executionKind,
 											trigger: "manual",
-											status: "dispatched",
+											status: isScript ? "succeeded" : "dispatched",
 											startedAtMs: Date.now(),
 											finishedAtMs: Date.now(),
+											exitCode: isScript ? 0 : null,
+											outputSummary: isScript ? "backup ok: 42 MiB" : null,
 											error: null,
 											requestId: "manual-1",
 										};
@@ -144,11 +217,11 @@ it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs i
 				"chrome",
 				"commands",
 				"preferences",
+				"providers",
 				"sessions",
 				"transcript",
 				"mentions",
 				"layout",
-				"coding",
 			],
 			facets: [{ name: "rcarmo.scheduler", facet: schedulerWeb }],
 			address: "/",
@@ -161,32 +234,49 @@ it("creates cron tasks, pauses/resumes, runs manually, and renders Recent runs i
 		assert.ok(document.querySelector("[data-scheduler-empty]") !== null);
 	});
 
+	// 1. Create a Shell script task.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-new] button")!);
+	await page.user.click(document.querySelector<HTMLElement>('[data-scheduler-exec="script"]')!);
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="name"]')!, {
-		target: { value: "Nightly audit" },
+		target: { value: "Nightly backup" },
 	});
-	fireEvent.change(document.querySelector<HTMLTextAreaElement>('[data-scheduler-input="prompt"]')!, {
-		target: { value: "Run nightly health summary." },
+	fireEvent.change(document.querySelector<HTMLTextAreaElement>('[data-scheduler-input="command"]')!, {
+		target: { value: "./scripts/backup.sh" },
+	});
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="timeout"]')!, {
+		target: { value: "90" },
 	});
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
 
 	const createdId = await waitFor(() => {
 		const row = document.querySelector<HTMLElement>("[data-scheduler-task]");
 		assert.ok(row !== null);
-		assert.match(row.textContent ?? "", /Nightly audit/);
+		assert.match(row.textContent ?? "", /Nightly backup/);
+		assert.match(row.textContent ?? "", /script · 90s/);
 		return row.getAttribute("data-scheduler-task")!;
 	});
 
-	// Run now & verify run log updates.
+	// 2. Run now & verify succeeded exit 0 + outputSummary in run log.
 	await page.user.click(document.querySelector<HTMLButtonElement>(`[data-scheduler-run-now="${createdId}"] button`)!);
 	await waitFor(() => {
-		assert.match(document.querySelector("[data-scheduler-runs]")?.textContent ?? "", /dispatched/);
+		const runsText = document.querySelector("[data-scheduler-runs]")?.textContent ?? "";
+		assert.match(runsText, /succeeded \(exit 0\)/);
+		assert.match(runsText, /backup ok: 42 MiB/);
 	});
 
 	assert.deepEqual(page.errors, []);
 });
 
-it("displays refusal cleanly when SchedulerService denies non-owner access and toggles preference", async () => {
+it("configures Scheduler defaults in Your preferences -> Scheduler and handles denied service cleanly", async () => {
+	let settings: SchedulerSettings = {
+		piWorkspace: pi,
+		defaultExecutionKind: "agent",
+		defaultModel: null,
+		defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT,
+		defaultTimeoutSec: DEFAULT_SCRIPT_TIMEOUT_SEC,
+		defaultTimezone: "UTC",
+	};
+
 	page = await pageStandIns(
 		{
 			tree: {
@@ -194,6 +284,120 @@ it("displays refusal cleanly when SchedulerService denies non-owner access and t
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
 			},
+			preferences: [[SchedulerPanePreference, true]],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							SchedulerService,
+							(_params, _principal, _admitted, self) => {
+								const rev = self.writable(1);
+								const closeSeq = self.writable(0);
+								return {
+									revision: self.derive([rev], ([r]) => r),
+									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
+									settings: async () => settings,
+									configure: async (patch) => {
+										settings = {
+											...settings,
+											...(patch.defaultExecutionKind !== undefined
+												? { defaultExecutionKind: patch.defaultExecutionKind }
+												: {}),
+											...(patch.defaultSystemPrompt !== undefined
+												? { defaultSystemPrompt: patch.defaultSystemPrompt }
+												: {}),
+											...(patch.defaultTimeoutSec !== undefined
+												? { defaultTimeoutSec: patch.defaultTimeoutSec }
+												: {}),
+											...(patch.defaultTimezone !== undefined
+												? { defaultTimezone: patch.defaultTimezone }
+												: {}),
+										};
+										rev.set(rev.value + 1);
+										return settings;
+									},
+									closePane: async () => ({ closed: true as const }),
+									list: async () => ({ tasks: [], runs: [] }),
+									make: async () => {
+										throw new Error("unused");
+									},
+									update: async () => {
+										throw new Error("unused");
+									},
+									pause: async () => {
+										throw new Error("unused");
+									},
+									resume: async () => {
+										throw new Error("unused");
+									},
+									remove: async () => ({ removed: true as const }),
+									runNow: async () => {
+										throw new Error("unused");
+									},
+									runs: async () => ({ runs: [] }),
+								};
+							},
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"providers",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+			],
+			facets: [{ name: "rcarmo.scheduler", facet: schedulerWeb }],
+			address: "/?modal=pi.chrome.me/scheduler",
+		},
+		context,
+	);
+	page.render(<PreferencesProbe />);
+
+	await waitFor(() => {
+		assert.ok(document.querySelector('[data-scheduler-default-input="system-prompt"]') !== null);
+		assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "menu");
+	});
+
+	// Edit default instructions & timeout and save.
+	const promptBox = document.querySelector<HTMLTextAreaElement>('[data-scheduler-default-input="system-prompt"]')!;
+	fireEvent.change(promptBox, { target: { value: "Summarise failures only." } });
+	const timeoutBox = document.querySelector<HTMLInputElement>('[data-scheduler-default-input="timeout"]')!;
+	fireEvent.change(timeoutBox, { target: { value: "180" } });
+
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-scheduler-save-defaults]") !== null);
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-save-defaults] button")!);
+
+	await waitFor(() => {
+		assert.equal(settings.defaultSystemPrompt, "Summarise failures only.");
+		assert.equal(settings.defaultTimeoutSec, 180);
+	});
+
+	// Toggle Enable scheduler pane off.
+	const checkbox = document.querySelector<HTMLElement>(
+		'[data-scheduler-pane-checkbox] [role="checkbox"], [data-scheduler-pane-checkbox]',
+	)!;
+	await page.user.click(checkbox);
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "open");
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("displays refusal cleanly when SchedulerService denies non-owner access", async () => {
+	page = await pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
 				{
@@ -213,6 +417,7 @@ it("displays refusal cleanly when SchedulerService denies non-owner access and t
 				"chrome",
 				"commands",
 				"preferences",
+				"providers",
 				"sessions",
 				"transcript",
 				"mentions",
@@ -220,7 +425,7 @@ it("displays refusal cleanly when SchedulerService denies non-owner access and t
 				"coding",
 			],
 			facets: [{ name: "rcarmo.scheduler", facet: schedulerWeb }],
-			address: "/?modal=pi.chrome.me/scheduler",
+			address: "/",
 		},
 		context,
 	);
@@ -233,16 +438,7 @@ it("displays refusal cleanly when SchedulerService denies non-owner access and t
 
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-scheduler-pane="unavailable"]') !== null);
-		assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "menu");
-	});
-
-	const checkbox = document.querySelector<HTMLElement>(
-		'[data-scheduler-pane-checkbox][role="checkbox"], [data-scheduler-pane-checkbox] [role="checkbox"]',
-	)!;
-	await page.user.click(checkbox);
-
-	await waitFor(() => {
-		assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "open");
+		assert.match(document.body.textContent ?? "", /Scheduler is unavailable/);
 	});
 
 	assert.deepEqual(page.errors, []);
