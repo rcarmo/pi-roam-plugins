@@ -1,13 +1,20 @@
 // Session Plan checklist side-pane (`~side/rcarmo.plan.pane`) for `rcarmo.plan`.
-// Follows Pi Roam's native `markdown-documents` design language: top action bar with progress meter,
-// flat borderless checklist rows (no item card bubbles), full-pane edge-to-edge Markdown editor with
-// smart checklist `Enter` continuation + `Cmd/Ctrl+S` save + optimistic revision conflict protection,
-// and `Submit to model` continuation.
+// Uses Pi Roam's built-in CodeMirror 6 `TextEditor` (`language="markdown"`) for full-pane Markdown editing
+// and adheres to Elanor's `markdown-documents` / `vcs` side-pane bar and button hierarchy.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { type Access, ErrorLine, NotAvailable, RowNote, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Access,
+	type CollabText,
+	ErrorLine,
+	NotAvailable,
+	RowNote,
+	TextEditor,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -22,9 +29,73 @@ import { messages } from "./messages.ts";
 import styles from "./plan.module.css";
 
 const PLAN_STATE_READ = ["plan"] as const;
-const LIST_CONT_RE = /^(\s*[-*+]\s+\[[ xX-]\])\s*(.*)$/;
 
 type PlanStatusKind = "info" | "ok" | "warning" | "error";
+
+interface CodeMirrorChangeSetLike {
+	iterChanges(
+		f: (fromA: number, toA: number, fromB: number, toB: number, inserted: { toString(): string }) => void,
+	): void;
+}
+
+interface EditorSessionListener {
+	changes(changes: unknown): void;
+	cursors(): void;
+	refused(error: unknown): void;
+}
+
+/**
+ * Lightweight local `TextSession` adapter driving Pi Roam's native CodeMirror 6 `<TextEditor language="markdown">`
+ * while keeping uncommitted draft state local for optimistic revision conflict protection.
+ */
+class DraftTextSession {
+	#doc: string;
+	readonly #onDocChange: (next: string) => void;
+	#listener: EditorSessionListener | undefined;
+
+	constructor(initial: string, onDocChange: (next: string) => void) {
+		this.#doc = initial;
+		this.#onDocChange = onDocChange;
+	}
+
+	get text(): string {
+		return this.#doc;
+	}
+
+	get pending(): boolean {
+		return false;
+	}
+
+	cursors(): never[] {
+		return [];
+	}
+
+	listen(listener: EditorSessionListener | undefined): void {
+		this.#listener = listener;
+	}
+
+	select(_anchor: number, _head: number): void {}
+
+	edit(changes: CodeMirrorChangeSetLike): undefined {
+		let next = "";
+		let cursor = 0;
+		changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+			next += this.#doc.slice(cursor, fromA) + inserted.toString();
+			cursor = toA;
+		});
+		next += this.#doc.slice(cursor);
+		this.#doc = next;
+		this.#onDocChange(next);
+		return undefined;
+	}
+
+	reportRefusal(error: unknown): void {
+		this.#listener?.refused(error);
+	}
+
+	async flush(): Promise<void> {}
+	async close(): Promise<void> {}
+}
 
 export function PlanStatusGlyph({ status }: { readonly status: PlanItemStatus }) {
 	if (status === "completed") {
@@ -73,31 +144,25 @@ function PlanSessionHost({
 
 	if (hold.kind === "loading") {
 		return (
-			<div className={styles.pane} data-plan-pane="loading">
-				<div className={styles.body}>
-					<RowNote>{t("loading")}</RowNote>
-				</div>
+			<div className={styles.view} data-plan-pane="loading">
+				<RowNote>{t("loading")}</RowNote>
 			</div>
 		);
 	}
 
 	if (hold.kind === "unavailable") {
 		return (
-			<div className={styles.pane} data-plan-pane="unavailable">
-				<div className={styles.body}>
-					<NotAvailable />
-					<RowNote>{hold.why ?? t("unavailable")}</RowNote>
-				</div>
+			<div className={styles.view} data-plan-pane="unavailable">
+				<NotAvailable />
+				<RowNote>{hold.why ?? t("unavailable")}</RowNote>
 			</div>
 		);
 	}
 
 	if (hold.kind === "failed") {
 		return (
-			<div className={styles.pane} data-plan-pane="failed">
-				<div className={styles.body}>
-					<ErrorLine text={hold.error} />
-				</div>
+			<div className={styles.view} data-plan-pane="failed">
+				<ErrorLine text={hold.error} />
 			</div>
 		);
 	}
@@ -121,6 +186,7 @@ export function PlanChecklistView({
 
 	const [draft, setDraft] = useState<string | null>(null);
 	const [draftBaseRevision, setDraftBaseRevision] = useState<number>(livePlan.revision);
+	const [editorSession, setEditorSession] = useState<DraftTextSession | null>(null);
 	const [conflictRemote, setConflictRemote] = useState<StructuredSessionPlan | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
@@ -129,17 +195,10 @@ export function PlanChecklistView({
 		kind: "info",
 	}));
 
-	const editorRef = useRef<HTMLTextAreaElement | null>(null);
-	const editing = draft !== null;
+	const editing = draft !== null && editorSession !== null;
 	const prevRevisionRef = useRef(livePlan.revision);
 
-	useEffect(() => {
-		if (editing) {
-			editorRef.current?.focus();
-		}
-	}, [editing]);
-
-	// Preserve local draft on remote concurrent updates without overwriting user typing.
+	// Preserve local CodeMirror draft on remote concurrent updates without overwriting user typing.
 	useEffect(() => {
 		if (livePlan.revision === prevRevisionRef.current) return;
 		prevRevisionRef.current = livePlan.revision;
@@ -159,6 +218,15 @@ export function PlanChecklistView({
 	const parsed = useMemo(() => parsePlanMarkdown(activeMarkdown), [activeMarkdown]);
 	const summary = useMemo(() => summarisePlan(parsed.plan), [parsed.plan]);
 
+	const openText = useMemo<Extract<CollabText, { readonly kind: "open" }> | null>(() => {
+		if (!editorSession) return null;
+		return {
+			kind: "open",
+			session: editorSession as unknown as Extract<CollabText, { readonly kind: "open" }>["session"],
+			writable: canWrite && !busy,
+		};
+	}, [busy, canWrite, editorSession]);
+
 	const applyMutationOutcome = useCallback(
 		(result: PlanMutationResult, okText: string): StructuredSessionPlan | null => {
 			if (!result.ok) {
@@ -168,6 +236,7 @@ export function PlanChecklistView({
 			}
 			prevRevisionRef.current = result.plan.revision;
 			setConflictRemote(null);
+			setEditorSession(null);
 			setDraft(null);
 			setConfirmingReset(false);
 			setStatus({ text: okText, kind: "ok" });
@@ -177,13 +246,17 @@ export function PlanChecklistView({
 	);
 
 	const startEditing = useCallback(() => {
-		setDraft(livePlan.markdown);
+		const initial = livePlan.markdown;
+		const session = new DraftTextSession(initial, (next) => setDraft(next));
+		setEditorSession(session);
+		setDraft(initial);
 		setDraftBaseRevision(livePlan.revision);
 		setConflictRemote(null);
 		setConfirmingReset(false);
 	}, [livePlan.markdown, livePlan.revision]);
 
 	const cancelEditing = useCallback(() => {
+		setEditorSession(null);
 		setDraft(null);
 		setConflictRemote(null);
 		setStatus({ text: t("statusDiscarded"), kind: "info" });
@@ -200,13 +273,23 @@ export function PlanChecklistView({
 				const res = await writer.write({ markdown: draft, expectedRevision }, BACKGROUND_CONTEXT);
 				return applyMutationOutcome(res, t("statusSaved"));
 			} catch (err) {
+				editorSession?.reportRefusal(err);
 				setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
 				return null;
 			} finally {
 				setBusy(false);
 			}
 		},
-		[applyMutationOutcome, conflictRemote?.revision, draft, draftBaseRevision, livePlan.revision, t, writer],
+		[
+			applyMutationOutcome,
+			conflictRemote?.revision,
+			draft,
+			draftBaseRevision,
+			editorSession,
+			livePlan.revision,
+			t,
+			writer,
+		],
 	);
 
 	const handleToggleItem = useCallback(
@@ -271,45 +354,13 @@ export function PlanChecklistView({
 	}, [applyMutationOutcome, busy, conversation, draft, draftBaseRevision, editing, livePlan.markdown, t, writer]);
 
 	const handleEditorKeyDown = useCallback(
-		(e: KeyboardEvent<HTMLTextAreaElement>) => {
+		(e: KeyboardEvent<HTMLDivElement>) => {
 			if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "s" || e.key === "Enter")) {
 				e.preventDefault();
 				void saveDraft(false);
-				return;
-			}
-			if (e.key === "Escape" && draft === livePlan.markdown && !conflictRemote) {
-				e.preventDefault();
-				cancelEditing();
-				return;
-			}
-			// Smart Markdown checklist continuation on `Enter`: `- [ ] text` -> `\n- [ ] `, or empty `- [ ] ` -> plain newline.
-			if (e.key === "Enter" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && draft !== null) {
-				const el = e.currentTarget;
-				const pos = el.selectionStart ?? draft.length;
-				const end = el.selectionEnd ?? pos;
-				if (pos !== end) return;
-				const lineStart = draft.lastIndexOf("\n", pos - 1) + 1;
-				const currentLine = draft.slice(lineStart, pos);
-				const m = LIST_CONT_RE.exec(currentLine);
-				if (!m) return;
-				e.preventDefault();
-				const itemText = m[2]!.trim();
-				if (!itemText) {
-					// Empty `- [ ] ` bullet: strip the empty bullet marker cleanly.
-					const nextVal = `${draft.slice(0, lineStart)}${draft.slice(pos)}`;
-					setDraft(nextVal);
-					queueMicrotask(() => el.setSelectionRange(lineStart, lineStart));
-					return;
-				}
-				const indent = /^(\s*)/.exec(currentLine)?.[1] ?? "";
-				const insert = `\n${indent}- [ ] `;
-				const nextVal = `${draft.slice(0, pos)}${insert}${draft.slice(pos)}`;
-				const nextPos = pos + insert.length;
-				setDraft(nextVal);
-				queueMicrotask(() => el.setSelectionRange(nextPos, nextPos));
 			}
 		},
-		[cancelEditing, conflictRemote, draft, livePlan.markdown, saveDraft],
+		[saveDraft],
 	);
 
 	const statusLabelFor = (s: PlanItemStatus): string =>
@@ -324,11 +375,15 @@ export function PlanChecklistView({
 					? `${styles.statusInline} ${styles.statusInlineOk}`
 					: styles.statusInline;
 
-	const draftLineCount = editing ? draft.split("\n").length : 0;
-
 	return (
-		<section aria-label={t("paneTitle")} className={styles.pane} data-plan-pane="ready">
-			<header className={styles.topBar}>
+		<section
+			aria-label={t("paneTitle")}
+			className={styles.view}
+			data-plan-editing={editing ? "" : undefined}
+			data-plan-pane="ready"
+			onKeyDown={editing ? handleEditorKeyDown : undefined}
+		>
+			<header className={styles.bar}>
 				<div className={styles.metaCluster}>
 					<div className={styles.progress} data-plan-percent={summary.percent} data-plan-progress="">
 						<meter
@@ -351,11 +406,17 @@ export function PlanChecklistView({
 				</div>
 
 				{canWrite ? (
-					<div className={styles.barActions} data-plan-toolbar="">
+					<div className={styles.headTools} data-plan-toolbar="">
 						{editing ? (
 							<>
 								<span data-plan-cancel="" style={{ display: "contents" }}>
-									<Button density="compact" disabled={busy} hierarchy="tertiary" onClick={cancelEditing}>
+									<Button
+										className={styles.quiet}
+										density="compact"
+										disabled={busy}
+										hierarchy="tertiary"
+										onClick={cancelEditing}
+									>
 										{t("cancelButton")}
 									</Button>
 								</span>
@@ -372,13 +433,8 @@ export function PlanChecklistView({
 									</span>
 								) : null}
 								<span data-plan-save="" style={{ display: "contents" }}>
-									<Button
-										density="compact"
-										disabled={busy}
-										hierarchy="primary"
-										onClick={() => void saveDraft(false)}
-									>
-										{t("saveButton")}
+									<Button density="compact" disabled={busy} onClick={() => void saveDraft(false)}>
+										{t("doneButton")}
 									</Button>
 								</span>
 							</>
@@ -386,6 +442,7 @@ export function PlanChecklistView({
 							<>
 								<span data-plan-reset="" style={{ display: "contents" }}>
 									<Button
+										className={styles.quiet}
 										density="compact"
 										disabled={busy}
 										hierarchy="tertiary"
@@ -395,7 +452,13 @@ export function PlanChecklistView({
 									</Button>
 								</span>
 								<span data-plan-edit="" style={{ display: "contents" }}>
-									<Button density="compact" disabled={busy} hierarchy="secondary" onClick={startEditing}>
+									<Button
+										className={styles.quiet}
+										density="compact"
+										disabled={busy}
+										hierarchy="tertiary"
+										onClick={startEditing}
+									>
 										{t("editButton")}
 									</Button>
 								</span>
@@ -403,10 +466,10 @@ export function PlanChecklistView({
 									<Button
 										density="compact"
 										disabled={busy || conflictRemote !== null}
-										hierarchy="primary"
+										hierarchy="secondary"
 										onClick={() => void handleSubmitToModel()}
 									>
-										{t("submitButton")}
+										{t("sendButton")}
 									</Button>
 								</span>
 							</>
@@ -421,31 +484,10 @@ export function PlanChecklistView({
 				</div>
 			) : null}
 
-			{editing ? (
-				<div className={styles.bodyEditing}>
-					<textarea
-						aria-label={t("markdownLabel")}
-						className={styles.editor}
-						data-plan-editor=""
-						disabled={busy}
-						onChange={(e) => setDraft(e.currentTarget.value)}
-						onKeyDown={handleEditorKeyDown}
-						placeholder="- [ ] First step&#10;- [-] Active step&#10;- [x] Completed step"
-						ref={editorRef}
-						spellCheck={false}
-						value={draft}
-					/>
-					<div className={styles.editorHintBar}>
-						<span>
-							<code>[ ]</code> pending · <code>[-]</code> in progress (max 1) · <code>[x]</code> completed
-						</span>
-						<span>
-							{draftLineCount} {draftLineCount === 1 ? "line" : "lines"} · Ctrl/Cmd+S to save
-						</span>
-					</div>
-				</div>
+			{editing && openText !== null ? (
+				<TextEditor className={styles.source} label={t("markdownLabel")} language="markdown" text={openText} />
 			) : (
-				<div className={styles.body}>
+				<div className={styles.scrollBody}>
 					{!canWrite ? (
 						<div data-plan-readonly="">
 							<RowNote>{t("readOnlyNotice")}</RowNote>
@@ -454,8 +496,8 @@ export function PlanChecklistView({
 
 					<div className={styles.readingMeasure}>
 						{parsed.explanation ? (
-							<blockquote className={styles.explanation} data-plan-explanation="">
-								{parsed.explanation}
+							<blockquote className={styles.quote} data-plan-explanation="">
+								<Text>{parsed.explanation}</Text>
 							</blockquote>
 						) : null}
 

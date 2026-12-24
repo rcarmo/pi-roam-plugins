@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
+import { EditorView } from "@codemirror/view";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
@@ -174,14 +175,30 @@ it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preserva
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")?.disabled, false);
 	});
 
-	// 3. Enter Edit mode, type a local draft, simulate a background model update (`revision` bump), and verify local draft is preserved!
+	// 3. Enter Edit mode, type a local draft in Pi Roam's CodeMirror 6 TextEditor, simulate a background model update (`revision` bump), and verify local draft is preserved!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")!);
-	const editor = await waitFor(() => {
-		const el = document.querySelector<HTMLTextAreaElement>("[data-plan-editor]");
-		assert.ok(el !== null);
-		return el;
+	const cmContent = await waitFor(() => {
+		const host = document.querySelector<HTMLElement>("[data-text-editor]");
+		assert.ok(host !== null && host.shadowRoot !== null, "mounts Pi Roam TextEditor shadow root");
+		const content = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
+		assert.ok(content !== null, "mounts CodeMirror 6 .cm-content");
+		return content;
 	});
-	fireEvent.change(editor, { target: { value: "- [x] Local preserved draft\n- [-] Keep local edits" } });
+
+	// Dispatch an edit directly through CodeMirror's EditorView (jsdom lacks ShadowRoot.getSelection/execCommand).
+	const cmView = EditorView.findFromDOM(cmContent);
+	assert.ok(cmView !== null, "resolves CodeMirror 6 EditorView via EditorView.findFromDOM");
+	cmView.dispatch({
+		changes: {
+			from: 0,
+			to: cmView.state.doc.length,
+			insert: "- [x] Local preserved draft\n- [-] Keep local edits",
+		},
+	});
+
+	await waitFor(() => {
+		assert.match(cmContent.textContent ?? "", /Local preserved draft/);
+	});
 
 	pushPlanUpdate?.(
 		structuredPlanDetails({
@@ -196,21 +213,21 @@ it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preserva
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-conflict]") !== null, "renders conflict alert banner");
 		assert.equal(
-			document.querySelector<HTMLTextAreaElement>("[data-plan-editor]")?.value,
+			cmView.state.doc.toString(),
 			"- [x] Local preserved draft\n- [-] Keep local edits",
-			"retains local draft without clobbering on remote conflict",
+			"retains local CodeMirror 6 draft without clobbering on remote conflict",
 		);
 	});
 
 	// Click `Overwrite remote` to intentionally commit the preserved local draft!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-overwrite] button")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-plan-editor]"), null);
+		assert.equal(document.querySelector("[data-text-editor]"), null);
 		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/2 · 50%");
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")?.disabled, false);
 	});
 
-	// 4. Click `Submit to model` and verify `buildPlanSubmissionPrompt` is submitted cleanly.
+	// 4. Click `Send` and verify `buildPlanSubmissionPrompt` is submitted cleanly.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")!);
 	await waitFor(() => {
 		assert.equal(submittedPrompts.length, 1);

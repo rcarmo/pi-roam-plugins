@@ -1,51 +1,52 @@
-/* Theme-native Pi Roam UX styles for `rcarmo.plan` (`~side/rcarmo.plan.pane`).
- * Follows Pi Roam's `markdown-documents` flat reading measure, top sticky action bar, and full-bleed
- * borderless Markdown source editor — zero item card bubbles, zero hardcoded `#hex` or `rgb(...)`. */
+/*
+ * Theme-native Elanor styles for `rcarmo.plan` (`~side/rcarmo.plan.pane`), aligned directly
+ * with Pi Roam's built-in `markdown-documents` (`documents.module.css`) and `vcs` (`vcs.module.css`).
+ * Elanor semantic tokens only — zero hardcoded `#hex` or `rgb(...)`.
+ */
 
-.pane {
+.view {
 	display: flex;
+	flex: 1 1 0;
 	flex-direction: column;
-	block-size: 100%;
+	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 0;
 	min-inline-size: 0;
-	background: var(--semantic-color-background-canvas);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
 }
 
-.topBar {
+.bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background-color: var(--semantic-color-background-canvas);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small, 8px);
-	padding: 8px 14px;
-	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
 }
 
 .metaCluster {
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 }
 
 .progress {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	font-variant-numeric: tabular-nums;
 }
 
 .progressTrack {
 	position: relative;
 	display: inline-block;
-	inline-size: 76px;
-	block-size: 5px;
+	inline-size: 64px;
+	block-size: 4px;
 	border-radius: 999px;
 	overflow: hidden;
-	background: color-mix(
+	background-color: color-mix(
 		in oklch,
 		var(--semantic-color-border-primary, GrayText) 42%,
 		var(--semantic-color-background-surface, Canvas)
@@ -56,20 +57,18 @@
 	display: block;
 	block-size: 100%;
 	border-radius: 999px;
-	background: var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, AccentColor));
+	background-color: var(--semantic-color-text-positive, AccentColor);
 	transition: inline-size 160ms ease;
 }
 
 .progressText {
-	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
-	font-size: 0.74rem;
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
 	color: var(--semantic-color-text-secondary);
 	white-space: nowrap;
 }
 
 .statusInline {
 	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.74rem;
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
@@ -87,65 +86,66 @@
 	color: var(--semantic-color-text-positive);
 }
 
-.barActions {
+.headTools {
 	display: flex;
+	flex: none;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+.quiet {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.quiet:enabled:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+@media (width < 48rem) {
+	.quiet {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 .conflictBanner {
-	margin: 10px 16px 0;
-	padding: 7px 10px;
-	border-radius: var(--semantic-dimension-radius-small, 6px);
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-warning);
-	background: var(
-		--semantic-color-background-fill-secondary-warning,
-		color-mix(
-			in oklch,
-			var(--semantic-color-text-warning, AccentColor) 14%,
-			var(--semantic-color-background-surface, Canvas)
-		)
-	);
-	color: var(--semantic-color-text-on-secondary-fill-warning, var(--semantic-color-text-primary));
-	font-size: 0.77rem;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background-color: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.body {
-	flex: 1;
+.scrollBody {
+	flex: 1 1 0;
 	min-block-size: 0;
-	display: flex;
-	flex-direction: column;
 	overflow: auto;
-	padding: var(--semantic-dimension-space-padding-medium, 14px) 16px;
-	gap: var(--semantic-dimension-space-gap-medium, 12px);
-}
-
-.bodyEditing {
-	flex: 1;
-	min-block-size: 0;
-	display: flex;
-	flex-direction: column;
-	padding: 0;
-	overflow: hidden;
 }
 
 .readingMeasure {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium, 12px);
-	max-inline-size: var(--semantic-dimension-size-max-width-text, 44rem);
-	inline-size: 100%;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
-.explanation {
+.quote {
 	margin: 0;
-	padding-inline-start: var(--semantic-dimension-space-padding-small, 10px);
-	border-inline-start: var(--semantic-dimension-border-width-medium, 2px) solid var(--semantic-color-border-secondary);
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	line-height: 1.5;
-	white-space: pre-wrap;
 }
 
 .list {
@@ -158,45 +158,38 @@
 
 .empty {
 	margin: 0;
-	padding-block: var(--semantic-dimension-space-padding-medium, 14px);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* Flat Pi Roam checklist rows — no bubbles, no card borders. */
 .item {
 	display: flex;
 	align-items: flex-start;
-	gap: 10px;
-	padding-block: 7px;
-	padding-inline: 4px;
-	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid
-		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: 6px;
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 48%, transparent);
 }
 
 .item:last-child {
 	border-block-end: none;
 }
 
-.itemInProgress {
-	color: var(--semantic-color-text-primary);
-}
-
 .itemCompleted {
-	opacity: 0.78;
+	opacity: 0.76;
 }
 
 .statusBtn {
-	flex-shrink: 0;
+	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 22px;
-	block-size: 22px;
-	margin-block-start: -1px;
+	inline-size: 20px;
+	block-size: 20px;
+	margin-block-start: 1px;
 	padding: 0;
 	border: none;
-	border-radius: var(--semantic-dimension-radius-small, 5px);
+	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
 	cursor: pointer;
 }
@@ -207,15 +200,12 @@
 
 @media (hover: hover) {
 	.statusBtn:hover:not(:disabled) {
-		background: var(
-			--semantic-color-background-fill-ghost-neutral-hover,
-			var(--semantic-color-background-fill-secondary)
-		);
+		background-color: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 
 .statusBtn:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring, 2px) solid var(--semantic-color-focus-ring, AccentColor);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 }
 
 .statusBtn svg {
@@ -228,22 +218,18 @@
 }
 
 .iconInProgress {
-	color: var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor));
+	color: var(--semantic-color-text-warning, AccentColor);
 }
 
 .iconCompleted {
-	color: var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, AccentColor));
+	color: var(--semantic-color-text-positive, AccentColor);
 }
 
 .stepText {
 	flex: 1;
 	min-inline-size: 0;
-	font: var(--semantic-typography-ui-primary);
-	line-height: 1.45;
 	color: var(--semantic-color-text-primary);
 	overflow-wrap: anywhere;
-	-webkit-user-select: text;
-	user-select: text;
 }
 
 .itemInProgress .stepText {
@@ -255,38 +241,9 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* Full-pane edge-to-edge Markdown source editor */
-.editor {
-	flex: 1;
-	inline-size: 100%;
-	block-size: 100%;
-	min-block-size: 0;
-	resize: none;
-	margin: 0;
-	padding: 14px 16px 24px;
-	border: none;
-	border-radius: 0;
-	outline: none;
-	background: var(--semantic-color-background-canvas);
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
-	font-size: 0.84rem;
-	line-height: 1.62;
-	tab-size: 2;
-	overflow: auto;
-}
-
-.editorHintBar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 5px 16px;
-	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.72rem;
-	font-variant-numeric: tabular-nums;
+/* Full-size CodeMirror 6 `TextEditor` host, matching `markdown-documents` `.source` */
+.source {
+	flex: 1 1 0;
+	min-block-size: 50dvh;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
