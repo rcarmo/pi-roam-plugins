@@ -64,7 +64,7 @@
     },
     "plugins/goals": {
       "name": "@rcarmo/pi-roam-plugin-goals",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -140,7 +140,7 @@
     },
     "plugins/scheduler": {
       "name": "@rcarmo/pi-roam-plugin-scheduler",
-      "version": "0.2.0",
+      "version": "0.2.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

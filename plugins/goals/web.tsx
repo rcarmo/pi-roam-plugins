@@ -33,12 +33,12 @@ import {
 import { useLayoutEffect } from "react";
 import { GoalsPaneClose, GoalsPanePreference } from "./contract.ts";
 import { GoalsPane, goalsPaneRoute } from "./contract.web.ts";
-import { GoalsSidePane } from "./goals-pane.tsx";
+import { GoalsSettingsPanel, GoalsSidePane } from "./goals-pane.tsx";
 import { GoalsIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 
-export { GoalsSidePane } from "./goals-pane.tsx";
+export { GoalsSettingsPanel, GoalsSidePane } from "./goals-pane.tsx";
 export { GoalsIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
@@ -144,7 +144,7 @@ function GoalsPreferenceSection() {
 	return (
 		<Stack
 			data-goals-settings=""
-			gap="small"
+			gap="medium"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
@@ -159,6 +159,7 @@ function GoalsPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
+			<GoalsSettingsPanel />
 		</Stack>
 	);
 }

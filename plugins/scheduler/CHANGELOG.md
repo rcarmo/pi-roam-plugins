@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2] - 2026-12-24
+
+- Aligned the per-task model picker in the **Scheduler** side-pane on `RowList` + `ModelPicker` (`variant="rows"`, matching **Your preferences -> Scheduler**, **Notify**, **Dream**, and **Goals**), resolved human-readable `Model (Provider)` labels on task badges when session models are loaded, and pre-held root workspace models in **Preferences**.
+
 ## [0.2.1] - 2026-12-24
 
 - Run a scheduled script only in its target conversation’s execution environment. Record failures without falling back to a shell on the worker or server host.

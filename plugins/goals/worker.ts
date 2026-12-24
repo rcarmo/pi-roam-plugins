@@ -21,11 +21,12 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
 	type ConversationId,
 	chord,
+	configure,
 	defineDoc,
 	defineExtension,
 	GenerationTask,
@@ -47,6 +48,9 @@ import {
 	DEFAULT_MAX_NO_PROGRESS_STRIKES,
 	emptyStoredGoalState,
 	evaluateTurnBoundary,
+	GoalsConfigureInputSchema,
+	GoalsService,
+	GoalsSettingsSchema,
 	type LinkedPlanProgress,
 	SessionGoal,
 	type SessionGoalSnapshot,
@@ -129,6 +133,8 @@ function toSnapshot(
 		rubric: doc.rubric,
 		status: doc.status,
 		stopReason: doc.stopReason,
+		// Durable document values cannot be read after the transaction closes.
+		modelOverride: doc.modelOverride ? { ...doc.modelOverride } : null,
 		budgets: {
 			maxTokens: doc.budgets.maxTokens,
 			maxTurns: doc.budgets.maxTurns,
@@ -212,11 +218,21 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const setTool = defineTool({
 			name: "rcarmo__goals__goal__set",
 			description:
-				"Configure and optionally activate a bounded autonomous Goal for this session with optional acceptance rubric and token/turn/duration budgets.",
+				"Configure and optionally activate a bounded autonomous Goal for this session with optional acceptance rubric, modelOverride, and token/turn/duration budgets.",
 			parameters: SetGoalInputSchema,
 			structuredOutputSchema: SessionGoalSnapshotSchema,
 			execute: async (input, _api, context) => {
 				const open = await requireOpen(context);
+				if (input.modelOverride) {
+					await runtime.value.host.root(
+						async (root) =>
+							(await root.get(GoalsService, {})).validateSessionModel(
+								{ session, model: input.modelOverride! },
+								root,
+							),
+						context,
+					);
+				}
 				const nowMs = Date.now();
 				return answered(
 					await mutateAndNotify(
@@ -226,6 +242,9 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						(doc, plan) => {
 							doc.objective = input.objective.trim();
 							doc.rubric = input.rubric?.trim() || null;
+							if (input.modelOverride !== undefined) {
+								doc.modelOverride = input.modelOverride;
+							}
 							doc.budgets = {
 								maxTokens: input.maxTokens !== undefined ? input.maxTokens : doc.budgets.maxTokens,
 								maxTurns: input.maxTurns !== undefined ? input.maxTurns : (doc.budgets.maxTurns ?? 12),
@@ -377,6 +396,35 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const readSettingsTool = defineTool({
+			name: "rcarmo__goals__settings__read",
+			description: "Read global Goals defaults (`defaultModel`).",
+			parameters: obj({}),
+			structuredOutputSchema: GoalsSettingsSchema,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(
+					await runtime.value.host.root(
+						async (root) => (await root.get(GoalsService, {})).settings({}, root),
+						context,
+					),
+				),
+		});
+
+		const configureSettingsTool = defineTool({
+			name: "rcarmo__goals__settings__configure",
+			description: "Update global Goals defaults (`defaultModel`).",
+			parameters: GoalsConfigureInputSchema,
+			structuredOutputSchema: GoalsSettingsSchema,
+			execute: async (patch, _api, context) =>
+				answered(
+					await runtime.value.host.root(
+						async (root) => (await root.get(GoalsService, {})).configure(patch, root),
+						context,
+					),
+				),
+		});
+
 		const handleTurnEnd = async (convId: ConversationId, turnTokens: number) => {
 			const open = harness.value;
 			if (!open || open.closing) return;
@@ -403,12 +451,43 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			if (continuationPrompt && requestId) {
 				const conv = await open.durable.conversation(convId, BACKGROUND_CONTEXT);
 				if (!conv || open.closing) return;
+
+				let effectiveModel = snap.modelOverride;
+				if (!effectiveModel) {
+					try {
+						const settings = await runtime.value.host.root(
+							async (root) => (await root.get(GoalsService, {})).settings({}, root),
+							withAbortSignal(AbortSignal.timeout(500), BACKGROUND_CONTEXT),
+						);
+						effectiveModel = settings.defaultModel ?? null;
+					} catch {
+						effectiveModel = null;
+					}
+				}
+
+				if (effectiveModel) {
+					try {
+						await open.objects?.agent.setModel?.(
+							{ conversation: String(convId) as ConversationKey, model: effectiveModel },
+							BACKGROUND_CONTEXT,
+						);
+					} catch {
+						// Apply directly on Durable's AgentDoc below when agent Configure tick is absent.
+					}
+				}
+
 				const draft = inputDraft(
 					{ kind: "plugin", plugin: goalsPlugin.name, name: "Goals" },
 					continuationPrompt,
 					[],
 				);
 				await open.durable.commit(async (tx) => {
+					if (effectiveModel) {
+						await configure(tx, convId, {
+							model: { provider: effectiveModel.provider, modelId: effectiveModel.model },
+							thinkingLevel: effectiveModel.thinking,
+						});
+					}
 					await conv.admit(tx, {
 						...draft,
 						whenBusy: "followUp",
@@ -423,9 +502,20 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			namespace: {
 				name: "rcarmo__goals",
 				description:
-					"Bounded autonomous Goals: configure objectives & budgets, record checkpoints, pause/resume/stop, and open or close the Goals pane.",
+					"Bounded autonomous Goals: configure objectives, model overrides & budgets, record checkpoints, pause/resume/stop, and open or close the Goals pane.",
 			},
-			tools: [readTool, setTool, checkpointTool, pauseTool, resumeTool, stopTool, openPaneTool, closePaneTool],
+			tools: [
+				readTool,
+				setTool,
+				checkpointTool,
+				pauseTool,
+				resumeTool,
+				stopTool,
+				readSettingsTool,
+				configureSettingsTool,
+				openPaneTool,
+				closePaneTool,
+			],
 			hooks: [
 				hook(GenerationTask, {
 					afterResponse(message, api) {
@@ -498,6 +588,16 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				readGoal: async (_args, ctx) => refreshCell(ctx),
 				setGoal: async (input, ctx) => {
 					const open = await requireOpen(ctx);
+					if (input.modelOverride) {
+						await runtime.value.host.root(
+							async (root) =>
+								(await root.get(GoalsService, {})).validateSessionModel(
+									{ session, model: input.modelOverride! },
+									root,
+								),
+							ctx,
+						);
+					}
 					const nowMs = Date.now();
 					return mutateAndNotify(
 						open,
@@ -506,6 +606,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						(doc, plan) => {
 							doc.objective = input.objective.trim();
 							doc.rubric = input.rubric?.trim() || null;
+							doc.modelOverride = input.modelOverride !== undefined ? input.modelOverride : null;
 							doc.budgets = {
 								maxTokens: input.maxTokens !== undefined ? input.maxTokens : null,
 								maxTurns: input.maxTurns !== undefined ? input.maxTurns : 12,
