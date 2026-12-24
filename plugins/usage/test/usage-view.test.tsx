@@ -244,8 +244,8 @@ it("hides All instances switch & server badge when Telemetry is absent, and sepa
 	});
 
 	// Without Telemetry installed, `This instance | All instances` switch and remote server badge are hidden!
-	assert.equal(document.querySelector("[data-usage-scope-switch]"), null);
-	assert.equal(document.querySelector("[data-usage-remote-server]"), null);
+	assert.ok(document.querySelector("[data-usage-scope-switch]") === null);
+	assert.ok(document.querySelector("[data-usage-remote-server]") === null);
 
 	// `7d | 30d` window switch works cleanly.
 	fireEvent.click(document.querySelector<HTMLButtonElement>('[data-usage-window="30"]')!);

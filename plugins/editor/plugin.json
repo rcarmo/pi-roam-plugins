@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.editor",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"title": "Editor",
 	"description": "CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback.",
 	"icon": "code",

@@ -250,7 +250,7 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-editor-conflict]"), null);
+		assert.ok(document.querySelector("[data-editor-conflict]") === null);
 		assert.equal(diskContent, "const port = 8080;\nexport default port;\n");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "clean");
 	});
@@ -446,7 +446,7 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
-		assert.equal(document.querySelector("[data-editor-save]"), null, "hides Save button for Read-only viewer");
+		assert.ok(document.querySelector("[data-editor-save]") === null, "hides Save button for Read-only viewer");
 		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
 		assert.ok(
 			document.querySelector("[data-editor-prose-font-trigger]") !== null,

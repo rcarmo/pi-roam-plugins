@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Text } from "@codemirror/state";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -34,12 +35,16 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	assert.equal(EDITOR_FILE_EXTENSIONS.includes("csv"), false, "csv defaults to Office Grid viewer");
 	assert.equal(EDITOR_FILE_EXTENSIONS.includes("tsv"), false, "tsv defaults to Office Grid viewer");
 	assert.equal(EditorLineWrapPreference.default, true, "soft line wrapping is enabled by default");
+	assert.equal(EditorLineWrapPreference.migrate?.(false, 1), false, "migrates saved v1 boolean");
+	assert.equal(EditorLineWrapPreference.migrate?.("bad", 1), true, "falls back to v2 default");
 	assert.equal(EditorLivePreviewPreference.default, true, "Markdown live preview is enabled by default");
 	assert.equal(
 		EditorFontSizePreference.default,
 		14,
 		"consistent 14px (0.875rem) default font size across view/edit/source",
 	);
+	assert.equal(EditorFontSizePreference.migrate?.(16, 3), 16, "migrates valid saved font size");
+	assert.equal(EditorFontSizePreference.migrate?.(99, 1), 14, "falls back to 14px for out-of-range legacy font size");
 	assert.equal(EditorProseFontPreference.default, "sans", "rendered prose defaults to sans-serif");
 
 	// Parses YAML & TOML frontmatter and decorates frontmatter keys/values in CodeMirror
@@ -205,6 +210,11 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"opened\\":true/);
 			assert.match(toolOutput, /\/workspace\/Makefile/);
+			const declared = (await server.host.registry(Preferences, context)).value;
+			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
+			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");
+			assert.deepEqual(harness.errors, []);
+			assert.deepEqual(server.errors, []);
 		} finally {
 			await harness.close(context);
 		}

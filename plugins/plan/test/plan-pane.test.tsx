@@ -222,7 +222,7 @@ it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preserva
 	// Click `Overwrite remote` to intentionally commit the preserved local draft!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-overwrite] button")!);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-text-editor]"), null);
+		assert.ok(document.querySelector("[data-text-editor]") === null);
 		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/2 · 50%");
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")?.disabled, false);
 	});
@@ -284,7 +284,7 @@ it("renders read-only view without send access", async () => {
 
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-readonly]") !== null, "shows read-only notice without send tick");
-		assert.equal(document.querySelector("[data-plan-toolbar]"), null, "hides edit/submit toolbar for viewer");
+		assert.ok(document.querySelector("[data-plan-toolbar]") === null, "hides edit/submit toolbar for viewer");
 	});
 
 	assert.deepEqual(page.errors, []);

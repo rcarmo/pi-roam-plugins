@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2] - 2026-12-24
+
+- Added required `migrate` functions to `EditorFontSizePreference` (v4) and `EditorLineWrapPreference` (v2) so Pi Roam's `pi.preferences` server registers both declarations cleanly without `invalid preference declaration` errors at startup.
+
 ## [0.4.1] - 2026-12-24
 
 - Fixed YAML frontmatter syntax highlighting in Edit view by adding a `FrontMatter` Lezer block parser (`before: "HorizontalRule"`, eliminating CommonMark `SetextHeading2` blue-heading bleed) and running Pi Roam's real Shiki `yaml`/`toml` grammar (`useCodeColors`) over frontmatter (`variable` keys, `punctuation` delimiters, `string` scalars, `number` numbers/booleans, `comment` comments), with matching `CSS.highlights` in `pi.files` Source view.

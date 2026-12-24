@@ -179,11 +179,15 @@ export const EditorLivePreviewPreference = editorPlugin.preference<boolean>("liv
 	default: true,
 });
 
+export const EDITOR_FONT_SIZES: readonly EditorFontSize[] = [12, 13, 14, 15, 16, 18];
+
 /** Personal preference setting the consistent font size (px) across View, Edit, and Source (`14px` = `0.875rem` native side-pane & code size). */
 export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
 	version: 4,
 	schema: EditorFontSizeSchema,
 	default: 14,
+	migrate: (old) =>
+		typeof old === "number" && EDITOR_FONT_SIZES.includes(old as EditorFontSize) ? (old as EditorFontSize) : 14,
 });
 
 /** Personal preference choosing sans-serif (default) or serif for rendered Markdown prose. */
@@ -212,6 +216,7 @@ export const EditorLineWrapPreference = editorPlugin.preference<boolean>("line-w
 	version: 2,
 	schema: bool(),
 	default: true,
+	migrate: (old) => (typeof old === "boolean" ? old : true),
 });
 
 export const EditorFileSnapshotSchema = obj({

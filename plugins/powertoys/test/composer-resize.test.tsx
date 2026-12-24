@@ -414,9 +414,8 @@ it("renders all four PowerToys preference checkboxes (including Enable timing pa
 		document.querySelector('[role="dialog"] [data-powertoys-icon]') !== null,
 		"renders PowertoysIcon on section tab",
 	);
-	assert.equal(
-		document.querySelector("[data-powertoys-settings] [data-powertoys-icon]"),
-		null,
+	assert.ok(
+		document.querySelector("[data-powertoys-settings] [data-powertoys-icon]") === null,
 		"omits plugin icon inside dialog content pane",
 	);
 
@@ -459,7 +458,7 @@ it("renders all four PowerToys preference checkboxes (including Enable timing pa
 				"open",
 				"unchecking Enable timing pane hides Timing from the session + menu",
 			);
-			assert.equal(document.querySelector("[data-powertoys-composer-handle]"), null);
+			assert.ok(document.querySelector("[data-powertoys-composer-handle]") === null);
 			assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "");
 			assert.equal(document.documentElement.dataset.powertoysHideInvite, undefined);
 			assert.equal(document.title, "Pi");

@@ -244,7 +244,7 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-goals-readonly]") !== null);
-		assert.equal(document.querySelector("[data-goals-toolbar]"), null);
+		assert.ok(document.querySelector("[data-goals-toolbar]") === null);
 		assert.equal(document.querySelector("[data-goals-opens]")?.getAttribute("data-goals-opens"), "menu");
 	});
 
