@@ -52,8 +52,8 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.3.0",
-      "description": "Opt-in Pi Roam UX enhancements: session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
+      "version": "0.4.0",
+      "description": "Opt-in Pi Roam UX enhancements: sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
       "default": "off",
@@ -87,7 +87,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.powertoys"
       },
-      "updatedAt": "2026-12-23",
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

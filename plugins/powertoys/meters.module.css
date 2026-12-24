@@ -1,0 +1,288 @@
+/*
+ * Frameless Elanor sidebar dock & Popover styling for `rcarmo.powertoys` system resource meters.
+ * Mounts in `[data-rcarmo-rail-slot="powertoys-meters"]` (`order: 20`), directly below Subscriptions (`order: 10`).
+ * Pure `--semantic-*` tokens and `color-mix(in oklch, ...)` — zero hardcoded `#hex` or `rgb(...)`.
+ */
+
+.railPane {
+	--meters-inset-inline: var(--rail-inset, var(--semantic-dimension-space-padding-medium));
+	--meters-row-start: var(--rail-row-start, var(--semantic-dimension-space-padding-small));
+	--meters-row-end: var(--rail-row-end, var(--semantic-dimension-space-control-padding-inline-small));
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	padding-inline: 0;
+	border: none;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-inline-start: calc(var(--meters-inset-inline) + var(--meters-row-start));
+	padding-inline-end: calc(var(--meters-inset-inline) + var(--meters-row-end));
+}
+
+.toggleBtn {
+	appearance: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	min-inline-size: 0;
+	padding: 2px 4px;
+	margin-inline-start: -4px;
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	user-select: none;
+}
+
+@media (hover: hover) {
+	.toggleBtn:hover {
+		background-color: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.toggleBtn:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 11px;
+	block-size: 11px;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	transition: transform 120ms ease;
+}
+
+.chevronOpen {
+	transform: rotate(90deg);
+}
+
+.collapsedSummary {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 0;
+	margin-inline-end: -4px;
+	flex: none;
+}
+
+.rowsTrigger {
+	appearance: none;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin-inline: var(--meters-inset-inline);
+	padding-block: 2px;
+	padding-inline: 0;
+	border: none;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.rowsTrigger:hover {
+		background-color: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.rowsTrigger[data-popup-open] {
+	background-color: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.rowsTrigger:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.row {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-primary) 62%, var(--semantic-color-text-secondary));
+	--meter-fill: color-mix(in oklch, var(--meter-stroke) 16%, transparent);
+
+	display: grid;
+	grid-template-columns: 2.6rem minmax(44px, 1fr) 3.1rem;
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 20px;
+	padding-inline-start: var(--meters-row-start);
+	padding-inline-end: var(--meters-row-end);
+}
+
+.row[data-kind="cpu"] {
+	--meter-stroke: var(--semantic-color-icon-information, var(--semantic-color-text-primary));
+}
+
+.row[data-kind="ram"],
+.row[data-kind="rss"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-positive) 72%, var(--semantic-color-icon-information));
+}
+
+.row[data-kind="storage"] {
+	--meter-stroke: var(--semantic-color-icon-positive);
+}
+
+.row[data-kind="io"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-warning) 78%, var(--semantic-color-text-secondary));
+}
+
+.row[data-kind="gpu"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-information) 55%, var(--semantic-color-text-warning));
+}
+
+.row[data-severity="warning"] {
+	--meter-stroke: var(--semantic-color-text-warning);
+}
+
+.row[data-severity="critical"] {
+	--meter-stroke: var(--semantic-color-text-negative);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+	white-space: nowrap;
+}
+
+.spark {
+	display: block;
+	inline-size: 100%;
+	block-size: 14px;
+	overflow: visible;
+}
+
+.sparkBaseline {
+	stroke: color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent);
+	stroke-width: 1;
+}
+
+.sparkArea {
+	fill: var(--meter-fill);
+}
+
+.sparkLine {
+	fill: none;
+	stroke: var(--meter-stroke);
+	stroke-width: 1.35;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.sparkLineSecondary {
+	fill: none;
+	stroke: var(--semantic-color-text-negative);
+	stroke-width: 1.2;
+	stroke-dasharray: 2.5 2;
+	stroke-linecap: round;
+}
+
+.value {
+	justify-self: end;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.row[data-severity="warning"] .value {
+	color: var(--semantic-color-text-warning);
+}
+
+.row[data-severity="critical"] .value {
+	color: var(--semantic-color-text-negative);
+}
+
+/* Rich diagnostic Popover matching Subscriptions / Pi Roam Context figures */
+.popBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 16.5rem;
+	max-inline-size: 20.5rem;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.popSection {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.popSection + .popSection {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.popHead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.popTitle {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-selected, 500);
+}
+
+.popSub {
+	color: var(--semantic-color-text-secondary);
+	font-size: 11.5px;
+}
+
+.popRow {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	font-size: 12px;
+}
+
+.popKey {
+	color: var(--semantic-color-text-secondary);
+}
+
+.popVal {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+	text-align: end;
+}

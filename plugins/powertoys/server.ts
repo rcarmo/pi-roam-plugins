@@ -1,19 +1,49 @@
-// Server facet for `rcarmo.powertoys`: registers personal PowerToys preferences.
+// Server facet for `rcarmo.powertoys`: registers personal PowerToys preferences and serves
+// demand-driven host/process/storage/PSI/GPU telemetry (`PowertoysSystemMetrics`).
 
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { allow, constant, defineFacet } from "@earendil-works/pi-roam/v1";
+import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
 	ComposerResizePreference,
 	FocusTitlePreference,
 	HideInvitePreference,
+	PowertoysSystemMetrics,
+	SystemMetersPreference,
 	TimingPanePreference,
 } from "./contract.ts";
+import { SystemMetricsSampler } from "./system-metrics.ts";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
 	self.contribute(Preferences, [
 		TimingPanePreference,
+		SystemMetersPreference,
 		ComposerResizePreference,
 		HideInvitePreference,
 		FocusTitlePreference,
 	]);
+
+	let sampler: SystemMetricsSampler | undefined;
+
+	host.serve(
+		PowertoysSystemMetrics,
+		(_params, _principal, _admitted, objSelf) => {
+			const runtime = objSelf.registry(ServerRuntime);
+
+			return {
+				read: async () => {
+					sampler ??= new SystemMetricsSampler({
+						storagePath: () => runtime.value.dataDir,
+					});
+					return sampler.read(runtime.value.machine.hostname);
+				},
+			};
+		},
+		{
+			admit: (params, principal, admitSelf) =>
+				principal?.kind === "worker" || principal?.kind === "server"
+					? constant(allow({}))
+					: admitOwner(params, principal, admitSelf),
+		},
+	);
 });

@@ -8,6 +8,7 @@ import {
 	contribute,
 	defineFacet,
 	invalid,
+	obj,
 	type PiRoamPrincipal,
 	reportError,
 	until,
@@ -20,6 +21,7 @@ import {
 	CompactionTask,
 	type Conversation,
 	type ConversationId,
+	chord,
 	defineDoc,
 	defineExtension,
 	type EntryId,
@@ -38,6 +40,8 @@ import {
 	type UserMessage,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	answered,
+	defineTool,
 	HarnessPlugins,
 	HeldThings,
 	type Holding,
@@ -45,6 +49,7 @@ import {
 	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { PowertoysSystemMetrics, SystemMetricsSnapshotSchema } from "./contract.ts";
 import {
 	type RecordedCompactionObservation,
 	type RecordedModelObservation,
@@ -694,11 +699,34 @@ function entryStartsTurn(entry: EntryRecord): boolean {
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
 	const collector = new TimingCollector();
 
-	// 1. Install Durable hooks on `GenerationTask`, `ToolTask`, and `CompactionTask` + LiveDoc observer for TTFT & waits.
+	// 1. Install Durable hooks on `GenerationTask`, `ToolTask`, and `CompactionTask`, expose Code Mode system metrics tool, + LiveDoc observer.
 	contribute(host, powertoysPlugin.id("timing-recorder"), (self) => {
 		const harness = self.registry(SessionHarness);
+
+		const systemMetricsTool = defineTool({
+			name: "system_metrics",
+			description:
+				"Read live host CPU, RAM, buffer cache, swap, disk storage, Linux I/O pressure (PSI), Pi Roam server RSS/heap, and GPU metrics.",
+			parameters: obj({}),
+			structuredOutputSchema: SystemMetricsSnapshotSchema,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(
+					await chord(async (ctx) => {
+						const remote = await ctx.get(PowertoysSystemMetrics, {});
+						return remote.read({}, ctx);
+					}, context),
+				),
+		});
+
 		const extension = defineExtension({
 			name: powertoysPlugin.id("timing-hooks"),
+			namespace: {
+				name: "rcarmo__powertoys",
+				description:
+					"PowerToys diagnostics: read live host CPU, RAM, storage, Linux PSI I/O pressure, process RSS/heap, and GPU telemetry.",
+			},
+			tools: [systemMetricsTool],
 			hooks: [
 				hook(GenerationTask, {
 					beforeRequest(request, api) {

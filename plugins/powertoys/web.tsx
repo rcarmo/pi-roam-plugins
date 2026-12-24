@@ -42,17 +42,20 @@ import {
 	ComposerResizePreference,
 	FocusTitlePreference,
 	HideInvitePreference,
+	SystemMetersPreference,
 	TimingPanePreference,
 } from "./contract.ts";
 import { TimingPane, timingPaneRoute } from "./contract.web.ts";
 import { PowertoysIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { SystemMetersDockController } from "./meters-dock.tsx";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
 import { PowertoysSessionHere } from "./session-here.tsx";
 import { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
 
+export { SystemMetersDockController, SystemMetersPopoverContent, SystemMetersRailSection } from "./meters-dock.tsx";
 export { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 
 const CURRENT = ["current"] as const;
@@ -118,6 +121,7 @@ export default defineFacet((host, self) => {
 export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuChange?: (inMenu: boolean) => void }) {
 	const me = useMe();
 	const timingPaneHold = useHeld(MyPreferences, { key: TimingPanePreference.name }, CURRENT);
+	const systemMetersHold = useHeld(MyPreferences, { key: SystemMetersPreference.name }, CURRENT);
 	const resizeHold = useHeld(MyPreferences, { key: ComposerResizePreference.name }, CURRENT);
 	const hideInviteHold = useHeld(MyPreferences, { key: HideInvitePreference.name }, CURRENT);
 	const focusTitleHold = useHeld(MyPreferences, { key: FocusTitlePreference.name }, CURRENT);
@@ -126,6 +130,10 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		timingPaneHold.kind === "ready"
 			? readPreferenceValue(TimingPanePreference, timingPaneHold.held.data.current)
 			: TimingPanePreference.default;
+	const systemMetersEnabled =
+		systemMetersHold.kind === "ready"
+			? readPreferenceValue(SystemMetersPreference, systemMetersHold.held.data.current)
+			: SystemMetersPreference.default;
 	const resizeEnabled =
 		resizeHold.kind === "ready"
 			? readPreferenceValue(ComposerResizePreference, resizeHold.held.data.current)
@@ -162,9 +170,15 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 	}, [hideInviteEnabled]);
 
 	const signedIn = me?.kind === "person";
+	const isOwner = me?.kind === "person" && me.owner;
 	useCommand(OpenPowertoysCommand, signedIn ? () => openModalRoute(MeModalRoute, ["powertoys"]) : undefined);
 
-	return focusTitleEnabled ? <FocusTitleFollower /> : null;
+	return (
+		<>
+			{focusTitleEnabled ? <FocusTitleFollower /> : null}
+			{isOwner && systemMetersEnabled ? <SystemMetersDockController /> : null}
+		</>
+	);
 }
 
 function FocusTitleFollower() {
@@ -298,10 +312,12 @@ function SessionFactsProbe({
 function PowertoysPreferenceSection() {
 	const { t } = useMessages(messages);
 	const [timingPaneEnabled, setTimingPaneEnabled] = usePreference(TimingPanePreference);
+	const [systemMetersEnabled, setSystemMetersEnabled] = usePreference(SystemMetersPreference);
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
 	const [hideInviteEnabled, setHideInviteEnabled] = usePreference(HideInvitePreference);
 	const [focusTitleEnabled, setFocusTitleEnabled] = usePreference(FocusTitlePreference);
 	const timingPaneAction = useAction();
+	const systemMetersAction = useAction();
 	const resizeAction = useAction();
 	const hideInviteAction = useAction();
 	const focusTitleAction = useAction();
@@ -320,6 +336,14 @@ function PowertoysPreferenceSection() {
 					disabled={timingPaneAction.pending}
 					label={t("timingPaneLabel")}
 					onChange={(next) => void timingPaneAction.run((ctx) => setTimingPaneEnabled(next, ctx))}
+				/>
+				<CheckRow
+					checked={systemMetersEnabled}
+					data={{ "data-powertoys-system-meters-checkbox": "" }}
+					description={t("systemMetersDescription")}
+					disabled={systemMetersAction.pending}
+					label={t("systemMetersLabel")}
+					onChange={(next) => void systemMetersAction.run((ctx) => setSystemMetersEnabled(next, ctx))}
 				/>
 				<CheckRow
 					checked={resizeEnabled}
@@ -347,7 +371,13 @@ function PowertoysPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine
-				text={timingPaneAction.error ?? resizeAction.error ?? hideInviteAction.error ?? focusTitleAction.error}
+				text={
+					timingPaneAction.error ??
+					systemMetersAction.error ??
+					resizeAction.error ??
+					hideInviteAction.error ??
+					focusTitleAction.error
+				}
 			/>
 		</Stack>
 	);
