@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-12-24
+
+- Add an optional **Striped tables** checkbox under **Your preferences → Themes**.
+
 ## [0.1.4] - 2026-12-24
 
 - Added `rcarmo__themes__catalog__list` in Code Mode so session agents can introspect all 56 UI/syntax/terminal palettes and Default accent tint options.

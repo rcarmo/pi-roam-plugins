@@ -556,7 +556,7 @@
       "pluginName": "rcarmo.themes",
       "packageName": "@rcarmo/pi-roam-plugin-themes",
       "title": "Themes",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Fifty-six UI, syntax, and terminal colour palettes for Pi Roam with custom Default accent tinting.",
       "icon": "visibility",
       "iconSvg": "plugins/themes/icon.svg",

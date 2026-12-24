@@ -8,6 +8,8 @@ export const messages = themesPlugin.messages({
 		paletteDescription: "Apply any of 56 colour palettes across UI surfaces, code blocks, and terminals.",
 		tintLabel: "Default accent tint",
 		tintDescription: "Override the accent colour while keeping Pi Roam's default light and dark surfaces.",
+		stripedTablesLabel: "Striped tables",
+		stripedTablesDescription: "Shade alternating rows in tables, including Markdown tables.",
 		sectionTitle: "Themes",
 		sectionLead: "Choose from 56 colour palettes, or tint the default Pi Roam appearance.",
 		commandPalette: "Choose colour palette…",

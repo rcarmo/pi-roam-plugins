@@ -1,6 +1,6 @@
 // Personal appearance preferences and shared theme catalogue exports for `rcarmo.themes`.
 
-import { oneOf, str } from "@earendil-works/pi-roam/v1";
+import { bool, oneOf, str } from "@earendil-works/pi-roam/v1";
 import {
 	DEFAULT_TINT_OPTIONS,
 	normaliseHexTint,
@@ -34,6 +34,13 @@ export const PalettePreference = themesPlugin.preference<ThemeId>("palette", {
 	version: 1,
 	schema: oneOf(...THEME_IDS),
 	default: "default",
+});
+
+/** Shade alternating table body rows, independently of the selected palette. */
+export const StripedTablesPreference = themesPlugin.preference<boolean>("striped-tables", {
+	version: 1,
+	schema: bool(),
+	default: false,
 });
 
 /** Optional `#rrggbb` accent override applied only when `PalettePreference` is `"default"`. */

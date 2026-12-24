@@ -1,4 +1,11 @@
-/* Selection tint and SynthWave '84 / SynthWave '84 Full visual effects for `rcarmo.themes`. */
+/* Optional appearance effects for `rcarmo.themes`. */
+
+/* Leave the header, footer and rows with their own backgrounds alone. */
+@media (forced-colors: none) {
+	:where(:root[data-rcarmo-striped-tables] table > tbody > tr:nth-child(even of :not([hidden]))) {
+		background-color: color-mix(in srgb, var(--semantic-color-text-primary) 6%, transparent);
+	}
+}
 
 :root[data-pi-theme] ::selection,
 :root[data-pi-tint] ::selection {
