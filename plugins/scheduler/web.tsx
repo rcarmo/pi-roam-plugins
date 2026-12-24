@@ -1,0 +1,141 @@
+// Web facet for `rcarmo.scheduler`: registers the splittable session Scheduler side-pane
+// (`~side/rcarmo.scheduler.pane`), `Your preferences -> Scheduler`, and `Cmd+K` commands.
+
+import { Stack } from "@earendil-works/elanor-react";
+import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import {
+	CheckRow,
+	type Command,
+	command,
+	ErrorLine,
+	pageHold,
+	RowList,
+	RowNote,
+	useAction,
+	useCommand,
+	useHeld,
+	useMe,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import {
+	type SessionPart,
+	SessionParts,
+	type SideCommandsProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useLayoutEffect } from "react";
+import { SchedulerPanePreference } from "./contract.ts";
+import { SchedulerPane, schedulerPaneRoute } from "./contract.web.ts";
+import { SchedulerIcon } from "./icon.tsx";
+import { messages } from "./messages.ts";
+import { schedulerPlugin } from "./plugin.ts";
+import { SchedulerSidePane } from "./scheduler-pane.tsx";
+
+export { SchedulerIcon } from "./icon.tsx";
+export { SchedulerSidePane } from "./scheduler-pane.tsx";
+
+const CURRENT = ["current"] as const;
+
+export const OpenSchedulerPaneCommand: Command = {
+	id: schedulerPlugin.id("open-pane"),
+	title: messages.message("commandOpenPane"),
+	icon: SchedulerIcon,
+};
+
+export const OpenSchedulerSettingsCommand: Command = {
+	id: schedulerPlugin.id("open-settings"),
+	title: messages.message("commandOpenSettings"),
+	icon: SchedulerIcon,
+};
+
+function SchedulerSessionCommands({ open }: SideCommandsProps<ConversationKey | undefined>) {
+	useCommand(OpenSchedulerPaneCommand, () => open(undefined));
+	return null;
+}
+
+function makeSchedulerSidePart(inMenu: boolean): SessionPart {
+	return sidePart({
+		token: SchedulerPane,
+		title: messages.message("paneTitle"),
+		icon: SchedulerIcon,
+		component: SchedulerSidePane,
+		route: schedulerPaneRoute,
+		keepMounted: false,
+		opens: inMenu ? "menu" : "open",
+		...(inMenu ? { commands: SchedulerSessionCommands } : {}),
+	});
+}
+
+const MENU_PARTS: readonly SessionPart[] = [makeSchedulerSidePart(true)];
+const HIDDEN_PARTS: readonly SessionPart[] = [makeSchedulerSidePart(false)];
+
+export default defineFacet((host, self) => {
+	let setMenuVisible: ((inMenu: boolean) => void) | undefined;
+	contribute(host, schedulerPlugin.id("session-parts"), (contribSelf) => {
+		const partsCell = contribSelf.writable<readonly SessionPart[]>(MENU_PARTS);
+		setMenuVisible = (inMenu) => partsCell.set(inMenu ? MENU_PARTS : HIDDEN_PARTS);
+		contribSelf.contribute(SessionParts, partsCell);
+	});
+
+	const Hold = () => <SchedulerHold onMenuChange={(inMenu) => setMenuVisible?.(inMenu)} />;
+
+	self.contribute(Translations, messages.translations);
+	pageHold(self, Hold);
+	command(self, OpenSchedulerPaneCommand);
+	command(self, OpenSchedulerSettingsCommand);
+	preferenceSection(self, {
+		name: "scheduler",
+		title: messages.message("sectionTitle"),
+		icon: SchedulerIcon,
+		component: SchedulerPreferenceSection,
+	});
+});
+
+function SchedulerHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean) => void }) {
+	const me = useMe();
+	const prefHold = useHeld(MyPreferences, { key: SchedulerPanePreference.name }, CURRENT);
+	const enabled =
+		prefHold.kind === "ready"
+			? readPreferenceValue(SchedulerPanePreference, prefHold.held.data.current)
+			: SchedulerPanePreference.default;
+
+	useLayoutEffect(() => {
+		onMenuChange(enabled);
+	}, [enabled, onMenuChange]);
+
+	const signedIn = me?.kind === "person";
+	useCommand(OpenSchedulerSettingsCommand, signedIn ? () => openModalRoute(MeModalRoute, ["scheduler"]) : undefined);
+	return null;
+}
+
+function SchedulerPreferenceSection() {
+	const { t } = useMessages(messages);
+	const [enabled, setEnabled] = usePreference(SchedulerPanePreference);
+	const action = useAction();
+
+	return (
+		<Stack
+			data-scheduler-settings=""
+			gap="small"
+			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
+		>
+			<RowNote>{t("sectionLead")}</RowNote>
+			<RowList>
+				<CheckRow
+					checked={enabled}
+					data={{ "data-scheduler-pane-checkbox": "" }}
+					description={t("enablePaneDescription")}
+					disabled={action.pending}
+					label={t("enablePaneLabel")}
+					onChange={(next) => void action.run((ctx) => setEnabled(next, ctx))}
+				/>
+			</RowList>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
