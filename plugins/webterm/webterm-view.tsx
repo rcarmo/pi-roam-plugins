@@ -149,8 +149,11 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 	const acknowledgeBell = useCallback((row: WebtermSummary) => {
 		if (row.bellCount <= 0) return;
-		writeAckedBell(row.id, row.bellCount);
-		setAckedBells((prev) => ({ ...prev, [row.id]: row.bellCount }));
+		setAckedBells((prev) => {
+			if (prev[row.id] === row.bellCount) return prev;
+			writeAckedBell(row.id, row.bellCount);
+			return { ...prev, [row.id]: row.bellCount };
+		});
 	}, []);
 
 	const activeTerminalId = activeTerminal?.id;
