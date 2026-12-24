@@ -1,0 +1,22 @@
+/*
+ * Host layout bridge for `pi.files`'s File pane (`file-view.tsx`):
+ * `.sheetBody` is a block scroller wrapping each mounted `FileViewer` in an unclassed `<div>`.
+ * When `rcarmo.editor.edit` is the active viewer (`[data-files-shown="rcarmo.editor.edit"]`),
+ * promote `.sheetBody` and the active wrapper `<div>` into a full-height flex column so
+ * CodeMirror fills 100% of the pane above `.sheetFoot` with a single internal `.cm-scroller`.
+ */
+
+[data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"] {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+[data-files-shown="rcarmo.editor.edit"] > div:not([hidden]) {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}

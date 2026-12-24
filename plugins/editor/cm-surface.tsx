@@ -170,7 +170,11 @@ export function CodeMirrorShikiSurface({
 		shadow.replaceChildren();
 
 		const holder = el.ownerDocument.createElement("div");
-		holder.style.height = "100%";
+		holder.style.position = "absolute";
+		holder.style.top = "0";
+		holder.style.right = "0";
+		holder.style.bottom = "0";
+		holder.style.left = "0";
 		shadow.append(holder);
 
 		const c = compartments.current;
