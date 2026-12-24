@@ -140,10 +140,10 @@ export const Subscriptions = subscriptionsPlugin.remote("subscriptions", {
 
 /** Worker-scoped read-only contract returning redacted subscription windows & credit balances (zero OAuth tokens). */
 export const SubscriptionsWorkerReader = subscriptionsPlugin.remote("worker-reader", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
-	admission: obj({}),
+	admission: obj({ session: SessionId }),
 	state: {},
 	methods: {
 		list: method(

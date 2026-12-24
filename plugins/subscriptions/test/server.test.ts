@@ -179,6 +179,55 @@ it("normalises payloads across all eleven Pi Roam subscription and credit usage 
 	assert.equal(moonshotCn.balance?.available, 88);
 });
 
+it("keeps ChatGPT sign-in separate from Codex usage, including on manual refresh", async () => {
+	const direct = {
+		providerId: "direct" as ProviderId,
+		accountName: "OpenAI",
+		provider: "openai",
+		status: "signedIn",
+		// Simulate the old resolver passing a direct token without a Codex account claim.
+		token: "header.e30.signature",
+	} as const;
+	const codex = {
+		providerId: "codex" as ProviderId,
+		accountName: "OpenAI Codex",
+		provider: "openai-codex",
+		token: "codex-token",
+		accountId: "codex-account",
+	} as const;
+	const requests: string[][] = [];
+	const poll = createSubscriptionService({
+		listAccounts: async () => [direct, codex],
+		fetcher: async (url, init) => {
+			const headers = new Headers(init.headers);
+			const auth = headers.get("Authorization");
+			requests.push([url, auth ?? "", headers.get("ChatGPT-Account-Id") ?? ""]);
+			if (auth !== "Bearer codex-token") return jsonResponse({}, 401);
+			return jsonResponse({ plan_type: "pro" });
+		},
+	});
+
+	const [chatgpt, metered] = await poll();
+	assert.equal(chatgpt?.error, null);
+	assert.equal(chatgpt?.usage, null);
+	assert.equal(chatgpt?.providerId, direct.providerId);
+	assert.equal(metered?.usage?.plan, "pro");
+	assert.deepEqual(await poll(direct.providerId, true), [chatgpt]);
+	assert.deepEqual(requests, [["https://chatgpt.com/backend-api/wham/usage", "Bearer codex-token", "codex-account"]]);
+	assert.ok(!JSON.stringify(chatgpt).includes(direct.token));
+});
+
+it("asks for ChatGPT sign-in only when Pi Roam requires it", async () => {
+	const poll = createSubscriptionService({
+		listAccounts: async () => [
+			{ providerId: "direct" as ProviderId, accountName: "Work", provider: "openai", status: "signInAgain" },
+		],
+	});
+	const [account] = await poll();
+	assert.equal(account?.error, "Sign in to OpenAI again with ChatGPT.");
+	assert.equal(account?.usage, null);
+});
+
 it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secrets from errors", async () => {
 	const timing = usageWindowTiming(
 		{
