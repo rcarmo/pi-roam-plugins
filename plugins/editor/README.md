@@ -17,7 +17,7 @@ Open any code, configuration, shell, SQL, or Markdown file from **Files** (or ru
 - **Optimistic concurrency protection:** Verifies live file SHA-256 hashes before every save on local and remote `pi-env` machines. Concurrent agent edits surface a non-destructive conflict banner with **Reload disk** and **Overwrite remote** instead of clobbering disk changes.
 - **Machine RBAC (`Use` vs `Read`):** Checks `placeReachNow` and `reachablePath` on every read and save. Viewers with `Read`-only access get a read-only CodeMirror buffer with line numbers and search (`Mod+F`), while `Use` unlocks editing and `Save` (`Mod+S` / `:w`).
 - **Personal preferences (`Your preferences -> Editor`):** Configure Vim mode (`@replit/codemirror-vim`), font size (`12px–18px`), tab width (`2`, `4`, `8`), visible whitespace markers, and soft line wrapping.
-- **Agent control (`rcarmo__editor__open`):** Allows session agents to open any workspace file at an optional 1-based `line` beside the conversation.
+- **Agent control (`rcarmo__editor__open`, `rcarmo__editor__close`):** Allows session agents to open any workspace file at an optional 1-based `line` beside the conversation, or close open Editor side-panes (optionally filtered by `path`).
 
 ## How the editor pipeline works
 

@@ -29,12 +29,14 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
@@ -54,6 +56,7 @@ import {
 	type SubscriptionAccount,
 	type SubscriptionProvider,
 	Subscriptions,
+	SubscriptionsPaneClose,
 	type UsageWindow,
 	usageWindowTiming,
 } from "./contract.ts";
@@ -239,6 +242,27 @@ function useSessionPaneOpener(): (() => void) | undefined {
 	return opener;
 }
 
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(SubscriptionsPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${SubscriptionsPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	pageHold(self, SubscriptionsPageHold);
@@ -252,6 +276,8 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: SubscriptionsIcon,
 			component: SubscriptionsSidePane,
+			tabName: PaneCloseWatcher,
+			route: { parse: () => ({ value: undefined, inner: [] }), format: () => [] },
 			keepMounted: true,
 			commands: SubscriptionsSessionCommands,
 		}),

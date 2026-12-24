@@ -2,7 +2,6 @@
 // and `defaultModel` against `SessionModels` (`listOffers`), executes due `"agent"` and `"script"` tasks
 // + `SchedulerJobs` registry, and serves `SchedulerService`.
 
-import { execFile } from "node:child_process";
 import { join } from "node:path";
 import {
 	allow,
@@ -43,60 +42,8 @@ import { schedulerPlugin } from "./plugin.ts";
 import { SchedulerStore } from "./store.ts";
 
 const TICK_INTERVAL_MS = 15_000;
+const WORKER_READY_TIMEOUT_MS = 15_000;
 const ROOT_MAIN_CONVERSATION = "1" as ConversationKey;
-const MAX_SCRIPT_OUTPUT_SUMMARY = 1_000;
-
-function summarizeScriptOutput(raw: string): string | null {
-	const trimmed = raw.trim();
-	if (!trimmed) return null;
-	if (trimmed.length <= MAX_SCRIPT_OUTPUT_SUMMARY) return trimmed;
-	return `…${trimmed.slice(-(MAX_SCRIPT_OUTPUT_SUMMARY - 1))}`;
-}
-
-export async function runLocalShellScript(
-	command: string,
-	cwd: string | null | undefined,
-	timeoutSec: number,
-): Promise<{
-	readonly ok: boolean;
-	readonly exitCode: number | null;
-	readonly outputSummary: string | null;
-	readonly error: string | null;
-}> {
-	return new Promise((resolve) => {
-		const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
-		const shellArgs = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
-		execFile(
-			shell,
-			shellArgs,
-			{
-				...(cwd ? { cwd } : {}),
-				timeout: Math.max(1, timeoutSec) * 1_000,
-				maxBuffer: 2 * 1024 * 1024,
-			},
-			(err, stdout, stderr) => {
-				const combined = [stdout, stderr].filter(Boolean).join("\n");
-				const summary = summarizeScriptOutput(combined);
-				if (!err) {
-					resolve({ ok: true, exitCode: 0, outputSummary: summary, error: null });
-					return;
-				}
-				const anyErr = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean };
-				const numericCode = typeof anyErr.code === "number" ? anyErr.code : null;
-				const errText = anyErr.killed
-					? `Script timed out after ${timeoutSec}s.`
-					: (summary ?? (err.message || "Script failed."));
-				resolve({
-					ok: false,
-					exitCode: numericCode,
-					outputSummary: summary,
-					error: errText,
-				});
-			},
-		);
-	});
-}
-
 async function assertModelOfferedToWorkspace(
 	serverHost: Host<PiRoamPrincipal>,
 	workspace: WorkspaceId,
@@ -115,13 +62,19 @@ async function assertModelOfferedToWorkspace(
 	}
 }
 
-async function resolveDefaultTargetSession(
-	callerSession: SessionId | undefined,
-	explicitSession: SessionId | undefined,
-): Promise<SessionId> {
-	if (explicitSession) return explicitSession;
-	if (callerSession) return callerSession;
-	throw invalid("args", "Target `session` is required when creating a scheduled task outside a session worker.");
+// SchedulerService admission grants person access only to the machine owner.
+function requireOwnerOrServer(principal: PiRoamPrincipal | undefined, action: string): void {
+	if (principal?.kind !== "person" && principal?.kind !== "server") {
+		throw forbidden(`rcarmo.scheduler: only the machine owner can ${action}`);
+	}
+}
+
+function scopeToWorkerSession(principal: PiRoamPrincipal | undefined, session?: SessionId): SessionId | undefined {
+	if (principal?.kind !== "worker") return session;
+	if (session !== undefined && session !== principal.session) {
+		throw forbidden("rcarmo.scheduler: a worker may only manage tasks in its own session");
+	}
+	return principal.session;
 }
 
 export default defineFacet((host, self) => {
@@ -133,18 +86,11 @@ export default defineFacet((host, self) => {
 
 	let store: SchedulerStore | undefined;
 	let revision = 1;
-	let paneCloseSeq = 0;
 	const revisionListeners = new Set<(rev: number) => void>();
-	const closeListeners = new Set<(seq: number) => void>();
 
 	const bumpRevision = () => {
 		revision += 1;
 		for (const fn of revisionListeners) fn(revision);
-	};
-
-	const bumpPaneClose = () => {
-		paneCloseSeq += 1;
-		for (const fn of closeListeners) fn(paneCloseSeq);
 	};
 
 	const ensureStore = (dataDir: string): SchedulerStore => {
@@ -239,30 +185,20 @@ export default defineFacet((host, self) => {
 			const settings = activeStore.getSettings();
 
 			if (task.executionKind === "script") {
+				const command = task.command;
+				if (!command?.trim()) throw new Error("Review and save an explicit command before running this script.");
 				const timeoutSec = task.timeoutSec ?? settings.defaultTimeoutSec;
-				let scriptOutcome: {
-					ok: boolean;
-					exitCode: number | null;
-					outputSummary: string | null;
-					error: string | null;
-				};
-				try {
-					scriptOutcome = await serverHost.root(async (root) => {
-						const bridge = await root.get(SessionSchedulerBridge, { session: task.session });
-						return bridge.executeScript(
-							{
-								conversation: task.conversation,
-								taskName: task.name,
-								command: task.prompt,
-								cwd: task.cwd,
-								timeoutSec,
-							},
-							root,
-						);
-					}, BACKGROUND_CONTEXT);
-				} catch {
-					scriptOutcome = await runLocalShellScript(task.prompt, task.cwd, timeoutSec);
-				}
+				const scriptOutcome = await serverHost.root(async (root) => {
+					const bridge = await root.get(
+						SessionSchedulerBridge,
+						{ session: task.session },
+						{ readyTimeout: WORKER_READY_TIMEOUT_MS },
+					);
+					return bridge.executeScript(
+						{ conversation: task.conversation, command, cwd: task.cwd, timeoutSec },
+						root,
+					);
+				}, BACKGROUND_CONTEXT);
 
 				const done = activeStore.completeRun({
 					runId: opts.runId,
@@ -288,7 +224,11 @@ export default defineFacet((host, self) => {
 			const effectiveSystemPrompt = (task.systemPromptOverride ?? settings.defaultSystemPrompt).trim() || null;
 
 			const outcome = await serverHost.root(async (root) => {
-				const bridge = await root.get(SessionSchedulerBridge, { session: task.session });
+				const bridge = await root.get(
+					SessionSchedulerBridge,
+					{ session: task.session },
+					{ readyTimeout: WORKER_READY_TIMEOUT_MS },
+				);
 				return bridge.dispatchPrompt(
 					{
 						conversation: task.conversation,
@@ -420,14 +360,11 @@ export default defineFacet((host, self) => {
 			const runtime = svcSelf.registry(ServerRuntime);
 			const things = svcSelf.get(Things, {});
 			const revCell = svcSelf.writable(revision);
-			const closeCell = svcSelf.writable(paneCloseSeq);
 			const isPerson = principal?.kind === "person";
 
 			svcSelf.onLive(async (ctx) => {
 				const onRev = (nextRev: number) => revCell.set(nextRev);
-				const onClose = (nextSeq: number) => closeCell.set(nextSeq);
 				revisionListeners.add(onRev);
-				closeListeners.add(onClose);
 				try {
 					await new Promise<void>((resolve) => {
 						if (ctx.abortSignal?.aborted) {
@@ -438,7 +375,6 @@ export default defineFacet((host, self) => {
 					});
 				} finally {
 					revisionListeners.delete(onRev);
-					closeListeners.delete(onClose);
 				}
 			});
 
@@ -451,11 +387,18 @@ export default defineFacet((host, self) => {
 				};
 			};
 
+			const taskForCaller = (s: SchedulerStore, id: string, callCtx: Ctx<PiRoamPrincipal>): ScheduledTask => {
+				const task = s.getTask(id);
+				if (!task) throw invalid("args", `Scheduled task "${id}" not found.`);
+				scopeToWorkerSession(callCtx.principal, task.session);
+				return task;
+			};
+
 			return {
 				revision: svcSelf.derive([revCell], ([r]) => r),
-				paneCloseSeq: svcSelf.derive([closeCell], ([c]) => c),
 				settings: async (_args, callCtx) => readSettingsWithWorkspace(callCtx),
 				configure: async (patch, callCtx) => {
+					requireOwnerOrServer(callCtx.principal, "change Scheduler defaults");
 					if (patch.defaultModel) {
 						const piWs = await things.pi({}, callCtx).catch(() => undefined);
 						if (piWs) {
@@ -471,20 +414,20 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				closePane: async () => {
-					bumpPaneClose();
-					return { closed: true as const };
-				},
-				list: async ({ session }) => {
+				list: async ({ session }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const targetSession = scopeToWorkerSession(callCtx.principal, session);
 					return {
-						tasks: s.listTasks(session),
-						runs: s.listRuns({ ...(session !== undefined ? { session } : {}), limit: 40 }),
+						tasks: s.listTasks(targetSession),
+						runs: s.listRuns({ ...(targetSession !== undefined ? { session: targetSession } : {}), limit: 40 }),
 					};
 				},
 				make: async (input, callCtx) => {
-					const callerSession = callCtx.principal?.kind === "worker" ? callCtx.principal.session : undefined;
-					const targetSession = await resolveDefaultTargetSession(callerSession, input.session);
+					const targetSession = scopeToWorkerSession(callCtx.principal, input.session);
+					if (targetSession === undefined) throw invalid("args", "Target `session` is required.");
+					const s = ensureStore(runtime.value.dataDir);
+					const executionKind = s.newTaskExecutionKind(input);
+					if (executionKind === "script") requireOwnerOrServer(callCtx.principal, "create script tasks");
 					if (input.modelOverride) {
 						await assertModelOfferedToWorkspace(
 							runtime.value.host,
@@ -494,10 +437,10 @@ export default defineFacet((host, self) => {
 							callCtx,
 						);
 					}
-					const s = ensureStore(runtime.value.dataDir);
 					try {
 						const task = s.createTask({
 							...input,
+							executionKind,
 							session: targetSession,
 							conversation: input.conversation ?? ROOT_MAIN_CONVERSATION,
 						});
@@ -509,8 +452,14 @@ export default defineFacet((host, self) => {
 				},
 				update: async (input, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
-					const existing = s.getTask(input.id);
-					if (!existing) throw invalid("args", `Scheduled task "${input.id}" not found.`);
+					const checkUpdate = () => {
+						const task = taskForCaller(s, input.id, callCtx);
+						if (task.executionKind === "script" || input.executionKind === "script") {
+							requireOwnerOrServer(callCtx.principal, "edit script tasks");
+						}
+						return task;
+					};
+					const existing = checkUpdate();
 					if (input.modelOverride) {
 						await assertModelOfferedToWorkspace(
 							runtime.value.host,
@@ -519,6 +468,8 @@ export default defineFacet((host, self) => {
 							input.modelOverride,
 							callCtx,
 						);
+						// The owner could have changed the task's mode while model validation was in flight.
+						checkUpdate();
 					}
 					try {
 						const task = s.updateTask(input);
@@ -528,8 +479,10 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				pause: async ({ id }) => {
+				pause: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "pause script tasks");
 					try {
 						const task = s.setEnabled(id, false);
 						bumpRevision();
@@ -538,8 +491,10 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				resume: async ({ id }) => {
+				resume: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "resume script tasks");
 					try {
 						const task = s.setEnabled(id, true);
 						bumpRevision();
@@ -548,18 +503,20 @@ export default defineFacet((host, self) => {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
 				},
-				remove: async ({ id }) => {
+				remove: async ({ id }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "remove script tasks");
 					if (!s.removeTask(id)) {
 						throw invalid("args", `Scheduled task "${id}" not found.`);
 					}
 					bumpRevision();
 					return { removed: true as const };
 				},
-				runNow: async ({ id, force }) => {
+				runNow: async ({ id, force }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
-					const task = s.getTask(id);
-					if (!task) throw invalid("args", `Scheduled task "${id}" not found.`);
+					const task = taskForCaller(s, id, callCtx);
+					if (task.executionKind === "script") requireOwnerOrServer(callCtx.principal, "run script tasks");
 					const runId = uuidv7();
 					const run = await executeTaskAttempt(runtime.value.host, things, s, task, {
 						runId,
@@ -569,12 +526,13 @@ export default defineFacet((host, self) => {
 					});
 					return { run };
 				},
-				runs: async ({ taskId, session, limit }) => {
+				runs: async ({ taskId, session, limit }, callCtx) => {
 					const s = ensureStore(runtime.value.dataDir);
+					const targetSession = scopeToWorkerSession(callCtx.principal, session);
 					return {
 						runs: s.listRuns({
 							...(taskId !== undefined ? { taskId } : {}),
-							...(session !== undefined ? { session } : {}),
+							...(targetSession !== undefined ? { session: targetSession } : {}),
 							...(limit !== undefined ? { limit } : {}),
 						}),
 					};

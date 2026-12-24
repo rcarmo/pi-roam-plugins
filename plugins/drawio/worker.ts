@@ -16,7 +16,10 @@ function needEnv(env: ExecutionEnv | undefined): ExecutionEnv {
 	return env;
 }
 
+import { DrawioPaneCloseRequests, serveDrawioPaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host) => {
+	serveDrawioPaneClose(host);
 	contribute(host, drawioPlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
 		const readSource = async (
@@ -117,14 +120,38 @@ export default defineFacet((host) => {
 				return answered({ opened: true as const, path: full.value });
 			},
 		});
+		const close = defineTool({
+			name: "rcarmo__drawio__diagram__close",
+			description: "Close open Draw.io side-panes in this session, optionally targeting an exact `path`.",
+			parameters: obj({ path: opt(str({ min: 1, max: 2048 })) }),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async ({ path }, api, ctx) => {
+				let target = path;
+				if (path !== undefined && !isFullPath(path)) {
+					const full = await api.env?.absolutePath(path, ctx);
+					if (!full?.ok) throw invalid("args", "Relative path requires an active working folder.");
+					target = full.value;
+				}
+				await chord(
+					async (call) =>
+						(await call.get(DrawioPaneCloseRequests, {})).close(
+							{ ...(target === undefined ? {} : { target }) },
+							call,
+						),
+					ctx,
+				);
+				return answered({ closed: true as const });
+			},
+		});
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: drawioPlugin.id("extension"),
 				namespace: {
 					name: "rcarmo__drawio",
-					description: "Validate, inspect, write and open local Draw.io diagrams.",
+					description: "Validate, inspect, write, open and close local Draw.io diagrams.",
 				},
-				tools: [validate, inspect, write, open],
+				tools: [validate, inspect, write, open, close],
 			}),
 		]);
 	});

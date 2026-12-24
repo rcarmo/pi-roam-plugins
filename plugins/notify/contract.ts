@@ -13,6 +13,7 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -270,4 +271,17 @@ export const NotifyWorkerGateway = notifyPlugin.remote("worker-gateway", {
 			obj({ recorded: lit(true) }),
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const NotifyPaneCloseEvent = obj({});
+
+export const NotifyPaneClose = notifyPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: NotifyPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });

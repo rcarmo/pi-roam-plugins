@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-24
+
+- Added `rcarmo__plan__pane__close` so agents can close the **Plan** pane in the current session.
+
 ## [0.1.3] - 2026-12-24
 
 - Added `rcarmo__plan__pane__open` so agents can open the **Plan** side-pane beside the conversation using Pi Roam's `Shows.showPart` pattern.

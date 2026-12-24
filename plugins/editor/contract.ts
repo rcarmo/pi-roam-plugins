@@ -14,6 +14,8 @@ import {
 	opt,
 	pathSegments,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	segmentsPath,
 	str,
@@ -359,6 +361,19 @@ export const EditorService = editorPlugin.remote("service", {
 			SaveFileResultSchema,
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const EditorPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+
+export const EditorPaneClose = editorPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: EditorPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });
 
 export interface EditorSpot {

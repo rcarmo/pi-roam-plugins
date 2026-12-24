@@ -8,7 +8,14 @@ import { Text } from "@codemirror/state";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+	ids,
+	owner,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	classifyLivePreviewLinkHref,
@@ -225,25 +232,31 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, {
 							code: `
-								return await tools.rcarmo__editor__open({
+								const opened = await tools.rcarmo__editor__open({
 									path: "/workspace/Makefile",
 									line: 2,
 									machine: "${explicitMachine}"
 								});
+								const closed = await tools.rcarmo__editor__close({
+									path: "/workspace/Makefile"
+								});
+								return { opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
 					),
 				(req) => {
 					toolOutput = JSON.stringify(req.messages.at(-1));
-					return fauxAssistantMessage("Opened Makefile in Editor.");
+					return fauxAssistantMessage("Opened and closed Makefile in Editor.");
 				},
 			]);
 
 			const turn = await harness.ask("Open Makefile in editor", context);
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"opened\\":true/);
+			assert.match(toolOutput, /\\"closed\\":true/);
 			assert.match(toolOutput, /\/workspace\/Makefile/);
+			const _admin = await server.client(await owner(server, context), context);
 			const declared = (await server.host.registry(Preferences, context)).value;
 			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
 			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");

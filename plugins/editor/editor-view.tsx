@@ -1222,6 +1222,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			<EditorPathTypeahead
 				client={client}
 				folder={sessionFolder}
+				key={JSON.stringify([session, effectiveMachine, sessionFolder])}
 				machine={effectiveMachine}
 				onChange={setPathInput}
 				onOpenFile={(targetPath, resolvedMach) => {

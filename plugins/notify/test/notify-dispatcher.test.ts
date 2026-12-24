@@ -287,6 +287,7 @@ it("synthesizes notifications with a selected ModelProvider and tracks spent tok
 								});
 								const st = await tools.rcarmo__notify__status({});
 								await tools.rcarmo__notify__pane__open({});
+								await tools.rcarmo__notify__pane__close({});
 								return {
 									message: sent.delivery.message,
 									summarized: sent.delivery.summarized ?? false,

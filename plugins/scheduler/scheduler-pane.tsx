@@ -15,6 +15,7 @@ import {
 	RowNote,
 	SettingsIcon,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
@@ -23,7 +24,7 @@ import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -38,10 +39,12 @@ import {
 } from "./contract.ts";
 import { SchedulerPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { SchedulerPaneClose } from "./pane-close.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import styles from "./scheduler.module.css";
 
-const PANE_HOLD_READ = ["revision", "paneCloseSeq"] as const;
+const PANE_HOLD_READ = ["revision"] as const;
+const CLOSE_READ = [] as const;
 const SETTINGS_HOLD_READ = ["revision"] as const;
 type ScopeFilter = "session" | "all";
 
@@ -85,20 +88,11 @@ function SchedulerPaneBody({
 	useCommand(CloseSchedulerPaneCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 
 	const hold = useHeld(SchedulerService, {}, PANE_HOLD_READ);
-	const closeSeq = hold.kind === "ready" ? hold.held.data.paneCloseSeq : undefined;
-	const closeBaselineRef = useRef<number | undefined>(undefined);
-
-	useEffect(() => {
-		if (closeSeq === undefined) return;
-		if (closeBaselineRef.current === undefined) {
-			closeBaselineRef.current = closeSeq;
-			return;
-		}
-		if (closeSeq > closeBaselineRef.current) {
-			closeBaselineRef.current = closeSeq;
-			if (openIds.length > 0) tabs?.close(openIds);
-		}
-	}, [closeSeq, openIds, tabs]);
+	const closeHold = useHeld(SchedulerPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const readClose = closeHold.kind === "ready" ? closeHold.held.can.read : undefined;
+	useEvents(readClose?.requested, () => {
+		if (openIds.length > 0) tabs?.close(openIds);
+	});
 
 	if (hold.kind === "loading") {
 		return (
@@ -389,7 +383,10 @@ export function SchedulerConnectedView({
 								aria-label="Execution mode"
 								density="compact"
 								onValueChange={([next]) => {
-									if (next) setExecKind(next);
+									if (next && next !== execKind) {
+										setExecKind(next);
+										setPrompt("");
+									}
 								}}
 								value={[execKind]}
 							>

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-24
+
+- Added `rcarmo__dream__pane__close` so agents can close the **Dream** pane in the current session.
+
 ## [0.2.0] - 2026-12-24
 
 - Moved all Dream configuration and management controls (**Nightly AutoDream consolidation**, **Notes directory**, **Schedule cron**, **Rebuild index**, and **Consolidate now**) exclusively into **Your preferences → Dream**, leaving the session **Dream** side-pane (`~side/rcarmo.dream.pane`) as a clean search and consolidation viewer.

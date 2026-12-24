@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- Added `rcarmo__drawio__diagram__close` so session agents can close open Draw.io side-panes (all open tabs or tabs matching an optional `path`).
+
 ## [0.1.1]
 
 - Bundle the verified Draw.io 31.4.2 client. Enable the plugin without downloading a WAR, setting an environment variable or restarting Pi Roam.

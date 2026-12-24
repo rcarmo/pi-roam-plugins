@@ -89,10 +89,8 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 							SchedulerService,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
-								const closeSeq = self.writable(0);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
 									settings: async () => settings,
 									configure: async (patch) => {
 										settings = {
@@ -113,10 +111,6 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 										};
 										rev.set(rev.value + 1);
 										return settings;
-									},
-									closePane: async () => {
-										closeSeq.set(closeSeq.value + 1);
-										return { closed: true as const };
 									},
 									list: async () => ({ tasks, runs }),
 									make: async (input) => {
@@ -292,10 +286,8 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 							SchedulerService,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
-								const closeSeq = self.writable(0);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
 									settings: async () => settings,
 									configure: async (patch) => {
 										settings = {
@@ -316,7 +308,6 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 										rev.set(rev.value + 1);
 										return settings;
 									},
-									closePane: async () => ({ closed: true as const }),
 									list: async () => ({ tasks: [], runs: [] }),
 									make: async () => {
 										throw new Error("unused");

@@ -6,7 +6,14 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+	ids,
+	owner,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	classifyTreeItemKind,
@@ -238,7 +245,8 @@ it("exposes rcarmo__viewer__view__* tools in Code Mode and serves ViewerService"
 							code: `
 								const vendor = await tools.rcarmo__viewer__view__vendor({});
 								const reloaded = await tools.rcarmo__viewer__view__reload({ slot: "preview" });
-								return { vendor, reloaded };
+								const closed = await tools.rcarmo__viewer__view__close({ slot: "preview" });
+								return { vendor, reloaded, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
@@ -253,6 +261,8 @@ it("exposes rcarmo__viewer__view__* tools in Code Mode and serves ViewerService"
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /three\.module\.js/);
 			assert.match(toolOutput, /\\"reloaded\\":true/);
+			assert.match(toolOutput, /\\"closed\\":true/);
+			const _admin = await server.client(await owner(server, context), context);
 			void explicitMachine;
 			void ViewerService;
 		} finally {

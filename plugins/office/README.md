@@ -28,6 +28,7 @@ Agents read and write files on the conversation's active machine (`This device` 
 | `rcarmo__office__doc__write_xlsx` | Create an `.xlsx` workbook from Markdown pipe tables (grouped by heading) or structured `sheets: [{ name, rows }]` arrays, with automatic column widths and optional `overwrite: false` protection. |
 | `rcarmo__office__doc__write_docx` | Create a styled `.docx` document from Markdown headings, bold/italic/code runs, external links, nested bullet and numbered lists, horizontal rules, and shaded tables. |
 | `rcarmo__office__doc__open` | Open any supported Office or CSV/TSV path in the session **Office** side-pane for everyone viewing the session. |
+| `rcarmo__office__doc__close` | Close open **Office** side-panes in the session (all open tabs or tabs matching an optional `path`). |
 
 ## How it works
 

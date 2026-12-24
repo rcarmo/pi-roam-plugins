@@ -11,6 +11,8 @@ import {
 	obj,
 	opt,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	str,
 	union,
@@ -203,6 +205,19 @@ export const UsageAdmin = usagePlugin.remote("admin", {
 			UsageReportSchema,
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const UsagePaneCloseEvent = obj({});
+
+export const UsagePaneClose = usagePlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: UsagePaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });
 
 /** Returns `windowDays` ordered UTC `YYYY-MM-DD` date keys ending on `now`'s UTC date. */

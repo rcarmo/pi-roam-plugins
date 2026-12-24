@@ -13,7 +13,6 @@ export const SessionSchedulerBridge = schedulerPlugin.remote("worker-bridge", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		validateModel: method(obj({ model: ModelChoice }), obj({ ok: bool(), reason: union([str(), nul()]) })),
 		dispatchPrompt: method(
 			obj({
 				conversation: ConversationKey,
@@ -28,8 +27,7 @@ export const SessionSchedulerBridge = schedulerPlugin.remote("worker-bridge", {
 		executeScript: method(
 			obj({
 				conversation: ConversationKey,
-				taskName: str(),
-				command: str(),
+				command: str({ min: 1, max: 32_768 }),
 				cwd: opt(union([str(), nul()])),
 				timeoutSec: int({ min: 1, max: 3_600 }),
 			}),

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- Added `rcarmo__usage__pane__close` so agents can close the **Usage** pane in the current session.
+
 ## [0.1.1] - 2026-12-24
 
 - Added `rcarmo__usage__pane__open` so agents can open the **Usage** charts side-pane beside the conversation.

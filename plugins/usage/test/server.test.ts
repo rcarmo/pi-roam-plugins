@@ -181,12 +181,16 @@ it("records live worker turns and exposes rcarmo__usage__ledger__read in Code Mo
 	assert.ok((adminReport?.totals.total ?? 0) > 0, "records local usage without requiring Telemetry");
 	assert.equal(adminReport?.remoteAvailable, false, "marks remoteAvailable=false when Telemetry is not installed");
 
-	// Verify `rcarmo__usage__ledger__read` Code Mode tool works inside a turn.
+	// Verify `rcarmo__usage__ledger__read`, `rcarmo__usage__pane__open`, and `rcarmo__usage__pane__close` Code Mode tools work inside a turn.
+
 	harness.respond([
 		() =>
 			fauxAssistantMessage(
 				fauxToolCall(CODEMODE_TOOL_NAME, {
-					code: `const r = await tools.rcarmo__usage__ledger__read({ windowDays: 30, sessionOnly: true }); return r.windowDays + ":" + (r.totals.total > 0);`,
+					code: `const r = await tools.rcarmo__usage__ledger__read({ windowDays: 30, sessionOnly: true });
+					await tools.rcarmo__usage__pane__open({});
+					await tools.rcarmo__usage__pane__close({});
+					return r.windowDays + ":" + (r.totals.total > 0);`,
 				}),
 				{ stopReason: "toolUse" },
 			),
