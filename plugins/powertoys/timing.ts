@@ -76,6 +76,12 @@ export type ChartBarSegment = {
 	readonly seg?: "wait" | "stream";
 };
 
+type ChartLaunchSource = {
+	readonly call: TimingModelCall;
+	readonly tool: TimingToolCall;
+	readonly nested?: TimingNestedCall;
+};
+
 export type ChartRowLayout =
 	| {
 			readonly id: string;
@@ -153,6 +159,7 @@ export type ChartRowLayout =
 			readonly barLabelRoom: number;
 			readonly segments: readonly ChartBarSegment[];
 			readonly subagent: TimingSubagentRun;
+			readonly launch?: ChartLaunchSource;
 	  }
 	| {
 			readonly id: string;
@@ -179,16 +186,18 @@ export type ChartRowLayout =
 			readonly segments: readonly ChartBarSegment[];
 			readonly markerX: number | null;
 			readonly activity: TimingActivity;
+			readonly subagent?: TimingSubagentRun;
 	  };
 
 export type ChartDependencyArrow = {
 	readonly key: string;
-	readonly kind: "request" | "return";
 	readonly path: string;
-	readonly call?: TimingModelCall;
-	readonly tool?: TimingToolCall;
-	readonly subagent?: TimingSubagentRun;
-};
+	readonly call: TimingModelCall;
+	readonly tool: TimingToolCall;
+} & (
+	| { readonly kind: "request" | "return"; readonly subagent?: TimingSubagentRun }
+	| { readonly kind: "launch"; readonly subagent: TimingSubagentRun; readonly nested?: TimingNestedCall }
+);
 
 export type ChartTick = {
 	readonly x: number;
@@ -320,6 +329,22 @@ function parseArgsObject(rawArgs: unknown): Record<string, unknown> | null {
 		return rawArgs as Record<string, unknown>;
 	}
 	return null;
+}
+
+function subagentToolAction(name: string): "spawn" | "send" | null {
+	if (name === "pi__subagents__tools__spawn") return "spawn";
+	if (name === "pi__subagents__tools__send") return "send";
+	return null;
+}
+
+/** Keeps the destination separately from truncated argument previews. */
+export function readSubagentToolTarget(toolName: string, args: unknown): string | undefined {
+	const action = subagentToolAction(toolName);
+	if (action === null) return undefined;
+	const target = parseArgsObject(args)?.[action === "spawn" ? "name" : "to"];
+	return typeof target === "string" && target.length > 0 && target.length <= 200 && scrubSecretText(target) === target
+		? target
+		: undefined;
 }
 
 /**
@@ -576,11 +601,37 @@ function r2(n: number): number {
 	return Math.round(n * 100) / 100;
 }
 
-/**
- * Attaches subagent turns onto the parent turns that spawned, messaged, or overlapped them.
- * Both awaited (`once` / `wait: true`) and background fire-and-forget subagent runs are matched
- * to the launching parent turn (and launching `codemode` / subagent tool call when one overlaps).
- */
+type SubagentTrigger = {
+	readonly turn: TimingTurn;
+	readonly tool: TimingToolCall;
+	readonly nested?: TimingNestedCall;
+	readonly action: "spawn" | "send";
+	readonly target?: string;
+};
+
+const SAME_CLOCK_SLACK_SEC = 0.02;
+
+function subagentTriggers(turns: readonly TimingTurn[]): SubagentTrigger[] {
+	const triggers: SubagentTrigger[] = [];
+	for (const turn of turns) {
+		for (const tool of turn.tools) {
+			const direct = subagentToolAction(tool.name);
+			if (direct !== null && tool.success !== false) {
+				const target = tool.subagentTarget ?? readSubagentToolTarget(tool.name, tool.argsPreview);
+				triggers.push({ turn, tool, action: direct, ...(target !== undefined ? { target } : {}) });
+			}
+			for (const nested of tool.nested) {
+				const action = subagentToolAction(nested.name);
+				if (action === null || nested.status === "error") continue;
+				const target = nested.subagentTarget ?? readSubagentToolTarget(nested.name, nested.argsPreview);
+				triggers.push({ turn, tool, nested, action, ...(target !== undefined ? { target } : {}) });
+			}
+		}
+	}
+	return triggers;
+}
+
+/** Attribute launches by input receipt, not the time the subagent model eventually ran. */
 export function attachSubagentTurns(
 	parentTurns: readonly TimingTurn[],
 	subagents: readonly {
@@ -598,82 +649,68 @@ export function attachSubagentTurns(
 	if (parentTurns.length === 0 || subagents.length === 0) return [...parentTurns];
 	const nowSec = options.nowSec ?? Date.now() / 1000;
 	const attached = new Map<string, TimingSubagentRun[]>();
+	const triggers = subagentTriggers(parentTurns);
+
+	const containingTurn = (at: number): TimingTurn | undefined => {
+		const matches = parentTurns.filter((turn) => {
+			const start = turn.start ?? turn.received;
+			if (start === null) return false;
+			const end = turn.status === "running" ? Math.max(nowSec, turn.end ?? start) : (turn.end ?? start);
+			return at >= start - SAME_CLOCK_SLACK_SEC && at <= end + SAME_CLOCK_SLACK_SEC;
+		});
+		return matches.length === 1 ? matches[0] : undefined;
+	};
 
 	for (const sub of subagents) {
 		if (sub.conversation === options.parentConversation) continue;
+		const firstPrompt = sub.turns.find((turn) => turn.kind === "prompt" && turn.received !== null);
 		for (const subTurn of sub.turns) {
-			const subStart = subTurn.start ?? subTurn.received;
-			if (subStart === null || !Number.isFinite(subStart)) continue;
+			const sentByParent = subTurn.senderConversation === options.parentConversation;
+			const unknownMainSender = options.isMain && subTurn.senderConversation === undefined;
+			if (!sentByParent && !unknownMainSender) continue;
 
-			const sentByParent =
-				subTurn.senderConversation === options.parentConversation ||
-				(options.isMain && (subTurn.senderConversation === null || subTurn.senderConversation === undefined));
-
-			if (!sentByParent) continue;
-
-			// Prefer strict `[pStart, pEnd]` containment first so back-to-back turns (<0.5s apart) never steal an earlier turn's subagent.
-			let matchedTurn: TimingTurn | undefined;
-			for (let i = parentTurns.length - 1; i >= 0; i--) {
-				const candidate = parentTurns[i]!;
-				const pStart = candidate.start ?? candidate.received;
-				if (pStart === null) continue;
-				const pEnd =
-					candidate.status === "running" ? Math.max(nowSec, candidate.end ?? pStart) : (candidate.end ?? pStart);
-				if (subStart >= pStart - 0.02 && subStart <= pEnd + 0.02) {
-					matchedTurn = candidate;
-					break;
-				}
-			}
-			if (!matchedTurn) {
-				for (let i = parentTurns.length - 1; i >= 0; i--) {
-					const candidate = parentTurns[i]!;
-					const pStart = candidate.start ?? candidate.received;
-					if (pStart === null) continue;
-					const pEnd =
-						candidate.status === "running"
-							? Math.max(nowSec, candidate.end ?? pStart)
-							: (candidate.end ?? pStart);
-					if (subStart >= pStart - 0.5 && subStart <= pEnd + 2.0) {
-						matchedTurn = candidate;
-						break;
+			const received = subTurn.received;
+			const at = received ?? subTurn.start;
+			if (at === null || !Number.isFinite(at)) continue;
+			let bestScore = -1;
+			let best: SubagentTrigger[] = [];
+			if (received !== null) {
+				for (const trigger of triggers) {
+					if (trigger.action === "spawn" && subTurn !== firstPrompt) continue;
+					const { tool, nested, target } = trigger;
+					if (target !== undefined ? target !== sub.name : !sentByParent) continue;
+					// Historical nested records report durations only. With a matching name, use the enclosing
+					// tool interval; never use their synthetic sequential coordinates to attribute a launch.
+					const measuredNested = nested !== undefined && !nested.estimatedPlacement;
+					if (nested?.estimatedPlacement && target === undefined) continue;
+					const start = measuredNested ? Math.max(tool.start, nested.start) : tool.start;
+					const toolEnd = tool.end ?? (trigger.turn.status === "running" ? nowSec : tool.start);
+					const end = measuredNested && nested.end !== null ? nested.end : toolEnd;
+					if (received < start - SAME_CLOCK_SLACK_SEC || received > end + SAME_CLOCK_SLACK_SEC) continue;
+					const score = (target !== undefined ? 2 : 0) + (nested === undefined || measuredNested ? 1 : 0);
+					if (score > bestScore) {
+						best = [];
+						bestScore = score;
 					}
+					if (score === bestScore) best.push(trigger);
 				}
 			}
-			if (!matchedTurn && subTurn.senderConversation === options.parentConversation) {
-				for (let i = parentTurns.length - 1; i >= 0; i--) {
-					const candidate = parentTurns[i]!;
-					const pStart = candidate.start ?? candidate.received;
-					if (pStart !== null && pStart <= subStart + 0.5) {
-						matchedTurn = candidate;
-						break;
-					}
-				}
-			}
+
+			const first = best[0];
+			// Multiple eligible nested calls in the same tool still identify that tool, but not a specific nested call.
+			const origin =
+				first && best.every((match) => match.turn === first.turn && match.tool === first.tool) ? first : undefined;
+			const bestTurn = first && best.every((match) => match.turn === first.turn) ? first.turn : undefined;
+			const matchedTurn = bestTurn ?? (sentByParent ? containingTurn(at) : undefined);
 			if (!matchedTurn) continue;
-
-			// Match the launching tool call inside `matchedTurn` (prefer `codemode` / `subagent*` overlapping `subStart`).
-			let parentToolKey: string | null = null;
-			const subCapableTools = matchedTurn.tools.filter(
-				(tl) =>
-					tl.name === "codemode" ||
-					tl.name.includes("subagent") ||
-					tl.nested.some((n) => n.name.includes("subagent")),
-			);
-			const candidateTools = subCapableTools.length > 0 ? subCapableTools : matchedTurn.tools;
-			for (const tl of candidateTools) {
-				const tlEnd = tl.end ?? (matchedTurn.status === "running" ? Math.max(tl.start, nowSec) : tl.start);
-				if (subStart >= tl.start - 0.35 && subStart <= tlEnd + 1.0) {
-					parentToolKey = tl.key;
-					break;
-				}
-			}
 
 			const run: TimingSubagentRun = {
 				key: `sub-${sub.conversation}-${subTurn.id}`,
 				conversation: sub.conversation,
 				name: sub.name,
 				archived: sub.archived,
-				parentToolKey,
+				parentToolKey: origin?.tool.key ?? null,
+				...(best.length === 1 && origin?.nested ? { parentNestedKey: origin.nested.key } : {}),
 				turn: subTurn,
 			};
 			const list = attached.get(matchedTurn.id) ?? [];
@@ -707,6 +744,10 @@ function fitBarLabelText(roomPx: number, fullLabel: string | null, fallbackLabel
 		return base.length <= budget ? base : `${base.slice(0, budget - 1)}…`;
 	}
 	return null;
+}
+
+function activityTime(at: number | null): number | null {
+	return at !== null && Number.isFinite(at) && at > 0 ? at : null;
 }
 
 function formatAxisTickLabel(elapsedSec: number, tickStepSec: number): string {
@@ -842,7 +883,7 @@ export function computeTurnChartLayout(
 		| { kind: "nested"; parentTool: TimingToolCall; nested: TimingNestedCall; subagent?: TimingSubagentRun }
 		| { kind: "subagent"; subagent: TimingSubagentRun }
 		| { kind: "compact"; compact: TimingCompaction; subagent?: TimingSubagentRun }
-		| { kind: "activity"; activity: TimingActivity };
+		| { kind: "activity"; activity: TimingActivity; subagent?: TimingSubagentRun };
 
 	type RowSeed =
 		| ConcreteRowSeed
@@ -883,49 +924,57 @@ export function computeTurnChartLayout(
 		if (emittedSubKeys.has(sub.key)) return;
 		emittedSubKeys.add(sub.key);
 		allSeeds.push({ kind: "subagent", subagent: sub });
-		const st = sub.turn;
-		const { byCall, orphans } = groupToolsByCall(st.calls, st.tools);
-		const pushSubTool = (tool: TimingToolCall) => {
-			allSeeds.push({ kind: "tool", tool, subagent: sub });
-			for (const nested of tool.nested) {
-				allSeeds.push({ kind: "nested", parentTool: tool, nested, subagent: sub });
+		pushTurnRows(sub.turn, sub);
+	};
+
+	const pushTurnRows = (owner: TimingTurn, subagent?: TimingSubagentRun) => {
+		const lane = subagent ? { subagent } : {};
+		const { byCall, orphans } = groupToolsByCall(owner.calls, owner.tools);
+		const activities = owner.activities
+			.map((activity) => {
+				const at = activityTime(activity.at);
+				return {
+					activity,
+					start: at === null ? (activity.sortAt ?? -Infinity) : at - (activity.durationMs ?? 0) / 1000,
+				};
+			})
+			.sort((a, b) => a.start - b.start);
+		let nextActivity = 0;
+		const pushActivitiesThrough = (start: number) => {
+			while (nextActivity < activities.length && activities[nextActivity]!.start <= start) {
+				allSeeds.push({ kind: "activity", activity: activities[nextActivity++]!.activity, ...lane });
 			}
 		};
-		for (const call of st.calls) {
-			allSeeds.push({ kind: "call", call, subagent: sub });
-			for (const tool of byCall.get(call.index) ?? []) pushSubTool(tool);
-		}
-		for (const tool of orphans) pushSubTool(tool);
-		for (const compact of st.compactions) {
-			allSeeds.push({ kind: "compact", compact, subagent: sub });
-		}
-	};
 
-	const pushToolAndNested = (tool: TimingToolCall) => {
-		allSeeds.push({ kind: "tool", tool });
-		for (const nested of tool.nested) {
-			allSeeds.push({ kind: "nested", parentTool: tool, nested });
+		// Merge markers at sibling boundaries without detaching tools, nested calls, or launched agents from their owner.
+		const pushTool = (tool: TimingToolCall) => {
+			pushActivitiesThrough(tool.start);
+			allSeeds.push({ kind: "tool", tool, ...lane });
+			for (const nested of tool.nested) {
+				allSeeds.push({ kind: "nested", parentTool: tool, nested, ...lane });
+			}
+			if (!subagent) for (const sub of subsByParentTool.get(tool.key) ?? []) pushSubagentRun(sub);
+		};
+		for (const call of owner.calls) {
+			pushActivitiesThrough(call.start);
+			allSeeds.push({ kind: "call", call, ...lane });
+			for (const tool of byCall.get(call.index) ?? []) pushTool(tool);
 		}
-		for (const sub of subsByParentTool.get(tool.key) ?? []) {
-			pushSubagentRun(sub);
+		for (const tool of orphans) pushTool(tool);
+		if (!subagent) {
+			for (const sub of subRuns) {
+				if (emittedSubKeys.has(sub.key)) continue;
+				pushActivitiesThrough(sub.turn.start ?? sub.turn.received ?? t0);
+				pushSubagentRun(sub);
+			}
 		}
+		for (const compact of owner.compactions) {
+			pushActivitiesThrough(compact.start);
+			allSeeds.push({ kind: "compact", compact, ...lane });
+		}
+		pushActivitiesThrough(Infinity);
 	};
-
-	const rootGrouped = groupToolsByCall(turn.calls, turn.tools);
-	for (const call of turn.calls) {
-		allSeeds.push({ kind: "call", call });
-		for (const tool of rootGrouped.byCall.get(call.index) ?? []) pushToolAndNested(tool);
-	}
-	for (const tool of rootGrouped.orphans) pushToolAndNested(tool);
-	for (const sub of subRuns) {
-		if (!emittedSubKeys.has(sub.key)) pushSubagentRun(sub);
-	}
-	for (const compact of turn.compactions) {
-		allSeeds.push({ kind: "compact", compact });
-	}
-	for (const activity of turn.activities) {
-		allSeeds.push({ kind: "activity", activity });
-	}
+	pushTurnRows(turn);
 
 	const totalRowCount = allSeeds.length;
 	const maxRowsCap = options.maxRows !== undefined ? Math.max(4, options.maxRows) : TIMING_DEFAULT_MAX_ROWS;
@@ -1043,6 +1092,17 @@ export function computeTurnChartLayout(
 		return { x: r2(best[0] + 5), room: r2(best[1] - best[0]) };
 	};
 
+	const rootToolsByKey = new Map(turn.tools.map((tool) => [tool.key, tool]));
+	const rootCallsByIndex = new Map(turn.calls.map((call) => [call.index, call]));
+	const launchesBySubKey = new Map<string, ChartLaunchSource>();
+	for (const sub of subRuns) {
+		const tool = sub.parentToolKey !== null ? rootToolsByKey.get(sub.parentToolKey) : undefined;
+		const call = tool?.call != null ? rootCallsByIndex.get(tool.call) : undefined;
+		if (tool === undefined || call === undefined) continue;
+		const nested = sub.parentNestedKey ? tool.nested.find((step) => step.key === sub.parentNestedKey) : undefined;
+		launchesBySubKey.set(sub.key, { tool, call, ...(nested !== undefined ? { nested } : {}) });
+	}
+
 	const rows: ChartRowLayout[] = seeds.map((seed, idx) => {
 		const y = TIMING_HEADER_HEIGHT + idx * TIMING_ROW_HEIGHT;
 		if (seed.kind === "elision") {
@@ -1103,7 +1163,7 @@ export function computeTurnChartLayout(
 			};
 		}
 
-		const scope = seed.kind !== "activity" && "subagent" in seed && seed.subagent ? seed.subagent.key : "root";
+		const scope = seed.subagent?.key ?? "root";
 
 		if (seed.kind === "subagent") {
 			const sub = seed.subagent;
@@ -1116,19 +1176,21 @@ export function computeTurnChartLayout(
 			const role: ChartBarRole = sub.turn.status === "error" ? "fail" : "subagent";
 			const segments = paintSegments(idx, x, right, role, sLive);
 			const placement = bestBarLabelPlacement(idx);
+			const launch = launchesBySubKey.get(sub.key);
 			const summarySub = `${sub.turn.calls.length}c · ${sub.turn.tools.length}t`;
 			return {
 				id: sub.key,
 				kind: "subagent",
 				y,
 				label: `@${sub.name}`,
-				sublabel: summarySub,
+				sublabel: launch ? `Model call ${launch.call.index}` : summarySub,
 				durationText: sLive ? "running" : formatDurationSec(sEnd - sStart),
 				barLabel: fitBarLabelText(placement.room, `@${sub.name}`),
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
 				subagent: sub,
+				...(launch ? { launch } : {}),
 			};
 		}
 
@@ -1270,15 +1332,16 @@ export function computeTurnChartLayout(
 		const a = seed.activity;
 		const segments: ChartBarSegment[] = [];
 		let markerX: number | null = null;
-		if (a.at !== null && Number.isFinite(a.at)) {
-			markerX = r2(X(a.at));
+		const at = activityTime(a.at);
+		if (at !== null) {
+			markerX = r2(X(at));
 			if (a.durationMs !== null && a.durationMs > 0) {
-				const x0 = X(a.at - a.durationMs / 1000);
+				const x0 = X(at - a.durationMs / 1000);
 				segments.push(...paintSegments(idx, x0, Math.max(x0 + 2.5, markerX), "compact", false));
 			}
 		}
 		return {
-			id: a.key,
+			id: seed.subagent ? `${scope}:${a.key}` : a.key,
 			kind: "activity",
 			y,
 			label: a.label,
@@ -1287,10 +1350,11 @@ export function computeTurnChartLayout(
 			segments,
 			markerX,
 			activity: a,
+			...(seed.subagent ? { subagent: seed.subagent } : {}),
 		};
 	});
 
-	// Build request & return dependency arrows for root calls/tools, launching tool -> subagent, and subagent calls/tools.
+	// Build request & return dependency arrows for root calls/tools, parent model -> subagent launch, and subagent calls/tools.
 	const arrows: ChartDependencyArrow[] = [];
 	const rowMidY = (idx: number) => TIMING_HEADER_HEIGHT + idx * TIMING_ROW_HEIGHT + TIMING_ROW_HEIGHT / 2;
 
@@ -1378,38 +1442,35 @@ export function computeTurnChartLayout(
 		}
 	};
 
-	const rootToolsByKey = new Map(turn.tools.map((tl) => [tl.key, tl]));
 	emitScopeArrows("root", turn.calls, turn.tools);
 	for (const sub of subRuns) {
-		if (sub.parentToolKey !== null) {
-			const pIdx = toolRowIdx.get(scopeToolKey("root", sub.parentToolKey));
+		const launch = launchesBySubKey.get(sub.key);
+		if (launch !== undefined) {
+			const cIdx = callRowIdx.get(scopeCallKey("root", launch.call.index));
 			const sIdx = subRowIdx.get(sub.key);
-			const parentTool = rootToolsByKey.get(sub.parentToolKey);
 			if (
-				pIdx !== undefined &&
+				cIdx !== undefined &&
 				sIdx !== undefined &&
-				rowParts[pIdx]!.length > 0 &&
+				rowParts[cIdx]!.length > 0 &&
 				rowParts[sIdx]!.length > 0 &&
-				!crossesElision(pIdx, sIdx)
+				!crossesElision(cIdx, sIdx)
 			) {
-				const x1 = rowParts[pIdx]![0]![0];
+				const x1 = rowParts[cIdx]!.at(-1)![1];
 				const x2 = rowParts[sIdx]![0]![0];
-				const minRow = Math.min(pIdx, sIdx);
-				const maxRow = Math.max(pIdx, sIdx);
-				const obstacles = rowParts.slice(minRow + 1, maxRow).flat();
+				const obstacles = rowParts.slice(Math.min(cIdx, sIdx) + 1, Math.max(cIdx, sIdx)).flat();
 				arrows.push({
-					key: `spawn-${sub.parentToolKey}-${sub.key}`,
-					kind: "request",
+					key: `launch-${launch.call.index}-${sub.key}`,
+					kind: "launch",
 					path: routeDependencyArrow({
 						x1,
-						y1: rowMidY(pIdx),
+						y1: rowMidY(cIdx),
 						x2,
 						y2: rowMidY(sIdx),
 						rowHeight: TIMING_ROW_HEIGHT,
 						svgWidth: width,
 						obstacles,
 					}),
-					...(parentTool ? { tool: parentTool } : {}),
+					...launch,
 					subagent: sub,
 				});
 			}
@@ -1440,6 +1501,8 @@ export type RawStepEntry = {
 	readonly kind: string;
 	/** `true` when `entry` is a genuine user/harness/drawn input submission (`pi.user` or `inputAuthor(entry)`). */
 	readonly startsTurn?: boolean;
+	/** Structured harness author, when available. Null is a known non-conversation input. */
+	readonly senderConversation?: string | null;
 	readonly messages: readonly RawStepMessage[];
 };
 
@@ -1475,6 +1538,7 @@ export type RawStepMessage =
 				readonly id: string;
 				readonly name: string;
 				readonly argBytes: number;
+				readonly subagentTarget?: string;
 				readonly argsSummary?: string | null;
 				readonly argsPreview?: string | null;
 			}[];
@@ -1492,6 +1556,7 @@ export type RawStepMessage =
 			readonly nested: readonly {
 				readonly name: string;
 				readonly args: string | null;
+				readonly subagentTarget?: string;
 				readonly status: "ok" | "error" | "unfinished";
 				readonly durationMs: number | null;
 				readonly error: string | null;
@@ -1535,6 +1600,7 @@ export type LiveTimingSnapshot = {
 		readonly name: string;
 		readonly status: "pending" | "running" | "sleeping" | "waiting" | "done";
 		readonly argsPreview: string | null;
+		readonly subagentTarget?: string;
 		readonly durationMs: number | null;
 		readonly isError: boolean;
 		readonly error: string | null;
@@ -1550,7 +1616,7 @@ type MutableTurn = {
 	entry: number | null;
 	kind: "prompt" | "compact";
 	prompt: string | null;
-	senderConversation: string | null;
+	senderConversation?: string | null;
 	received: number | null;
 	calls: TimingModelCall[];
 	tools: TimingToolCall[];
@@ -1565,6 +1631,7 @@ type MutableTurn = {
 			requestedSec: number;
 			name: string;
 			argBytes: number;
+			subagentTarget?: string;
 			argsSummary: string | null;
 			argsPreview: string | null;
 		}
@@ -1591,7 +1658,6 @@ function makeMutableTurn(params: {
 }): MutableTurn {
 	return {
 		...params,
-		senderConversation: params.senderConversation ?? null,
 		calls: [],
 		tools: [],
 		compactions: [],
@@ -1613,6 +1679,7 @@ function buildNestedCallsForTool(
 			const display = formatToolDisplay(obs.name);
 			const preview = formatToolArgsPreview(obs.argsPreview);
 			const summary = summarizeToolArgs(obs.name, obs.argsPreview);
+			const target = obs.subagentTarget;
 			return {
 				key: `${parentCallId}:obs:${idx}:${obs.callId}`,
 				name: obs.name,
@@ -1621,6 +1688,7 @@ function buildNestedCallsForTool(
 				end: obs.endMs !== undefined ? obs.endMs / 1000 : null,
 				estimatedPlacement: false,
 				status: obs.endMs === undefined ? "running" : obs.isError ? "error" : "ok",
+				...(target !== undefined ? { subagentTarget: target } : {}),
 				argsSummary: summary,
 				argsPreview: preview,
 				error: null,
@@ -1651,6 +1719,7 @@ function buildNestedCallsForTool(
 			end,
 			estimatedPlacement: true,
 			status: n.status,
+			...(n.subagentTarget !== undefined ? { subagentTarget: n.subagentTarget } : {}),
 			argsSummary: summarizeToolArgs(n.name, n.args),
 			argsPreview: formatToolArgsPreview(n.args),
 			error: n.error,
@@ -1661,6 +1730,27 @@ function buildNestedCallsForTool(
 
 function validTimestampSec(ms: number | null | undefined): number | null {
 	return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms / 1000 : null;
+}
+
+function pushActivity(turn: MutableTurn, activity: TimingActivity): void {
+	if (activity.at !== null) {
+		turn.activities.push(activity);
+		return;
+	}
+	// Synthetic model messages (e.g. Plan snapshots) deliberately have timestamp 0. Keep their position
+	// relative to the preceding transcript work without making up a timestamp or extending the axis.
+	const previous = turn.activities.at(-1);
+	const call = turn.calls.at(-1);
+	const tool = turn.tools.at(-1);
+	const compact = turn.compactions.at(-1);
+	const sortAt = Math.max(
+		turn.received ?? 0,
+		previous?.at ?? previous?.sortAt ?? 0,
+		call?.end ?? call?.start ?? 0,
+		tool?.end ?? tool?.start ?? 0,
+		compact?.end ?? compact?.start ?? 0,
+	);
+	turn.activities.push(sortAt > 0 ? { ...activity, sortAt } : activity);
 }
 
 /**
@@ -1739,7 +1829,7 @@ export function buildTimingTurns(options: {
 		if (entry.kind === RESET_ENTRY_KIND) {
 			const atSec = validTimestampSec(entry.messages[0]?.timestamp);
 			const turn = ensureCurrentTurn(entry.id, atSec);
-			turn.activities.push({
+			pushActivity(turn, {
 				key: `reset-${entry.id}`,
 				kind: "reset",
 				label: "Context reset",
@@ -1762,7 +1852,7 @@ export function buildTimingTurns(options: {
 							(msgAtSec !== null && SENDER_RE.test(msg.text.trimStart()))));
 				if (!startsPromptTurn) {
 					const turn = ensureCurrentTurn(entry.id, msgAtSec);
-					turn.activities.push({
+					pushActivity(turn, {
 						key: `entry-${entry.id}-${mIdx}`,
 						kind: "entry",
 						label: `Context updated · ${entry.kind}`,
@@ -1772,12 +1862,16 @@ export function buildTimingTurns(options: {
 					});
 					continue;
 				}
+				const sender =
+					entry.senderConversation !== undefined
+						? entry.senderConversation
+						: (extractSenderConversation(msg.text) ?? undefined);
 				const turn = makeMutableTurn({
 					id: `turn-${entry.id}-${mIdx}`,
 					entry: entry.id,
 					kind: "prompt",
 					prompt: formatPromptExcerpt(msg.text),
-					senderConversation: extractSenderConversation(msg.text),
+					...(sender !== undefined ? { senderConversation: sender } : {}),
 					received: msgAtSec,
 				});
 				turns.push(turn);
@@ -1792,7 +1886,7 @@ export function buildTimingTurns(options: {
 				if (msg.toolsAdded.length > 0) parts.push(`+${msg.toolsAdded.length} tool(s)`);
 				if (msg.toolsRemoved.length > 0) parts.push(`-${msg.toolsRemoved.length} tool(s)`);
 				if (parts.length > 0 || turn.calls.length > 0) {
-					turn.activities.push({
+					pushActivity(turn, {
 						key: `sys-${entry.id}-${mIdx}`,
 						kind: "prompt",
 						label: parts.length > 0 ? `Prompt updated · ${parts.join(", ")}` : "System prompt initialized",
@@ -1834,6 +1928,7 @@ export function buildTimingTurns(options: {
 						requestedSec: endSec,
 						name: tc.name,
 						argBytes: tc.argBytes,
+						...(tc.subagentTarget !== undefined ? { subagentTarget: tc.subagentTarget } : {}),
 						argsSummary: tc.argsSummary ?? summarizeToolArgs(tc.name, tc.argsPreview),
 						argsPreview: tc.argsPreview ?? null,
 					});
@@ -1895,6 +1990,7 @@ export function buildTimingTurns(options: {
 							}
 						: null);
 
+				const target = obs?.subagentTarget ?? origin?.subagentTarget;
 				const resolvedPreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
 				const resolvedSummary =
 					origin?.argsSummary ?? summarizeToolArgs(msg.toolName, obs?.argsPreview ?? resolvedPreview);
@@ -1909,6 +2005,7 @@ export function buildTimingTurns(options: {
 					start: startSec,
 					end: endSec,
 					success: !msg.isError,
+					...(target !== undefined ? { subagentTarget: target } : {}),
 					argumentBytes: origin?.argBytes ?? null,
 					argsSummary: resolvedSummary,
 					argsPreview: resolvedPreview,
@@ -2004,6 +2101,7 @@ export function buildTimingTurns(options: {
 								? nStart + n.durationMs / 1000
 								: null;
 					const nDisp = formatToolDisplay(n.name);
+					const target = nObs?.subagentTarget ?? n.subagentTarget;
 					return {
 						key: `${slot.callId}:live:${idx}:${n.callId}`,
 						name: n.name,
@@ -2012,6 +2110,7 @@ export function buildTimingTurns(options: {
 						end: n.status === "done" ? (nEnd ?? nStart) : null,
 						estimatedPlacement: nObs === undefined,
 						status: n.status === "done" ? (n.isError ? "error" : "ok") : "running",
+						...(target !== undefined ? { subagentTarget: target } : {}),
 						argsSummary: summarizeToolArgs(n.name, n.argsPreview),
 						argsPreview: formatToolArgsPreview(n.argsPreview),
 						error: n.error,
@@ -2019,6 +2118,7 @@ export function buildTimingTurns(options: {
 					};
 				});
 
+			const target = obs?.subagentTarget ?? origin?.subagentTarget;
 			const livePreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
 			const liveSummary = origin?.argsSummary ?? summarizeToolArgs(slot.name, obs?.argsPreview ?? livePreview);
 
@@ -2036,6 +2136,7 @@ export function buildTimingTurns(options: {
 				argumentBytes: origin?.argBytes ?? null,
 				argsSummary: liveSummary,
 				argsPreview: livePreview,
+				...(target !== undefined ? { subagentTarget: target } : {}),
 				resultChars: null,
 				resultImages: 0,
 				modelUsage: null,
@@ -2065,6 +2166,7 @@ export function buildTimingTurns(options: {
 				argumentBytes: pending.argBytes,
 				argsSummary: pendingSummary,
 				argsPreview: pendingPreview,
+				...(obs?.subagentTarget !== undefined ? { subagentTarget: obs.subagentTarget } : {}),
 				resultChars: null,
 				resultImages: 0,
 				modelUsage: null,
@@ -2177,7 +2279,7 @@ export function buildTimingTurns(options: {
 			status,
 			statusDetail,
 			prompt: turn.prompt,
-			...(turn.senderConversation ? { senderConversation: turn.senderConversation } : {}),
+			...(turn.senderConversation !== undefined ? { senderConversation: turn.senderConversation } : {}),
 			received: turn.received,
 			start,
 			end,

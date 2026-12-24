@@ -69,7 +69,7 @@
 	font-size: 0.76rem;
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+	min-inline-size: 0;
 }
 
 .liveDot {
@@ -81,9 +81,33 @@
 
 .controls {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin-inline-start: auto;
+}
+
+/* The library trigger fills its container by default. Keep the three toolbar actions together. */
+.controls > :not(.conversationTrigger) {
+	flex: none;
+}
+
+.controls > .conversationTrigger {
+	inline-size: auto;
+	min-inline-size: 0;
+	max-inline-size: 16rem;
+}
+
+.conversationValue {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.conversationIcon {
+	flex: none;
 }
 
 .zoomGroup {
@@ -496,13 +520,11 @@
 }
 
 .chartWrap {
+	container-type: inline-size;
 	min-inline-size: 0;
+	/* Even at Fit, the SVG's minimum width can exceed a narrow pane. */
 	overflow-x: auto;
 	overflow-y: hidden;
-}
-
-.chartWrapFit {
-	overflow-x: hidden;
 }
 
 .svg {
@@ -570,6 +592,20 @@
 	pointer-events: none;
 }
 
+.elisionCaptionShort {
+	display: none;
+}
+
+@container (inline-size < 380px) {
+	.elisionCaption {
+		display: none;
+	}
+
+	.elisionCaptionShort {
+		display: inline;
+	}
+}
+
 .depHit {
 	fill: none;
 	stroke: transparent;
@@ -582,6 +618,10 @@
 	stroke: var(--semantic-color-text-secondary);
 	stroke-width: 1.1;
 	opacity: 0.78;
+}
+
+.linkGroup[data-timing-dep="launch"] .depLine {
+	stroke-dasharray: 4 2;
 }
 
 .linkGroup:hover .depLine {

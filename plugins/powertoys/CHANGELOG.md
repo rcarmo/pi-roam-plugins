@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.4]
+
+- Keep the Timing toolbar controls on one row and keep the elision label in view after scrolling, resizing, or zooming.
+- Place prompt and context updates before or between the work they accompany, including in inline subagent lanes. Untimed updates retain their position without a fabricated timestamp.
+- Link subagent launches to the originating model call when the recorded tool evidence identifies it.
+
 ## [0.5.3] - 2026-12-24
 
 - Recognized `pi.harness.input` and drawn-input submissions (`inputAuthor(entry) !== undefined`) alongside `pi.user` as turn-starting entries in `SessionTiming` while keeping synthetic context entries (`rcarmo.plan.context`) attached inside the active turn.

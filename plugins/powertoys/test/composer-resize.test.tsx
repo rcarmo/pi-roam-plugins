@@ -125,13 +125,13 @@ const SAMPLE_TIMING_PAGE: TimingPage = {
 					nested: [
 						{
 							key: "n-1",
-							name: "mcp__memento__search",
-							server: "memento",
+							name: "pi__subagents__tools__spawn",
+							server: null,
 							start: 102.2,
 							end: 104.4,
 							estimatedPlacement: false,
 							status: "ok",
-							argsPreview: '{"query":"timing"}',
+							argsPreview: '{"name":"scout"}',
 							error: null,
 							modelUsage: null,
 						},
@@ -185,6 +185,7 @@ const SAMPLE_TIMING_PAGE: TimingPage = {
 					name: "scout",
 					archived: true,
 					parentToolKey: "t-code",
+					parentNestedKey: "n-1",
 					turn: {
 						id: "sub-turn-1",
 						number: 1,
@@ -514,6 +515,16 @@ it("renders the Timing waterfall pane with per-chart zoom, inline subagent work,
 	assert.ok(document.querySelector('[data-timing-row="subagent"]')?.textContent?.includes("@scout"));
 	assert.equal(svg1.querySelectorAll("[data-timing-band]").length, 1);
 	assert.equal(svg1.querySelectorAll("[data-timing-dep]").length, 7);
+	const launch = svg1.querySelector('[data-timing-dep="launch"]');
+	assert.equal(launch?.getAttribute("aria-label"), "Model call 1 → @scout");
+	assert.match(document.querySelector('[data-timing-row="subagent"]')?.textContent ?? "", /Model call 1/);
+	fireEvent.pointerMove(launch!.querySelector("path")!, { clientX: 100, clientY: 100 });
+	await waitFor(() => {
+		const tip = document.querySelector("[data-timing-tooltip]")?.textContent ?? "";
+		assert.match(tip, /Model call 1 → @scout/);
+		assert.match(tip, /subagents\.tools\.spawn/);
+		assert.match(tip, /Input received/);
+	});
 
 	// Verify per-chart zoom: zooming Turn 1 (`Fit` -> `1.5×` -> `2×`) widens ONLY Turn 1 while Turn 2 stays at `Fit`!
 	fireEvent.click(zoomInBtn1);
@@ -618,6 +629,26 @@ it("elides middle rows behind a clickable horizontal sawtooth zigzag band and ex
 	assert.match(elisionBand1.getAttribute("aria-label") ?? "", /32 middle steps elided.*click to show 20 more/);
 	assert.equal(document.querySelectorAll('[data-timing-row="tool"]').length, 18);
 
+	const chart = document.querySelector<HTMLElement>("[data-timing-chart-wrap]")!;
+	const axis = document.querySelector("[data-timing-axis-svg]")!.parentElement!;
+	const zoomIn = document.querySelector<HTMLButtonElement>("[data-timing-zoom-in]")!;
+	const labelX = () => document.querySelector("[data-timing-elision] text")?.getAttribute("x");
+	// The actual grid column can be narrower than the estimated width (JSDOM has no layout).
+	Object.defineProperty(chart, "clientWidth", { configurable: true, value: 146 });
+	fireEvent.click(zoomIn);
+	await waitFor(() => assert.equal(labelX(), "73"));
+	chart.scrollLeft = 240;
+	fireEvent.scroll(chart);
+	await waitFor(() => {
+		assert.equal(axis.scrollLeft, 240);
+		assert.equal(labelX(), "313");
+	});
+
+	// A zoom commit can be the first time we read a new viewport width, without a scroll event.
+	Object.defineProperty(chart, "clientWidth", { configurable: true, value: 160 });
+	fireEvent.click(zoomIn);
+	await waitFor(() => assert.equal(labelX(), "320"));
+
 	// First click on the horizontal zigzag band expands +20 rows (leaving 12 elided, 38 tools visible).
 	fireEvent.click(elisionBand1);
 	await waitFor(() => {
@@ -625,6 +656,7 @@ it("elides middle rows behind a clickable horizontal sawtooth zigzag band and ex
 		assert.ok(band2 !== null);
 		assert.match(band2.getAttribute("aria-label") ?? "", /12 middle steps elided.*click to show all 12/);
 		assert.equal(document.querySelectorAll('[data-timing-row="tool"]').length, 38);
+		assert.equal(labelX(), "320", "expanding remounts the label at the current scroll offset without a scroll event");
 	});
 
 	// Second click reveals the remaining 12 hidden steps and removes the elision break.

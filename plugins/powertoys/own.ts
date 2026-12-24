@@ -85,6 +85,7 @@ export type TimingNestedCall = {
 	/** `true` when placed sequentially from recorded `durationMs` because live `beforeTool` wasn't observed. */
 	readonly estimatedPlacement: boolean;
 	readonly status: "running" | "ok" | "error" | "unfinished";
+	readonly subagentTarget?: string;
 	readonly argsSummary?: string | null;
 	readonly argsPreview: string | null;
 	readonly error: string | null;
@@ -110,6 +111,7 @@ export type TimingToolCall = {
 	readonly start: number;
 	readonly end: number | null;
 	readonly success: boolean | null;
+	readonly subagentTarget?: string;
 	readonly argumentBytes: number | null;
 	readonly argsSummary?: string | null;
 	readonly argsPreview?: string | null;
@@ -136,6 +138,8 @@ export type TimingActivity = {
 	readonly label: string;
 	readonly detail: string | null;
 	readonly at: number | null;
+	/** Ordering hint from preceding transcript work when the activity has no timestamp. Not a measured event time. */
+	readonly sortAt?: number;
 	readonly durationMs: number | null;
 };
 
@@ -155,6 +159,7 @@ export type TimingSubagentRun = {
 	readonly name: string;
 	readonly archived: boolean;
 	readonly parentToolKey: string | null;
+	readonly parentNestedKey?: string;
 	readonly turn: TimingTurn;
 };
 
@@ -166,6 +171,7 @@ export type TimingTurn = {
 	readonly status: TimingTurnStatus;
 	readonly statusDetail: string | null;
 	readonly prompt: string | null;
+	/** A known input sender, null for a non-conversation input, or absent in legacy records. */
 	readonly senderConversation?: string | null;
 	readonly received: number | null;
 	readonly start: number | null;
@@ -203,6 +209,7 @@ export type RecordedToolObservation = {
 	readonly startMs: number;
 	readonly endMs?: number;
 	readonly isError?: boolean;
+	readonly subagentTarget?: string;
 	readonly argsPreview?: string;
 	readonly modelProvider?: string;
 	readonly modelId?: string;

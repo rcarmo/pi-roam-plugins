@@ -235,6 +235,7 @@ type TooltipTarget =
 	| {
 			readonly kind: "subagent";
 			readonly subagent: TimingSubagentRun;
+			readonly launch?: Extract<ChartRowLayout, { readonly kind: "subagent" }>["launch"];
 			readonly t0: number;
 			readonly nowSec: number;
 	  }
@@ -251,7 +252,12 @@ type TooltipTarget =
 			readonly t0: number;
 			readonly subagent?: TimingSubagentRun;
 	  }
-	| { readonly kind: "activity"; readonly activity: TimingActivity; readonly t0: number };
+	| {
+			readonly kind: "activity";
+			readonly activity: TimingActivity;
+			readonly t0: number;
+			readonly subagent?: TimingSubagentRun;
+	  };
 
 /**
  * Isolated tooltip coordinator: keeps high-frequency `pointermove` events completely off `TimingWaterfallView`
@@ -317,6 +323,8 @@ function isTurnRunning(turn: TimingTurn): boolean {
 
 function isSameCompletedTurn(prev: TimingTurn, next: TimingTurn): boolean {
 	if (isTurnRunning(prev) || isTurnRunning(next)) return false;
+	const prevRuns = prev.subagents ?? [];
+	const nextRuns = next.subagents ?? [];
 	return (
 		prev.id === next.id &&
 		prev.number === next.number &&
@@ -328,7 +336,16 @@ function isSameCompletedTurn(prev: TimingTurn, next: TimingTurn): boolean {
 		prev.compactions.length === next.compactions.length &&
 		prev.activities.length === next.activities.length &&
 		prev.waits.length === next.waits.length &&
-		(prev.subagents?.length ?? 0) === (next.subagents?.length ?? 0)
+		prevRuns.length === nextRuns.length &&
+		prevRuns.every((run, i) => {
+			const nextRun = nextRuns[i]!;
+			return (
+				run.key === nextRun.key &&
+				run.parentToolKey === nextRun.parentToolKey &&
+				run.parentNestedKey === nextRun.parentNestedKey &&
+				run.turn.end === nextRun.turn.end
+			);
+		})
 	);
 }
 
@@ -944,9 +961,14 @@ function ConversationSelector({
 			open={popup.open}
 			value={value}
 		>
-			<Dropdown.Trigger aria-label={t("timingConversationLabel")} data-timing-conversation="">
-				<Dropdown.Value />
-				<Dropdown.Icon />
+			<Dropdown.Trigger
+				aria-label={t("timingConversationLabel")}
+				className={styles.conversationTrigger}
+				data-timing-conversation=""
+				density="compact"
+			>
+				<Dropdown.Value className={styles.conversationValue} />
+				<Dropdown.Icon className={styles.conversationIcon} />
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Dropdown.Positioner>
@@ -1012,6 +1034,7 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 	const cardRef = useRef<HTMLElement | null>(null);
 	const headBarRef = useRef<HTMLDivElement | null>(null);
 	const svgRef = useRef<SVGSVGElement | null>(null);
+	const chartScrollRef = useRef<HTMLDivElement | null>(null);
 	const axisScrollRef = useRef<HTMLDivElement | null>(null);
 	const elisionTextRef = useRef<SVGTextElement | null>(null);
 
@@ -1044,19 +1067,33 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 		[chartViewportWidth, collapsed, effectiveNowSec, expandedRows, turn, zoom],
 	);
 
-	const handleChartScroll = useCallback(
-		(e: React.UIEvent<HTMLDivElement>) => {
-			const sl = e.currentTarget.scrollLeft;
-			if (axisScrollRef.current) {
-				axisScrollRef.current.scrollLeft = sl;
-			}
-			if (elisionTextRef.current && layout) {
-				const cx = Math.min(layout.width - 120, Math.max(120, sl + chartViewportWidth / 2));
-				elisionTextRef.current.setAttribute("x", String(Math.round(cx)));
-			}
-		},
-		[chartViewportWidth, layout],
-	);
+	const chartWidth = layout?.width;
+	const syncChartViewport = useCallback(() => {
+		const chart = chartScrollRef.current;
+		if (!chart || chartWidth === undefined) return;
+		const scrollLeft = chart.scrollLeft;
+		if (axisScrollRef.current) axisScrollRef.current.scrollLeft = scrollLeft;
+		const label = elisionTextRef.current;
+		if (label) {
+			const viewportWidth = chart.clientWidth;
+			const left = Math.max(0, Math.min(scrollLeft, chartWidth - viewportWidth));
+			label.setAttribute("x", String(left + Math.min(viewportWidth, chartWidth) / 2));
+		}
+	}, [chartWidth]);
+
+	// Zooming or changing rows can move or remount the label without firing scroll.
+	useLayoutEffect(() => {
+		if (layout) syncChartViewport();
+	}, [layout, syncChartViewport]);
+
+	// The actual grid column can resize even when the estimated chart width doesn't change.
+	useEffect(() => {
+		const chart = chartScrollRef.current;
+		if (!chart || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(syncChartViewport);
+		ro.observe(chart);
+		return () => ro.disconnect();
+	}, [syncChartViewport]);
 
 	const handleChartWheel = useCallback(
 		(e: React.WheelEvent) => {
@@ -1082,6 +1119,7 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 				map.set(`row:${row.id}`, {
 					kind: "subagent",
 					subagent: row.subagent,
+					...(row.launch ? { launch: row.launch } : {}),
 					t0: layout.t0,
 					nowSec: effectiveNowSec,
 				});
@@ -1135,7 +1173,12 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 					...(row.subagent ? { subagent: row.subagent } : {}),
 				});
 			} else {
-				map.set(`row:${row.id}`, { kind: "activity", activity: row.activity, t0: layout.t0 });
+				map.set(`row:${row.id}`, {
+					kind: "activity",
+					activity: row.activity,
+					t0: layout.t0,
+					...(row.subagent ? { subagent: row.subagent } : {}),
+				});
 			}
 		}
 		return map;
@@ -1398,7 +1441,7 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 								row.kind === "subagent"
 									? `${styles.rowName} ${styles.rowNameSubagent}`
 									: inSub
-										? row.kind === "call" || row.kind === "compact"
+										? row.kind === "call" || row.kind === "compact" || row.kind === "activity"
 											? `${styles.rowName} ${styles.rowNameSubChild}`
 											: `${styles.rowName} ${styles.rowNameSubDeep}`
 										: row.kind === "tool"
@@ -1461,10 +1504,11 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 					</div>
 
 					<div
-						className={zoom === 1 ? `${styles.chartWrap} ${styles.chartWrapFit}` : styles.chartWrap}
+						className={styles.chartWrap}
 						data-timing-chart-wrap=""
-						onScroll={handleChartScroll}
+						onScroll={syncChartViewport}
 						onWheel={handleChartWheel}
+						ref={chartScrollRef}
 					>
 						<svg
 							aria-label={`${turnTitle} timing waterfall`}
@@ -1530,6 +1574,11 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 							<g data-timing-deps="">
 								{layout.arrows.map((arrow) => (
 									<g
+										aria-label={
+											arrow.kind === "launch"
+												? `Model call ${arrow.call.index} → @${arrow.subagent.name}`
+												: undefined
+										}
 										className={styles.linkGroup}
 										data-timing-dep={arrow.kind}
 										data-tip-key={`arrow:${arrow.key}`}
@@ -1560,13 +1609,13 @@ const TurnWaterfallCard = memo(function TurnWaterfallCard({
 													className={styles.elisionBandPath}
 													d={horizontalSawtoothBandPath(0, layout.width, bandY, bandH)}
 												/>
-												<text
-													className={styles.bandText}
-													ref={elisionTextRef}
-													x={Math.min(layout.width / 2, Math.max(120, chartViewportWidth / 2))}
-													y={midY + 3.5}
-												>
-													{row.barLabel}
+												<text className={styles.bandText} ref={elisionTextRef} y={midY + 3.5}>
+													<tspan className={styles.elisionCaption}>{row.barLabel}</tspan>
+													<tspan className={styles.elisionCaptionShort}>
+														{row.expandStep === row.hiddenCount
+															? `Show all ${row.hiddenCount}`
+															: `Show ${row.expandStep} more`}
+													</tspan>
 												</text>
 											</g>
 										);
@@ -1713,7 +1762,7 @@ function renderTooltipData(target: TooltipTarget): {
 	};
 
 	if (target.kind === "subagent") {
-		const { subagent: sub, t0, nowSec } = target;
+		const { subagent: sub, launch, t0, nowSec } = target;
 		const st = sub.turn;
 		const sStart = st.start ?? st.received;
 		const sEnd = st.status === "running" ? Math.max(nowSec, st.end ?? sStart ?? nowSec) : (st.end ?? sStart);
@@ -1727,6 +1776,14 @@ function renderTooltipData(target: TooltipTarget): {
 			title: `Subagent @${sub.name}`,
 			rows: [
 				["Conversation", `#${sub.conversation}${sub.archived ? " (archived)" : ""}`],
+				[
+					"Triggered by",
+					launch
+						? `Model call ${launch.call.index} · ${formatToolDisplay((launch.nested ?? launch.tool).name).label}`
+						: null,
+				],
+				["Input received", atWithOffset(st.received, t0)],
+				["First model call", atWithOffset(st.calls[0]?.start, t0)],
 				["Started", atWithOffset(sStart, t0)],
 				["Finished", st.status === "running" ? null : atWithOffset(st.end, t0)],
 				["Duration", sStart !== null && sEnd !== null ? formatDurationSec(sEnd - sStart) : null],
@@ -1948,18 +2005,22 @@ function renderTooltipData(target: TooltipTarget): {
 
 	if (target.kind === "arrow") {
 		const { arrow, t0 } = target;
-		if (arrow.subagent && !arrow.call && arrow.tool) {
-			const sStart = arrow.subagent.turn.start ?? arrow.subagent.turn.received;
+		if (arrow.kind === "launch") {
+			const { call, tool, nested, subagent: sub } = arrow;
+			const observedStart = nested ? (nested.estimatedPlacement ? null : nested.start) : tool.start;
 			return {
-				title: `${formatToolDisplay(arrow.tool.name).label} → @${arrow.subagent.name}`,
+				title: `Model call ${call.index} → @${sub.name}`,
 				rows: [
-					["Parent tool started", atWithOffset(arrow.tool.start, t0)],
-					["Subagent started", atWithOffset(sStart, t0)],
-					["Spawn delay", sStart !== null ? formatDurationSec(Math.max(0, sStart - arrow.tool.start)) : null],
+					["Parent tool", formatToolDisplay(tool.name).label],
+					["Nested tool", nested ? formatToolDisplay(nested.name).label : null],
+					["Model call finished", atWithOffset(call.end, t0)],
+					["Trigger started", atWithOffset(observedStart, t0)],
+					["Input received", atWithOffset(sub.turn.received, t0)],
+					["First subagent model call", atWithOffset(sub.turn.calls[0]?.start, t0)],
 				],
 			};
 		}
-		if (arrow.kind === "request" && arrow.call && arrow.tool) {
+		if (arrow.kind === "request") {
 			return {
 				title: `Model call ${arrow.call.index} → ${formatToolDisplay(arrow.tool.name).label}`,
 				leadNote: arrow.subagent ? `@${arrow.subagent.name}` : undefined,
@@ -1975,7 +2036,7 @@ function renderTooltipData(target: TooltipTarget): {
 				],
 			};
 		}
-		if (arrow.call && arrow.tool) {
+		if (arrow.kind === "return") {
 			return {
 				title: `${formatToolDisplay(arrow.tool.name).label} → Model call ${arrow.call.index}`,
 				leadNote: arrow.subagent ? `@${arrow.subagent.name}` : undefined,
@@ -2047,9 +2108,10 @@ function renderTooltipData(target: TooltipTarget): {
 		};
 	}
 
-	const { activity: a, t0 } = target;
+	const { activity: a, t0, subagent } = target;
 	return {
 		title: a.label,
+		leadNote: subagent ? `@${subagent.name}` : undefined,
 		rows: [
 			["At", atWithOffset(a.at, t0)],
 			["Duration", a.durationMs !== null ? formatDurationSec(a.durationMs / 1000) : "Point event"],
