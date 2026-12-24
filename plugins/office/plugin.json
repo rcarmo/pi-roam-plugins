@@ -1,0 +1,18 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.office",
+	"version": "0.1.0",
+	"title": "Office",
+	"description": "Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools.",
+	"icon": "description",
+	"requires": [
+		"pi.chrome",
+		"pi.commands",
+		"pi.environments",
+		"pi.files",
+		"pi.harness",
+		"pi.sessions",
+		"pi.transcript"
+	],
+	"default": "off"
+}
