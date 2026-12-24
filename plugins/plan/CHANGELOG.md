@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- Replaced the raw `<textarea>` in `Plan` edit mode with Pi Roam's built-in CodeMirror 6 `TextEditor` (`language="markdown"`), giving full-pane Markdown syntax highlighting, undo/redo history, and line wrapping while preserving optimistic revision conflict protection.
+- Aligned `Plan` bar placement and button hierarchy with Elanor's `markdown-documents` and `vcs` side-panes (`Reset` and `Edit` / `Cancel` as quiet `tertiary` actions, `Done` and `Send` as compact `secondary` buttons).
+
 ## [0.1.1] - 2026-12-24
 
 - Redesigned `Plan` side-pane to match Pi Roam's `markdown-documents` UX: removed individual item card bubbles in favour of flat hairline rows, moved actions into the top bar, and made Edit mode a full-pane borderless Markdown editor with smart `Enter` checklist continuation and `Cmd/Ctrl+S` save.
