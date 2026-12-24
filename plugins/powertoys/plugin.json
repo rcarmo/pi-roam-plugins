@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.powertoys",
-	"version": "0.5.3",
+	"version": "0.6.0",
 	"title": "PowerToys",
-	"description": "Opt-in Pi Roam UX enhancements: sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, desktop pane Zoom/Split/Move controls, terminal file/image drop-paste, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
+	"description": "Opt-in Pi Roam UX enhancements: active-model allowlist for the session model picker, sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, desktop pane Zoom/Split/Move controls, terminal file/image drop-paste, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
 	"icon": "build",
 	"requires": [
 		"pi.chrome",
@@ -13,6 +13,7 @@
 		"pi.harness",
 		"pi.layout",
 		"pi.preferences",
+		"pi.providers",
 		"pi.sessions",
 		"pi.transcript"
 	],
