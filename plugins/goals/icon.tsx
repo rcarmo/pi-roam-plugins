@@ -13,86 +13,55 @@ export function GoalsIcon({ size = 20, ...props }: GoalsIconProps) {
 	return (
 		<svg
 			{...props}
-			aria-hidden={props["aria-hidden"] ?? (named ? undefined : true)}
-			data-goals-icon=""
-			fill="none"
-			focusable={props.focusable ?? "false"}
-			height={props.height ?? size}
-			role={props.role ?? (named ? "img" : undefined)}
+			xmlns="http://www.w3.org/2000/svg"
 			viewBox={compact ? "8 8 48 48" : "0 0 64 64"}
 			width={rawSize}
-			xmlns="http://www.w3.org/2000/svg"
+			height={props.height ?? size}
+			fill="none"
+			role={props.role ?? (named ? "img" : undefined)}
+			aria-hidden={props["aria-hidden"] ?? (named ? undefined : true)}
+			focusable={props.focusable ?? "false"}
+			data-goals-icon=""
 		>
 			{compact ? null : (
 				<>
 					<rect
-						fill="var(--pmw-bg, var(--semantic-color-background-surface))"
-						height="60"
-						rx="14"
-						stroke="var(--pmw-frame, var(--semantic-color-border-secondary))"
-						strokeWidth="1.5"
-						width="60"
 						x="2"
 						y="2"
+						width="60"
+						height="60"
+						rx="14"
+						fill="var(--pmw-bg, var(--semantic-color-background-surface, #F7F7F5))"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
+						strokeWidth="1.5"
 					/>
 					<path
 						d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51"
-						stroke="var(--pmw-frame, var(--semantic-color-border-secondary))"
-						strokeLinecap="round"
+						stroke="var(--pmw-frame, var(--semantic-color-border-secondary, #D4D7DF))"
 						strokeWidth="1.2"
+						strokeLinecap="round"
 					/>
 				</>
 			)}
 			<g
-				fill="none"
-				stroke={compact ? "var(--pmw-wire, currentColor)" : "var(--pmw-wire, var(--semantic-color-text-primary))"}
+				stroke={
+					compact
+						? "var(--pmw-wire, currentColor)"
+						: "var(--pmw-wire, var(--semantic-color-text-primary, #1D2330))"
+				}
+				strokeWidth={compact ? "2.2" : "1.8"}
 				strokeLinecap="round"
 				strokeLinejoin="round"
-				strokeWidth={compact ? "2.2" : "1.8"}
+				fill="none"
 			>
 				<circle cx="32" cy="32" r="17" />
 				<path d="M32 11V16M32 48V53M11 32H16M48 32H53" />
 			</g>
-			<rect
-				fill="var(--pmw-blue, var(--semantic-color-icon-information))"
-				height="5"
-				rx="0.8"
-				width="5"
-				x="29.5"
-				y="23.5"
-			/>
-			<rect
-				fill="var(--pmw-cyan, var(--semantic-color-icon-information))"
-				height="5"
-				rx="0.8"
-				width="5"
-				x="23.5"
-				y="29.5"
-			/>
-			<rect
-				fill="var(--pmw-coral, var(--semantic-color-text-negative))"
-				height="5"
-				rx="0.8"
-				width="5"
-				x="29.5"
-				y="29.5"
-			/>
-			<rect
-				fill="var(--pmw-cyan, var(--semantic-color-icon-information))"
-				height="5"
-				rx="0.8"
-				width="5"
-				x="35.5"
-				y="29.5"
-			/>
-			<rect
-				fill="var(--pmw-yellow, var(--semantic-color-text-warning))"
-				height="5"
-				rx="0.8"
-				width="5"
-				x="29.5"
-				y="35.5"
-			/>
+			<rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)" />
+			<rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)" />
+			<rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)" />
+			<rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)" />
+			<rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)" />
 		</svg>
 	);
 }
