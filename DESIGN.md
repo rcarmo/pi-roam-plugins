@@ -2,9 +2,9 @@
 
 `pi-roam-plugins` uses a unified, **light/dark system-aware** design language across its SVG plugin icons, React UI components, OpenGraph social cards, and static web catalog.
 
-Every asset and page follows **operating-system defaults** (`color-scheme: light dark` with Light as the `:root` baseline and `@media (prefers-color-scheme: dark)` for Dark mode—no JavaScript theme overrides required):
+Web pages and adaptive SVGs follow **operating-system defaults** (`color-scheme: light dark` with Light as the `:root` baseline and `@media (prefers-color-scheme: dark)` for Dark mode—no JavaScript theme overrides required). Social crawlers receive a fixed PNG, with both colour schemes available as separate files.
 1. **Pi Mosaic & Wire Iconography:** Synthesizes Pi Roam Home’s `1px`-gapped lit pixel-mosaic cells (`AppTile` / `intro-blocks.ts`) with `1.8px` precision monoline wireframes—rendering a **light paper tile with dark ink lines** in light mode and a **deep slate tile with light silver lines** in dark mode.
-2. **Editorial Continuity & Butterick Typography:** Echoes Earendil’s quiet editorial tone using neutral warm-graphite surfaces, a **system-driven book-serif font stack** for prose and regular-weight headings, **system sans-serif topicals** for labels and navigation, and Matthew Butterick’s *Practical Typography* conventions.
+2. **Editorial Continuity & Butterick Typography:** Uses neutral warm-graphite surfaces, **Niphra Serif** for titles and headings, Pi Roam’s UI font **Niphra Sans** for descriptions, body text and labels, and Matthew Butterick’s *Practical Typography* conventions.
 
 ---
 
@@ -46,25 +46,24 @@ Surfaces use warm-achromatic graphite steps (aligned with `@earendil-works/desig
 
 ## 2. Typography & Butterick Conventions
 
-The catalog site (`build.ts`) achieves visual continuity with Earendil’s editorial pages using **100% system-installed font stacks** (zero webfont downloads) governed by Butterick’s *Practical Typography* rules:
+The catalogue self-hosts Pi Roam’s Niphra Serif, Sans and Mono from the pinned `@earendil-works/elanor-fonts` package. The build copies the original WOFF2 subsets and SIL Open Font License notices to `docs/assets/fonts/`. Browsers download only the subsets the page uses; the site makes no external font requests.
 
 ### Font Stacks
 
-- **Prose & Headings (`--font-serif`):**
-  `"Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif`
-- **Topicals & UI Chrome (`--font-sans`):**
-  `system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif`
-  *(Used strictly for **topicals**: uppercase section kickers/eyebrows, navigation bar, filter pills, tier tags, `@owner` maintainer chips, form inputs, and table column headers.)*
+- **Titles & headings (`--font-serif`):**
+  `"Niphra Serif", "Niphra Serif Fallback", Georgia, serif`
+- **Body text, descriptions & UI (`--font-sans`):**
+  `"Niphra Sans", "Helvetica Neue", Arial, sans-serif`
 - **Code & Identifiers (`--font-mono`):**
-  `ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace`
+  `"Niphra Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace`
 
 ### Typographical Rules
 
-1. **Body Point Size & Leading:** Running serif prose is set at `1.125rem` (`18px` desktop, `1.0625rem` mobile) with `1.45` (`145%`) line spacing—tight enough to hold old-style serif lines together, open enough for technical inline code.
-2. **Line Length (Measure):** Prose paragraphs, hero introductions, and documentation articles are constrained to **`45–70` characters** (`max-width: 62ch`). Never stretch running text across full multi-column grid widths.
+1. **Body Point Size & Leading:** Body text is set at `1.125rem` (`18px` desktop, `1.0625rem` mobile) with `1.54` line spacing.
+2. **Line Length (Measure):** Prose paragraphs, hero introductions and documentation articles use the `42rem` reading column. Media and tables can extend past it.
 3. **Restrained Heading Weights:** Serif `h1`–`h3` headings use **book weight (`font-weight: 400`)** with tight leading (`1.15`–`1.22`). Hierarchy comes from proportion, topical sans-serif eyebrows, and asymmetric vertical spacing (`margin-top: 2.2em; margin-bottom: 0.45em`), never heavy `700`–`800` bold display text.
 4. **Tracked Uppercase Topicals Only:** All-caps sans-serif topicals (`eyebrow`, `tier-badge`, table `th`) carry **`0.065em–0.08em` letterspacing**. Lowercase serif and sans text never receives artificial letterspacing (`letter-spacing: normal`).
-5. **OpenType Features & Figures:** Enable `font-kerning: normal` and `font-variant-ligatures: common-ligatures contextual` globally; use `oldstyle-nums proportional-nums` in running prose and `lining-nums tabular-nums` in tables, version badges, and code.
+5. **OpenType Features & Figures:** Enable `font-kerning: normal` and `font-variant-ligatures: common-ligatures contextual` globally; use proportional lining numerals in running text and tabular lining numerals in tables, version badges and code.
 6. **Real Punctuation & Understated Links:** Use true typographic punctuation (`—`, `’`, `“`, `”`, `←`) in generated copy. Style prose links with `1px` `text-underline-offset: 0.18em` rules in muted border/accent tones rather than high-saturation blue underlines.
 
 ---
@@ -107,7 +106,15 @@ Every icon is generated by `scripts/generate-icons.ts` in **three coordinated fo
 
 ---
 
-## 4. Plugin Integration & Maintainer Attribution
+## 4. Social cards
+
+`bun run build:site` generates 1280 × 640 cards for the catalogue home, the design page and each shipped plugin. The layout takes its 80 px safe area and icon-plus-text composition from the [portfolio card generator](https://github.com/rcarmo/rcarmo.github.io/blob/master/build.ts). The cards use warm graphite surfaces and Pi Mosaic & Wire tiles, with Niphra Serif titles and Niphra Sans descriptions to match Pi Roam’s UI. A coloured pip and a text label identify the plugin tier.
+
+Each card has three files in `docs/assets/og/`: `<name>.png` (light), `<name>-dark.png`, and `<name>.svg` (system-adaptive). The home card uses `index`. Open Graph and Twitter metadata point to the light PNG and supply alt text. The SVG outlines the same Niphra glyphs as the PNG, so it displays without a font request. The build uses resvg and the packaged Niphra fonts; it needs no browser or separate SVG conversion command.
+
+---
+
+## 5. Plugin Integration & Maintainer Attribution
 
 When implementing `plugins/<slug>/`:
 

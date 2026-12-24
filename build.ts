@@ -24,12 +24,15 @@ import {
 	renderMosaicIconInner,
 	TIER_COLOR_TOKEN,
 } from "./scripts/generate-icons.ts";
+import { CATALOG_COLOURS, CATALOG_FONTS, publishCatalogFonts } from "./scripts/lib/catalog-theme.ts";
+import { OG_HEIGHT, OG_WIDTH, type SocialCard, writeSocialCards } from "./scripts/lib/social-cards.ts";
 import type { Catalog, CatalogEntry, CatalogPerson } from "./scripts/sync-catalog.ts";
 
 const ROOT = resolve(import.meta.dir);
 const OUT = join(ROOT, "docs");
 const SITE_URL = "https://rcarmo.github.io/pi-roam-plugins";
 const REPO_URL = "https://github.com/rcarmo/pi-roam-plugins";
+const OG_DIR = join(OUT, "assets", "og");
 
 const catalog = JSON.parse(readFileSync(join(ROOT, "catalog.json"), "utf8")) as Catalog;
 const shippedSlugs = new Set(catalog.plugins.map((p) => p.slug));
@@ -38,7 +41,7 @@ const iconBySlug = new Map(ICON_ITEMS.map((i) => [i.slug, i]));
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "plugins"), { recursive: true });
 mkdirSync(join(OUT, "design"), { recursive: true });
-mkdirSync(join(OUT, "assets", "og"), { recursive: true });
+mkdirSync(OG_DIR, { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
 
@@ -122,52 +125,29 @@ function ownerChipsRow(entry: CatalogEntry): string {
 	return `<div class="owner-row">${parts.join("")}</div>`;
 }
 
-function ogSvg(title: string, subtitle: string, meta: string, iconSlug = "brand"): string {
-	const safeIcon = iconSlug === "brand" || ICON_ITEMS.some((i) => i.slug === iconSlug) ? iconSlug : DEFAULT_ICON_SLUG;
-	const iconInner = renderMosaicIconInner(safeIcon, "adaptive");
-	return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
-  <style>
-    :root {
-      color-scheme: light dark;
-      --og-bg: #F6F6F3; --og-card: #FFFFFF; --og-well: #F4F4F0; --og-border: #E2E2DE;
-      --og-fg: #171716; --og-muted: #575752; --og-subtle: #767670; --og-code: #2C6785;
-      --pmw-bg: ${LIGHT_ICON_THEME.tileBg}; --pmw-frame: ${LIGHT_ICON_THEME.tileStroke}; --pmw-wire: ${LIGHT_ICON_THEME.wireStroke};
-      --pmw-coral: ${LIGHT_ICON_THEME.cells.coral}; --pmw-blue: ${LIGHT_ICON_THEME.cells.blue};
-      --pmw-yellow: ${LIGHT_ICON_THEME.cells.yellow}; --pmw-cyan: ${LIGHT_ICON_THEME.cells.cyan};
-      --pmw-green: ${LIGHT_ICON_THEME.cells.green}; --pmw-violet: ${LIGHT_ICON_THEME.cells.violet}; --pmw-claw: ${LIGHT_ICON_THEME.cells.claw};
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --og-bg: #161615; --og-card: #20201F; --og-well: #1B1B1A; --og-border: #2E2E2C;
-        --og-fg: #F2F2EE; --og-muted: #A8A8A2; --og-subtle: #7E7E78; --og-code: #83CCD2;
-        --pmw-bg: ${DARK_ICON_THEME.tileBg}; --pmw-frame: ${DARK_ICON_THEME.tileStroke}; --pmw-wire: ${DARK_ICON_THEME.wireStroke};
-        --pmw-coral: ${DARK_ICON_THEME.cells.coral}; --pmw-blue: ${DARK_ICON_THEME.cells.blue};
-        --pmw-yellow: ${DARK_ICON_THEME.cells.yellow}; --pmw-cyan: ${DARK_ICON_THEME.cells.cyan};
-        --pmw-green: ${DARK_ICON_THEME.cells.green}; --pmw-violet: ${DARK_ICON_THEME.cells.violet}; --pmw-claw: ${DARK_ICON_THEME.cells.claw};
-      }
-    }
-  </style>
-  <rect width="1280" height="640" fill="var(--og-bg)"/>
-  <rect x="44" y="44" width="1192" height="552" rx="22" fill="var(--og-card)" stroke="var(--og-border)" stroke-width="1.5"/>
-  <path d="M72 86V72H86M1208 86V72H1194M72 554V568H86M1208 554V568H1194" stroke="var(--og-subtle)" stroke-width="1.5" stroke-linecap="round"/>
-  <g transform="translate(104, 128) scale(1.75)">
-${iconInner}
-  </g>
-  <text x="104" y="324" fill="var(--og-fg)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="60" font-weight="400">${esc(title)}</text>
-  <text x="104" y="384" fill="var(--og-muted)" font-family="Iowan Old Style, Palatino Linotype, Charter, Georgia, serif" font-size="27">${esc(subtitle.slice(0, 82))}${subtitle.length > 82 ? "…" : ""}</text>
-  <rect x="104" y="458" width="1072" height="62" rx="10" fill="var(--og-well)" stroke="var(--og-border)"/>
-  <text x="130" y="497" fill="var(--og-code)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22">${esc(meta)}</text>
-</svg>
-`;
+// Keep short, reader-facing card copy here when the manifest description is too technical at feed size.
+const SOCIAL_DESCRIPTIONS = new Map([
+	["powertoys", "Customise Pi Roam with Quick Actions, pane controls, host meters and a session timing waterfall."],
+	["proxmox", "Inspect Proxmox VE clusters and manage QEMU VMs, LXC containers, snapshots and backups."],
+]);
+
+const socialCards = new Map<string, SocialCard>();
+function social(slug: string, card: SocialCard) {
+	socialCards.set(slug, card);
+	return {
+		url: `${SITE_URL}/assets/og/${slug}.png`,
+		alt: `${card.title} — ${card.description}`,
+	};
 }
 
-const CSS = `:root {
+const CSS = `${publishCatalogFonts(join(OUT, "assets"))}
+
+:root {
   color-scheme: light dark;
 
-  --font-serif: "Iowan Old Style", "Palatino Linotype", "URW Palladio L", P052, Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --font-serif: ${CATALOG_FONTS.serif};
+  --font-sans: ${CATALOG_FONTS.sans};
+  --font-mono: ${CATALOG_FONTS.mono};
 
   /* Symmetric centered tracks: central reading prose, outset media/code/tables, and wide tile grids */
   --gutter: clamp(1.25rem, 4.5vw, 3rem);
@@ -177,12 +157,12 @@ const CSS = `:root {
 
   /* Light baseline (warm paper + crisp graphite ink) */
   --bg: #fcfcfa;
-  --surface: #f4f4f0;
-  --card: #ffffff;
-  --border: #e3e3de;
+  --surface: ${CATALOG_COLOURS.light.surface};
+  --card: ${CATALOG_COLOURS.light.card};
+  --border: ${CATALOG_COLOURS.light.border};
   --border-strong: #c5c5bd;
-  --fg: #171716;
-  --muted: #575752;
+  --fg: ${CATALOG_COLOURS.light.fg};
+  --muted: ${CATALOG_COLOURS.light.muted};
   --subtle: #767670;
   --link-rule: #b8c7d4;
   --link-hover: #2c6785;
@@ -204,12 +184,12 @@ const CSS = `:root {
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #161615;
-    --surface: #1d1d1c;
-    --card: #20201f;
-    --border: #2e2e2c;
+    --surface: ${CATALOG_COLOURS.dark.surface};
+    --card: ${CATALOG_COLOURS.dark.card};
+    --border: ${CATALOG_COLOURS.dark.border};
     --border-strong: #484844;
-    --fg: #f2f2ee;
-    --muted: #a8a8a2;
+    --fg: ${CATALOG_COLOURS.dark.fg};
+    --muted: ${CATALOG_COLOURS.dark.muted};
     --subtle: #7e7e78;
     --link-rule: #3c5263;
     --link-hover: #83ccd2;
@@ -241,14 +221,14 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 1.125rem;
   line-height: 1.54;
   background: var(--bg);
   color: var(--fg);
   font-kerning: normal;
   font-variant-ligatures: common-ligatures contextual;
-  font-variant-numeric: oldstyle-nums proportional-nums;
+  font-variant-numeric: lining-nums proportional-nums;
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -634,7 +614,7 @@ main {
   overflow-wrap: anywhere;
 }
 .card-desc {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 0.96rem;
   line-height: 1.44;
   color: var(--muted);
@@ -685,7 +665,7 @@ main {
   width: min(var(--col-prose), calc(100% - 2 * var(--gutter)));
   margin-inline: auto;
 }
-.prose h1, .prose h2, .prose h3, .prose h4 {
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 {
   font-family: var(--font-serif);
   font-weight: 400;
   line-height: 1.2;
@@ -850,29 +830,32 @@ const cssHash = createHash("sha256").update(CSS).digest("hex").slice(0, 10);
 writeFileSync(join(OUT, "assets", "style.css"), CSS);
 writeFileSync(join(OUT, "assets", `style.${cssHash}.css`), CSS);
 
-writeFileSync(
-	join(OUT, "assets", "og", "index.svg"),
-	ogSvg("pi-roam-plugins", "Community & operator plugins for Pi Roam", catalog.source, "brand"),
-);
-writeFileSync(
-	join(OUT, "assets", "og", "design.svg"),
-	ogSvg(
-		"Pi Mosaic & Wire",
-		"Dual-scheme design system, typography & 64×64 SVG icon rules",
-		"DESIGN.md · Light & Dark System Defaults",
-		"brand",
-	),
-);
+const indexImage = social("index", {
+	title: "Pi Roam plugins",
+	description: "Browse the catalogue, install plugins and see what’s on the roadmap.",
+	kicker: "PLUGIN CATALOG",
+	identifier: "rcarmo/pi-roam-plugins",
+	icon: "brand",
+});
+const designImage = social("design", {
+	title: "Pi Mosaic & Wire",
+	description: "Light and dark palettes, editorial typography and the 64×64 plugin icon system.",
+	kicker: "DESIGN SYSTEM",
+	identifier: "rcarmo/pi-roam-plugins",
+	icon: "brand",
+});
 
 function renderShell(opts: {
 	title: string;
 	description: string;
-	ogImage: string;
+	path: string;
+	ogImage: ReturnType<typeof social>;
 	rootRel: string;
 	activeNav: "catalog" | "design";
 	body: string;
 }): string {
 	const r = opts.rootRel;
+	const canonical = `${SITE_URL}/${opts.path}`;
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -880,9 +863,22 @@ function renderShell(opts: {
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>${esc(opts.title)}</title>
   <meta name="description" content="${esc(opts.description)}"/>
+  <link rel="canonical" href="${esc(canonical)}"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="${esc(canonical)}"/>
   <meta property="og:title" content="${esc(opts.title)}"/>
   <meta property="og:description" content="${esc(opts.description)}"/>
-  <meta property="og:image" content="${SITE_URL}/${esc(opts.ogImage)}"/>
+  <meta property="og:image" content="${esc(opts.ogImage.url)}"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="${OG_WIDTH}"/>
+  <meta property="og:image:height" content="${OG_HEIGHT}"/>
+  <meta property="og:image:alt" content="${esc(opts.ogImage.alt)}"/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="${esc(opts.title)}"/>
+  <meta name="twitter:description" content="${esc(opts.description)}"/>
+  <meta name="twitter:image" content="${esc(opts.ogImage.url)}"/>
+  <meta name="twitter:image:alt" content="${esc(opts.ogImage.alt)}"/>
   <link rel="icon" type="image/svg+xml" href="${r}assets/icons/brand.svg"/>
   <link rel="stylesheet" href="${r}assets/style.css?v=${cssHash}"/>
 </head>
@@ -952,16 +948,19 @@ function renderPluginPage(entry: CatalogEntry): string {
 	const { lead, rest } = splitLeadParagraph(htmlBody);
 	const changelogHtml = postProcessMarkdownHtml(marked.parse(changelogMd) as string, "../../");
 
-	writeFileSync(
-		join(OUT, "assets", "og", `${entry.slug}.svg`),
-		ogSvg(entry.title, entry.description, `${entry.pluginName} · v${entry.version}`, entry.slug),
-	);
-
 	const installCmdCopy = `pi-roam plugin install ${entry.install.source} --yes && ${entry.install.enable}`;
 	const metaItem = iconBySlug.get(entry.slug);
 	const tierToken = metaItem ? TIER_COLOR_TOKEN[metaItem.tier] : "blue";
 	const tierVar = `var(--pmw-${tierToken})`;
 	const tierLabel = metaItem?.tierLabel ?? "PLUGIN";
+	const image = social(entry.slug, {
+		title: entry.title,
+		description: SOCIAL_DESCRIPTIONS.get(entry.slug) ?? entry.description,
+		kicker: metaItem ? `${metaItem.tierLabel} · PI ROAM PLUGIN` : "PI ROAM PLUGIN",
+		identifier: `${entry.pluginName} · v${entry.version}`,
+		icon: entry.slug,
+		tier: metaItem?.tier,
+	});
 
 	const ownerLinks: string[] = [];
 	if (entry.owner) ownerLinks.push(personLink(entry.owner));
@@ -1004,7 +1003,8 @@ function renderPluginPage(entry: CatalogEntry): string {
 	return renderShell({
 		title: `${entry.title} — pi-roam-plugins`,
 		description: entry.description,
-		ogImage: `assets/og/${entry.slug}.svg`,
+		path: `plugins/${entry.slug}/`,
+		ogImage: image,
 		rootRel: "../../",
 		activeNav: "catalog",
 		body,
@@ -1025,7 +1025,8 @@ writeFileSync(
 	renderShell({
 		title: "Pi Mosaic & Wire — Design System",
 		description: "Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins.",
-		ogImage: "assets/og/design.svg",
+		path: "design/",
+		ogImage: designImage,
 		rootRel: "../",
 		activeNav: "design",
 		body: `    <div class="col-prose"><div class="topical"><a href="../">← All plugins</a><span>·</span><span>Visual Specification</span></div></div>
@@ -1187,12 +1188,15 @@ writeFileSync(
 	renderShell({
 		title: "pi-roam-plugins — Plugin Catalog & Roadmap",
 		description: "Community and operator plugins for Pi Roam.",
-		ogImage: "assets/og/index.svg",
+		path: "",
+		ogImage: indexImage,
 		rootRel: "",
 		activeNav: "catalog",
 		body: indexBody,
 	}),
 );
+
+await writeSocialCards(OG_DIR, socialCards);
 
 console.log(
 	`Built light/dark system-adaptive catalog site in ./docs (v=${cssHash}, ${catalog.plugins.length} available, ${plannedItems.length} roadmap).`,
