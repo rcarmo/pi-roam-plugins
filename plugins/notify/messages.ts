@@ -6,7 +6,7 @@ export const messages = notifyPlugin.messages({
 	en: {
 		sectionTitle: "Notify",
 		sectionLead:
-			"Configure Pushover and HTTPS Web Push / webhook channels sealed in pi.secrets, automatic session triggers, Markdown stripping, quiet hours, and local 30-day log retention.",
+			"Configure Pushover and HTTPS Web Push / webhook channels sealed in pi.secrets, optional model-backed notification synthesis, session triggers, Markdown stripping, quiet hours, and 30-day log retention.",
 		paneTitle: "Notify",
 		commandOpenPane: "Open notify pane",
 		commandOpenSettings: "Open notify settings…",
@@ -19,6 +19,13 @@ export const messages = notifyPlugin.messages({
 		saveQuietButton: "Save quiet hours",
 		clearPushoverButton: "Clear Pushover",
 		clearWebhookButton: "Clear Web Push / webhook",
+		summarizerHeading: "Notification summarizer",
+		summarizerEnableLabel: "Summarize notifications before sending",
+		summarizerEnableDescription:
+			"Synthesize outbound alerts with a selected provider and model. Token spend is tracked here and in Usage.",
+		summarizerPromptLabel: "Summarizer prompt",
+		savePromptButton: "Save prompt",
+		resetPromptButton: "Reset default prompt",
 		clearLogHeading: "Local notification log (30-day cap)",
 		clearLogNote: "Notifications older than 30 days are pruned automatically from the local SQLite log.",
 		clearLogButton: "Clear local log",

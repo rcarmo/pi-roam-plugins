@@ -162,8 +162,23 @@
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
 }
 
-.input:focus-visible {
+.input:focus-visible,
+.textarea:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
+.textarea {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 68px;
+	padding: 6px 8px;
+	resize: vertical;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	line-height: 1.4;
 }
 
 .rowActions {
