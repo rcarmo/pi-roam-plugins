@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-24
+
+- Added `rcarmo__office__doc__close` so session agents can close open Office side-panes (all open tabs or tabs matching an optional `path`).
+
 ## [0.1.2] - 2026-12-24
 
 - Fixed `.pptx` auto-fit when compressing the pane horizontally by attaching `ResizeObserver` after async slide load mounts the stage element and isolating the fit viewport (`position: absolute; inset: 0`) so canvas width never prevents the container from shrinking.

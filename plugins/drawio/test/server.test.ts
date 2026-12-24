@@ -169,7 +169,8 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 					const inspect = await tools.rcarmo__drawio__diagram__inspect({ path: "example.drawio" });
 					const write = await tools.rcarmo__drawio__diagram__write({ path: "authored.dio", xml: ${JSON.stringify(xml)} });
 					const open = await tools.rcarmo__drawio__diagram__open({ path: "authored.dio" });
-					return { validate, corrupt, inspect, write, open };
+					const closed = await tools.rcarmo__drawio__diagram__close({ path: "authored.dio" });
+					return { validate, corrupt, inspect, write, open, closed };
 				`,
 						}),
 						{ stopReason: "toolUse" },
@@ -183,6 +184,7 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 			assert.match(result.text, /"valid":false/);
 			assert.match(result.text, /"nodeCount":2/);
 			assert.match(result.text, /"opened":true/);
+			assert.match(result.text, /"closed":true/);
 			assert.equal(await readFile(join(folder, "authored.dio"), "utf8"), xml);
 			assert.deepEqual(server.errors, []);
 		} finally {

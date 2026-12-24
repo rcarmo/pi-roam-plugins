@@ -11,6 +11,7 @@ import { FileTypes } from "@earendil-works/pi-roam/v1/files";
 import {
 	builtInPlugin,
 	ids,
+	owner,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
@@ -304,7 +305,10 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 									path: xlsx.path,
 									machine: "${explicitMachine}"
 								});
-								return { xlsx, docx, overwriteRefused, readSheet, readMemo, opened };
+								const closed = await tools.rcarmo__office__doc__close({
+									path: xlsx.path
+								});
+								return { xlsx, docx, overwriteRefused, readSheet, readMemo, opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
@@ -319,10 +323,12 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 			assert.equal(turn.status, "done");
 			const lastMsg = JSON.parse(toolPayload) as { content?: { text?: string }[] };
 			const scriptJson = JSON.parse(lastMsg.content?.[1]?.text ?? "{}") as {
+				xlsx: { path: string };
 				overwriteRefused: boolean;
 				readSheet: { markdown: string; sheetNames: string[] };
 				readMemo: { markdown: string; metadata?: { title?: string } };
 				opened: { opened: boolean };
+				closed: { closed: boolean };
 			};
 			assert.equal(scriptJson.overwriteRefused, true);
 			assert.deepEqual(scriptJson.readSheet.sheetNames, ["Q1 Budget"]);
@@ -330,6 +336,9 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 			assert.equal(scriptJson.readMemo.metadata?.title, "Platform Memo");
 			assert.match(scriptJson.readMemo.markdown, /Approved \*\*budget\*\* for Q1\./);
 			assert.equal(scriptJson.opened.opened, true);
+			assert.equal(scriptJson.closed.closed, true);
+
+			const _admin = await server.client(await owner(server, context), context);
 		} finally {
 			await harness.close(context);
 		}

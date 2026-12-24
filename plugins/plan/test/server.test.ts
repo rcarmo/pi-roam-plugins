@@ -26,6 +26,7 @@ import {
 	MAX_PLAN_BYTES,
 	normalizeStoredPlanMarkdown,
 	PlanContextEntry,
+	PlanPaneClose,
 	PlanPanePreference,
 	parsePlanMarkdown,
 	preparePlanArguments,
@@ -216,23 +217,51 @@ it("persists session plan across turns, guards revision conflicts, and deduplica
 				"unchanged plan across turns appends zero duplicate context entries",
 			);
 
-			// Turn 3: agent patches the plan (`tools.rcarmo__plan__patch`), then step 2 sees the updated snapshot!
+			// Turn 3: agent patches the plan (`tools.rcarmo__plan__patch`), opens and closes the pane, then step 2 sees the updated snapshot!
+
 			harness.respond([
 				() =>
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `return await tools.rcarmo__plan__patch({
+							code: `const patched = await tools.rcarmo__plan__patch({
 								patches: [
 									{ operation: "update", index: 2, status: "completed" },
 									{ operation: "update", match: "Ship tests", status: "in_progress" }
 								]
-							});`,
+							});
+							await tools.rcarmo__plan__pane__open({});
+							await tools.rcarmo__plan__pane__close({});
+							return patched;`,
 						}),
 						{ stopReason: "toolUse" },
 					),
 				() => fauxAssistantMessage("Advanced to Ship tests."),
 			]);
-			const sub3 = await harness.ask("Advance the plan", context);
+			const sub3 = await harness.host.root(async (rootCtx) => {
+				const close = await rootCtx.get(PlanPaneClose, { session: harness.session });
+				const received = Promise.withResolvers<void>();
+				const requested = close.requested;
+				assert.ok(requested);
+				const watched = await requested.on(() => received.resolve(), rootCtx);
+				try {
+					const turn = await harness.ask("Advance the plan", context);
+					let timeout: ReturnType<typeof setTimeout> | undefined;
+					try {
+						await Promise.race([
+							received.promise,
+							new Promise<never>((_, reject) => {
+								timeout = setTimeout(() => reject(new Error("No live close event")), 2_000);
+							}),
+						]);
+					} finally {
+						clearTimeout(timeout);
+					}
+					return turn;
+				} finally {
+					await watched.stop();
+					close.release();
+				}
+			}, context);
 			assert.equal(sub3.status, "done");
 			assert.equal(await countContextSnapshots(), 2, "materializes new snapshot when checklist changes");
 

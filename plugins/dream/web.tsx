@@ -3,7 +3,7 @@
 // and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -16,11 +16,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -30,7 +32,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
-import { DreamPanePreference } from "./contract.ts";
+import { DreamPaneClose, DreamPanePreference } from "./contract.ts";
 import { DreamPane, dreamPaneRoute } from "./contract.web.ts";
 import { DreamSettingsPanel, DreamSidePane } from "./dream-pane.tsx";
 import { DreamIcon } from "./icon.tsx";
@@ -41,6 +43,26 @@ export { DreamSettingsPanel, DreamSidePane, DreamViewerPanel } from "./dream-pan
 export { DreamIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(DreamPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${DreamPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 export const OpenDreamPaneCommand: Command = {
 	id: dreamPlugin.id("open-pane"),
@@ -65,6 +87,7 @@ function makeDreamSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: DreamIcon,
 		component: DreamSidePane,
+		tabName: PaneCloseWatcher,
 		route: dreamPaneRoute,
 		keepMounted: false,
 		opens: inMenu ? "menu" : "open",

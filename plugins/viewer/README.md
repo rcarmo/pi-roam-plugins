@@ -39,7 +39,7 @@ Every interactive HTML frame can import vendored `three@0.188.0` offline at any 
 
 In the **Viewer** side-pane (`Open viewer pane` in `Cmd+K` / `Ctrl+K`), **Watch** polls file metadata while visible and reloads modified graphics, meshes, scenes, or Markdown in place—showing **Waiting for file…** when pointed at an output path before a build finishes. Opening a folder (or calling `rcarmo__viewer__view__files`) displays a compact filterable directory pinboard that routes clicked files to the **Preview** slot, the **File** pane, or a new tab. Configure defaults under **Your preferences -> Viewer**.
 
-Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, and `rcarmo__viewer__view__vendor`.
+Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, `rcarmo__viewer__view__vendor`, and `rcarmo__viewer__view__close` (all Viewer tabs, or the tab for a named `slot`).
 
 ## How it works
 

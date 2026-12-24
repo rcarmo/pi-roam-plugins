@@ -4,7 +4,14 @@
 // and remote server status badge when `rcarmo.telemetry` is installed and active (`remoteAvailable`).
 
 import { IconButton, Stack } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, contribute, defineFacet, Translations, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	type SessionId,
+	Translations,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
@@ -19,12 +26,14 @@ import {
 	SettingsIcon,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -41,6 +50,7 @@ import {
 	messages,
 	UsageAdmin,
 	type UsageLiveStatus,
+	UsagePaneClose,
 	UsagePanePreference,
 	type UsageReport,
 	type UsageScope,
@@ -62,6 +72,26 @@ export { UsageIcon } from "./icon.tsx";
 
 const STATUS_READ = ["status"] as const;
 const CURRENT_PREFS = ["current"] as const;
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(UsagePaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${UsagePane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 export const OpenUsagePaneCommand: Command = {
 	id: usagePlugin.id("open-pane"),
@@ -86,6 +116,9 @@ function makeUsageSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: UsageIcon,
 		component: UsageSidePane,
+		tabName: PaneCloseWatcher,
+		route: { parse: () => ({ value: undefined, inner: [] }), format: () => [] },
+
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: UsageSessionCommands } : {}),
 	});

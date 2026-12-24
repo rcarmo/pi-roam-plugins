@@ -88,7 +88,9 @@ export const ScheduledTaskSchema = obj({
 	cron: union([str(), nul()]),
 	runAtMs: union([int({ min: 0 }), nul()]),
 	timezone: str({ min: 1, max: 120 }),
+	// Display body (including unconfirmed legacy scripts); only `command` can be executed.
 	prompt: str({ min: 1, max: 32_768 }),
+	command: opt(union([str({ min: 1, max: 32_768 }), nul()])),
 	systemPromptOverride: union([str({ max: 8_192 }), nul()]),
 	modelOverride: union([ModelChoice, nul()]),
 	cwd: union([str({ max: 1_024 }), nul()]),
@@ -176,12 +178,10 @@ export const SchedulerService = schedulerPlugin.remote("service", {
 	admission: obj({}),
 	state: {
 		revision: int({ min: 0 }),
-		paneCloseSeq: int({ min: 0 }),
 	},
 	methods: {
 		settings: method(obj({}), SchedulerSettingsSchema),
 		configure: method(SchedulerConfigureInputSchema, SchedulerSettingsSchema),
-		closePane: method(obj({ session: opt(SessionId) }), obj({ closed: lit(true) })),
 		list: method(
 			obj({ session: opt(SessionId) }),
 			obj({

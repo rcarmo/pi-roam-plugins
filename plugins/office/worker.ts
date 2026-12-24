@@ -11,6 +11,7 @@ import {
 	int,
 	invalid,
 	isFullPath,
+	lit,
 	obj,
 	opt,
 	type PiRoamPrincipal,
@@ -68,7 +69,10 @@ function parentDirectoryOf(fullPath: string): string | undefined {
 
 const VIEWABLE_SET = new Set<string>(ALL_OFFICE_VIEWER_EXTENSIONS);
 
+import { OfficePaneCloseRequests, serveOfficePaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveOfficePaneClose(host);
 	contribute(host, officePlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
 
@@ -279,14 +283,43 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closeTool = defineTool({
+			name: "rcarmo__office__doc__close",
+			description: "Close open Office side-panes in this session, optionally targeting an exact `path`.",
+			parameters: obj({
+				path: opt(str({ min: 1, max: 2048 })),
+			}),
+			structuredOutputSchema: obj({
+				closed: lit(true),
+			}),
+			replay: "unsafe",
+			execute: async ({ path }, api, context) => {
+				let target = path;
+				if (path !== undefined && !isFullPath(path)) {
+					const full = await api.env?.absolutePath(path, context);
+					if (!full?.ok) throw invalid("args", "Relative path requires an active working folder.");
+					target = full.value;
+				}
+				await chord(
+					async (ctx) =>
+						(await ctx.get(OfficePaneCloseRequests, {})).close(
+							{ ...(target === undefined ? {} : { target }) },
+							ctx,
+						),
+					context,
+				);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: officePlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__office",
 				description:
-					"Office document & tabular tools: read DOCX/ODT/XLSX/ODS/XLS/PPTX/ODP/CSV/TSV to Markdown, write XLSX workbooks and DOCX documents, and open Office files in the session viewer.",
+					"Office document & tabular tools: read DOCX/ODT/XLSX/ODS/XLS/PPTX/ODP/CSV/TSV to Markdown, write XLSX workbooks and DOCX documents, and open or close Office files in the session viewer.",
 			},
-			tools: [readTool, writeXlsxTool, writeDocxTool, openTool],
+			tools: [readTool, writeXlsxTool, writeDocxTool, openTool, closeTool],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);

@@ -12,6 +12,7 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -191,4 +192,17 @@ export const DreamService = dreamPlugin.remote("service", {
 			obj({ run: DreamRunRecordSchema, status: DreamStatusSchema }),
 		),
 	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const DreamPaneCloseEvent = obj({});
+
+export const DreamPaneClose = dreamPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: DreamPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });

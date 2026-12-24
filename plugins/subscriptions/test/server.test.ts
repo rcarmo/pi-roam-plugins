@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { testPlugin } from "@earendil-works/pi-roam/v1/testing";
+import {
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testPlugin,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
@@ -248,11 +255,12 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 	assert.ok(!staleRes[0]?.error?.includes("secret-ant-token"));
 });
 
-it("builds and loads the server facet cleanly via testPlugin", async () => {
+it("builds, loads the server facet, and executes rcarmo__subscriptions__pane__close in Code Mode", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "subscriptions-isolated-"));
 	await cp(ROOT, join(isolated, "subscriptions"), { recursive: true });
+	const pluginDir = join(isolated, "subscriptions");
 	const tested = await testPlugin(
-		join(isolated, "subscriptions"),
+		pluginDir,
 		{ kind: "server", stubs: [{ name: "pi.preferences", facet: preferencesStub }] },
 		context,
 	);
@@ -261,6 +269,32 @@ it("builds and loads the server facet cleanly via testPlugin", async () => {
 		assert.equal(declared.get(RailPanelPreference.name)?.value.default, true);
 	} finally {
 		await tested.close(context);
+	}
+
+	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	try {
+		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
+		try {
+			harness.respond([
+				() =>
+					fauxAssistantMessage(
+						fauxToolCall(CODEMODE_TOOL_NAME, {
+							code: `
+								await tools.rcarmo__subscriptions__pane__open({});
+								return await tools.rcarmo__subscriptions__pane__close({});
+							`,
+						}),
+						{ stopReason: "toolUse" },
+					),
+				() => fauxAssistantMessage("Closed Subscriptions pane."),
+			]);
+			const sub = await harness.ask("Open and close Subscriptions pane", context);
+			assert.equal(sub.status, "done");
+		} finally {
+			await harness.close(context);
+		}
+	} finally {
+		await server.close(context);
 		await rm(isolated, { recursive: true, force: true });
 	}
 });

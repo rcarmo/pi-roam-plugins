@@ -1,7 +1,7 @@
 // Worker facet for `rcarmo.viewer`: exposes `rcarmo__viewer__view__*` Code Mode tools
-// (`open`, `files`, `reload`, `vendor`) so agents can preview SVG diagrams, STEP/IGES/STL
+// (`open`, `files`, `reload`, `vendor`, `close`) so agents can preview SVG diagrams, STEP/IGES/STL
 // and glTF 3D models, interactive Three.js HTML scenes, media, PDFs, and filtered directory
-// pinboards beside the conversation without stealing focus.
+// pinboards beside the conversation without stealing focus, or close open Viewer panes.
 
 import {
 	arr,
@@ -28,7 +28,10 @@ import { viewerPlugin } from "./plugin.ts";
 
 type ConvIdArg = Parameters<typeof conversationKey>[0];
 
+import { serveViewerPaneClose, ViewerPaneCloseRequests } from "./pane-close.worker.ts";
+
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
+	serveViewerPaneClose(host);
 	contribute(host, viewerPlugin.id("tools"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
@@ -226,14 +229,38 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				}),
 		});
 
+		const closeTool = defineTool({
+			name: "rcarmo__viewer__view__close",
+			description: "Close open Viewer side-panes in this session, optionally targeting an exact preview `slot`.",
+			parameters: obj({
+				slot: opt(str({ min: 1, max: 64 })),
+			}),
+			structuredOutputSchema: obj({
+				closed: lit(true),
+			}),
+			replay: "unsafe",
+			execute: async ({ slot }, _api, context) => {
+				const target = slot === undefined ? undefined : slot.trim() || "preview";
+				await chord(
+					async (ctx) =>
+						(await ctx.get(ViewerPaneCloseRequests, {})).close(
+							{ ...(target === undefined ? {} : { target }) },
+							ctx,
+						),
+					context,
+				);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: viewerPlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__viewer",
 				description:
-					"Workspace Viewer: preview SVG diagrams, STEP/IGES/STL/glTF 3D CAD models, offline Three.js HTML scenes (`./_vendor/three/*`), and filtered directory pinboards with live file-watch reload.",
+					"Workspace Viewer: preview SVG diagrams, STEP/IGES/STL/glTF 3D CAD models, offline Three.js HTML scenes (`./_vendor/three/*`), and filtered directory pinboards with live file-watch reload, or close open Viewer panes.",
 			},
-			tools: [openTool, filesTool, reloadTool, vendorTool],
+			tools: [openTool, filesTool, reloadTool, vendorTool, closeTool],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);

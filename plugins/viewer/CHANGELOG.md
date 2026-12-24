@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Added `rcarmo__viewer__view__close` so session agents can close all Viewer tabs, or the tab for an exact named slot.
+
 ## [0.1.0] - 2026-12-24
 
 - Added `Vector` (`.svg`), `3D model` (`.stl`, `.step`, `.stp`, `.p21`, `.iges`, `.igs`, `.glb`, `.gltf`, `.obj`, `.ply`), and `Interactive` (`.html`, `.htm`, `.xhtml`) viewers to `pi.files` (`FileViewers` and `FileTypes`).

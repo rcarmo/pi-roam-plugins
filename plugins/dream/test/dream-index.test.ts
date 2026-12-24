@@ -209,6 +209,7 @@ it("synthesizes Dream consolidations via a selected ModelProvider and tracks spe
 									expectedRevision: queried.results[0].sourceRevision
 								});
 								await tools.rcarmo__dream__pane__open({});
+								await tools.rcarmo__dream__pane__close({});
 								return {
 									status: ran.run.status,
 									synthesized: ran.run.synthesized ?? false,

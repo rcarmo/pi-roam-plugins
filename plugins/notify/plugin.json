@@ -1,12 +1,13 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.notify",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"title": "Notify",
 	"description": "Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression.",
 	"icon": "bolt",
 	"requires": [
 		"pi.chrome",
+		"pi.coding",
 		"pi.commands",
 		"pi.harness",
 		"pi.preferences",
