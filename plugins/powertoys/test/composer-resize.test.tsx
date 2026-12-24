@@ -637,6 +637,37 @@ it("elides middle rows behind a clickable horizontal sawtooth zigzag band and ex
 	assert.deepEqual(activePage.errors, []);
 });
 
+it("auto-collapses older historical turns on cold open when a session has more than 4 turns", async () => {
+	const sevenTurns: TimingPage = {
+		more: false,
+		firstEntry: 1,
+		live: false,
+		turns: Array.from({ length: 7 }, (_, idx) => ({
+			...SAMPLE_TIMING_PAGE.turns[1]!,
+			id: `turn-hist-${idx + 1}`,
+			number: idx + 1,
+			start: 100 + idx * 10,
+			end: 105 + idx * 10,
+		})),
+	};
+
+	const activePage = await mountPowertoysPage({ renderTimingPane: true, customTimingPage: sevenTurns });
+
+	await waitFor(() => {
+		assert.equal(document.querySelectorAll("[data-timing-turn]").length, 7);
+	});
+
+	// Oldest 4 turns start collapsed (`data-collapsed="true"`, no SVG mounted), newest 3 render expanded SVGs.
+	const cards = [...document.querySelectorAll<HTMLElement>("[data-timing-turn]")];
+	assert.deepEqual(
+		cards.map((c) => c.getAttribute("data-collapsed") === "true"),
+		[true, true, true, true, false, false, false],
+	);
+	assert.equal(document.querySelectorAll("[data-timing-svg]").length, 3);
+
+	assert.deepEqual(activePage.errors, []);
+});
+
 it("formats contextual browser titles across sessions, focused panes, turn statuses, projects, and modals", () => {
 	const container = document.createElement("div");
 	container.innerHTML = `<div data-coding-session="s1"><div data-focused=""><span data-active=""><span data-pane-title="">Terminals</span></span></div></div>`;

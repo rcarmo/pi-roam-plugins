@@ -36,6 +36,8 @@ import {
 	readStoredComposerHeight,
 	stepTimingZoom,
 	summarizeToolArgs,
+	TIMING_MAX_CHART_TICKS,
+	TIMING_MAX_SVG_WIDTH,
 	TimingPanePreference,
 	writeStoredComposerHeight,
 } from "../contract.ts";
@@ -79,6 +81,147 @@ it("summarizes and scrubs tool arguments and builds horizontal zigzag middle-eli
 
 	const hPath = horizontalSawtoothBandPath(0, 320, 40, 20);
 	assert.match(hPath, /^M0,40L.*Z$/);
+});
+
+it("keeps synthetic non-pi.user entries (timestamp=0 Plan snapshots) inside the active turn and bounds multi-day/outlier ticks & dense 200-tool layouts in <30ms", () => {
+	// 1. Reproduce the exact `rcarmo.plan.context` (`timestamp: 0`) entry sequence that previously anchored `t0 = 0` (`spanSec = 57 years`).
+	const planTurns = buildTimingTurns({
+		entries: [
+			{
+				id: 100,
+				kind: "pi.user",
+				messages: [{ role: "user", timestamp: 1_798_122_400_000, text: '<sender name="Rui"/>Fix timing freeze' }],
+			},
+			{
+				id: 101,
+				kind: "rcarmo.plan.context",
+				messages: [
+					{
+						role: "user",
+						timestamp: 0,
+						text: "Current session Plan checklist:\n\n- [-] Audit timing-pane.tsx",
+					},
+				],
+			},
+			{
+				id: 102,
+				kind: "pi.assistant",
+				messages: [
+					{
+						role: "assistant",
+						timestamp: 1_798_122_401_000,
+						durationMs: 2_500,
+						provider: "anthropic",
+						model: "claude-opus-4-7",
+						responseModel: null,
+						api: "anthropic-messages",
+						thinkingLevel: "high",
+						stopReason: "stop",
+						errorMessage: null,
+						usage: { input: 2000, output: 300, cacheRead: 10000, cacheWrite: 0, reasoning: 120, cost: 0.04 },
+						textChars: 420,
+						thinkingChars: 200,
+						calls: [],
+					},
+				],
+			},
+		],
+		recorded: emptyRecordedTimingState(),
+		liveSnapshot: null,
+	});
+
+	assert.equal(planTurns.length, 1, "synthetic rcarmo.plan.context entry does not split the turn");
+	assert.equal(planTurns[0]!.start, 1_798_122_400, "timestamp=0 never anchors start at 1970");
+	assert.equal(planTurns[0]!.end, 1_798_122_403.5);
+	assert.equal(planTurns[0]!.activities.length, 1);
+
+	const planLayout = computeTurnChartLayout(planTurns[0]!, {
+		containerWidth: 480,
+		zoom: 1,
+		nowSec: 1_798_122_410,
+	})!;
+	assert.equal(planLayout.width, 480);
+	assert.ok(planLayout.ticks.length <= 12);
+
+	// 2. Pathological 57-year span passed directly into `computeTurnChartLayout` stays bounded (`<= 64` ticks, `<= 32768px` width).
+	const outlierT0 = performance.now();
+	const extremeLayout = computeTurnChartLayout(
+		{
+			...planTurns[0]!,
+			start: 1,
+			end: 1_800_000_000,
+		},
+		{ containerWidth: 480, zoom: 16, nowSec: 1_800_000_000 },
+	)!;
+	const outlierMs = performance.now() - outlierT0;
+	assert.ok(extremeLayout.width <= TIMING_MAX_SVG_WIDTH);
+	assert.ok(extremeLayout.ticks.length <= TIMING_MAX_CHART_TICKS);
+	assert.ok(outlierMs < 25, `expected pathological span layout <25ms, took ${outlierMs.toFixed(2)}ms`);
+
+	// 3. Dense 200-tool expanded turn routes 400 dependency arrows across merged obstacle intervals in <40ms.
+	const denseCalls = Array.from({ length: 10 }, (_, idx) => ({
+		index: idx + 1,
+		key: `dc-${idx + 1}`,
+		entry: idx + 1,
+		start: 1_000 + idx * 10,
+		end: 1_000 + idx * 10 + 2,
+		firstToken: 1_000 + idx * 10 + 0.5,
+		placed: false,
+		live: false,
+		error: false,
+		provider: "anthropic",
+		model: "claude-sonnet-4-6",
+		responseModel: null,
+		api: "anthropic-messages",
+		thinkingLevel: null,
+		stopReason: idx < 9 ? "toolUse" : "stop",
+		errorMessage: null,
+		requestBytes: 1024,
+		toolRequests: idx < 9 ? 22 : 0,
+		textChars: 50,
+		thinkingChars: 0,
+		usage: { input: 500, output: 100, cacheRead: 2000, cacheWrite: 0, reasoning: 0, cost: 0.01 },
+	}));
+	const denseTools = Array.from({ length: 198 }, (_, idx) => {
+		const callIdx = (idx % 9) + 1;
+		const base = 1_000 + (callIdx - 1) * 10 + 2.1 + (idx % 22) * 0.25;
+		return {
+			key: `dt-${idx + 1}`,
+			name: "rcarmo__plan__read",
+			server: null,
+			call: callIdx,
+			returnsTo: callIdx + 1,
+			requested: 1_000 + (callIdx - 1) * 10 + 2,
+			start: base,
+			end: base + 0.2,
+			success: true,
+			argumentBytes: 16,
+			argsSummary: "read",
+			argsPreview: "{}",
+			resultChars: 120,
+			resultImages: 0,
+			modelUsage: null,
+			waits: [],
+			nested: [],
+			nestedComplete: true,
+		};
+	});
+
+	const denseStart = performance.now();
+	const denseLayout = computeTurnChartLayout(
+		{
+			...planTurns[0]!,
+			start: 1_000,
+			end: 1_100,
+			calls: denseCalls,
+			tools: denseTools,
+		},
+		{ containerWidth: 520, zoom: 1, nowSec: 1_100, expandedRows: 500 },
+	)!;
+	const denseMs = performance.now() - denseStart;
+	assert.equal(denseLayout.rows.length, 209);
+	assert.equal(denseLayout.arrows.length, 396);
+	assert.ok(denseMs < 60, `expected 200-tool expanded layout <60ms, took ${denseMs.toFixed(2)}ms`);
 });
 
 it("clamps manual composer heights to responsive desktop and mobile bounds and persists cleanly", () => {

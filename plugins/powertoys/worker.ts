@@ -42,11 +42,9 @@ import {
 	type LiveState,
 	type Message,
 	type NestedToolCalls,
-	type SystemMessage,
 	type ToolResultMessage,
 	ToolTask,
 	type Usage,
-	type UserMessage,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -90,9 +88,12 @@ const MAX_RECORDED_TOOLS = 400;
 const MAX_RECORDED_PARENTS = 180;
 const MAX_RECORDED_COMPACTIONS = 60;
 const MAX_RECORDED_WAITS = 100;
+const MAX_CACHED_STEP_ENTRIES = 2_000;
+const SUBAGENT_ENTRIES_LIMIT = 80;
 const ARGS_PREVIEW_LIMIT = 220;
 const FLUSH_DEBOUNCE_MS = 300;
-const PULSE_THROTTLE_MS = 220;
+const PULSE_STRUCTURAL_THROTTLE_MS = 180;
+const PULSE_STREAM_THROTTLE_MS = 1_200;
 
 export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 	kind: "rcarmo.powertoys.timing",
@@ -105,7 +106,42 @@ export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 });
 
 function utf8Bytes(text: string): number {
-	return new TextEncoder().encode(text).byteLength;
+	return typeof Buffer !== "undefined" ? Buffer.byteLength(text, "utf8") : new TextEncoder().encode(text).byteLength;
+}
+
+/** Zero-allocation structural JSON byte estimator (avoids stringifying multi-MB base64 payloads on every turn). */
+function estimateJsonBytes(value: unknown, depth = 0): number {
+	if (value === null || value === undefined) return 4;
+	switch (typeof value) {
+		case "string":
+			return utf8Bytes(value) + 2;
+		case "number":
+			return Number.isFinite(value) ? String(value).length : 4;
+		case "boolean":
+			return value ? 4 : 5;
+		case "object": {
+			if (depth >= 10) return 2;
+			if (Array.isArray(value)) {
+				let sum = 2;
+				for (let i = 0; i < value.length; i += 1) {
+					if (i > 0) sum += 1;
+					sum += estimateJsonBytes(value[i], depth + 1);
+				}
+				return sum;
+			}
+			let sum = 2;
+			let first = true;
+			for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+				if (v === undefined) continue;
+				if (!first) sum += 1;
+				first = false;
+				sum += utf8Bytes(k) + 3 + estimateJsonBytes(v, depth + 1);
+			}
+			return sum;
+		}
+		default:
+			return 4;
+	}
 }
 
 function toTimingUsage(usage: Usage): TimingTokenUsage {
@@ -179,6 +215,7 @@ class TimingCollector {
 	readonly #pulseListeners = new Set<() => void>();
 	readonly #timingCloseListeners = new Set<(seq: number) => void>();
 	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
+	#pulseTimerDueMs = Infinity;
 	#timingCloseSeq = 0;
 
 	noteConversation(convId: ConversationId): void {
@@ -213,12 +250,20 @@ class TimingCollector {
 		return this.#timingCloseSeq;
 	}
 
-	bumpPulse(): void {
-		if (this.#pulseTimer !== undefined) return;
+	bumpPulse(kind: "structural" | "stream" = "structural"): void {
+		const delayMs = kind === "structural" ? PULSE_STRUCTURAL_THROTTLE_MS : PULSE_STREAM_THROTTLE_MS;
+		const dueAt = Date.now() + delayMs;
+		if (this.#pulseTimer !== undefined) {
+			if (dueAt + 40 >= this.#pulseTimerDueMs) return;
+			clearTimeout(this.#pulseTimer);
+			this.#pulseTimer = undefined;
+		}
+		this.#pulseTimerDueMs = dueAt;
 		this.#pulseTimer = setTimeout(() => {
 			this.#pulseTimer = undefined;
+			this.#pulseTimerDueMs = Infinity;
 			for (const fn of this.#pulseListeners) fn();
-		}, PULSE_THROTTLE_MS);
+		}, delayMs);
 		this.#pulseTimer.unref?.();
 	}
 
@@ -233,12 +278,7 @@ class TimingCollector {
 
 	recordPayload(convId: ConversationId, payload: unknown, nowMs: number): void {
 		this.#knownConvIds.add(convId);
-		let bytes = 0;
-		try {
-			bytes = utf8Bytes(JSON.stringify(payload));
-		} catch {
-			bytes = 0;
-		}
+		const bytes = estimateJsonBytes(payload);
 		this.#pendingPayloads.set(String(convId), { atMs: nowMs, bytes });
 	}
 
@@ -436,6 +476,7 @@ class TimingCollector {
 					this.#openParkWaits.set(parkKey, waitObs);
 					const state = this.#ensure(convKey);
 					this.#upsertWait(state, waitObs);
+					this.bumpPulse("structural");
 				}
 			}
 		}
@@ -446,6 +487,7 @@ class TimingCollector {
 				const state = this.#ensure(convKey);
 				this.#upsertWait(state, { ...waitObs, endMs: nowMs });
 				this.#scheduleFlush(convId, open);
+				this.bumpPulse("structural");
 			}
 		}
 	}
@@ -470,6 +512,7 @@ class TimingCollector {
 		if (this.#pulseTimer !== undefined) {
 			clearTimeout(this.#pulseTimer);
 			this.#pulseTimer = undefined;
+			this.#pulseTimerDueMs = Infinity;
 		}
 	}
 
@@ -582,7 +625,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 					calls.push({
 						id: part.id,
 						name: part.name,
-						argBytes: utf8Bytes(JSON.stringify(part.arguments)),
+						argBytes: estimateJsonBytes(part.arguments),
 						argsSummary: summarizeToolArgs(part.name, part.arguments),
 						argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
 					});
@@ -605,7 +648,12 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 			};
 		}
 		case "toolResult": {
-			const text = message.content.map((p) => (p.type === "text" ? p.text : "")).join("");
+			let chars = 0;
+			let images = 0;
+			for (const part of message.content) {
+				if (part.type === "text") chars += part.text.length;
+				else if (part.type === "image") images += 1;
+			}
 			const nested =
 				message.nestedCalls === undefined ? readCodemodeCalls(message) : readNestedCalls(message.nestedCalls);
 			const toolUsage: TimingToolModelUsage | null =
@@ -623,8 +671,8 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 				toolCallId: message.toolCallId,
 				toolName: message.toolName,
 				isError: message.isError,
-				chars: text.length,
-				images: message.content.filter((p) => p.type === "image").length,
+				chars,
+				images,
 				toolUsage,
 				nested,
 				nestedComplete: message.nestedCalls?.complete ?? true,
@@ -663,12 +711,32 @@ function readCodemodeCalls(message: ToolResultMessage) {
 	}));
 }
 
-function rawStepOf(entry: EntryRecord, providerLabels: ReadonlyMap<string, string>): RawStepEntry {
-	return {
+const stepEntryCache = new Map<string, RawStepEntry>();
+
+function rawStepOfCached(
+	convId: ConversationId,
+	entry: EntryRecord,
+	providerLabels: ReadonlyMap<string, string>,
+): RawStepEntry {
+	const cacheKey = `${String(convId)}:${entry.id}:${providerLabels.size}`;
+	const hit = stepEntryCache.get(cacheKey);
+	if (hit !== undefined) {
+		stepEntryCache.delete(cacheKey);
+		stepEntryCache.set(cacheKey, hit);
+		return hit;
+	}
+	const built: RawStepEntry = {
 		id: entry.id,
 		kind: entry.kind,
 		messages: (entry.model ?? []).map((m) => stepMessageOf(m, providerLabels)),
 	};
+	stepEntryCache.set(cacheKey, built);
+	while (stepEntryCache.size > MAX_CACHED_STEP_ENTRIES) {
+		const oldest = stepEntryCache.keys().next().value;
+		if (oldest === undefined) break;
+		stepEntryCache.delete(oldest);
+	}
+	return built;
 }
 
 function liveSnapshotOf(
@@ -695,7 +763,7 @@ function liveSnapshotOf(
 				calls.push({
 					id: part.id,
 					name: part.name,
-					argBytes: utf8Bytes(JSON.stringify(part.arguments)),
+					argBytes: estimateJsonBytes(part.arguments),
 					argsSummary: summarizeToolArgs(part.name, part.arguments),
 					argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
 				});
@@ -753,8 +821,7 @@ function liveSnapshotOf(
 }
 
 function entryStartsTurn(entry: EntryRecord): boolean {
-	if (entry.kind === "pi.compaction") return true;
-	return (entry.model ?? []).some((m: Message) => (m as UserMessage | SystemMessage).role === "user");
+	return entry.kind === "pi.user" || entry.kind === "pi.compaction";
 }
 
 // --- `SessionTiming` Service ---
@@ -838,7 +905,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 								number: t.number,
 								status: t.status,
 								prompt: t.prompt,
-								durationMs: t.start !== null && t.end !== null ? Math.max(0, t.end - t.start) : null,
+								durationMs:
+									t.start !== null && t.end !== null ? Math.round(Math.max(0, t.end - t.start) * 1000) : null,
 								modelCalls: t.calls.length,
 								toolCalls: t.tools.length,
 								subagentRuns: t.subagents?.length ?? 0,
@@ -967,7 +1035,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				commitObs = open.durable.observeCommits({
 					advance: ({ changes }) => {
 						const liveConvs = new Set<ConversationId>();
-						let relevant = false;
+						let structural = false;
+						let streamOnly = false;
 						for (const ch of changes) {
 							if (
 								ch.type === "document" &&
@@ -976,18 +1045,19 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 							) {
 								collector.noteConversation(ch.conversationId);
 								liveConvs.add(ch.conversationId);
-								relevant = true;
+								streamOnly = true;
 							} else if (ch.type === "conversation") {
 								collector.noteConversation(ch.value.id);
-								relevant = true;
+								structural = true;
 							} else if (ch.type === "entry") {
 								collector.noteConversation(ch.value.conversationId);
-								relevant = true;
+								structural = true;
 							} else if (ch.type === "task") {
-								relevant = true;
+								streamOnly = true;
 							}
 						}
-						if (relevant) collector.bumpPulse();
+						if (structural) collector.bumpPulse("structural");
+						else if (streamOnly) collector.bumpPulse("stream");
 						if (liveConvs.size > 0 && !open.closing) {
 							const observedAt = Date.now();
 							for (const convId of liveConvs) {
@@ -1072,6 +1142,15 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				return { open: value, conv, convId };
 			};
 
+			const cachedIdleSubTurns = new Map<
+				string,
+				{
+					readonly headEntryId: number | null;
+					readonly providerCount: number;
+					readonly turns: ReturnType<typeof buildTimingTurns>;
+				}
+			>();
+
 			return {
 				pulse: () => self.derive([pulseCell], ([n]) => n),
 				timingCloseSeq: () => self.derive([timingCloseCell], ([n]) => n),
@@ -1134,7 +1213,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 					const mergedRecorded = collector.mergedState(convId, persistedDoc);
 					const liveSnapshot = before === undefined ? liveSnapshotOf(liveDoc, providerLabels) : null;
-					const stepEntries = ownEntries.map((entry) => rawStepOf(entry, providerLabels));
+					const stepEntries = ownEntries.map((entry) => rawStepOfCached(convId, entry, providerLabels));
 
 					const baseTurns = buildTimingTurns({
 						entries: stepEntries,
@@ -1161,39 +1240,69 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						}
 					}
 
-					const subEntriesList: {
-						conversation: string;
-						name: string;
-						archived: boolean;
-						live: boolean;
-						turns: ReturnType<typeof buildTimingTurns>;
-					}[] = [];
+					const resolvedSubs = await Promise.all(
+						[...subMetaByKey.entries()].map(async ([subKey, meta]) => {
+							const subConvId = conversationId(subKey as ConversationKey);
+							const subConv = await open.durable.conversation(subConvId, ctx);
+							if (!subConv) return null;
 
-					for (const [subKey, meta] of subMetaByKey) {
-						const subConvId = conversationId(subKey as ConversationKey);
-						const subConv = await open.durable.conversation(subConvId, ctx);
-						if (!subConv) continue;
-						const [subPage, subPersisted, subLive] = await Promise.all([
-							subConv.entries({ order: "descending" }, 120, undefined, ctx),
-							open.durable.snapshot(PowertoysTimingDoc, subConvId, ctx),
-							open.durable.snapshot(LiveDoc, subConvId, ctx),
-						]);
-						const subOwn = [...subPage.items].reverse().filter((e) => e.conversationId === subConvId);
-						const subSnap = liveSnapshotOf(subLive, providerLabels);
-						const subTurns = buildTimingTurns({
-							entries: subOwn.map((e) => rawStepOf(e, providerLabels)),
-							recorded: collector.mergedState(subConvId, subPersisted),
-							liveSnapshot: subSnap,
-							resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
-						});
-						subEntriesList.push({
-							conversation: subKey,
-							name: meta.name,
-							archived: meta.archived,
-							live: Boolean(subSnap?.busy || (subSnap?.compactions.length ?? 0) > 0),
-							turns: subTurns,
-						});
-					}
+							const cached = cachedIdleSubTurns.get(subKey);
+							const [headCheck, subLive] = await Promise.all([
+								cached
+									? subConv.entries({ order: "descending" }, 1, undefined, ctx)
+									: Promise.resolve(undefined),
+								open.durable.snapshot(LiveDoc, subConvId, ctx),
+							]);
+							const subSnap = liveSnapshotOf(subLive, providerLabels);
+							const isSubLive = Boolean(subSnap?.busy || (subSnap?.compactions.length ?? 0) > 0);
+
+							if (
+								cached &&
+								!isSubLive &&
+								headCheck !== undefined &&
+								(headCheck.items[0]?.id ?? null) === cached.headEntryId &&
+								cached.providerCount === providerLabels.size
+							) {
+								return {
+									conversation: subKey,
+									name: meta.name,
+									archived: meta.archived,
+									live: false,
+									turns: cached.turns,
+								};
+							}
+
+							const [subPage, subPersisted] = await Promise.all([
+								subConv.entries({ order: "descending" }, SUBAGENT_ENTRIES_LIMIT, undefined, ctx),
+								open.durable.snapshot(PowertoysTimingDoc, subConvId, ctx),
+							]);
+							const headEntryId = subPage.items[0]?.id ?? null;
+							const subOwn = [...subPage.items].reverse().filter((e) => e.conversationId === subConvId);
+							const subTurns = buildTimingTurns({
+								entries: subOwn.map((e) => rawStepOfCached(subConvId, e, providerLabels)),
+								recorded: collector.mergedState(subConvId, subPersisted),
+								liveSnapshot: subSnap,
+								resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
+							});
+							if (!isSubLive) {
+								cachedIdleSubTurns.set(subKey, {
+									headEntryId,
+									providerCount: providerLabels.size,
+									turns: subTurns,
+								});
+							} else {
+								cachedIdleSubTurns.delete(subKey);
+							}
+							return {
+								conversation: subKey,
+								name: meta.name,
+								archived: meta.archived,
+								live: isSubLive,
+								turns: subTurns,
+							};
+						}),
+					);
+					const subEntriesList = resolvedSubs.filter((x): x is NonNullable<typeof x> => x !== null);
 
 					let mainLive = Boolean(liveSnapshot?.busy || (liveSnapshot?.compactions.length ?? 0) > 0);
 					if (!isMainConv) {
