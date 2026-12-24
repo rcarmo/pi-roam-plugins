@@ -1,0 +1,354 @@
+/*
+ * Layout & stage styles for `rcarmo.viewer`:
+ * - Full-pane flex height inside `pi.files` (`[data-files-shown^="rcarmo.viewer."]`) and `ViewerSidePane`.
+ * - Vector/image backdrops (`theme`, `light`, `dark`, `grid` checkerboard) and `Fit` / `1:1` zoom modes.
+ * - Floating `Wire` / `Spin` / `Reset` CAD controls and summary pills.
+ * - Compact filtered directory pinboard with semantic file-kind colour accents.
+ */
+
+[data-files-shown="rcarmo.viewer.svg"][data-files-shown="rcarmo.viewer.svg"],
+[data-files-shown="rcarmo.viewer.cad"][data-files-shown="rcarmo.viewer.cad"],
+[data-files-shown="rcarmo.viewer.scene"][data-files-shown="rcarmo.viewer.scene"] {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+[data-files-shown="rcarmo.viewer.svg"] > div:not([hidden]),
+[data-files-shown="rcarmo.viewer.cad"] > div:not([hidden]),
+[data-files-shown="rcarmo.viewer.scene"] > div:not([hidden]) {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.rcarmo-viewer-root {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-viewer-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	flex-shrink: 0;
+	flex-wrap: wrap;
+}
+
+.rcarmo-viewer-path-form {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1 1 180px;
+	min-inline-size: 0;
+}
+
+.rcarmo-viewer-input {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	padding: 4px 8px;
+	border-radius: 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+	font-size: 12.5px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.rcarmo-viewer-input:focus {
+	outline: 2px solid var(--semantic-color-accent-primary, currentColor);
+	outline-offset: -1px;
+}
+
+.rcarmo-viewer-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 7px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	background: var(--semantic-color-background-secondary, rgba(127, 127, 127, 0.12));
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.rcarmo-viewer-pill-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+	font-size: 12px;
+	line-height: 1.3;
+	cursor: pointer;
+	user-select: none;
+}
+
+.rcarmo-viewer-pill-btn[aria-pressed="true"],
+.rcarmo-viewer-pill-btn[data-active="true"] {
+	border-color: var(--semantic-color-accent-primary, currentColor);
+	background: color-mix(in srgb, var(--semantic-color-accent-primary, #3683aa) 14%, transparent);
+}
+
+.rcarmo-viewer-pill-btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.rcarmo-viewer-select {
+	padding: 3px 6px;
+	border-radius: 6px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-primary);
+	color: var(--semantic-color-text-primary);
+	font-size: 12px;
+}
+
+.rcarmo-viewer-body {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.rcarmo-viewer-stage {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: auto;
+}
+
+.rcarmo-viewer-stage[data-backdrop="light"] {
+	background: #f7f7f5;
+	color: #1d2330;
+}
+
+.rcarmo-viewer-stage[data-backdrop="dark"] {
+	background: #16181f;
+	color: #f0f3f8;
+}
+
+.rcarmo-viewer-stage[data-backdrop="grid"] {
+	background-color: #f0f0ee;
+	background-image:
+		linear-gradient(45deg, rgba(120, 125, 136, 0.16) 25%, transparent 25%),
+		linear-gradient(-45deg, rgba(120, 125, 136, 0.16) 25%, transparent 25%),
+		linear-gradient(45deg, transparent 75%, rgba(120, 125, 136, 0.16) 75%),
+		linear-gradient(-45deg, transparent 75%, rgba(120, 125, 136, 0.16) 75%);
+	background-size: 16px 16px;
+	background-position:
+		0 0,
+		0 8px,
+		8px -8px,
+		-8px 0;
+}
+
+@media (prefers-color-scheme: dark) {
+	.rcarmo-viewer-stage[data-backdrop="grid"] {
+		background-color: #181a21;
+	}
+}
+
+.rcarmo-viewer-stage[data-zoom="fit"] .rcarmo-viewer-graphic {
+	max-inline-size: calc(100% - 24px);
+	max-block-size: calc(100% - 24px);
+	inline-size: auto;
+	block-size: auto;
+	object-fit: contain;
+}
+
+.rcarmo-viewer-stage[data-zoom="actual"] {
+	align-items: flex-start;
+	justify-content: flex-start;
+	padding: 16px;
+}
+
+.rcarmo-viewer-stage[data-zoom="actual"] .rcarmo-viewer-graphic {
+	max-inline-size: none;
+	max-block-size: none;
+}
+
+.rcarmo-viewer-cad-stage {
+	position: relative;
+	flex: 1 1 0;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 220px;
+	overflow: hidden;
+	touch-action: none;
+}
+
+.rcarmo-viewer-cad-canvas {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	cursor: grab;
+}
+
+.rcarmo-viewer-cad-canvas:active {
+	cursor: grabbing;
+}
+
+.rcarmo-viewer-cad-overlay {
+	position: absolute;
+	inset-block-end: 10px;
+	inset-inline-end: 10px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 6px;
+	border-radius: 8px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: color-mix(in srgb, var(--semantic-color-background-surface) 88%, transparent);
+	backdrop-filter: blur(8px);
+	z-index: 2;
+}
+
+.rcarmo-viewer-cad-summary {
+	position: absolute;
+	inset-block-start: 10px;
+	inset-inline-start: 10px;
+	z-index: 2;
+}
+
+.rcarmo-viewer-frame {
+	display: block;
+	flex: 1 1 0;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	border: 0;
+	background: var(--semantic-color-background-primary);
+}
+
+.rcarmo-viewer-empty {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 24px;
+	text-align: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rcarmo-viewer-empty strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.rcarmo-viewer-markdown {
+	flex: 1 1 0;
+	overflow: auto;
+	padding: 18px 22px;
+}
+
+.rcarmo-viewer-code {
+	flex: 1 1 0;
+	margin: 0;
+	padding: 14px 18px;
+	overflow: auto;
+	font-size: 13px;
+	line-height: 1.5;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.rcarmo-viewer-tree {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	overflow: hidden;
+}
+
+.rcarmo-viewer-tree-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+
+.rcarmo-viewer-tree-list {
+	flex: 1 1 0;
+	margin: 0;
+	padding: 4px 6px;
+	list-style: none;
+	overflow: auto;
+}
+
+.rcarmo-viewer-tree-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	inline-size: 100%;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font-size: 13px;
+	text-align: start;
+	cursor: pointer;
+}
+
+.rcarmo-viewer-tree-row:hover {
+	background: var(--semantic-color-background-secondary, rgba(127, 127, 127, 0.1));
+}
+
+.rcarmo-viewer-tree-icon {
+	display: inline-flex;
+	inline-size: 15px;
+	block-size: 15px;
+	flex-shrink: 0;
+}
+
+.rcarmo-viewer-tree-row[data-kind="folder"] .rcarmo-viewer-tree-icon {
+	color: #3683aa;
+}
+.rcarmo-viewer-tree-row[data-kind="cad"] .rcarmo-viewer-tree-icon {
+	color: #45a3ae;
+}
+.rcarmo-viewer-tree-row[data-kind="markdown"] .rcarmo-viewer-tree-icon {
+	color: #3683aa;
+}
+.rcarmo-viewer-tree-row[data-kind="code"] .rcarmo-viewer-tree-icon {
+	color: #469b6e;
+}
+.rcarmo-viewer-tree-row[data-kind="config"] .rcarmo-viewer-tree-icon {
+	color: #dc9d26;
+}
+.rcarmo-viewer-tree-row[data-kind="web"],
+.rcarmo-viewer-tree-row[data-kind="image"] .rcarmo-viewer-tree-icon {
+	color: #8471be;
+}
+.rcarmo-viewer-tree-row[data-kind="pdf"] .rcarmo-viewer-tree-icon,
+.rcarmo-viewer-tree-row[data-kind="media"] .rcarmo-viewer-tree-icon {
+	color: #e26b63;
+}
