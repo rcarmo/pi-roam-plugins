@@ -1,20 +1,28 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	idOf,
+	PI_WORKSPACE,
+	ThingsList,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
-	ids,
+	builtInPlugin,
 	owner,
+	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	classifyTreeItemKind,
 	classifyViewerPath,
@@ -204,6 +212,10 @@ it("parses binary/ASCII STL, OBJ, PLY, glTF, and STEP AP214 B-Rep models via ste
 	assert.ok(brep.colors !== undefined, "extracts per-part STEP RGB colours");
 
 	assert.deepEqual(parseViewerSpot(formatViewerSpot("slot:preview")), { kind: "slot", slot: "preview" });
+	for (const path of ["/", "/work/part .stl ", "models/pin.step", "~/model %2F.stl", "../pin.step", ".", "..", "~"]) {
+		const spot = { kind: "path" as const, path };
+		assert.deepEqual(parseViewerSpot(formatViewerSpot(spot)), spot);
+	}
 	assert.equal(classifyViewerPath("housing.step").kind, "cad");
 	assert.equal(classifyViewerPath("diagram.svg").kind, "svg");
 	assert.equal(classifyTreeItemKind("part.stl", false), "cad");
@@ -219,58 +231,125 @@ it("parses binary/ASCII STL, OBJ, PLY, glTF, and STEP AP214 B-Rep models via ste
 	assert.equal(VENDOR_THREE_MANIFEST.three.module, "./_vendor/three/three.module.js");
 });
 
-it("exposes rcarmo__viewer__view__* tools in Code Mode and serves ViewerService", async () => {
+it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", async (test) => {
 	const stageRoot = await mkdtemp(join(tmpdir(), "rcarmo-viewer-stage-"));
-	const workDir = await mkdtemp(join(tmpdir(), "rcarmo-viewer-work-"));
-	const stagedPlugin = join(stageRoot, "viewer");
-	await cp(ROOT, stagedPlugin, { recursive: true });
-
-	await mkdir(join(workDir, "scenes"), { recursive: true });
-	await writeFile(join(workDir, "scenes/demo.html"), "<!doctype html><html><body><h1>Scene</h1></body></html>");
-	await writeFile(
-		join(workDir, "scenes/plot.svg"),
-		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"></svg>',
-	);
-
-	const server = await testServer({ plugins: [stagedPlugin, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
-	try {
-		const harness = await testHarness(server, { plugins: [stagedPlugin, TEST_PLACES] }, context);
+	test.after(() => rm(stageRoot, { recursive: true, force: true }));
+	const stagedPlugin = await stagePlugin(stageRoot, "viewer");
+	const server = await testServer({ plugins: [stageRoot, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	test.after(() => server.close(context));
+	const admin = await server.client(await owner(server, context), context);
+	const machine = await admin.root(async (call) => {
+		const ref = await call.get(ThingsList, { workspace: PI_WORKSPACE, kind: Machine.name, from: "" });
+		const list = await ref.list.watch(call);
 		try {
-			const explicitMachine = ids.thing("local", Machine);
-			let toolOutput = "";
-			harness.respond([
-				() =>
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `
+			const id = list.value.rows.map((row) => idOf(Machine, row)).find(Boolean);
+			assert.ok(id);
+			return id;
+		} finally {
+			await list.stop();
+		}
+	}, context);
+	const folder = join(server.home, "drawing");
+	const models = join(folder, "models");
+	const outside = join(server.home, "outside");
+	const housing = join(models, "housing.step");
+	const notes = join(models, "notes.txt");
+	const future = join(folder, "generated", "output.stl");
+	await mkdir(models, { recursive: true });
+	await mkdir(outside);
+	await Promise.all([
+		writeFile(housing, "step data"),
+		writeFile(notes, "notes"),
+		writeFile(join(outside, "confidential.step"), "not in the workspace"),
+		symlink(outside, join(folder, "hop")),
+		symlink(join(outside, "confidential.step"), join(folder, "confidential-link.step")),
+	]);
+
+	const harness = await testHarness(
+		server,
+		{
+			plugins: [stagedPlugin, TEST_PLACES, builtInPlugin("environments")],
+			settings: "agent thing",
+			location: { machine, folder: folder as FolderPath },
+		},
+		context,
+	);
+	try {
+		const workspace = harness.workspace;
+		const reader = await server.client(
+			await person(server, { name: "Reader", in: [workspace], role: "viewer" }, context),
+			context,
+		);
+		const guest = await server.client(await person(server, { name: "Guest" }, context), context);
+		await reader.root(async (call) => {
+			const svc = await call.get(ViewerService, {});
+			const args = { workspace, machine };
+			const fuzzy = await svc.findFiles({ ...args, query: "hsng" }, call);
+			assert.equal(fuzzy.machine, machine);
+			assert.equal(fuzzy.rootFolder, folder);
+			assert.equal(fuzzy.items[0]?.path, housing);
+			assert.equal(fuzzy.items[0]?.displayPath, "models/housing.step");
+			assert.ok(fuzzy.items[0]?.marks?.length);
+			const relative = await svc.findFiles({ ...args, query: "models/" }, call);
+			assert.deepEqual(new Set(relative.items.map((item) => item.path)), new Set([housing, notes]));
+			const step = await svc.findFiles({ ...args, query: "~/drawing/models/no" }, call);
+			assert.deepEqual(
+				step.items.map((item) => item.path),
+				[notes],
+			);
+			assert.equal((await svc.openCapability({ ...args, path: "models" }, call)).kind, "directory");
+			assert.equal((await svc.openCapability({ ...args, path: "generated/output.stl" }, call)).status, "missing");
+			assert.equal((await svc.statTarget({ ...args, path: future }, call)).status, "missing");
+			await mkdir(join(folder, "generated"));
+			await writeFile(future, "generated object");
+			assert.equal((await svc.statTarget({ ...args, path: future }, call)).status, "ready");
+			for (const query of ["confidential", "hop/", `${folder}/hop/`, `${outside}/`, "../outside/"]) {
+				assert.deepEqual((await svc.findFiles({ ...args, query }, call)).items, [], query);
+			}
+			await assert.rejects(
+				svc.findFiles({ ...args, folder: outside, query: "" }, call),
+				/outside this place's folders/,
+			);
+			await assert.rejects(
+				svc.findFiles({ ...args, folder: join(folder, "hop"), query: "" }, call),
+				/outside this place's folders/,
+			);
+			await assert.rejects(
+				svc.openCapability({ ...args, path: join(folder, "hop", "future.step") }, call),
+				/outside this place's folders/,
+			);
+		}, context);
+		await guest.root(async (call) => {
+			const svc = await call.get(ViewerService, {});
+			await assert.rejects(svc.findFiles({ workspace, machine, query: "" }, call));
+		}, context);
+
+		let toolOutput = "";
+		harness.respond([
+			() =>
+				fauxAssistantMessage(
+					fauxToolCall(CODEMODE_TOOL_NAME, {
+						code: `
 								const vendor = await tools.rcarmo__viewer__view__vendor({});
 								const reloaded = await tools.rcarmo__viewer__view__reload({ slot: "preview" });
 								const closed = await tools.rcarmo__viewer__view__close({ slot: "preview" });
 								return { vendor, reloaded, closed };
 							`,
-						}),
-						{ stopReason: "toolUse" },
-					),
-				(req) => {
-					toolOutput = JSON.stringify(req.messages.at(-1));
-					return fauxAssistantMessage("Viewer ready.");
-				},
-			]);
+					}),
+					{ stopReason: "toolUse" },
+				),
+			(req) => {
+				toolOutput = JSON.stringify(req.messages.at(-1));
+				return fauxAssistantMessage("Viewer ready.");
+			},
+		]);
 
-			const turn = await harness.ask("Check viewer vendor", context);
-			assert.equal(turn.status, "done");
-			assert.match(toolOutput, /three\.module\.js/);
-			assert.match(toolOutput, /\\"reloaded\\":true/);
-			assert.match(toolOutput, /\\"closed\\":true/);
-			const _admin = await server.client(await owner(server, context), context);
-			void explicitMachine;
-			void ViewerService;
-		} finally {
-			await harness.close(context);
-		}
+		const turn = await harness.ask("Check viewer vendor", context);
+		assert.equal(turn.status, "done");
+		assert.match(toolOutput, /three\.module\.js/);
+		assert.match(toolOutput, /\\"reloaded\\":true/);
+		assert.match(toolOutput, /\\"closed\\":true/);
 	} finally {
-		await server.close(context);
-		await rm(stageRoot, { recursive: true, force: true });
-		await rm(workDir, { recursive: true, force: true });
+		await harness.close(context);
 	}
 });

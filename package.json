@@ -27,7 +27,7 @@
     "sync:catalog": "bun scripts/sync-catalog.ts --write",
     "check:catalog": "bun scripts/sync-catalog.ts --check",
     "build:site": "bun build.ts",
-    "format": "npx @biomejs/biome check --write plugins",
+    "format": "npx @biomejs/biome check --write plugins shared",
     "check": "bun run check:icons && bun run check:catalog && bun scripts/check-plugins.ts",
     "test:repo": "bun test icons.test.ts sync-catalog.test.ts route-plugin-checks.test.ts triage-issue.test.ts site-layout.test.ts",
     "test:plugins": "bun scripts/run-plugin-tests.ts",

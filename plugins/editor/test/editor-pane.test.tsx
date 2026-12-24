@@ -365,7 +365,7 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 	page.render(<StandaloneEditorSidePane />);
 
 	const input = await waitFor(() => {
-		const el = document.querySelector<HTMLInputElement>("[data-editor-path-input]");
+		const el = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]");
 		assert.ok(el !== null);
 		return el;
 	});
@@ -379,7 +379,7 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 	fireEvent.change(input, { target: { value: "Make" } });
 
 	const option = await waitFor(() => {
-		const item = document.querySelector<HTMLElement>('[data-editor-typeahead-item="Makefile"]');
+		const item = document.querySelector<HTMLElement>('[data-workspace-finder-option="Makefile"]');
 		assert.ok(item !== null, "shows debounced Makefile typeahead match");
 		assert.ok(item.querySelector("mark") !== null, "highlights matched characters");
 		return item;

@@ -44,7 +44,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.5.0",
+      "version": "0.5.2",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -190,7 +190,7 @@
     },
     "plugins/viewer": {
       "name": "@rcarmo/pi-roam-plugin-viewer",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "dependencies": {
         "three": "^0.188.0",
       },

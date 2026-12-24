@@ -39,6 +39,8 @@ if (Array.isArray(repoFindings) && repoFindings.length > 0) {
 	process.exit(1);
 }
 
+await runChecked([biomeBin, "check", "--error-on-warnings", join(repoRoot, "shared")], "biome shared sources");
+
 for (const slug of slugs) {
 	const dir = join(repoRoot, "plugins", slug);
 	console.log(`Checking plugins/${slug}...`);

@@ -48,14 +48,6 @@
 	flex-wrap: wrap;
 }
 
-.rcarmo-viewer-path-form {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	flex: 1 1 180px;
-	min-inline-size: 0;
-}
-
 .rcarmo-viewer-input {
 	flex: 1 1 auto;
 	min-inline-size: 0;

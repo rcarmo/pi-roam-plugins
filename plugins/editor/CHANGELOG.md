@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.2] - 2026-12-24
+
+- Moved the file finder into a component shared with Viewer. Suggestions and cached results reset when the workspace, machine, or folder changes.
+
 ## [0.5.1] - 2026-12-24
 
 - Added `rcarmo__editor__close` so session agents can close open Editor side-panes (all open tabs or tabs matching an optional `path`).
