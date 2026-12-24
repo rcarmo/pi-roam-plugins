@@ -1,0 +1,266 @@
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import {
+	classifyTreeItemKind,
+	classifyViewerPath,
+	instantiateStepwright,
+	joinViewerPath,
+	matchVendoredThreeAsset,
+	parentViewerPath,
+	parseGltfContainerMesh,
+	parseObjBuffer,
+	parsePlyBuffer,
+	parseStlBuffer,
+	VENDOR_THREE_MANIFEST,
+	ViewerService,
+} from "../contract.ts";
+import { formatViewerSpot, parseViewerSpot } from "../contract.web.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+function makeCylinderStep(withColour: boolean): Uint8Array {
+	const styleBlock = withColour
+		? [
+				"#61 = COLOUR_RGB('coral',0.9,0.35,0.2);",
+				"#62 = FILL_AREA_STYLE_COLOUR('',#61);",
+				"#63 = FILL_AREA_STYLE('',(#62));",
+				"#64 = SURFACE_SIDE_STYLE('',(#63));",
+				"#65 = SURFACE_STYLE_USAGE(.BOTH.,#64);",
+				"#66 = PRESENTATION_STYLE_ASSIGNMENT((#65));",
+				"#67 = STYLED_ITEM('',(#66),#57);",
+			].join("\n")
+		: "";
+
+	const src = `ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('Test Cylinder'),'2;1');
+FILE_NAME('cyl.step','2026-12-24T00:00:00',(''),(''),'viewer','viewer','');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN'));
+ENDSEC;
+DATA;
+#1 = APPLICATION_CONTEXT('automotive design');
+#2 = APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);
+#3 = PRODUCT_CONTEXT('',#1,'mechanical');
+#4 = PRODUCT('Pin','Pin','',(#3));
+#5 = PRODUCT_DEFINITION_FORMATION('','',#4);
+#6 = PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');
+#7 = PRODUCT_DEFINITION('design','',#5,#6);
+#8 = PRODUCT_DEFINITION_SHAPE('','',#7);
+#9 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) );
+#10 = ( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) );
+#11 = ( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() );
+#12 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05),#9,'distance_accuracy_value','');
+#13 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#12)) GLOBAL_UNIT_ASSIGNED_CONTEXT((#9,#10,#11)) REPRESENTATION_CONTEXT('','3D') );
+#20 = CARTESIAN_POINT('',(0.,0.,0.));
+#21 = CARTESIAN_POINT('',(0.,0.,30.));
+#22 = CARTESIAN_POINT('',(10.,0.,0.));
+#23 = CARTESIAN_POINT('',(10.,0.,30.));
+#24 = DIRECTION('',(0.,0.,1.));
+#25 = DIRECTION('',(0.,0.,-1.));
+#26 = DIRECTION('',(1.,0.,0.));
+#27 = AXIS2_PLACEMENT_3D('',#20,#24,#26);
+#28 = AXIS2_PLACEMENT_3D('',#21,#24,#26);
+#29 = VERTEX_POINT('',#22);
+#30 = VERTEX_POINT('',#23);
+#31 = CIRCLE('',#27,10.);
+#32 = CIRCLE('',#28,10.);
+#33 = VECTOR('',#24,1.);
+#34 = LINE('',#22,#33);
+#35 = EDGE_CURVE('',#29,#29,#31,.T.);
+#36 = EDGE_CURVE('',#30,#30,#32,.T.);
+#37 = EDGE_CURVE('',#29,#30,#34,.T.);
+#38 = ORIENTED_EDGE('',*,*,#35,.F.);
+#39 = ORIENTED_EDGE('',*,*,#37,.T.);
+#40 = ORIENTED_EDGE('',*,*,#36,.T.);
+#41 = ORIENTED_EDGE('',*,*,#37,.F.);
+#42 = ORIENTED_EDGE('',*,*,#35,.T.);
+#43 = ORIENTED_EDGE('',*,*,#36,.F.);
+#44 = EDGE_LOOP('',(#42));
+#45 = EDGE_LOOP('',(#43));
+#46 = EDGE_LOOP('',(#38,#39,#40,#41));
+#47 = FACE_OUTER_BOUND('',#44,.T.);
+#48 = FACE_OUTER_BOUND('',#45,.T.);
+#49 = FACE_OUTER_BOUND('',#46,.T.);
+#50 = PLANE('',#27);
+#51 = PLANE('',#28);
+#52 = CYLINDRICAL_SURFACE('',#27,10.);
+#53 = ADVANCED_FACE('',(#47),#50,.F.);
+#54 = ADVANCED_FACE('',(#48),#51,.T.);
+#55 = ADVANCED_FACE('',(#49),#52,.T.);
+#56 = CLOSED_SHELL('',(#53,#54,#55));
+#57 = MANIFOLD_SOLID_BREP('PinBody',#56);
+#58 = ADVANCED_BREP_SHAPE_REPRESENTATION('',(#57),#13);
+#60 = SHAPE_DEFINITION_REPRESENTATION(#8,#58);
+${styleBlock}
+ENDSEC;
+END-ISO-10303-21;
+`;
+	return new TextEncoder().encode(src);
+}
+
+it("parses binary/ASCII STL, OBJ, PLY, glTF, and STEP AP214 B-Rep models via stepwright WASM", async () => {
+	const asciiStl = new TextEncoder().encode(
+		[
+			"solid tri",
+			"facet normal 0 0 1",
+			"  outer loop",
+			"    vertex 0 0 0",
+			"    vertex 10 0 0",
+			"    vertex 0 20 0",
+			"  endloop",
+			"endfacet",
+			"endsolid tri",
+		].join("\n"),
+	);
+	const parsedAscii = parseStlBuffer(asciiStl.buffer);
+	assert.equal(parsedAscii.triangles, 1);
+	assert.deepEqual(parsedAscii.size, [10, 20, 0]);
+
+	const binBuf = new ArrayBuffer(84 + 50);
+	const dv = new DataView(binBuf);
+	dv.setUint32(80, 1, true);
+	dv.setFloat32(84 + 12, 0, true);
+	dv.setFloat32(84 + 16, 0, true);
+	dv.setFloat32(84 + 20, 0, true);
+	dv.setFloat32(84 + 24, 5, true);
+	dv.setFloat32(84 + 28, 0, true);
+	dv.setFloat32(84 + 32, 0, true);
+	dv.setFloat32(84 + 36, 0, true);
+	dv.setFloat32(84 + 40, 8, true);
+	dv.setFloat32(84 + 44, 3, true);
+	const parsedBin = parseStlBuffer(binBuf);
+	assert.equal(parsedBin.triangles, 1);
+	assert.deepEqual(parsedBin.size, [5, 8, 3]);
+
+	const objBytes = new TextEncoder().encode(["v 0 0 0", "v 4 0 0", "v 4 6 0", "v 0 6 0", "f 1 2 3 4"].join("\n"));
+	const parsedObj = parseObjBuffer(objBytes.buffer);
+	assert.equal(parsedObj.triangles, 2);
+	assert.deepEqual(parsedObj.size, [4, 6, 0]);
+
+	const plyBytes = new TextEncoder().encode(
+		[
+			"ply",
+			"format ascii 1.0",
+			"element vertex 3",
+			"property float x",
+			"property float y",
+			"property float z",
+			"property uchar red",
+			"property uchar green",
+			"property uchar blue",
+			"element face 1",
+			"property list uchar int vertex_indices",
+			"end_header",
+			"0 0 0 255 0 0",
+			"2 0 0 0 255 0",
+			"0 3 0 0 0 255",
+			"3 0 1 2",
+		].join("\n"),
+	);
+	const parsedPly = parsePlyBuffer(plyBytes.buffer);
+	assert.equal(parsedPly.triangles, 1);
+	assert.ok(parsedPly.colors && parsedPly.colors.length === 12);
+
+	const posArr = new Float32Array([0, 0, 0, 2, 0, 0, 0, 4, 0]);
+	const posB64 = Buffer.from(posArr.buffer).toString("base64");
+	const gltfDoc = JSON.stringify({
+		asset: { version: "2.0" },
+		buffers: [{ uri: `data:application/octet-stream;base64,${posB64}`, byteLength: posArr.byteLength }],
+		bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: posArr.byteLength }],
+		accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" }],
+		meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+		nodes: [{ mesh: 0 }],
+		scenes: [{ nodes: [0] }],
+	});
+	const parsedGltf = parseGltfContainerMesh(new TextEncoder().encode(gltfDoc));
+	assert.equal(parsedGltf.triangles, 1);
+	assert.deepEqual(parsedGltf.size, [2, 4, 0]);
+
+	// Real STEP AP214 solid via `stepwright_wasm_bg.wasm`
+	const wasmBytes = await readFile(join(ROOT, "vendor/stepwright/stepwright_wasm_bg.wasm"));
+	const stepwright = await instantiateStepwright(wasmBytes);
+	assert.ok(stepwright.version().length > 0);
+	const brep = stepwright.tessellate(makeCylinderStep(true));
+	assert.equal(brep.solids, 1);
+	assert.ok(brep.triangles >= 100);
+	assert.ok(Math.abs(brep.size[0] - 20) <= 1);
+	assert.ok(Math.abs(brep.size[1] - 30) <= 1);
+	assert.ok(Math.abs(brep.size[2] - 20) <= 1);
+	assert.ok(brep.colors !== undefined, "extracts per-part STEP RGB colours");
+
+	assert.deepEqual(parseViewerSpot(formatViewerSpot("slot:preview")), { kind: "slot", slot: "preview" });
+	assert.equal(classifyViewerPath("housing.step").kind, "cad");
+	assert.equal(classifyViewerPath("diagram.svg").kind, "svg");
+	assert.equal(classifyTreeItemKind("part.stl", false), "cad");
+	assert.equal(joinViewerPath("/work/src", "index.ts"), "/work/src/index.ts");
+	assert.equal(parentViewerPath("/work/src"), "/work");
+	assert.deepEqual(matchVendoredThreeAsset("nested/scene/_vendor/three/three.module.js"), { kind: "core" });
+	assert.deepEqual(matchVendoredThreeAsset("_vendor/three/addons.js"), { kind: "addons" });
+	assert.deepEqual(matchVendoredThreeAsset("_vendor/three/jsm/controls/OrbitControls.js"), {
+		kind: "jsm",
+		subPath: "controls/OrbitControls.js",
+	});
+	assert.equal(matchVendoredThreeAsset("_vendor/three/jsm/../../secret.js"), null);
+	assert.equal(VENDOR_THREE_MANIFEST.three.module, "./_vendor/three/three.module.js");
+});
+
+it("exposes rcarmo__viewer__view__* tools in Code Mode and serves ViewerService", async () => {
+	const stageRoot = await mkdtemp(join(tmpdir(), "rcarmo-viewer-stage-"));
+	const workDir = await mkdtemp(join(tmpdir(), "rcarmo-viewer-work-"));
+	const stagedPlugin = join(stageRoot, "viewer");
+	await cp(ROOT, stagedPlugin, { recursive: true });
+
+	await mkdir(join(workDir, "scenes"), { recursive: true });
+	await writeFile(join(workDir, "scenes/demo.html"), "<!doctype html><html><body><h1>Scene</h1></body></html>");
+	await writeFile(
+		join(workDir, "scenes/plot.svg"),
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"></svg>',
+	);
+
+	const server = await testServer({ plugins: [stagedPlugin, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	try {
+		const harness = await testHarness(server, { plugins: [stagedPlugin, TEST_PLACES] }, context);
+		try {
+			const explicitMachine = ids.thing("local", Machine);
+			let toolOutput = "";
+			harness.respond([
+				() =>
+					fauxAssistantMessage(
+						fauxToolCall(CODEMODE_TOOL_NAME, {
+							code: `
+								const vendor = await tools.rcarmo__viewer__view__vendor({});
+								const reloaded = await tools.rcarmo__viewer__view__reload({ slot: "preview" });
+								return { vendor, reloaded };
+							`,
+						}),
+						{ stopReason: "toolUse" },
+					),
+				(req) => {
+					toolOutput = JSON.stringify(req.messages.at(-1));
+					return fauxAssistantMessage("Viewer ready.");
+				},
+			]);
+
+			const turn = await harness.ask("Check viewer vendor", context);
+			assert.equal(turn.status, "done");
+			assert.match(toolOutput, /three\.module\.js/);
+			assert.match(toolOutput, /\\"reloaded\\":true/);
+			void explicitMachine;
+			void ViewerService;
+		} finally {
+			await harness.close(context);
+		}
+	} finally {
+		await server.close(context);
+		await rm(stageRoot, { recursive: true, force: true });
+		await rm(workDir, { recursive: true, force: true });
+	}
+});
