@@ -1,13 +1,45 @@
 # PowerToys
 
-Opt-in Pi Roam web shell enhancements configured under **Your preferences -> PowerToys**: a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the current session and pane focus.
+Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: a splittable **Timing** waterfall pane, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+
+## Timing waterfall pane
+
+Open **Timing** from a session's `+` menu (or run **Open timing pane** in `Cmd+K` / `Ctrl+K`) to inspect every turn's provider requests, tool calls, nested Code Mode calls, and spawned subagent runs on a horizontal waterfall. Each turn chart auto-fits to the pane width (`Fit`) by default with its own `1.5×–16×` zoom control, and colours follow the active Pi Roam theme.
+
+[![Timing waterfall pane showing two recorded turns with per-chart horizontal auto-fit, time-to-first-token and streaming splits across Chat Geppetto, Clawed Haiku, and Gem-in-Eye, an inline @scout subagent run, nested Code Mode calls, a failed bash check, and orthogonal dependency arrows.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-timing.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-timing.png)
 
 ## Features
 
+- **Enable timing pane (`~side/rcarmo.powertoys.timing`):** Adds **Timing** to a session's `+` menu and command palette (**Open timing pane**) to inspect every turn, provider request (time-to-first-token wait vs streaming), tool call, nested Code Mode call, spawned subagent run (inline on the parent turn and selectable as a standalone conversation, including finished one-shot subagents), compaction, prompt update, and parked wait, with orthogonal request/return dependency arrows and theme-derived OKLCH colours. Each turn chart auto-fits horizontally (`Fit`) by default with its own per-chart `1.5×–16×` zoom (`−`, `Fit`, `+`, or `Ctrl`/`Cmd` + wheel). Uncheck **Enable timing pane** in **Your preferences -> PowerToys** to hide it from session menus.
 - **Enable resizable compose box:** Adds a horizontal pill thumb dragger along the top edge of session and start-screen compose boxes (`row-resize`). Drag upward or downward with mouse or touch to adjust composer height (`32px` / `34px` single-line compact mode up to `min(50dvh, 520px)`), synchronised across tabs in `localStorage`. Double-click (or focus and press `ArrowUp`, `ArrowDown`, `Home`, `0`, or `Backspace`) to step or reset to automatic row sizing.
 - **Hide "Invite people" from the compose box:** Hides the solo "Invite people to this session" chip (`[data-coding-here-share]`) and collapses its dock spacer above the compose box when working alone, while keeping live collaborator chips visible in shared sessions.
 - **Update browser title with current focus:** Updates the browser tab title with `<session name> - <pane>` (plus live turn-status glyphs `⟳` working, `●` needs attention, `!` failed, parent project name when nested below Global, and active modal or view titles), restoring the host title immediately when unchecked.
-- **Dedicated preferences section:** Open **Your preferences -> PowerToys** (`?modal=pi.chrome.me/powertoys` or **Open PowerToys settings...** in `Cmd+K` / `Ctrl+K`) to toggle each enhancement independently without reloading the page.
+
+## How timing works
+
+On each session worker, a Durable extension hooks generation requests, direct and nested tool invocations, and compactions while observing `pi.live` commits to record first-token arrival and parked wait intervals. When a reader opens **Timing**, the pane merges committed Durable history with live in-flight state for the active or selected subagent conversation, auto-fitting each turn's SVG waterfall to the pane width until zoomed in.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  subgraph Worker["Session worker"]
+    Hooks["`**Durable hooks**
+Requests · tools · nested`"]
+    Live["`**Live state**
+First token · waits`"]
+  end
+  Merge["`**SessionTiming**
+History + live merge`"]
+  Pane["`**Timing pane**
+Auto-fit · 1.5x-16x zoom`"]
+  Hooks --> Merge
+  Live --> Merge
+  Merge --> Pane
+```
 
 ## Installation
 

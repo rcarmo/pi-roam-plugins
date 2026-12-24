@@ -1,0 +1,1028 @@
+// Worker facet for `rcarmo.powertoys`: records sub-step timing observations (provider request bytes,
+// first-token arrival / TTFT, concurrent nested Code Mode calls, model-tool spend, compactions, and parked waits)
+// and serves `SessionTiming` for the Timing waterfall pane.
+
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	contribute,
+	defineFacet,
+	invalid,
+	type PiRoamPrincipal,
+	reportError,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import {
+	type AssistantMessage,
+	admitBySessionAccess,
+	CODEMODE_TOOL_NAME,
+	CompactionTask,
+	type Conversation,
+	type ConversationId,
+	defineDoc,
+	defineExtension,
+	type EntryId,
+	type EntryRecord,
+	GenerationTask,
+	hook,
+	type JsonObject,
+	LiveDoc,
+	type LiveState,
+	type Message,
+	type NestedToolCalls,
+	type SystemMessage,
+	type ToolResultMessage,
+	ToolTask,
+	type Usage,
+	type UserMessage,
+} from "@earendil-works/pi-roam/v1/worker";
+import {
+	HarnessPlugins,
+	HeldThings,
+	type Holding,
+	type OpenHarness,
+	SessionHarness,
+	SessionSettings,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	type RecordedCompactionObservation,
+	type RecordedModelObservation,
+	type RecordedTimingState,
+	type RecordedToolObservation,
+	type RecordedWaitObservation,
+	SessionTiming,
+	type TimingConversationOption,
+	type TimingPage,
+	type TimingTokenUsage,
+	type TimingToolModelUsage,
+} from "./own.ts";
+import { powertoysPlugin } from "./plugin.ts";
+import {
+	attachSubagentTurns,
+	buildTimingTurns,
+	emptyRecordedTimingState,
+	type LiveTimingSnapshot,
+	type RawStepEntry,
+	type RawStepMessage,
+} from "./timing.ts";
+
+const MAX_RECORDED_MODELS = 240;
+const MAX_RECORDED_TOOLS = 400;
+const MAX_RECORDED_PARENTS = 180;
+const MAX_RECORDED_COMPACTIONS = 60;
+const MAX_RECORDED_WAITS = 100;
+const ARGS_PREVIEW_LIMIT = 180;
+const FLUSH_DEBOUNCE_MS = 300;
+const PULSE_THROTTLE_MS = 220;
+
+export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
+	kind: "rcarmo.powertoys.timing",
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "current",
+	checkpointWhen: () => false,
+	initial: emptyRecordedTimingState,
+});
+
+function utf8Bytes(text: string): number {
+	return new TextEncoder().encode(text).byteLength;
+}
+
+function cutText(text: string, max: number): string {
+	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+function toTimingUsage(usage: Usage): TimingTokenUsage {
+	return {
+		input: usage.input,
+		output: usage.output,
+		cacheRead: usage.cacheRead,
+		cacheWrite: usage.cacheWrite,
+		reasoning: usage.reasoning ?? null,
+		cost: usage.cost.total,
+	};
+}
+
+function extractToolModelIdentity(
+	args: JsonObject | undefined,
+	structuredOutput: unknown,
+): { provider: string; model: string } | null {
+	if (args && typeof args.provider === "string" && typeof args.model === "string" && args.provider && args.model) {
+		return { provider: args.provider, model: args.model };
+	}
+	if (
+		structuredOutput !== null &&
+		typeof structuredOutput === "object" &&
+		!Array.isArray(structuredOutput) &&
+		typeof (structuredOutput as Record<string, unknown>).provider === "string" &&
+		typeof (structuredOutput as Record<string, unknown>).model === "string"
+	) {
+		const out = structuredOutput as { provider: string; model: string };
+		if (out.provider && out.model) return { provider: out.provider, model: out.model };
+	}
+	return null;
+}
+
+function providerSlugFromKind(kind: string | undefined): string | undefined {
+	if (!kind) return undefined;
+	if (kind === "pi.radius.models") return "radius";
+	if (kind.startsWith("pi.providers.")) {
+		const rest = kind.slice("pi.providers.".length);
+		if (rest.length > 0) return rest;
+	}
+	return undefined;
+}
+
+function buildProviderLabelMap(holding: Holding | undefined | null): ReadonlyMap<string, string> {
+	const map = new Map<string, string>();
+	if (!holding) return map;
+	for (const list of holding.things.values()) {
+		for (const item of list) {
+			const slug = providerSlugFromKind(item.kind);
+			if (slug) map.set(item.thing, slug);
+		}
+	}
+	return map;
+}
+
+function trimObjectKeys<T>(record: Record<string, T>, maxKeys: number): void {
+	const keys = Object.keys(record);
+	while (keys.length > maxKeys) {
+		const oldest = keys.shift();
+		if (oldest !== undefined) delete record[oldest];
+	}
+}
+
+/** Per-conversation in-memory staging merged synchronously on reads and flushed debounced into `PowertoysTimingDoc`. */
+class TimingCollector {
+	readonly #byConv = new Map<string, RecordedTimingState>();
+	readonly #knownConvIds = new Set<ConversationId>();
+	readonly #pendingPayloads = new Map<string, { atMs: number; bytes: number }>();
+	readonly #openParkWaits = new Map<string, RecordedWaitObservation>();
+	readonly #flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	readonly #pulseListeners = new Set<() => void>();
+	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
+
+	noteConversation(convId: ConversationId): void {
+		this.#knownConvIds.add(convId);
+	}
+
+	knownConversations(): readonly ConversationId[] {
+		return [...this.#knownConvIds];
+	}
+
+	subscribePulse(fn: () => void): () => void {
+		this.#pulseListeners.add(fn);
+		return () => {
+			this.#pulseListeners.delete(fn);
+		};
+	}
+
+	bumpPulse(): void {
+		if (this.#pulseTimer !== undefined) return;
+		this.#pulseTimer = setTimeout(() => {
+			this.#pulseTimer = undefined;
+			for (const fn of this.#pulseListeners) fn();
+		}, PULSE_THROTTLE_MS);
+		this.#pulseTimer.unref?.();
+	}
+
+	#ensure(convKey: string): RecordedTimingState {
+		let state = this.#byConv.get(convKey);
+		if (!state) {
+			state = emptyRecordedTimingState();
+			this.#byConv.set(convKey, state);
+		}
+		return state;
+	}
+
+	recordPayload(convId: ConversationId, payload: unknown, nowMs: number): void {
+		this.#knownConvIds.add(convId);
+		let bytes = 0;
+		try {
+			bytes = utf8Bytes(JSON.stringify(payload));
+		} catch {
+			bytes = 0;
+		}
+		this.#pendingPayloads.set(String(convId), { atMs: nowMs, bytes });
+	}
+
+	recordFirstTokenIfNew(
+		convId: ConversationId,
+		msgTimestampMs: number,
+		nowMs: number,
+		open: OpenHarness | undefined,
+	): void {
+		const convKey = String(convId);
+		const state = this.#ensure(convKey);
+		const key = String(msgTimestampMs);
+		const existing = state.models[key];
+		if (existing?.firstTokenMs !== undefined) return;
+		const pending = this.#pendingPayloads.get(convKey);
+		state.models[key] = {
+			...(existing ?? {}),
+			timestampMs: msgTimestampMs,
+			firstTokenMs: Math.max(msgTimestampMs, nowMs),
+			...(pending && Math.abs(pending.atMs - msgTimestampMs) < 15_000 ? { requestBytes: pending.bytes } : {}),
+		};
+		trimObjectKeys(state.models, MAX_RECORDED_MODELS);
+		this.#scheduleFlush(convId, open);
+		this.bumpPulse();
+	}
+
+	recordResponse(
+		convId: ConversationId,
+		message: AssistantMessage,
+		nowMs: number,
+		open: OpenHarness | undefined,
+	): void {
+		this.#knownConvIds.add(convId);
+		const convKey = String(convId);
+		const state = this.#ensure(convKey);
+		const key = String(message.timestamp);
+		const existing = state.models[key];
+		const pending = this.#pendingPayloads.get(convKey);
+		this.#pendingPayloads.delete(convKey);
+		state.models[key] = {
+			...(existing ?? {}),
+			timestampMs: message.timestamp,
+			responseEndMs: nowMs,
+			...(pending && existing?.requestBytes === undefined ? { requestBytes: pending.bytes } : {}),
+		};
+		trimObjectKeys(state.models, MAX_RECORDED_MODELS);
+		this.#scheduleFlush(convId, open);
+		this.bumpPulse();
+	}
+
+	recordBeforeTool(
+		convId: ConversationId,
+		params: {
+			callId: string;
+			parentCallId?: string;
+			name: string;
+			args?: JsonObject;
+			nowMs: number;
+		},
+	): void {
+		this.#knownConvIds.add(convId);
+		const convKey = String(convId);
+		const state = this.#ensure(convKey);
+		let argsPreview: string | undefined;
+		if (params.args !== undefined) {
+			try {
+				argsPreview = cutText(JSON.stringify(params.args), ARGS_PREVIEW_LIMIT);
+			} catch {
+				argsPreview = undefined;
+			}
+		}
+		const obs: RecordedToolObservation = {
+			callId: params.callId,
+			...(params.parentCallId !== undefined ? { parentCallId: params.parentCallId } : {}),
+			name: params.name,
+			startMs: params.nowMs,
+			...(argsPreview !== undefined ? { argsPreview } : {}),
+		};
+		if (params.parentCallId !== undefined) {
+			const list = state.nestedByParent[params.parentCallId] ?? [];
+			const idx = list.findIndex((item) => item.callId === params.callId);
+			if (idx >= 0) list[idx] = obs;
+			else list.push(obs);
+			state.nestedByParent[params.parentCallId] = list;
+			trimObjectKeys(state.nestedByParent, MAX_RECORDED_PARENTS);
+		} else {
+			state.tools[params.callId] = obs;
+			trimObjectKeys(state.tools, MAX_RECORDED_TOOLS);
+		}
+		this.bumpPulse();
+	}
+
+	recordAfterTool(
+		convId: ConversationId,
+		params: {
+			callId: string;
+			parentCallId?: string;
+			name: string;
+			args?: JsonObject;
+			isError: boolean;
+			structuredOutput: unknown;
+			usage?: Usage;
+			nowMs: number;
+		},
+		open: OpenHarness | undefined,
+	): void {
+		const convKey = String(convId);
+		const state = this.#ensure(convKey);
+		const identity = params.usage ? extractToolModelIdentity(params.args, params.structuredOutput) : null;
+		const usageFields =
+			params.usage !== undefined
+				? {
+						usage: toTimingUsage(params.usage),
+						...(identity ? { modelProvider: identity.provider, modelId: identity.model } : {}),
+					}
+				: {};
+
+		if (params.parentCallId !== undefined) {
+			const list = state.nestedByParent[params.parentCallId] ?? [];
+			const idx = list.findIndex((item) => item.callId === params.callId);
+			const prev =
+				idx >= 0
+					? list[idx]!
+					: { callId: params.callId, parentCallId: params.parentCallId, name: params.name, startMs: params.nowMs };
+			const updated: RecordedToolObservation = {
+				...prev,
+				endMs: Math.max(prev.startMs, params.nowMs),
+				isError: params.isError,
+				...usageFields,
+			};
+			if (idx >= 0) list[idx] = updated;
+			else list.push(updated);
+			state.nestedByParent[params.parentCallId] = list;
+			trimObjectKeys(state.nestedByParent, MAX_RECORDED_PARENTS);
+		} else {
+			const prev = state.tools[params.callId] ?? { callId: params.callId, name: params.name, startMs: params.nowMs };
+			state.tools[params.callId] = {
+				...prev,
+				endMs: Math.max(prev.startMs, params.nowMs),
+				isError: params.isError,
+				...usageFields,
+			};
+			trimObjectKeys(state.tools, MAX_RECORDED_TOOLS);
+		}
+
+		// Close any parked wait on this call.
+		const parkKey = `${convKey}:${params.callId}`;
+		const openWait = this.#openParkWaits.get(parkKey);
+		if (openWait) {
+			this.#openParkWaits.delete(parkKey);
+			this.#upsertWait(state, { ...openWait, endMs: params.nowMs });
+		}
+
+		this.#scheduleFlush(convId, open);
+		this.bumpPulse();
+	}
+
+	recordBeforeCompact(
+		convId: ConversationId,
+		taskId: string,
+		trigger: string,
+		nowMs: number,
+		open: OpenHarness | undefined,
+	): void {
+		const state = this.#ensure(String(convId));
+		const existing = state.compactions.find((c) => c.taskId === taskId);
+		if (!existing) {
+			state.compactions.push({ taskId, trigger, startMs: nowMs });
+			while (state.compactions.length > MAX_RECORDED_COMPACTIONS) state.compactions.shift();
+			this.#scheduleFlush(convId, open);
+		}
+		this.bumpPulse();
+	}
+
+	inspectLiveState(
+		convId: ConversationId,
+		live: LiveState | undefined,
+		nowMs: number,
+		open: OpenHarness | undefined,
+	): void {
+		const convKey = String(convId);
+		if (live?.generation?.message && live.generation.message.content.length > 0) {
+			this.recordFirstTokenIfNew(convId, live.generation.message.timestamp, nowMs, open);
+		}
+
+		const activeParkedIds = new Set<string>();
+		for (const slot of live?.tools ?? []) {
+			if (slot.status === "sleeping" || slot.status === "waiting") {
+				const parkKey = `${convKey}:${slot.callId}`;
+				activeParkedIds.add(parkKey);
+				if (!this.#openParkWaits.has(parkKey)) {
+					const waitObs: RecordedWaitObservation = {
+						key: parkKey,
+						kind: "wait",
+						callId: slot.callId,
+						label: `${slot.name} (${slot.status})`,
+						startMs: nowMs,
+					};
+					this.#openParkWaits.set(parkKey, waitObs);
+					const state = this.#ensure(convKey);
+					this.#upsertWait(state, waitObs);
+				}
+			}
+		}
+
+		for (const [parkKey, waitObs] of this.#openParkWaits) {
+			if (parkKey.startsWith(`${convKey}:`) && !activeParkedIds.has(parkKey)) {
+				this.#openParkWaits.delete(parkKey);
+				const state = this.#ensure(convKey);
+				this.#upsertWait(state, { ...waitObs, endMs: nowMs });
+				this.#scheduleFlush(convId, open);
+			}
+		}
+	}
+
+	#upsertWait(state: RecordedTimingState, wait: RecordedWaitObservation): void {
+		const idx = state.waits.findIndex((w) => w.key === wait.key && w.startMs === wait.startMs);
+		if (idx >= 0) state.waits[idx] = wait;
+		else state.waits.push(wait);
+		while (state.waits.length > MAX_RECORDED_WAITS) state.waits.shift();
+	}
+
+	mergedState(convId: ConversationId, persisted: RecordedTimingState | undefined): RecordedTimingState {
+		const base = persisted ?? emptyRecordedTimingState();
+		const mem = this.#byConv.get(String(convId));
+		if (!mem) return base;
+		return mergeTimingStates(base, mem);
+	}
+
+	#scheduleFlush(convId: ConversationId, open: OpenHarness | undefined): void {
+		const convKey = String(convId);
+		if (!open || open.closing || this.#flushTimers.has(convKey)) return;
+		const timer = setTimeout(() => {
+			this.#flushTimers.delete(convKey);
+			const mem = this.#byConv.get(convKey);
+			if (!mem || open.closing) return;
+			void open.durable
+				.commit(async (tx) => {
+					const doc = await tx.doc(PowertoysTimingDoc, convId);
+					const merged = mergeTimingStates(doc, mem);
+					doc.models = merged.models;
+					doc.tools = merged.tools;
+					doc.nestedByParent = merged.nestedByParent;
+					doc.compactions = merged.compactions;
+					doc.waits = merged.waits;
+				}, BACKGROUND_CONTEXT)
+				.catch((err: unknown) => {
+					if (!open.closing) reportError("powertoys: saving timing observations", err, BACKGROUND_CONTEXT);
+				});
+		}, FLUSH_DEBOUNCE_MS);
+		timer.unref?.();
+		this.#flushTimers.set(convKey, timer);
+	}
+}
+
+function mergeTimingStates(a: RecordedTimingState, b: RecordedTimingState): RecordedTimingState {
+	const models: Record<string, RecordedModelObservation> = { ...a.models };
+	for (const [k, v] of Object.entries(b.models)) {
+		models[k] = { ...(models[k] ?? v), ...v };
+	}
+	trimObjectKeys(models, MAX_RECORDED_MODELS);
+
+	const tools: Record<string, RecordedToolObservation> = { ...a.tools };
+	for (const [k, v] of Object.entries(b.tools)) {
+		tools[k] = { ...(tools[k] ?? v), ...v };
+	}
+	trimObjectKeys(tools, MAX_RECORDED_TOOLS);
+
+	const nestedByParent: Record<string, RecordedToolObservation[]> = { ...a.nestedByParent };
+	for (const [parentId, list] of Object.entries(b.nestedByParent)) {
+		const combined = [...(nestedByParent[parentId] ?? [])];
+		for (const item of list) {
+			const idx = combined.findIndex((x) => x.callId === item.callId);
+			if (idx >= 0) combined[idx] = { ...combined[idx]!, ...item };
+			else combined.push(item);
+		}
+		nestedByParent[parentId] = combined;
+	}
+	trimObjectKeys(nestedByParent, MAX_RECORDED_PARENTS);
+
+	const compMap = new Map<string, RecordedCompactionObservation>();
+	for (const c of [...a.compactions, ...b.compactions]) {
+		compMap.set(c.taskId, { ...(compMap.get(c.taskId) ?? c), ...c });
+	}
+	const compactions = [...compMap.values()].slice(-MAX_RECORDED_COMPACTIONS);
+
+	const waitMap = new Map<string, RecordedWaitObservation>();
+	for (const w of [...a.waits, ...b.waits]) {
+		const k = `${w.key}@${w.startMs}`;
+		waitMap.set(k, { ...(waitMap.get(k) ?? w), ...w });
+	}
+	const waits = [...waitMap.values()].slice(-MAX_RECORDED_WAITS);
+
+	return { models, tools, nestedByParent, compactions, waits };
+}
+
+// --- Entry & LiveState Conversion ---
+
+function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, string>): RawStepMessage {
+	switch (message.role) {
+		case "user": {
+			const parts =
+				typeof message.content === "string" ? [{ type: "text" as const, text: message.content }] : message.content;
+			const text = parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+			return { role: "user", timestamp: message.timestamp, text };
+		}
+		case "system": {
+			const sections = Object.entries(message.sections ?? {});
+			return {
+				role: "system",
+				timestamp: message.timestamp,
+				sectionsChanged: sections.filter(([, text]) => text !== null).map(([k]) => k),
+				sectionsRemoved: sections.filter(([, text]) => text === null).map(([k]) => k),
+				toolsAdded: (message.toolsAdded ?? []).map((t) => t.name),
+				toolsRemoved: (message.toolsRemoved ?? []).map((t) => t.name),
+			};
+		}
+		case "assistant": {
+			let textChars = 0;
+			let thinkingChars = 0;
+			const calls: { id: string; name: string; argBytes: number }[] = [];
+			for (const part of message.content) {
+				if (part.type === "text") textChars += part.text.length;
+				else if (part.type === "thinking") thinkingChars += part.thinking.length;
+				else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+			}
+			return {
+				role: "assistant",
+				timestamp: message.timestamp,
+				durationMs: message.durationMs ?? null,
+				provider: providerLabels.get(message.provider) ?? message.provider,
+				model: message.model,
+				responseModel: message.responseModel ?? null,
+				api: message.api,
+				thinkingLevel: message.thinkingLevel ?? null,
+				stopReason: message.stopReason,
+				errorMessage: message.errorMessage ?? null,
+				usage: toTimingUsage(message.usage),
+				textChars,
+				thinkingChars,
+				calls,
+			};
+		}
+		case "toolResult": {
+			const text = message.content.map((p) => (p.type === "text" ? p.text : "")).join("");
+			const nested =
+				message.nestedCalls === undefined ? readCodemodeCalls(message) : readNestedCalls(message.nestedCalls);
+			const toolUsage: TimingToolModelUsage | null =
+				message.usage !== undefined
+					? {
+							provider: null,
+							model: null,
+							usage: toTimingUsage(message.usage),
+						}
+					: null;
+			return {
+				role: "toolResult",
+				timestamp: message.timestamp,
+				durationMs: message.durationMs ?? null,
+				toolCallId: message.toolCallId,
+				toolName: message.toolName,
+				isError: message.isError,
+				chars: text.length,
+				images: message.content.filter((p) => p.type === "image").length,
+				toolUsage,
+				nested,
+				nestedComplete: message.nestedCalls?.complete ?? true,
+			};
+		}
+	}
+}
+
+function readNestedCalls(recorded: NestedToolCalls) {
+	return recorded.calls.map((c) => ({
+		name: c.name,
+		args: c.arguments === undefined ? null : cutText(JSON.stringify(c.arguments), ARGS_PREVIEW_LIMIT),
+		status: c.status,
+		durationMs: c.durationMs ?? null,
+		error: c.error ?? null,
+	}));
+}
+
+type CodemodeCallRecord = {
+	readonly name: string;
+	readonly args: string;
+	readonly status: "running" | "ok" | "error" | "cancelled";
+	readonly durationMs?: number;
+	readonly error?: string;
+};
+
+function readCodemodeCalls(message: ToolResultMessage) {
+	if (message.toolName !== CODEMODE_TOOL_NAME) return [];
+	const listed = (message.details as { calls?: readonly CodemodeCallRecord[] } | undefined)?.calls ?? [];
+	return listed.map((c) => ({
+		name: c.name,
+		args: c.args ? cutText(c.args, ARGS_PREVIEW_LIMIT) : null,
+		status: (c.status === "ok" || c.status === "error" ? c.status : "unfinished") as "ok" | "error" | "unfinished",
+		durationMs: c.durationMs ?? null,
+		error: c.error ?? null,
+	}));
+}
+
+function rawStepOf(entry: EntryRecord, providerLabels: ReadonlyMap<string, string>): RawStepEntry {
+	return {
+		id: entry.id,
+		kind: entry.kind,
+		messages: (entry.model ?? []).map((m) => stepMessageOf(m, providerLabels)),
+	};
+}
+
+function liveSnapshotOf(
+	live: LiveState | undefined,
+	providerLabels: ReadonlyMap<string, string>,
+): LiveTimingSnapshot | null {
+	if (!live) return null;
+	const partialMsg = live.generation?.message as AssistantMessage | undefined;
+	let partial: NonNullable<LiveTimingSnapshot["generation"]>["partial"] = null;
+	if (partialMsg) {
+		let textChars = 0;
+		let thinkingChars = 0;
+		const calls: { id: string; name: string; argBytes: number }[] = [];
+		for (const part of partialMsg.content) {
+			if (part.type === "text") textChars += part.text.length;
+			else if (part.type === "thinking") thinkingChars += part.thinking.length;
+			else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+		}
+		partial = {
+			timestamp: partialMsg.timestamp,
+			provider: providerLabels.get(partialMsg.provider) ?? partialMsg.provider,
+			model: partialMsg.model,
+			responseModel: partialMsg.responseModel ?? null,
+			api: partialMsg.api,
+			thinkingLevel: partialMsg.thinkingLevel ?? null,
+			textChars,
+			thinkingChars,
+			calls,
+			usage: toTimingUsage(partialMsg.usage),
+		};
+	}
+
+	return {
+		busy: live.run !== undefined,
+		runFailure: live.runFailure ? { reason: live.runFailure.reason, detail: live.runFailure.detail } : null,
+		generation: live.generation
+			? {
+					attempt: live.generation.attempt,
+					partial,
+					retry: live.generation.retry
+						? {
+								from: live.generation.retry.from,
+								at: live.generation.retry.at,
+								error: live.generation.retry.error,
+							}
+						: null,
+				}
+			: null,
+		tools: (live.tools ?? []).map((s) => ({
+			callId: s.callId,
+			name: s.name,
+			status: s.status,
+		})),
+		nestedTools: (live.nestedTools ?? []).map((n) => ({
+			callId: n.callId,
+			parentCallId: n.parentCallId,
+			name: n.name,
+			status: n.status,
+			argsPreview: cutText(JSON.stringify(n.arguments), ARGS_PREVIEW_LIMIT),
+			durationMs: n.summary?.durationMs ?? null,
+			isError: n.summary?.isError ?? false,
+			error: n.summary?.error ?? null,
+		})),
+		compactions: (live.compactions ?? []).map((c) => ({
+			taskId: String(c.taskId),
+			trigger: c.trigger,
+		})),
+	};
+}
+
+function entryStartsTurn(entry: EntryRecord): boolean {
+	if (entry.kind === "pi.compaction") return true;
+	return (entry.model ?? []).some((m: Message) => (m as UserMessage | SystemMessage).role === "user");
+}
+
+// --- `SessionTiming` Service ---
+
+export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	const collector = new TimingCollector();
+
+	// 1. Install Durable hooks on `GenerationTask`, `ToolTask`, and `CompactionTask` + LiveDoc observer for TTFT & waits.
+	contribute(host, powertoysPlugin.id("timing-recorder"), (self) => {
+		const harness = self.registry(SessionHarness);
+		const extension = defineExtension({
+			name: powertoysPlugin.id("timing-hooks"),
+			hooks: [
+				hook(GenerationTask, {
+					beforeRequest(request, api) {
+						collector.recordPayload(api.conversationId, request.messages, Date.now());
+						return undefined;
+					},
+					beforeProviderRequest(request, api) {
+						collector.recordPayload(api.conversationId, request.payload, Date.now());
+						return undefined;
+					},
+					afterResponse(message, api) {
+						collector.recordResponse(api.conversationId, message, Date.now(), harness.value);
+					},
+				}),
+				hook(ToolTask, {
+					beforeTool(call, api) {
+						collector.recordBeforeTool(api.conversationId, {
+							callId: call.id,
+							parentCallId: call.parent?.callId,
+							name: call.name,
+							args: call.arguments,
+							nowMs: Date.now(),
+						});
+						return undefined;
+					},
+					afterTool(call, result, api) {
+						collector.recordAfterTool(
+							api.conversationId,
+							{
+								callId: call.id,
+								parentCallId: call.parent?.callId,
+								name: call.name,
+								args: call.arguments,
+								isError: Boolean(result.isError),
+								structuredOutput: result.structuredOutput,
+								usage: result.usage,
+								nowMs: Date.now(),
+							},
+							harness.value,
+						);
+						return undefined;
+					},
+				}),
+				hook(CompactionTask, {
+					beforeCompact(compaction, api) {
+						collector.recordBeforeCompact(
+							api.conversationId,
+							String(api.taskId),
+							compaction.reason,
+							Date.now(),
+							harness.value,
+						);
+						return undefined;
+					},
+				}),
+			],
+		});
+		self.contribute(HarnessPlugins, [extension]);
+
+		// Observe commits on the open harness so `pi.live` partial deltas record exact first-token arrival (TTFT) & park waits.
+		self.onLive(async (ctx) => {
+			let commitObs: { detach(): void } | undefined;
+			const attach = (open: OpenHarness | undefined) => {
+				commitObs?.detach();
+				commitObs = undefined;
+				if (!open || open.closing) return;
+				commitObs = open.durable.observeCommits({
+					advance: ({ changes }) => {
+						const liveConvs = new Set<ConversationId>();
+						let relevant = false;
+						for (const ch of changes) {
+							if (
+								ch.type === "document" &&
+								ch.kind === LiveDoc.definition.kind &&
+								ch.conversationId !== undefined
+							) {
+								collector.noteConversation(ch.conversationId);
+								liveConvs.add(ch.conversationId);
+								relevant = true;
+							} else if (ch.type === "conversation") {
+								collector.noteConversation(ch.value.id);
+								relevant = true;
+							} else if (ch.type === "entry") {
+								collector.noteConversation(ch.value.conversationId);
+								relevant = true;
+							} else if (ch.type === "task") {
+								relevant = true;
+							}
+						}
+						if (relevant) collector.bumpPulse();
+						if (liveConvs.size > 0 && !open.closing) {
+							const observedAt = Date.now();
+							for (const convId of liveConvs) {
+								void open.durable
+									.snapshot(LiveDoc, convId, BACKGROUND_CONTEXT)
+									.then((live) => {
+										collector.inspectLiveState(convId, live, observedAt, open);
+									})
+									.catch(() => {});
+							}
+						}
+					},
+					end: () => {},
+				});
+			};
+
+			const watch = await harness.watch(ctx);
+			try {
+				watch.start(async () => attach(harness.value));
+				attach(harness.value);
+				await new Promise<void>((resolve) => {
+					if (ctx.abortSignal?.aborted) {
+						resolve();
+						return;
+					}
+					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+				});
+			} finally {
+				commitObs?.detach();
+				await watch.stop();
+			}
+		});
+	});
+
+	// 2. Serve `SessionTiming` on the session worker (`admitBySessionAccess`: no linger so idle workers still exit).
+	host.serve(
+		SessionTiming,
+		(_params, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			const held = self.registry(HeldThings);
+			const settings = self.registry(SessionSettings);
+			const pulseCell = self.writable(0);
+
+			self.on(settings, () => collector.bumpPulse());
+
+			self.onLive(async (ctx) => {
+				let seq = 0;
+				const unsub = collector.subscribePulse(() => {
+					seq += 1;
+					pulseCell.set(seq);
+				});
+				try {
+					await new Promise<void>((resolve) => {
+						if (ctx.abortSignal?.aborted) {
+							resolve();
+							return;
+						}
+						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+					});
+				} finally {
+					unsub();
+				}
+			});
+
+			const opened = async (ctx: Context): Promise<OpenHarness> =>
+				(await until(harness, (found) => found !== undefined, ctx))!;
+
+			const openConversation = async (
+				key: ConversationKey,
+				ctx: Context,
+			): Promise<{ open: OpenHarness; conv: Conversation; convId: ConversationId }> => {
+				const value = await opened(ctx);
+				const convId = conversationId(key);
+				const conv = await value.durable.conversation(convId, ctx);
+				if (conv === undefined) throw invalid("args", `powertoys: no conversation ${key} in this session`);
+				return { open: value, conv, convId };
+			};
+
+			return {
+				pulse: () => self.derive([pulseCell], ([n]) => n),
+				timing: async ({ conversation, before, limit }, ctx): Promise<TimingPage> => {
+					const { open, conv, convId } = await openConversation(conversation, ctx);
+					const providerLabels = buildProviderLabelMap(held.value);
+
+					const page = await conv.entries(
+						{ ...(before === undefined ? {} : { maxEntryId: (before - 1) as EntryId }), order: "descending" },
+						limit,
+						undefined,
+						ctx,
+					);
+
+					const ordered = [...page.items].reverse();
+					let hasMore = page.next !== undefined;
+
+					// Walk back up to 64 extra entries if the oldest entry landed mid-turn so the top turn isn't sliced in half.
+					let guard = 0;
+					while (hasMore && ordered.length > 0 && !entryStartsTurn(ordered[0]!) && guard < 2) {
+						guard += 1;
+						const oldestId = ordered[0]!.id;
+						if (oldestId <= 1) break;
+						const extra = await conv.entries(
+							{ maxEntryId: (oldestId - 1) as EntryId, order: "descending" },
+							32,
+							undefined,
+							ctx,
+						);
+						if (extra.items.length === 0) {
+							hasMore = false;
+							break;
+						}
+						hasMore = extra.next !== undefined;
+						const extraAsc = [...extra.items].reverse();
+						const cutIdx = extraAsc.findLastIndex(entryStartsTurn);
+						if (cutIdx > 0) {
+							ordered.unshift(...extraAsc.slice(cutIdx));
+							hasMore = true;
+							break;
+						}
+						ordered.unshift(...extraAsc);
+						if (cutIdx === 0) break;
+					}
+
+					const knownSettings = settings.value?.known === true ? settings.value : undefined;
+					const mainKey = knownSettings?.main ?? ("1" as ConversationKey);
+					const isMainConv = conversation === mainKey;
+
+					// For forked subagent conversations, keep only entries authored inside `convId` (excluding parent pre-fork history).
+					const ownEntries = isMainConv ? ordered : ordered.filter((e) => e.conversationId === convId);
+					if (!isMainConv && ordered.some((e) => e.conversationId !== convId)) {
+						hasMore = false;
+					}
+
+					const [persistedDoc, liveDoc] = await Promise.all([
+						open.durable.snapshot(PowertoysTimingDoc, convId, ctx),
+						before === undefined ? open.durable.snapshot(LiveDoc, convId, ctx) : Promise.resolve(undefined),
+					]);
+
+					const mergedRecorded = collector.mergedState(convId, persistedDoc);
+					const liveSnapshot = before === undefined ? liveSnapshotOf(liveDoc, providerLabels) : null;
+					const stepEntries = ownEntries.map((entry) => rawStepOf(entry, providerLabels));
+
+					const baseTurns = buildTimingTurns({
+						entries: stepEntries,
+						recorded: mergedRecorded,
+						liveSnapshot,
+						resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
+					});
+
+					// Discover all session conversations (active & archived one-shot subagents + live Durable conversations).
+					const subMetaByKey = new Map<string, { name: string; archived: boolean }>();
+					if (knownSettings) {
+						for (const [key, meta] of knownSettings.conversations) {
+							if (key === mainKey) continue;
+							subMetaByKey.set(key, {
+								name: meta.name?.trim() || `#${key}`,
+								archived: meta.archived === true,
+							});
+						}
+					}
+					for (const seenConvId of collector.knownConversations()) {
+						const seenKey = conversationKey(seenConvId);
+						if (seenKey !== mainKey && !subMetaByKey.has(seenKey)) {
+							subMetaByKey.set(seenKey, { name: `subagent-${seenKey}`, archived: false });
+						}
+					}
+
+					const subEntriesList: {
+						conversation: string;
+						name: string;
+						archived: boolean;
+						live: boolean;
+						turns: ReturnType<typeof buildTimingTurns>;
+					}[] = [];
+
+					for (const [subKey, meta] of subMetaByKey) {
+						const subConvId = conversationId(subKey as ConversationKey);
+						const subConv = await open.durable.conversation(subConvId, ctx);
+						if (!subConv) continue;
+						const [subPage, subPersisted, subLive] = await Promise.all([
+							subConv.entries({ order: "descending" }, 120, undefined, ctx),
+							open.durable.snapshot(PowertoysTimingDoc, subConvId, ctx),
+							open.durable.snapshot(LiveDoc, subConvId, ctx),
+						]);
+						const subOwn = [...subPage.items].reverse().filter((e) => e.conversationId === subConvId);
+						const subSnap = liveSnapshotOf(subLive, providerLabels);
+						const subTurns = buildTimingTurns({
+							entries: subOwn.map((e) => rawStepOf(e, providerLabels)),
+							recorded: collector.mergedState(subConvId, subPersisted),
+							liveSnapshot: subSnap,
+							resolveProviderLabel: (id) => providerLabels.get(id) ?? id,
+						});
+						subEntriesList.push({
+							conversation: subKey,
+							name: meta.name,
+							archived: meta.archived,
+							live: Boolean(subSnap?.busy || (subSnap?.compactions.length ?? 0) > 0),
+							turns: subTurns,
+						});
+					}
+
+					let mainLive = Boolean(liveSnapshot?.busy || (liveSnapshot?.compactions.length ?? 0) > 0);
+					if (!isMainConv) {
+						const mainLiveDoc = await open.durable.snapshot(LiveDoc, conversationId(mainKey), ctx);
+						mainLive = Boolean(mainLiveDoc?.run !== undefined || (mainLiveDoc?.compactions?.length ?? 0) > 0);
+					}
+
+					const conversations: TimingConversationOption[] = [
+						{ key: mainKey, name: "Main", main: true, archived: false, live: mainLive },
+						...subEntriesList.map((s) => ({
+							key: s.conversation,
+							name: s.name,
+							main: false,
+							archived: s.archived,
+							live: s.live,
+						})),
+					];
+
+					const turns = attachSubagentTurns(baseTurns, subEntriesList, {
+						parentConversation: conversation,
+						isMain: isMainConv,
+					});
+
+					const anySubLive = turns.some((tr) => (tr.subagents ?? []).some((s) => s.turn.status === "running"));
+
+					return {
+						turns,
+						more: hasMore,
+						firstEntry: ownEntries[0]?.id ?? null,
+						live: Boolean(liveSnapshot?.busy || (liveSnapshot?.compactions.length ?? 0) > 0) || anySubLive,
+						conversations,
+					};
+				},
+			};
+		},
+		{ admit: admitBySessionAccess(SessionTiming) },
+	);
+});

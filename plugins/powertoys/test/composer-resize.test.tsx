@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	COMPOSER_HEIGHT_STORAGE_KEY,
@@ -12,34 +13,351 @@ import {
 	FocusTitlePreference,
 	formatFocusDocumentTitle,
 	HideInvitePreference,
+	TimingPanePreference,
 } from "../contract.ts";
-import powertoysWeb from "../web.tsx";
+import { timingPaneRoute } from "../contract.web.ts";
+import { SessionTiming, type TimingPage } from "../own.ts";
+import powertoysWeb, { TimingSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
+const testSession = ids.session("timing-demo");
+
+const SAMPLE_TIMING_PAGE: TimingPage = {
+	more: false,
+	firstEntry: 1,
+	live: false,
+	turns: [
+		{
+			id: "turn-1",
+			number: 1,
+			entry: 1,
+			kind: "prompt",
+			status: "done",
+			statusDetail: null,
+			prompt: "Pi: Parallel tools and a measured wait",
+			received: 99.8,
+			start: 100,
+			end: 118,
+			calls: [
+				{
+					index: 1,
+					key: "call-1",
+					entry: 2,
+					start: 100,
+					end: 102,
+					firstToken: 100.9,
+					placed: false,
+					live: false,
+					error: false,
+					provider: "anthropic",
+					model: "claude-sonnet-4-6",
+					responseModel: null,
+					api: "anthropic-messages",
+					thinkingLevel: "medium",
+					stopReason: "toolUse",
+					errorMessage: null,
+					requestBytes: 12_400,
+					toolRequests: 3,
+					textChars: 0,
+					thinkingChars: 140,
+					usage: { input: 1400, output: 210, cacheRead: 9600, cacheWrite: 400, reasoning: 80, cost: 0.03 },
+				},
+				{
+					index: 2,
+					key: "call-2",
+					entry: 5,
+					start: 114.2,
+					end: 118,
+					firstToken: null,
+					placed: false,
+					live: false,
+					error: false,
+					provider: "anthropic",
+					model: "claude-sonnet-4-6",
+					responseModel: null,
+					api: "anthropic-messages",
+					thinkingLevel: "medium",
+					stopReason: "stop",
+					errorMessage: null,
+					requestBytes: 15_200,
+					toolRequests: 0,
+					textChars: 640,
+					thinkingChars: 0,
+					usage: { input: 1800, output: 310, cacheRead: 11_000, cacheWrite: 0, reasoning: 0, cost: 0.03 },
+				},
+			],
+			tools: [
+				{
+					key: "t-read",
+					name: "read",
+					server: null,
+					call: 1,
+					returnsTo: 2,
+					requested: 102,
+					start: 102.05,
+					end: 104,
+					success: true,
+					argumentBytes: 48,
+					resultChars: 1280,
+					resultImages: 0,
+					modelUsage: null,
+					waits: [],
+					nested: [],
+					nestedComplete: true,
+				},
+				{
+					key: "t-code",
+					name: "codemode",
+					server: null,
+					call: 1,
+					returnsTo: 2,
+					requested: 102,
+					start: 102.1,
+					end: 114,
+					success: true,
+					argumentBytes: 320,
+					resultChars: 920,
+					resultImages: 0,
+					modelUsage: null,
+					waits: [0],
+					nested: [
+						{
+							key: "n-1",
+							name: "mcp__memento__search",
+							server: "memento",
+							start: 102.2,
+							end: 104.4,
+							estimatedPlacement: false,
+							status: "ok",
+							argsPreview: '{"query":"timing"}',
+							error: null,
+							modelUsage: null,
+						},
+					],
+					nestedComplete: true,
+				},
+				{
+					key: "t-fail",
+					name: "bash",
+					server: null,
+					call: 1,
+					returnsTo: 2,
+					requested: 102,
+					start: 102.12,
+					end: 102.3,
+					success: false,
+					argumentBytes: 64,
+					resultChars: 84,
+					resultImages: 0,
+					modelUsage: null,
+					waits: [],
+					nested: [],
+					nestedComplete: true,
+				},
+			],
+			compactions: [],
+			activities: [
+				{
+					key: "act-prompt",
+					kind: "prompt",
+					label: "Prompt updated · +2 tool(s)",
+					detail: "Added tools: read, codemode",
+					at: 100.15,
+					durationMs: null,
+				},
+			],
+			waits: [
+				{
+					index: 0,
+					kind: "wait",
+					label: "codemode (waiting)",
+					requested: 105,
+					resolved: 112,
+					status: "resolved",
+				},
+			],
+			subagents: [
+				{
+					key: "sub-2-turn-1",
+					conversation: "2",
+					name: "scout",
+					archived: true,
+					parentToolKey: "t-code",
+					turn: {
+						id: "sub-turn-1",
+						number: 1,
+						entry: 10,
+						kind: "prompt",
+						status: "done",
+						statusDetail: null,
+						prompt: "Main: Check docs",
+						received: 102.3,
+						start: 102.4,
+						end: 104.8,
+						calls: [
+							{
+								index: 1,
+								key: "sub-call-1",
+								entry: 11,
+								start: 102.4,
+								end: 104.8,
+								firstToken: 103.0,
+								placed: false,
+								live: false,
+								error: false,
+								provider: "anthropickle",
+								model: "clawed-haiku",
+								responseModel: null,
+								api: "responses",
+								thinkingLevel: null,
+								stopReason: "stop",
+								errorMessage: null,
+								requestBytes: 4200,
+								toolRequests: 0,
+								textChars: 180,
+								thinkingChars: 0,
+								usage: { input: 500, output: 80, cacheRead: 1000, cacheWrite: 0, reasoning: 0, cost: 0.01 },
+							},
+						],
+						tools: [],
+						compactions: [],
+						activities: [],
+						waits: [],
+						notes: [],
+					},
+				},
+			],
+			notes: [],
+		},
+		{
+			id: "turn-2",
+			number: 2,
+			entry: 20,
+			kind: "prompt",
+			status: "done",
+			statusDetail: null,
+			prompt: "Pi: Quick follow-up turn",
+			received: 120,
+			start: 120.1,
+			end: 122.4,
+			calls: [
+				{
+					index: 1,
+					key: "t2-call-1",
+					entry: 21,
+					start: 120.1,
+					end: 122.4,
+					firstToken: 120.7,
+					placed: false,
+					live: false,
+					error: false,
+					provider: "fauxpenai",
+					model: "chat-geppetto",
+					responseModel: null,
+					api: "responses",
+					thinkingLevel: "medium",
+					stopReason: "stop",
+					errorMessage: null,
+					requestBytes: 8200,
+					toolRequests: 0,
+					textChars: 310,
+					thinkingChars: 0,
+					usage: { input: 900, output: 120, cacheRead: 8000, cacheWrite: 0, reasoning: 0, cost: 0.02 },
+				},
+			],
+			tools: [],
+			compactions: [],
+			activities: [],
+			waits: [],
+			notes: [],
+		},
+	],
+	conversations: [
+		{ key: "1", name: "Main", main: true, archived: false, live: false },
+		{ key: "2", name: "scout", main: false, archived: true, live: false },
+	],
+};
 
 function Root() {
 	const Page = useRegistry(PageRoot);
-	return Page === undefined ? null : <Page />;
+	const parts = useRegistry(SessionParts);
+	const timingSide = parts?.find((p) => p.slot === "side" && p.part === "rcarmo.powertoys.timing");
+	return (
+		<>
+			<span data-powertoys-timing-opens={timingSide?.slot === "side" ? timingSide.opens : "none"} hidden />
+			{Page === undefined ? null : <Page />}
+		</>
+	);
 }
 
-let page: PageStandIns;
+const EMPTY_PIECE: readonly string[] = [];
+const NOOP_ON_PIECE = () => {};
 
-beforeEach(async () => {
+function StandaloneTimingPane() {
+	const route = useHostedRoute(timingPaneRoute, EMPTY_PIECE, NOOP_ON_PIECE);
+	return (
+		<div style={{ width: "680px", height: "620px" }}>
+			<TimingSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
+		</div>
+	);
+}
+
+let page: PageStandIns | undefined;
+
+async function mountPowertoysPage(options?: { readonly renderTimingPane?: boolean }) {
 	localStorage.removeItem(COMPOSER_HEIGHT_STORAGE_KEY);
 	delete document.documentElement.dataset.powertoysHideInvite;
 	document.title = "Pi";
+
 	page = await pageStandIns(
 		{
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
+				...(options?.renderTimingPane
+					? {
+							children: [
+								{
+									workspace: testSession,
+									kind: ids.kind("pi.sessions.session"),
+									name: "Timing demo",
+								},
+							],
+						}
+					: {}),
 			},
 			preferences: [
+				[TimingPanePreference, true],
 				[ComposerResizePreference, true],
 				[HideInvitePreference, true],
 				[FocusTitlePreference, true],
 			],
+			...(options?.renderTimingPane
+				? {
+						serve: [
+							{
+								session: testSession,
+								serve: (host) => {
+									host.serve(
+										SessionTiming,
+										(_params, _principal, _admitted, self) => {
+											const w = self.writable(1);
+											const pulse = self.derive([w], ([n]) => n);
+											return {
+												pulse: () => pulse,
+												timing: async () => SAMPLE_TIMING_PAGE,
+											};
+										},
+										{
+											admit: () => constant(allow({ granted: ["read"] as const })),
+										},
+									);
+								},
+							},
+						],
+					}
+				: {}),
 			builtIns: [
 				"things",
 				"chrome",
@@ -49,28 +367,44 @@ beforeEach(async () => {
 				"transcript",
 				"mentions",
 				"layout",
-				"coding",
+				...(options?.renderTimingPane ? [] : ["coding" as const]),
 			],
 			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
-			address: "/?modal=pi.chrome.me/powertoys",
+			address: options?.renderTimingPane ? "/" : "/?modal=pi.chrome.me/powertoys",
 		},
 		context,
 	);
-	page.render(<Root />);
+	document.title = "Pi";
+	page.render(options?.renderTimingPane ? <StandaloneTimingPane /> : <Root />);
+	return page;
+}
+
+beforeEach(() => {
+	page = undefined;
 });
 
 afterEach(async () => {
 	localStorage.removeItem(COMPOSER_HEIGHT_STORAGE_KEY);
+	localStorage.clear();
 	delete document.documentElement.dataset.powertoysHideInvite;
 	document.title = "Pi";
-	await page.close(context);
+	if (page !== undefined) {
+		await page.close(context);
+		page = undefined;
+	}
 });
 
-it("renders the PowerToys preference section checkboxes, updates document.title, resizes compose boxes, and tears down cleanly", async () => {
+it("renders all four PowerToys preference checkboxes (including Enable timing pane), resizes compose boxes, and tears down cleanly", async () => {
+	const activePage = await mountPowertoysPage();
+
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-powertoys-settings]") !== null, "renders PowerToys preference section");
 		assert.ok(document.querySelector("[data-powertoys-composer-handle]") !== null, "attaches thumb dragger");
 		assert.equal(document.documentElement.dataset.powertoysHideInvite, "", "sets hide-invite root attribute");
+		assert.equal(
+			document.querySelector("[data-powertoys-timing-opens]")?.getAttribute("data-powertoys-timing-opens"),
+			"menu",
+		);
 		assert.ok(
 			document.title.startsWith("PowerToys - "),
 			`updates browser title with active modal section (got ${JSON.stringify(document.title)})`,
@@ -89,13 +423,11 @@ it("renders the PowerToys preference section checkboxes, updates document.title,
 	const field = document.querySelector<HTMLElement>("[data-composer-field]")!;
 	const handle = field.querySelector<HTMLElement>("[data-powertoys-composer-handle]")!;
 
-	// Drag upward by 120px from y=400 to y=280 -> 34 + 120 = 154px
 	fireEvent.mouseDown(handle, { button: 0, clientY: 400 });
 	fireEvent.mouseMove(document, { clientY: 280 });
 	fireEvent.mouseUp(document);
 	assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "154px");
 
-	// Drag downward past minimum -> clamps cleanly to compact 34px single-line height
 	fireEvent.mouseDown(handle, { button: 0, clientY: 280 });
 	fireEvent.mouseMove(document, { clientY: 500 });
 	fireEvent.mouseUp(document);
@@ -104,33 +436,115 @@ it("renders the PowerToys preference section checkboxes, updates document.title,
 	const findCheck = (attr: string) =>
 		document.querySelector<HTMLElement>(`[${attr}][role="checkbox"], [${attr}] [role="checkbox"]`);
 
+	const timingPaneCheckbox = findCheck("data-powertoys-timing-pane-checkbox");
 	const resizeCheckbox = findCheck("data-powertoys-composer-resize-checkbox");
 	const hideInviteCheckbox = findCheck("data-powertoys-hide-invite-checkbox");
 	const focusTitleCheckbox = findCheck("data-powertoys-focus-title-checkbox");
-	assert.ok(resizeCheckbox !== null && hideInviteCheckbox !== null && focusTitleCheckbox !== null);
+	assert.ok(
+		timingPaneCheckbox !== null &&
+			resizeCheckbox !== null &&
+			hideInviteCheckbox !== null &&
+			focusTitleCheckbox !== null,
+	);
 
-	await page.user.click(resizeCheckbox);
-	await page.user.click(hideInviteCheckbox);
-	await page.user.click(focusTitleCheckbox);
+	await activePage.user.click(timingPaneCheckbox);
+	await activePage.user.click(resizeCheckbox);
+	await activePage.user.click(hideInviteCheckbox);
+	await activePage.user.click(focusTitleCheckbox);
 
 	await waitFor(
 		() => {
 			assert.equal(
-				document.querySelector("[data-powertoys-composer-handle]"),
-				null,
-				"handle removed when unchecked",
+				document.querySelector("[data-powertoys-timing-opens]")?.getAttribute("data-powertoys-timing-opens"),
+				"open",
+				"unchecking Enable timing pane hides Timing from the session + menu",
 			);
-			assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "", "custom property removed");
-			assert.equal(document.documentElement.dataset.powertoysHideInvite, undefined, "hide-invite attribute removed");
-			assert.ok(
-				!document.title.startsWith("PowerToys - "),
-				`restores host document.title (got ${JSON.stringify(document.title)})`,
-			);
+			assert.equal(document.querySelector("[data-powertoys-composer-handle]"), null);
+			assert.equal(field.style.getPropertyValue("--powertoys-composer-height"), "");
+			assert.equal(document.documentElement.dataset.powertoysHideInvite, undefined);
+			assert.equal(document.title, "Pi");
 		},
-		{ timeout: 3000 },
+		{ timeout: 5000 },
 	);
 
-	assert.deepEqual(page.errors, []);
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("renders the Timing waterfall pane with per-chart zoom, inline subagent work, and theme-reactive OKLCH colours", async () => {
+	const activePage = await mountPowertoysPage({ renderTimingPane: true });
+
+	await waitFor(() => {
+		assert.equal(document.querySelectorAll("[data-timing-svg]").length, 2);
+	});
+
+	const turn1Zoom = document.querySelector<HTMLElement>('[data-timing-chart-zoom="turn-1"]')!;
+	const turn2Zoom = document.querySelector<HTMLElement>('[data-timing-chart-zoom="turn-2"]')!;
+	const scaleBtn1 = turn1Zoom.querySelector<HTMLButtonElement>("[data-timing-scale]")!;
+	const zoomInBtn1 = turn1Zoom.querySelector<HTMLButtonElement>("[data-timing-zoom-in]")!;
+	const zoomOutBtn1 = turn1Zoom.querySelector<HTMLButtonElement>("[data-timing-zoom-out]")!;
+	const scaleBtn2 = turn2Zoom.querySelector<HTMLButtonElement>("[data-timing-scale]")!;
+
+	const svgs = document.querySelectorAll<SVGSVGElement>("[data-timing-svg]");
+	const svg1 = svgs[0]!;
+	const svg2 = svgs[1]!;
+
+	assert.equal(scaleBtn1.textContent, "Fit", "Turn 1 defaults to horizontal auto-fit");
+	assert.equal(scaleBtn2.textContent, "Fit", "Turn 2 defaults to horizontal auto-fit");
+	assert.equal(zoomOutBtn1.disabled, true, "zoom-out disabled at Fit");
+
+	const fitWidth = Number(svg1.getAttribute("width"));
+	assert.ok(fitWidth >= 240 && fitWidth <= 680, `expected auto-fitted SVG width, got ${fitWidth}`);
+	assert.equal(Number(svg2.getAttribute("width")), fitWidth);
+
+	// Verify TTFT split (`wait` + `stream`), `unknown` second call, nested call, subagent `@scout` lane, failed tool, band, and 7 dependency arrows.
+	const waitRect = svg1.querySelector<SVGRectElement>('rect[data-role="wait"]')!;
+	assert.ok(waitRect !== null);
+	assert.ok(svg1.querySelector('rect[data-role="stream"]') !== null);
+	assert.ok(svg1.querySelector('rect[data-role="unknown"]') !== null);
+	assert.ok(svg1.querySelector('rect[data-role="nested"]') !== null);
+	assert.ok(svg1.querySelector('rect[data-role="subagent"]') !== null);
+	assert.ok(svg1.querySelector('rect[data-role="fail"]') !== null);
+	assert.ok(document.querySelector('[data-timing-row="subagent"]')?.textContent?.includes("@scout"));
+	assert.equal(svg1.querySelectorAll("[data-timing-band]").length, 1);
+	assert.equal(svg1.querySelectorAll("[data-timing-dep]").length, 7);
+
+	// Verify per-chart zoom: zooming Turn 1 (`Fit` -> `1.5×` -> `2×`) widens ONLY Turn 1 while Turn 2 stays at `Fit`!
+	fireEvent.click(zoomInBtn1);
+	await waitFor(() => assert.equal(scaleBtn1.textContent, "1.5×"));
+	const width15 = Number(svg1.getAttribute("width"));
+	assert.ok(width15 > fitWidth, `expected Turn 1 1.5x width (${width15}) > fitWidth (${fitWidth})`);
+	assert.equal(scaleBtn2.textContent, "Fit", "Turn 2 zoom remains untouched");
+	assert.equal(Number(svg2.getAttribute("width")), fitWidth, "Turn 2 SVG width stays auto-fitted");
+
+	fireEvent.click(zoomInBtn1);
+	await waitFor(() => assert.equal(scaleBtn1.textContent, "2×"));
+	const width20 = Number(svg1.getAttribute("width"));
+	assert.ok(width20 > width15, `expected Turn 1 2x width (${width20}) > 1.5x width (${width15})`);
+	assert.equal(Number(svg2.getAttribute("width")), fitWidth);
+
+	fireEvent.click(scaleBtn1);
+	await waitFor(() => assert.equal(scaleBtn1.textContent, "Fit"));
+	assert.equal(Number(svg1.getAttribute("width")), fitWidth);
+
+	// Verify colours follow the active theme live via `--semantic-color-*` CSS variables.
+	document.documentElement.style.setProperty("--semantic-color-background-fill-data-viz-100", "rgb(18, 120, 220)");
+	const fillBefore = getComputedStyle(waitRect).fill;
+	document.documentElement.style.setProperty("--semantic-color-background-fill-data-viz-100", "rgb(220, 70, 40)");
+	const fillAfter = getComputedStyle(waitRect).fill;
+	assert.notEqual(fillAfter, fillBefore, "bar fill adapts immediately when theme semantic variables change");
+	document.documentElement.style.removeProperty("--semantic-color-background-fill-data-viz-100");
+
+	// Focus first model call row to verify rich tooltip renders TTFT & Streaming metrics.
+	const firstRow = document.querySelector<HTMLElement>('[data-timing-row="call"]')!;
+	firstRow.focus();
+	await waitFor(() => {
+		const tip = document.querySelector("[data-timing-tooltip]");
+		assert.ok(tip !== null);
+		assert.match(tip.textContent ?? "", /Time to first token/);
+		assert.match(tip.textContent ?? "", /Streaming/);
+	});
+
+	assert.deepEqual(activePage.errors, []);
 });
 
 it("formats contextual browser titles across sessions, focused panes, turn statuses, projects, and modals", () => {

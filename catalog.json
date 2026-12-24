@@ -7,20 +7,22 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.2.2",
-      "description": "Opt-in Pi Roam UX enhancements: resizable compose box, hiding the solo Invite chip, and live contextual browser titles.",
+      "version": "0.3.0",
+      "description": "Opt-in Pi Roam UX enhancements: session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
       "default": "off",
       "path": "plugins/powertoys",
       "facets": [
         "server",
+        "worker",
         "web"
       ],
       "requires": [
         "pi.chrome",
         "pi.coding",
         "pi.commands",
+        "pi.harness",
         "pi.preferences",
         "pi.sessions",
         "pi.transcript"
@@ -28,8 +30,11 @@
       "tags": [
         "composer",
         "powertoys",
+        "timing",
         "title",
-        "ux"
+        "trace",
+        "ux",
+        "waterfall"
       ],
       "compatibleVersions": "^1.10.0",
       "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/",
@@ -127,7 +132,7 @@
       "pluginName": "rcarmo.telemetry",
       "packageName": "@rcarmo/pi-roam-plugin-telemetry",
       "title": "Telemetry",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
       "icon": "steps",
       "iconSvg": "plugins/telemetry/icon.svg",

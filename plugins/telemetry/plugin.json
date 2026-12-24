@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.telemetry",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Telemetry",
 	"description": "Graphite and VictoriaMetrics token exporter with a 7-day token and prompt-cache charts pane across one or all compatible instances.",
 	"icon": "steps",
