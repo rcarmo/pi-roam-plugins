@@ -457,17 +457,23 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 	assert.deepEqual(page.errors, []);
 });
 
-it("renders consistent Obsidian-style frontmatter, heading line decorations, and sans-serif Preview mode", async () => {
+it("supports PiClaw-style Live Preview, YAML-highlighted frontmatter in Edit, and prettified bold-field frontmatter in View", async () => {
 	let status: ViewerStatus = { kind: "loading" };
 	const mdDoc = [
 		"---",
 		"title: Design Notes",
+		"date: 2026-12-24",
 		"tags: [typography, markdown]",
 		"---",
 		"",
 		"# Section Heading",
 		"",
 		"Paragraph with **strong** emphasis and `inline code`.",
+		"",
+		"- [ ] Ship live preview",
+		"",
+		"> [!note] Callout title",
+		"> Callout body.",
 	].join("\n");
 
 	page = await pageStandIns(
@@ -535,40 +541,51 @@ it("renders consistent Obsidian-style frontmatter, heading line decorations, and
 		/>,
 	);
 
-	// 1. In Edit mode: NO collapsible frontmatter viewer above CodeMirror; instead CodeMirror decorates
-	//    Obsidian-style frontmatter lines (`.cm-md-line-fm` + bold `.cm-fm-key`) and heading lines (`.cm-md-line-h1`)!
+	// 1. In Edit mode (Live Preview ON by default):
+	//    - Frontmatter is YAML syntax-highlighted (`.cm-md-fm-yaml-line` + `.cm-shiki-keyword`)
+	//    - Body renders PiClaw-style Live Preview decorations (`.cm-md-h1-line`, `.cm-md-strong`, `.cm-md-checkbox`, `.cm-md-callout`)
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
 		assert.equal(
-			document.querySelector("[data-editor-frontmatter]"),
-			null,
-			"no separate collapsible frontmatter bar in Edit mode",
+			document.querySelector("[data-editor-toggle-live]")?.getAttribute("aria-pressed"),
+			"true",
+			"Live Preview is enabled by default for Markdown",
 		);
 		assert.equal(document.documentElement.dataset.editorProseFont, "sans");
 		assert.equal(document.documentElement.dataset.editorLineWrap, "true");
-		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "14px");
+		assert.equal(document.documentElement.style.getPropertyValue("--editor-font-size"), "16px");
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
-		assert.ok(host.shadowRoot.querySelectorAll(".cm-md-line-fm").length >= 3, "decorates frontmatter lines");
-		assert.ok(host.shadowRoot.querySelectorAll(".cm-fm-key").length >= 2, "bolds frontmatter property keys");
-		assert.ok(host.shadowRoot.querySelector(".cm-md-line-h1") !== null, "applies heading line scale & padding");
+		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
+		assert.ok(cmContent !== null);
+		assert.equal(getComputedStyle(cmContent).userSelect, "text", "enables user-select: text so caret renders");
+		assert.ok(
+			host.shadowRoot.querySelectorAll(".cm-md-fm-yaml-line").length >= 4,
+			"YAML-highlights frontmatter lines",
+		);
+		assert.ok(host.shadowRoot.querySelectorAll(".cm-shiki-keyword").length >= 3, "colors YAML field keys");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-h1-line") !== null, "renders Live Preview H1 heading");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-strong") !== null, "renders Live Preview bold span");
+		assert.ok(host.shadowRoot.querySelector("[data-editor-md-checkbox]") !== null, "renders clickable task checkbox");
+		assert.ok(host.shadowRoot.querySelector(".cm-md-callout") !== null, "renders Obsidian/GitHub callout");
 	});
 
-	// 2. Click `Preview` toggle -> renders Obsidian-style horizontal-line frontmatter + sans-serif Markdown prose!
+	// 2. Click `View` toggle -> renders prettified Obsidian-style frontmatter with bold field names + Markdown prose!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
 	await waitFor(() => {
 		const preview = document.querySelector("[data-editor-markdown-preview]");
-		assert.ok(preview !== null, "renders Markdown preview surface");
+		assert.ok(preview !== null, "renders Markdown View surface");
 		assert.equal(preview.getAttribute("data-editor-prose"), "sans");
 
 		const fm = preview.querySelector("[data-editor-frontmatter]");
-		assert.ok(fm !== null, "renders Obsidian-style frontmatter properties in Preview");
-		assert.equal(fm.querySelectorAll('[role="separator"], hr').length, 2, "renders top and bottom Elanor lines");
+		assert.ok(fm !== null, "renders prettified frontmatter in View");
+		const keys = [...fm.querySelectorAll("[data-editor-frontmatter-key]")].map((el) => el.textContent);
+		assert.deepEqual(keys, ["title", "date", "tags"], "renders bold field headers in View");
 		assert.match(fm.textContent ?? "", /Design Notes/);
 		assert.match(fm.textContent ?? "", /typography/);
 		assert.match(preview.textContent ?? "", /Section Heading/);
-		assert.equal(preview.textContent?.includes("tags: [typography"), false, "strips raw YAML from prose preview");
+		assert.equal(preview.textContent?.includes("tags: [typography"), false, "strips raw YAML from prose view");
 	});
 
 	assert.deepEqual(page.errors, []);

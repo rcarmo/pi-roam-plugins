@@ -213,3 +213,155 @@ export function parseMarkdownFrontmatter(markdown: string): ParsedFrontmatter | 
 		endLine: closeIdx + 1,
 	};
 }
+
+export type FrontmatterTokenRole = "punctuation" | "keyword" | "string" | "number" | "type" | "comment";
+
+export interface FrontmatterTokenSpan {
+	/** 1-based line number in the document. */
+	readonly line: number;
+	/** 0-based start character offset within that line. */
+	readonly startCol: number;
+	/** 0-based end character offset within that line (`> startCol`). */
+	readonly endCol: number;
+	readonly role: FrontmatterTokenRole;
+}
+
+const BOOL_OR_NULL_RE = /^(?:true|false|null|~|yes|no)$/i;
+const NUM_OR_DATE_RE =
+	/^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|\d{4}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)$/i;
+
+function classifyScalarRole(raw: string): FrontmatterTokenRole {
+	const trimmed = raw.trim();
+	if (!trimmed) return "string";
+	if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+		return "string";
+	}
+	if (BOOL_OR_NULL_RE.test(trimmed)) return "type";
+	if (NUM_OR_DATE_RE.test(trimmed)) return "number";
+	return "string";
+}
+
+function pushValueTokens(spans: FrontmatterTokenSpan[], lineNum: number, lineText: string, valStartCol: number): void {
+	const rawSlice = lineText.slice(valStartCol);
+	const leadWs = rawSlice.length - rawSlice.trimStart().length;
+	const col = valStartCol + leadWs;
+	if (col >= lineText.length) return;
+
+	// Split off unquoted trailing `# comment`
+	let valEnd = lineText.length;
+	const firstChar = lineText[col];
+	if (firstChar !== '"' && firstChar !== "'") {
+		const hashMatch = /\s+#/.exec(lineText.slice(col));
+		if (hashMatch) {
+			const commentCol = col + hashMatch.index + hashMatch[0].length - 1;
+			spans.push({ line: lineNum, startCol: commentCol, endCol: lineText.length, role: "comment" });
+			valEnd = col + hashMatch.index;
+		}
+	}
+
+	const valStr = lineText.slice(col, valEnd);
+	const trimmed = valStr.trim();
+	if (!trimmed) return;
+
+	// Inline bracket array `[a, 42, true, "str"]`
+	if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+		const openIdx = lineText.indexOf("[", col);
+		const closeIdx = lineText.lastIndexOf("]", valEnd - 1);
+		if (openIdx >= col && closeIdx > openIdx) {
+			spans.push({ line: lineNum, startCol: openIdx, endCol: openIdx + 1, role: "punctuation" });
+			let cursor = openIdx + 1;
+			while (cursor < closeIdx) {
+				const commaIdx = lineText.indexOf(",", cursor);
+				const segEnd = commaIdx >= 0 && commaIdx < closeIdx ? commaIdx : closeIdx;
+				const itemRaw = lineText.slice(cursor, segEnd);
+				const itemLead = itemRaw.length - itemRaw.trimStart().length;
+				const itemTrail = itemRaw.length - itemRaw.trimEnd().length;
+				const itemStart = cursor + itemLead;
+				const itemStop = segEnd - itemTrail;
+				if (itemStop > itemStart) {
+					spans.push({
+						line: lineNum,
+						startCol: itemStart,
+						endCol: itemStop,
+						role: classifyScalarRole(lineText.slice(itemStart, itemStop)),
+					});
+				}
+				if (segEnd < closeIdx && lineText[segEnd] === ",") {
+					spans.push({ line: lineNum, startCol: segEnd, endCol: segEnd + 1, role: "punctuation" });
+				}
+				cursor = segEnd + 1;
+			}
+			spans.push({ line: lineNum, startCol: closeIdx, endCol: closeIdx + 1, role: "punctuation" });
+			return;
+		}
+	}
+
+	const endTrim = valEnd - (valStr.length - valStr.trimEnd().length);
+	if (endTrim > col) {
+		spans.push({
+			line: lineNum,
+			startCol: col,
+			endCol: endTrim,
+			role: classifyScalarRole(lineText.slice(col, endTrim)),
+		});
+	}
+}
+
+/**
+ * Tokenizes leading YAML (`---`) or TOML (`+++`) frontmatter into line/column syntax spans
+ * shared by both CodeMirror Edit view and `pi.files` Source view (`CSS.highlights`).
+ */
+export function tokenizeFrontmatterSpans(
+	markdown: string,
+): { readonly endLine: number; readonly spans: readonly FrontmatterTokenSpan[] } | null {
+	const parsed = parseMarkdownFrontmatter(markdown);
+	if (!parsed) return null;
+
+	const lines = markdown.split(/\r?\n/, parsed.endLine);
+	const spans: FrontmatterTokenSpan[] = [];
+
+	for (let idx = 0; idx < lines.length; idx += 1) {
+		const lineNum = idx + 1;
+		const text = lines[idx]!;
+		if (text.length === 0) continue;
+
+		if (lineNum === 1 || lineNum === parsed.endLine) {
+			spans.push({ line: lineNum, startCol: 0, endCol: text.length, role: "punctuation" });
+			continue;
+		}
+
+		const firstNonWs = text.search(/\S/);
+		if (firstNonWs < 0) continue;
+		if (text[firstNonWs] === "#") {
+			spans.push({ line: lineNum, startCol: firstNonWs, endCol: text.length, role: "comment" });
+			continue;
+		}
+
+		const kvMatch = text.match(/^(\s*)([A-Za-z0-9_.-]+)(\s*[:=])(.*)$/);
+		if (kvMatch) {
+			const keyStart = kvMatch[1]!.length;
+			const keyEnd = keyStart + kvMatch[2]!.length;
+			const sepEnd = keyEnd + kvMatch[3]!.length;
+			spans.push({ line: lineNum, startCol: keyStart, endCol: keyEnd, role: "keyword" });
+			spans.push({ line: lineNum, startCol: keyEnd, endCol: sepEnd, role: "punctuation" });
+			if (sepEnd < text.length) {
+				pushValueTokens(spans, lineNum, text, sepEnd);
+			}
+			continue;
+		}
+
+		const bulletMatch = text.match(/^(\s*-\s*)(.*)$/);
+		if (bulletMatch) {
+			const dashIdx = text.indexOf("-");
+			if (dashIdx >= 0) {
+				spans.push({ line: lineNum, startCol: dashIdx, endCol: dashIdx + 1, role: "punctuation" });
+			}
+			const valCol = bulletMatch[1]!.length;
+			if (valCol < text.length) {
+				pushValueTokens(spans, lineNum, text, valCol);
+			}
+		}
+	}
+
+	return { endLine: parsed.endLine, spans };
+}
