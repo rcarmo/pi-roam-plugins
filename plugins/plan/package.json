@@ -13,6 +13,14 @@
 	"engines": {
 		"node": ">=26.15.1"
 	},
+	"dependencies": {
+		"@codemirror/commands": "^6.11.2",
+		"@codemirror/lang-markdown": "^6.5.3",
+		"@codemirror/language": "^6.13.1",
+		"@codemirror/state": "^6.7.6",
+		"@codemirror/view": "^6.44.5",
+		"@lezer/highlight": "^1.2.5"
+	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"
 	},

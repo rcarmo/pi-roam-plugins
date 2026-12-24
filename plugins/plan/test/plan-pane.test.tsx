@@ -52,6 +52,21 @@ function PreferencesRoot() {
 	);
 }
 
+async function openPlanSource() {
+	// jsdom does not implement CodeMirror's Safari shadow-selection fallback.
+	document.execCommand ??= () => false;
+	await page!.user.click(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")!);
+	return waitFor(() => {
+		const shadow = document.querySelector<HTMLElement>("[data-plan-source]")?.shadowRoot;
+		const content = shadow?.querySelector<HTMLElement>(".cm-content");
+		const view = content ? EditorView.findFromDOM(content) : null;
+		assert.ok(shadow && content && view, "mounts the CodeMirror source editor");
+		assert.equal(content.getAttribute("aria-label"), "Plan Markdown");
+		assert.ok(shadow.activeElement === content, "focuses source when Edit opens");
+		return { shadow, content, view };
+	});
+}
+
 let page: PageStandIns | undefined;
 
 beforeEach(() => {
@@ -65,16 +80,22 @@ afterEach(async () => {
 	}
 });
 
-it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preservation on conflict, and Submit to model", async () => {
+it("highlights Plan Markdown source and preserves editing, conflict, save, and send behaviour", async () => {
 	let currentPlan: StructuredSessionPlan = structuredPlanDetails({
 		session: testSession,
 		adopted: true,
 		markdown: [
+			"# Release rollout",
+			"",
 			"> Coordinate release rollout",
 			"",
-			"- [x] Audit contracts",
+			"- [x] Audit `contracts`",
 			"- [-] Build worker tools",
-			"- [ ] Ship Chromium tests",
+			"- [ ] Ship [Chromium tests](https://example.test/) with `release`",
+			"",
+			"~~Old scope~~",
+			"",
+			"<!-- a source comment -->",
 		].join("\n"),
 		updatedAt: "2026-12-23T12:00:00.000Z",
 		revision: 1,
@@ -175,30 +196,53 @@ it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preserva
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")?.disabled, false);
 	});
 
-	// 3. Enter Edit mode, type a local draft in Pi Roam's CodeMirror 6 TextEditor, simulate a background model update (`revision` bump), and verify local draft is preserved!
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")!);
-	const cmContent = await waitFor(() => {
-		const host = document.querySelector<HTMLElement>("[data-text-editor]");
-		assert.ok(host !== null && host.shadowRoot !== null, "mounts Pi Roam TextEditor shadow root");
-		const content = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
-		assert.ok(content !== null, "mounts CodeMirror 6 .cm-content");
-		return content;
-	});
+	// Editor is not loaded: Plan's source still gets the same semantic Markdown styling.
+	const { shadow, content: cmContent, view: cmView } = await openPlanSource();
+	assert.equal(cmView.state.doc.toString(), currentPlan.markdown);
+	assert.equal(cmContent.classList.contains("cm-lineWrapping"), true);
+	const styleRules = cmView.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
+	for (const [text, property, value] of [
+		["Release rollout", "font-size", "1.5em"],
+		[">", "color", "var(--semantic-color-text-code-punctuation)"],
+		["contracts", "color", "var(--semantic-color-text-code-string)"],
+		["release", "color", "var(--semantic-color-text-code-string)"],
+		["Chromium tests", "color", "var(--semantic-color-text-link)"],
+		["https://example.test/", "color", "var(--semantic-color-text-link)"],
+		["Old scope", "text-decoration", "line-through"],
+		["a source comment", "color", "var(--semantic-color-text-code-comment)"],
+	] as const) {
+		const spans = [...cmContent.querySelectorAll("span")].filter((span) => span.textContent?.includes(text));
+		assert.ok(
+			spans.some((span) => {
+				const lastRule = styleRules.findLast((rule) => {
+					const [selector, declarations] = rule.split(" {");
+					return (
+						selector?.startsWith(".") &&
+						span.classList.contains(selector.slice(1)) &&
+						declarations?.split("; ").some((declaration) => declaration.startsWith(`${property}:`))
+					);
+				});
+				return lastRule?.includes(`${property}: ${value};`);
+			}),
+			`styles ${text} with ${property}: ${value}`,
+		);
+	}
 
-	// Dispatch an edit directly through CodeMirror's EditorView (jsdom lacks ShadowRoot.getSelection/execCommand).
-	const cmView = EditorView.findFromDOM(cmContent);
-	assert.ok(cmView !== null, "resolves CodeMirror 6 EditorView via EditorView.findFromDOM");
+	// jsdom cannot simulate contenteditable insertion; use a CodeMirror transaction and real keyboard events.
+	const localDraft = "- [x] Local preserved draft\n- [-] Keep local edits\n- [ ] Finish";
 	cmView.dispatch({
-		changes: {
-			from: 0,
-			to: cmView.state.doc.length,
-			insert: "- [x] Local preserved draft\n- [-] Keep local edits",
-		},
+		changes: { from: 0, to: cmView.state.doc.length, insert: localDraft },
+		selection: { anchor: localDraft.length },
 	});
-
-	await waitFor(() => {
-		assert.match(cmContent.textContent ?? "", /Local preserved draft/);
-	});
+	assert.deepEqual(
+		[...cmContent.querySelectorAll(".cm-line")].map((line) => line.textContent),
+		localDraft.split("\n"),
+	);
+	fireEvent.keyDown(cmContent, { key: "Enter", composed: true });
+	assert.equal(cmView.state.doc.toString(), `${localDraft}\n- [ ] `, "Enter continues a pending checklist item");
+	fireEvent.keyDown(cmContent, { key: "z", ctrlKey: true, composed: true });
+	assert.equal(cmView.state.doc.toString(), localDraft, "undo restores the source");
+	cmView.dispatch({ selection: { anchor: 18 } });
 
 	pushPlanUpdate?.(
 		structuredPlanDetails({
@@ -212,26 +256,35 @@ it("renders progress meter, 3-state SVG glyphs, 1-click toggling, draft preserva
 
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-conflict]") !== null, "renders conflict alert banner");
-		assert.equal(
-			cmView.state.doc.toString(),
-			"- [x] Local preserved draft\n- [-] Keep local edits",
-			"retains local CodeMirror 6 draft without clobbering on remote conflict",
-		);
+		assert.equal(cmView.state.doc.toString(), localDraft, "retains the local draft on remote conflict");
+		assert.equal(cmView.state.selection.main.head, 18, "conflict does not move the caret");
+		assert.ok(shadow.activeElement === cmContent, "conflict does not move focus");
 	});
 
 	// Click `Overwrite remote` to intentionally commit the preserved local draft!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-overwrite] button")!);
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-text-editor]") === null);
-		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/2 · 50%");
+		assert.ok(document.querySelector("[data-plan-source]") === null);
+		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/3 · 33%");
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")?.disabled, false);
 	});
 
-	// 4. Click `Send` and verify `buildPlanSubmissionPrompt` is submitted cleanly.
+	// Both save shortcuts work from inside the shadow root and persist literal Markdown.
+	let savedMarkdown = localDraft;
+	for (const key of ["s", "Enter"]) {
+		const { content, view } = await openPlanSource();
+		const suffix = `\n\n<!-- Saved with Ctrl+${key} -->`;
+		view.dispatch({ changes: { from: view.state.doc.length, insert: suffix } });
+		savedMarkdown += suffix;
+		assert.equal(fireEvent.keyDown(content, { key, ctrlKey: true, composed: true }), false);
+		await waitFor(() => {
+			assert.ok(document.querySelector("[data-plan-source]") === null, "save closes the source editor");
+			assert.equal(currentPlan.markdown, savedMarkdown);
+		});
+	}
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")!);
 	await waitFor(() => {
-		assert.equal(submittedPrompts.length, 1);
-		assert.match(submittedPrompts[0]!, /Local preserved draft/);
+		assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(savedMarkdown)]);
 	});
 
 	assert.deepEqual(page.errors, []);

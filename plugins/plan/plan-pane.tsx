@@ -1,22 +1,12 @@
 // Session Plan checklist side-pane (`~side/rcarmo.plan.pane`) for `rcarmo.plan`.
-// Uses Pi Roam's built-in CodeMirror 6 `TextEditor` (`language="markdown"`) for full-pane Markdown editing
-// and adheres to Elanor's `markdown-documents` / `vcs` side-pane bar and button hierarchy.
+// Uses a local Markdown draft and adheres to Elanor's side-pane bar and button hierarchy.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import {
-	type Access,
-	type CollabText,
-	ErrorLine,
-	NotAvailable,
-	RowNote,
-	TextEditor,
-	useHeld,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { type Access, ErrorLine, NotAvailable, RowNote, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	type PlanItemStatus,
 	type PlanMutationResult,
@@ -27,75 +17,11 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./plan.module.css";
+import { PlanSource } from "./plan-source.tsx";
 
 const PLAN_STATE_READ = ["plan"] as const;
 
 type PlanStatusKind = "info" | "ok" | "warning" | "error";
-
-interface CodeMirrorChangeSetLike {
-	iterChanges(
-		f: (fromA: number, toA: number, fromB: number, toB: number, inserted: { toString(): string }) => void,
-	): void;
-}
-
-interface EditorSessionListener {
-	changes(changes: unknown): void;
-	cursors(): void;
-	refused(error: unknown): void;
-}
-
-/**
- * Lightweight local `TextSession` adapter driving Pi Roam's native CodeMirror 6 `<TextEditor language="markdown">`
- * while keeping uncommitted draft state local for optimistic revision conflict protection.
- */
-class DraftTextSession {
-	#doc: string;
-	readonly #onDocChange: (next: string) => void;
-	#listener: EditorSessionListener | undefined;
-
-	constructor(initial: string, onDocChange: (next: string) => void) {
-		this.#doc = initial;
-		this.#onDocChange = onDocChange;
-	}
-
-	get text(): string {
-		return this.#doc;
-	}
-
-	get pending(): boolean {
-		return false;
-	}
-
-	cursors(): never[] {
-		return [];
-	}
-
-	listen(listener: EditorSessionListener | undefined): void {
-		this.#listener = listener;
-	}
-
-	select(_anchor: number, _head: number): void {}
-
-	edit(changes: CodeMirrorChangeSetLike): undefined {
-		let next = "";
-		let cursor = 0;
-		changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-			next += this.#doc.slice(cursor, fromA) + inserted.toString();
-			cursor = toA;
-		});
-		next += this.#doc.slice(cursor);
-		this.#doc = next;
-		this.#onDocChange(next);
-		return undefined;
-	}
-
-	reportRefusal(error: unknown): void {
-		this.#listener?.refused(error);
-	}
-
-	async flush(): Promise<void> {}
-	async close(): Promise<void> {}
-}
 
 export function PlanStatusGlyph({ status }: { readonly status: PlanItemStatus }) {
 	if (status === "completed") {
@@ -186,7 +112,6 @@ export function PlanChecklistView({
 
 	const [draft, setDraft] = useState<string | null>(null);
 	const [draftBaseRevision, setDraftBaseRevision] = useState<number>(livePlan.revision);
-	const [editorSession, setEditorSession] = useState<DraftTextSession | null>(null);
 	const [conflictRemote, setConflictRemote] = useState<StructuredSessionPlan | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [confirmingReset, setConfirmingReset] = useState(false);
@@ -195,7 +120,7 @@ export function PlanChecklistView({
 		kind: "info",
 	}));
 
-	const editing = draft !== null && editorSession !== null;
+	const editing = draft !== null;
 	const prevRevisionRef = useRef(livePlan.revision);
 
 	// Preserve local CodeMirror draft on remote concurrent updates without overwriting user typing.
@@ -218,15 +143,6 @@ export function PlanChecklistView({
 	const parsed = useMemo(() => parsePlanMarkdown(activeMarkdown), [activeMarkdown]);
 	const summary = useMemo(() => summarisePlan(parsed.plan), [parsed.plan]);
 
-	const openText = useMemo<Extract<CollabText, { readonly kind: "open" }> | null>(() => {
-		if (!editorSession) return null;
-		return {
-			kind: "open",
-			session: editorSession as unknown as Extract<CollabText, { readonly kind: "open" }>["session"],
-			writable: canWrite && !busy,
-		};
-	}, [busy, canWrite, editorSession]);
-
 	const applyMutationOutcome = useCallback(
 		(result: PlanMutationResult, okText: string): StructuredSessionPlan | null => {
 			if (!result.ok) {
@@ -236,7 +152,6 @@ export function PlanChecklistView({
 			}
 			prevRevisionRef.current = result.plan.revision;
 			setConflictRemote(null);
-			setEditorSession(null);
 			setDraft(null);
 			setConfirmingReset(false);
 			setStatus({ text: okText, kind: "ok" });
@@ -246,50 +161,36 @@ export function PlanChecklistView({
 	);
 
 	const startEditing = useCallback(() => {
-		const initial = livePlan.markdown;
-		const session = new DraftTextSession(initial, (next) => setDraft(next));
-		setEditorSession(session);
-		setDraft(initial);
+		setDraft(livePlan.markdown);
 		setDraftBaseRevision(livePlan.revision);
 		setConflictRemote(null);
 		setConfirmingReset(false);
 	}, [livePlan.markdown, livePlan.revision]);
 
 	const cancelEditing = useCallback(() => {
-		setEditorSession(null);
 		setDraft(null);
 		setConflictRemote(null);
 		setStatus({ text: t("statusDiscarded"), kind: "info" });
 	}, [t]);
 
 	const saveDraft = useCallback(
-		async (forceOverwrite = false): Promise<StructuredSessionPlan | null> => {
-			if (!writer || draft === null) return null;
+		async (forceOverwrite = false, markdown = draft): Promise<StructuredSessionPlan | null> => {
+			if (!writer || busy || markdown === null) return null;
 			setBusy(true);
 			try {
 				const expectedRevision = forceOverwrite
 					? (conflictRemote?.revision ?? livePlan.revision)
 					: draftBaseRevision;
-				const res = await writer.write({ markdown: draft, expectedRevision }, BACKGROUND_CONTEXT);
+				const res = await writer.write({ markdown, expectedRevision }, BACKGROUND_CONTEXT);
 				return applyMutationOutcome(res, t("statusSaved"));
 			} catch (err) {
-				editorSession?.reportRefusal(err);
 				setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
 				return null;
 			} finally {
 				setBusy(false);
 			}
 		},
-		[
-			applyMutationOutcome,
-			conflictRemote?.revision,
-			draft,
-			draftBaseRevision,
-			editorSession,
-			livePlan.revision,
-			t,
-			writer,
-		],
+		[applyMutationOutcome, busy, conflictRemote?.revision, draft, draftBaseRevision, livePlan.revision, t, writer],
 	);
 
 	const handleToggleItem = useCallback(
@@ -353,16 +254,6 @@ export function PlanChecklistView({
 		}
 	}, [applyMutationOutcome, busy, conversation, draft, draftBaseRevision, editing, livePlan.markdown, t, writer]);
 
-	const handleEditorKeyDown = useCallback(
-		(e: KeyboardEvent<HTMLDivElement>) => {
-			if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "s" || e.key === "Enter")) {
-				e.preventDefault();
-				void saveDraft(false);
-			}
-		},
-		[saveDraft],
-	);
-
 	const statusLabelFor = (s: PlanItemStatus): string =>
 		s === "completed" ? t("statusCompleted") : s === "in_progress" ? t("statusInProgress") : t("statusPending");
 
@@ -381,7 +272,6 @@ export function PlanChecklistView({
 			className={styles.view}
 			data-plan-editing={editing ? "" : undefined}
 			data-plan-pane="ready"
-			onKeyDown={editing ? handleEditorKeyDown : undefined}
 		>
 			<header className={styles.bar}>
 				<div className={styles.metaCluster}>
@@ -484,8 +374,15 @@ export function PlanChecklistView({
 				</div>
 			) : null}
 
-			{editing && openText !== null ? (
-				<TextEditor className={styles.source} label={t("markdownLabel")} language="markdown" text={openText} />
+			{editing ? (
+				<PlanSource
+					className={styles.source}
+					initialMarkdown={draft}
+					label={t("markdownLabel")}
+					onChange={setDraft}
+					onSave={(markdown) => void saveDraft(false, markdown)}
+					writable={canWrite && !busy}
+				/>
 			) : (
 				<div className={styles.scrollBody}>
 					{!canWrite ? (
