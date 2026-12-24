@@ -835,17 +835,56 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 
 // ── 3. PPTX Presentation Viewer (`pptxviewjs` + `jszip`) ─────────────────────
 
+const PPTX_EMU_PER_PX = 9525;
+const DEFAULT_PPTX_WIDTH_PX = 1280;
+const DEFAULT_PPTX_HEIGHT_PX = 720;
+
+export function computeFittedSlideSize(
+	stageWidth: number,
+	stageHeight: number,
+	slideWidth: number,
+	slideHeight: number,
+	zoom: number,
+): { readonly width: number; readonly height: number } {
+	const safeSlideW = Math.max(1, slideWidth);
+	const safeSlideH = Math.max(1, slideHeight);
+	const availW = Math.max(120, stageWidth - 32);
+	const availH = Math.max(90, stageHeight - 32);
+	const baseFit = Math.min(availW / safeSlideW, availH / safeSlideH);
+	const effectiveScale = Math.max(0.1, Math.min(4, baseFit * zoom));
+	const width = Math.max(1, Math.round(safeSlideW * effectiveScale));
+	const height = Math.max(1, Math.round((width * safeSlideH) / safeSlideW));
+	return { width, height };
+}
+
 interface LoadedPptxData extends PackageMetaSummary {
 	readonly bytes: Uint8Array;
 	readonly slideTexts: readonly string[];
+	readonly slideWidthPx: number;
+	readonly slideHeightPx: number;
 }
 
 async function loadPptxFile(file: ViewedFile, ctx: Context): Promise<LoadedPptxData> {
 	const bytes = await fetchViewedBytes(file, ctx);
 	const summary = await readZipMetaSummary(bytes);
 	const slideTexts: string[] = [];
+	let slideWidthPx = DEFAULT_PPTX_WIDTH_PX;
+	let slideHeightPx = DEFAULT_PPTX_HEIGHT_PX;
 	try {
 		const zip = await JSZip.loadAsync(bytes);
+		const presEntry = zip.file("ppt/presentation.xml");
+		if (presEntry) {
+			const presXml = await presEntry.async("string");
+			const sldSzTag = presXml.match(/<(?:[a-zA-Z0-9_-]+:)?sldSz\b[^>]*>/)?.[0];
+			if (sldSzTag) {
+				const cx = Number.parseInt(sldSzTag.match(/\bcx="(\d+)"/)?.[1] ?? "0", 10);
+				const cy = Number.parseInt(sldSzTag.match(/\bcy="(\d+)"/)?.[1] ?? "0", 10);
+				if (cx > 0 && cy > 0) {
+					slideWidthPx = Math.max(160, Math.round(cx / PPTX_EMU_PER_PX));
+					slideHeightPx = Math.max(120, Math.round(cy / PPTX_EMU_PER_PX));
+				}
+			}
+		}
 		const slidePaths = Object.keys(zip.files)
 			.filter((p) => /^ppt\/slides\/slide\d+\.xml$/.test(p))
 			.sort((a, b) => {
@@ -875,7 +914,7 @@ async function loadPptxFile(file: ViewedFile, ctx: Context): Promise<LoadedPptxD
 	} catch {
 		// Fall back to PPTXViewer slide count.
 	}
-	return { bytes, summary, slideTexts };
+	return { bytes, summary, slideTexts, slideWidthPx, slideHeightPx };
 }
 
 function supportsBrowserCanvas2d(): boolean {
@@ -918,23 +957,42 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 
 	const totalSlides = Math.max(viewerSlideCount, loaded?.slideTexts.length ?? 0);
 	const clampedSlideIndex = totalSlides > 0 ? Math.max(0, Math.min(slideIndex, totalSlides - 1)) : 0;
+	const intrinsicSlideW = loaded?.slideWidthPx ?? DEFAULT_PPTX_WIDTH_PX;
+	const intrinsicSlideH = loaded?.slideHeightPx ?? DEFAULT_PPTX_HEIGHT_PX;
 
-	const syncCanvasScale = useCallback((currentZoom: number) => {
-		const canvas = canvasRef.current;
-		const stage = stageRef.current;
-		if (!canvas || !stage) return;
-		const naturalW = canvas.width || 960;
-		const naturalH = canvas.height || 540;
-		const availW = Math.max(280, stage.clientWidth - 32);
-		const availH = Math.max(180, stage.clientHeight - 32);
-		const baseFit = Math.min(availW / naturalW, availH / naturalH);
-		const effective = Math.max(0.2, Math.min(4, baseFit * currentZoom));
-		canvas.style.width = `${Math.round(naturalW * effective)}px`;
-		canvas.style.height = `${Math.round(naturalH * effective)}px`;
-	}, []);
+	const syncCanvasScale = useCallback(
+		(currentZoom: number): { readonly width: number; readonly height: number } | undefined => {
+			const canvas = canvasRef.current;
+			const stage = stageRef.current;
+			if (!canvas || !stage) return undefined;
+			const stageW = stage.clientWidth || intrinsicSlideW;
+			const stageH = stage.clientHeight || intrinsicSlideH;
+			const fitted = computeFittedSlideSize(stageW, stageH, intrinsicSlideW, intrinsicSlideH, currentZoom);
+			canvas.style.aspectRatio = `${intrinsicSlideW} / ${intrinsicSlideH}`;
+			canvas.style.width = `${fitted.width}px`;
+			canvas.style.height = `${fitted.height}px`;
+			return fitted;
+		},
+		[intrinsicSlideW, intrinsicSlideH],
+	);
 
 	const zoomRef = useRef(zoom);
 	zoomRef.current = zoom;
+	const renderQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+	const scheduleSlideRedraw = useCallback(() => {
+		const viewer = viewerRef.current;
+		const canvas = canvasRef.current;
+		if (!viewer || !canvas || viewer.getSlideCount() === 0) return;
+		syncCanvasScale(zoomRef.current);
+		renderQueueRef.current = renderQueueRef.current
+			.then(async () => {
+				if (viewerRef.current !== viewer) return;
+				syncCanvasScale(zoomRef.current);
+				await viewer.render(canvas, { quality: "high" });
+			})
+			.catch(() => {});
+	}, [syncCanvasScale]);
 
 	useEffect(() => {
 		if (!loaded || !canRenderCanvas) return;
@@ -942,6 +1000,9 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 		if (!canvas) return;
 
 		let cancelled = false;
+		// Pre-size the canvas CSS box to the presentation's exact intrinsic aspect ratio BEFORE first render
+		// so PptxViewJS never initializes against the default 300×150 (2:1) HTML canvas box.
+		syncCanvasScale(zoomRef.current);
 		const viewer = new PPTXViewer({ canvas, enableThumbnails: false });
 		viewerRef.current = viewer;
 
@@ -950,6 +1011,7 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 			.then(async () => {
 				if (cancelled) return;
 				setSlideState((prev) => ({ ...prev, count: viewer.getSlideCount() }));
+				syncCanvasScale(zoomRef.current);
 				await viewer.render(canvas, { quality: "high" });
 				syncCanvasScale(zoomRef.current);
 			})
@@ -973,15 +1035,42 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 		const canvas = canvasRef.current;
 		if (!viewer || !canvas || viewer.getSlideCount() === 0) return;
 		if (viewer.getCurrentSlideIndex() === clampedSlideIndex) return;
-		void viewer
-			.goToSlide(clampedSlideIndex, canvas)
-			.then(() => viewer.render(canvas, { quality: "high" }))
-			.then(() => syncCanvasScale(zoomRef.current));
+		syncCanvasScale(zoomRef.current);
+		renderQueueRef.current = renderQueueRef.current
+			.then(async () => {
+				if (viewerRef.current !== viewer) return;
+				await viewer.goToSlide(clampedSlideIndex, canvas);
+				syncCanvasScale(zoomRef.current);
+				await viewer.render(canvas, { quality: "high" });
+			})
+			.catch(() => {});
 	}, [clampedSlideIndex, syncCanvasScale]);
 
 	useLayoutEffect(() => {
 		syncCanvasScale(zoom);
-	}, [zoom, syncCanvasScale]);
+		const timer = setTimeout(() => {
+			scheduleSlideRedraw();
+		}, 90);
+		return () => clearTimeout(timer);
+	}, [zoom, syncCanvasScale, scheduleSlideRedraw]);
+
+	useEffect(() => {
+		const stage = stageRef.current;
+		if (!stage || typeof ResizeObserver === "undefined") return;
+		let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+		const observer = new ResizeObserver(() => {
+			syncCanvasScale(zoomRef.current);
+			if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+			debounceTimer = setTimeout(() => {
+				scheduleSlideRedraw();
+			}, 120);
+		});
+		observer.observe(stage);
+		return () => {
+			observer.disconnect();
+			if (debounceTimer !== undefined) clearTimeout(debounceTimer);
+		};
+	}, [syncCanvasScale, scheduleSlideRedraw]);
 
 	const matchingSlides = useMemo(() => {
 		const q = searchQuery.trim().toLowerCase();

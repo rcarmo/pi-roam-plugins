@@ -145,8 +145,6 @@ export const EDITOR_FILE_EXTENSIONS: readonly string[] = [
 	"mdx",
 	"txt",
 	"log",
-	"csv",
-	"tsv",
 	"diff",
 	"patch",
 ];

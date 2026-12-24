@@ -20,6 +20,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 import { encodeOfficeShowSpot } from "../contract.ts";
 import { officePaneRoute } from "../contract.web.ts";
 import { generateDocxBytes } from "../office-codec.ts";
+import { computeFittedSlideSize } from "../office-viewers.tsx";
 import officeWeb, {
 	OfficeDocumentViewer,
 	OfficeGridViewer,
@@ -100,6 +101,22 @@ afterEach(async () => {
 		await page.close(context);
 		page = undefined;
 	}
+});
+
+it("preserves exact PPTX slide aspect ratios across extreme horizontal compression and stretch", () => {
+	// 16:9 widescreen slide (1280×720) inside narrow compressed pane (300×900)
+	const narrow = computeFittedSlideSize(300, 900, 1280, 720, 1);
+	assert.equal(narrow.width, 268);
+	assert.equal(narrow.height, Math.round((268 * 720) / 1280));
+
+	// 16:9 widescreen slide inside ultra-wide stretched pane (1800×420)
+	const wide = computeFittedSlideSize(1800, 420, 1280, 720, 1);
+	assert.ok(Math.abs(wide.width / wide.height - 16 / 9) < 0.01);
+	assert.ok(wide.height <= 420 - 32);
+
+	// 4:3 classic deck (960×720) zoomed to 150%
+	const classicZoomed = computeFittedSlideSize(800, 600, 960, 720, 1.5);
+	assert.ok(Math.abs(classicZoomed.width / classicZoomed.height - 4 / 3) < 0.01);
 });
 
 it("registers all four FileViewers and renders sortable/filterable CSV/TSV grids with line marks", async () => {
