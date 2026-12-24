@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-24
+
+- Added `rcarmo__subscriptions__status` and `rcarmo__subscriptions__pane__open` in Code Mode so agents can inspect redacted provider subscription windows/balances and open the Subscriptions pane.
+
 ## [0.1.2] - 2026-12-23
 
 - Simplified plugin description and settings copy to focus directly on Pi Roam provider subscriptions and credit meters.

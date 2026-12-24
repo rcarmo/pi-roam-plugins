@@ -1,7 +1,7 @@
 // Server facet for `rcarmo.telemetry`: serves the owner-only `TelemetryAdmin` configuration/status
 // contract and contributes the Graphite / VictoriaMetrics remote exporter into `rcarmo.usage.exporters`.
 
-import { contribute, defineFacet, plugin, type TableItem } from "@earendil-works/pi-roam/v1";
+import { allow, constant, contribute, defineFacet, deny, plugin, type TableItem } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { UsageExporter } from "../usage/contract.server.ts";
 import {
@@ -11,6 +11,7 @@ import {
 	DEFAULT_QUERY_PORT,
 	TelemetryAdmin,
 	type TelemetryStatus,
+	TelemetryWorkerReader,
 	WEEKLY_WINDOW_DAYS,
 } from "./contract.ts";
 import { telemetryPlugin } from "./plugin.ts";
@@ -201,5 +202,18 @@ export default defineFacet((host) => {
 			};
 		},
 		{ admit: admitOwner },
+	);
+
+	host.serve(
+		TelemetryWorkerReader,
+		() => ({
+			status: async () => (activeService ? activeService.status() : statusCell.current),
+		}),
+		{
+			admit: (_params, principal) =>
+				principal?.kind === "worker" || principal?.kind === "server"
+					? constant(allow({}))
+					: constant(deny("rcarmo.telemetry: worker reader only")),
+		},
 	);
 });

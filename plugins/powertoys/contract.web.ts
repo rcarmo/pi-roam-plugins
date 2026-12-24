@@ -16,9 +16,9 @@ export const TimingPane = powertoysWeb.sidePart<ConversationKey | undefined>("ti
 export const timingPaneRoute: RouteShape<ConversationKey | undefined> = {
 	parse: (segments) => {
 		const [conversation, ...inner] = segments;
-		if (conversation === undefined) return { value: undefined, inner: [] };
+		if (conversation === undefined || conversation === "") return { value: undefined, inner: [] };
 		if (checkValue(ConversationKey, conversation) !== undefined) return undefined;
 		return { value: conversation as ConversationKey, inner };
 	},
-	format: (conversation) => (conversation === undefined ? [] : [conversation]),
+	format: (conversation) => (!conversation ? [] : [conversation]),
 };

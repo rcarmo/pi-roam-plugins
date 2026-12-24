@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-24
+
+- Added `rcarmo__usage__pane__open` so agents can open the **Usage** charts side-pane beside the conversation.
+
 ## [0.1.0] - 2026-12-24
 
 - Extracted local token/cost collection and the **Usage** charts pane (`~side/rcarmo.usage.pane`) into `rcarmo.usage` (#5) with 30-day SQLite retention and automatic migration of existing counter baselines from `telemetry/usage.sqlite`.

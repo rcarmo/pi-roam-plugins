@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1] - 2026-12-24
+
+- Added `rcarmo__telemetry__status` in Code Mode so session agents can introspect remote exporter configuration, pending Carbon series, queued batches, and delivery health.
+
 ## [0.3.0] - 2026-12-24
 
 - Split local collection and the charting pane into `rcarmo.usage` (#5), making `rcarmo.usage` a required prerequisite (`requires`) and registering `rcarmo.telemetry` into `rcarmo.usage.exporters` for remote Carbon TCP shipping and multi-instance VictoriaMetrics / Graphite queries.
