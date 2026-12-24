@@ -1,5 +1,5 @@
 // Server facet for `rcarmo.powertoys`: registers personal PowerToys preferences and serves
-// demand-driven host/process/storage/PSI/GPU telemetry (`PowertoysSystemMetrics`).
+// demand-driven host/process/storage/I/O/runtime/worker/GPU telemetry (`PowertoysSystemMetrics`).
 
 import { allow, constant, defineFacet } from "@earendil-works/pi-roam/v1";
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -31,11 +31,15 @@ export default defineFacet((host, self) => {
 			const runtime = objSelf.registry(ServerRuntime);
 
 			return {
-				read: async () => {
+				read: async (_args, ctx) => {
 					sampler ??= new SystemMetricsSampler({
 						storagePath: () => runtime.value.dataDir,
 					});
-					return sampler.read(runtime.value.machine.hostname);
+					const runner = await runtime.value.runner(ctx).catch(() => undefined);
+					return sampler.read(
+						runtime.value.machine.hostname,
+						runner ? { states: runner.state(), pids: runner.pids() } : undefined,
+					);
 				},
 			};
 		},

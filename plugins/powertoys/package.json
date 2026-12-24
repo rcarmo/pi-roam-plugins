@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-powertoys",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"description": "Opt-in Pi Roam UX enhancements: session Timing waterfall pane, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
 	"type": "module",
 	"license": "MIT",
