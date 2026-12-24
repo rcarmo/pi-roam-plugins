@@ -41,6 +41,8 @@ For declarative configuration in `pi.json`:
 
 ## Development
 
+Plugins in this Git catalog can use the [shared workspace file finder](shared/workspace-finder/README.md). Editor and Viewer each use it through their own service, with no dependency on the other plugin.
+
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun run check && bun run test

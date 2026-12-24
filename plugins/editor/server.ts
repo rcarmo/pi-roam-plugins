@@ -33,6 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
 import {
 	EDITOR_MAX_IMAGE_BYTES,
 	EditorFontSizePreference,
@@ -45,7 +46,6 @@ import {
 	inferMarkdownImageMime,
 } from "./contract.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "./file-ops.ts";
-import { WorkspaceSearchPool } from "./file-search.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -137,16 +137,6 @@ export default defineFacet((host, self) => {
 			const things = svcSelf.get(Things, {});
 			const keep = svcSelf.registry(MachineConnections);
 
-			svcSelf.onLive(async (ctx) => {
-				await new Promise<void>((resolve) => {
-					if (ctx.abortSignal?.aborted) {
-						resolve();
-						return;
-					}
-					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
-				});
-			});
-
 			const resolveMachineAndReach = async (
 				workspace: WorkspaceId,
 				explicitMachine: MachineId | undefined,
@@ -188,17 +178,7 @@ export default defineFacet((host, self) => {
 						context: callCtx,
 					});
 
-					return {
-						machine,
-						rootFolder: found.rootFolder,
-						items: found.items.map((item) => ({
-							path: item.path,
-							displayPath: item.displayPath,
-							kind: item.kind,
-							...(item.marks ? { marks: [...item.marks] } : {}),
-						})),
-						truncated: found.truncated,
-					};
+					return { machine, ...found };
 				},
 
 				readFile: async ({ workspace, machine: explicitMachine, folder, path }, callCtx) => {

@@ -24,6 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { FileType } from "@earendil-works/pi-roam/v1/files";
+import { FindFilesInputSchema, FindFilesResultSchema } from "../../shared/workspace-finder/schema.ts";
 import { viewerPlugin } from "./plugin.ts";
 
 export {
@@ -493,6 +494,7 @@ export const ViewerService = viewerPlugin.remote("service", {
 		slots: whileFollowed(arr(ViewerSlotEntrySchema)),
 	},
 	methods: {
+		findFiles: method(FindFilesInputSchema, FindFilesResultSchema),
 		setSlot: method(
 			obj({
 				workspace: WorkspaceId,
