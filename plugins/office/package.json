@@ -14,7 +14,7 @@
 	},
 	"dependencies": {
 		"@e965/xlsx": "0.20.3",
-		"chart.js": "4.6.3",
+		"chart.js": "4.6.4",
 		"docx-preview": "0.4.1",
 		"fflate": "0.8.4",
 		"jszip": "3.10.2",
