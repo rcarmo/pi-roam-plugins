@@ -257,6 +257,34 @@
       "darkAssetPath": "assets/icons/dark/powertoys.svg"
     },
     {
+      "slug": "viewer",
+      "title": "Viewer",
+      "pluginName": "rcarmo.viewer",
+      "issueNumber": 67,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "open_in_full",
+      "subtitle": "CAD · SVG · Live Scenes",
+      "summary": "3D STEP/IGES/STL & glTF viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live file watch.",
+      "assetPath": "assets/icons/viewer.svg",
+      "lightAssetPath": "assets/icons/light/viewer.svg",
+      "darkAssetPath": "assets/icons/dark/viewer.svg"
+    },
+    {
+      "slug": "webterm",
+      "title": "Webterm",
+      "pluginName": "rcarmo.webterm",
+      "issueNumber": 70,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "terminal",
+      "subtitle": "Ghostty & Kitty Terminal",
+      "summary": "Persistent Ghostty WASM terminal pane with Kitty inline graphics, regex scrollback search, OSC 133 prompts, and HTML/VT export.",
+      "assetPath": "assets/icons/webterm.svg",
+      "lightAssetPath": "assets/icons/light/webterm.svg",
+      "darkAssetPath": "assets/icons/dark/webterm.svg"
+    },
+    {
       "slug": "proxmox",
       "title": "Proxmox",
       "pluginName": "rcarmo.proxmox",
