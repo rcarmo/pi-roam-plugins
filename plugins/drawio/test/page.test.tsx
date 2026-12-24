@@ -7,8 +7,8 @@ import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { type DiagramSnapshot, type DiagramTarget, DrawioService, FRAME_ROUTE } from "../contract.ts";
-import { filesTarget, framePages } from "../protocol.ts";
+import { type DiagramSnapshot, type DiagramTarget, DrawioService, FRAME_ROUTE, MAX_EXPORT_BYTES } from "../contract.ts";
+import { filesTarget, framePages, imageExportResult } from "../protocol.ts";
 import web from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -127,6 +127,7 @@ async function connect(loadDetails?: Record<string, unknown>) {
 	await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="ready"]')));
 	return {
 		send,
+		image: (response: Record<string, unknown>) => channel.port1.postMessage(response),
 		all,
 		close: () => {
 			channel.port1.close();
@@ -251,6 +252,60 @@ it("ignores single-page, malformed or oversized page lists from the frame", () =
 	assert.equal(framePages({ piPages: ["First", 5], currentPage: 0 }), undefined);
 	assert.equal(framePages({ piPages: ["First", "Last"], currentPage: -1 }), undefined);
 	assert.equal(framePages({ piPages: Array(101).fill("Page"), currentPage: 3 }), undefined);
+});
+
+it("downloads only a correlated image and leaves read-only save state unchanged", async (test) => {
+	const writes: { content: string; expected: string }[] = [];
+	const page = await pageFor(async () => ({ writable: false, xml, revision, frame }), writes);
+	try {
+		const clicked: string[] = [];
+		const anchors = Object.getPrototypeOf(document.createElement("a"));
+		test.mock.method(anchors, "click", function (this: HTMLAnchorElement) {
+			clicked.push(this.download);
+		});
+		const url = test.mock.method(URL, "createObjectURL", () => "blob:standalone-export");
+		test.mock.method(URL, "revokeObjectURL", () => {});
+		page.render(<Viewer file={fileNamed("test.drawio.svg")} />);
+		const port = await connect();
+		try {
+			const svg = document.querySelector<HTMLButtonElement>(".drawio-export-svg");
+			const png = document.querySelector<HTMLButtonElement>(".drawio-export-png");
+			assert.ok(svg && png);
+			fireEvent.click(svg);
+			await waitFor(() => assert.deepEqual(port.all[1], { action: "drawio-export-image", id: 1, format: "svg" }));
+			assert.ok(svg.disabled && png.disabled);
+			const blob = new Blob(["<svg/>"], { type: "image/svg+xml" });
+			port.image({ event: "drawio-image", id: 2, format: "svg", blob });
+			port.image({ event: "drawio-image", id: 1, format: "svg", blob });
+			await waitFor(() => {
+				assert.deepEqual(clicked, ["test-export.svg"]);
+				assert.ok(!png.disabled);
+			});
+			assert.equal(url.mock.callCount(), 1);
+			fireEvent.click(png);
+			await waitFor(() => assert.deepEqual(port.all[2], { action: "drawio-export-image", id: 2, format: "png" }));
+			port.image({ event: "drawio-image", id: 2, format: "png" });
+			await waitFor(() =>
+				assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Could not export/),
+			);
+			assert.equal(url.mock.callCount(), 1);
+			assert.ok(!png.disabled && document.querySelector('[data-drawio-status="ready"]'));
+			assert.deepEqual(writes, []);
+			assert.deepEqual(page.errors, []);
+		} finally {
+			port.close();
+		}
+	} finally {
+		await page.close(ctx);
+	}
+});
+
+it("rejects image payloads with invalid MIME or excessive size", () => {
+	const pending = { id: 1, format: "png" } as const;
+	const result = { event: "drawio-image", id: 1, format: "png" };
+	assert.equal(imageExportResult({ ...result, blob: new Blob(["<html/>"], { type: "text/html" }) }, pending), null);
+	const huge = new Blob([new Uint8Array(MAX_EXPORT_BYTES + 1)], { type: "image/png" });
+	assert.equal(imageExportResult({ ...result, blob: huge }, pending), null);
 });
 
 it("reports unreadable diagrams without mounting an iframe", async () => {
