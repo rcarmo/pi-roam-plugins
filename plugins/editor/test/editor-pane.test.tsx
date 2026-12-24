@@ -139,6 +139,18 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 									sha256: diskSha,
 									writable: true,
 								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/svg+xml",
+									size: 24,
+									base64: Buffer.from('<svg viewBox="0 0 10 10"/>').toString("base64"),
+								}),
 								saveFile: async ({ path, content, expectedSha256, force }) => {
 									if (!force && expectedSha256 !== diskSha) {
 										return {
@@ -309,6 +321,18 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 									sha256: "sha256_makefile_0001",
 									writable: true,
 								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/png",
+									size: 0,
+									base64: "",
+								}),
 								saveFile: async () => {
 									throw new Error("unused");
 								},
@@ -403,6 +427,18 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 									mtimeMs: 1000,
 									sha256: "sha256_ro_12345678",
 									writable: false,
+								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/png",
+									size: 0,
+									base64: "",
 								}),
 								saveFile: async () => {
 									throw new Error("forbidden");
@@ -509,6 +545,18 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 									mtimeMs: 1000,
 									sha256: "sha256_md_0001",
 									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => ({
+									machine: testMachine,
+									resolvedPath: path,
+									kind: "file" as const,
+								}),
+								readMarkdownAsset: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									mime: "image/svg+xml",
+									size: 28,
+									base64: Buffer.from('<svg viewBox="0 0 20 20"/>').toString("base64"),
 								}),
 								saveFile: async () => {
 									throw new Error("unused");
@@ -622,6 +670,148 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 		assert.match(fm.textContent ?? "", /07\/07\/2026, 09:48 PM/, "formats ISO timestamps cleanly");
 		assert.match(preview.textContent ?? "", /Section Heading/);
 		assert.equal(preview.textContent?.includes("  - 3dprinting"), false, "strips raw YAML from prose view");
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("resolves relative workspace links, #anchor headings, and relative embedded images in rendered Markdown", async () => {
+	const linkedMd = [
+		"# Architecture Guide",
+		"",
+		"Read [Spec](./SPEC.md#L12) or jump to [Overview](#overview).",
+		"",
+		"![Diagram](./assets/arch.svg)",
+		"",
+		"## Overview",
+		"",
+		"Details here.",
+	].join("\n");
+
+	const requestedAssets: string[] = [];
+	const resolvedTargets: string[] = [];
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Editor demo" }],
+			},
+			preferences: [
+				[EditorPanePreference, true],
+				[EditorVimPreference, false],
+				[EditorFontSizePreference, 14],
+				[EditorTabSizePreference, 2],
+				[EditorWhitespacePreference, false],
+			],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: async () => ({
+									machine: testMachine,
+									rootFolder: "/workspace",
+									items: [],
+									truncated: false,
+								}),
+								readFile: async ({ path }) => ({
+									machine: testMachine,
+									path,
+									content: path.endsWith("SPEC.md") ? "# Specification\nLine 2\n" : linkedMd,
+									size: linkedMd.length,
+									mtimeMs: 1000,
+									sha256: "sha256_linked_md",
+									writable: true,
+								}),
+								resolveMarkdownTarget: async ({ path }) => {
+									resolvedTargets.push(path);
+									return {
+										machine: testMachine,
+										resolvedPath: path,
+										kind: "file" as const,
+									};
+								},
+								readMarkdownAsset: async ({ path }) => {
+									requestedAssets.push(path);
+									return {
+										machine: testMachine,
+										path,
+										mime: "image/svg+xml",
+										size: 48,
+										base64: Buffer.from(
+											'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"></svg>',
+										).toString("base64"),
+									};
+								},
+								saveFile: async () => {
+									throw new Error("unused");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			address: "/",
+		},
+		context,
+	);
+
+	let status: ViewerStatus = { kind: "loading" };
+	page.render(
+		<ViewerTestHarness
+			name="guide.md"
+			onStatus={(st) => {
+				status = st;
+			}}
+			path="/workspace/docs/guide.md"
+		/>,
+	);
+
+	await waitFor(() => {
+		assert.equal(status.kind, "shown");
+	});
+
+	// Switch to rendered View mode and verify relative link, anchor link, and relative SVG image resolution.
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
+
+	await waitFor(() => {
+		const localLink = document.querySelector<HTMLAnchorElement>("[data-editor-local-link]");
+		assert.ok(localLink !== null, "renders clickable relative workspace link");
+		assert.equal(localLink.getAttribute("data-editor-local-link"), "/workspace/docs/SPEC.md");
+		assert.equal(localLink.getAttribute("data-editor-local-line"), "12");
+
+		const anchorLink = document.querySelector<HTMLAnchorElement>("[data-editor-anchor-link]");
+		assert.ok(anchorLink !== null, "renders #overview anchor link");
+		assert.equal(anchorLink.getAttribute("data-editor-anchor-link"), "overview");
+
+		const resolvedImgWrap = document.querySelector("[data-editor-resolved-image]");
+		assert.ok(resolvedImgWrap !== null, "loads relative SVG via readMarkdownAsset into Blob URL");
+		assert.equal(resolvedImgWrap.getAttribute("data-editor-resolved-image"), "/workspace/docs/assets/arch.svg");
+	});
+
+	assert.deepEqual(requestedAssets, ["/workspace/docs/assets/arch.svg"]);
+
+	fireEvent.click(document.querySelector<HTMLAnchorElement>("[data-editor-local-link]")!);
+	await waitFor(() => {
+		assert.deepEqual(resolvedTargets, ["/workspace/docs/SPEC.md"]);
 	});
 
 	assert.deepEqual(page.errors, []);

@@ -36,6 +36,19 @@ export {
 	parseMarkdownFrontmatter,
 	tokenizeFrontmatterSpans,
 } from "./frontmatter.ts";
+export {
+	classifyLivePreviewLinkHref,
+	decodeSentinelImagePath,
+	EDITOR_IMAGE_SENTINEL_PREFIX,
+	encodeSentinelImagePath,
+	findHeadingElementByAnchor,
+	inferMarkdownImageMime,
+	parseMarkdownLinkTarget,
+	type ResolvedMarkdownLink,
+	resolveRelativeMarkdownImagePath,
+	resolveRelativePathAgainstFile,
+	slugifyMarkdownHeading,
+} from "./markdown-links.ts";
 export { messages } from "./messages.ts";
 export {
 	type FuzzyMatchResult,
@@ -53,6 +66,9 @@ export {
 
 /** Maximum UTF-8 file size editable in-browser (2 MiB). */
 export const EDITOR_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Maximum relative Markdown image size read into a Blob URL (16 MiB). */
+export const EDITOR_MAX_IMAGE_BYTES = 16 * 1024 * 1024;
 
 /**
  * File extensions registered in `pi.files` `FileViewers` (`holds: "text"`).
@@ -270,6 +286,22 @@ export type EditorFindFilesResult = Static<typeof EditorFindFilesResultSchema>;
  * `pi-env` machines, enforcing `placeReachNow` RBAC (`Use` required to write; `Read` receives `writable: false`)
  * and SHA-256 / `mtimeMs` optimistic concurrency.
  */
+export const EditorResolvedTargetSchema = obj({
+	machine: MachineId,
+	resolvedPath: str(),
+	kind: oneOf("file", "directory", "missing"),
+});
+export type EditorResolvedTarget = Static<typeof EditorResolvedTargetSchema>;
+
+export const EditorMarkdownAssetSchema = obj({
+	machine: MachineId,
+	path: str(),
+	mime: str(),
+	size: int({ min: 0 }),
+	base64: str(),
+});
+export type EditorMarkdownAsset = Static<typeof EditorMarkdownAssetSchema>;
+
 export const EditorService = editorPlugin.remote("service", {
 	version: 1,
 	params: {},
@@ -295,6 +327,24 @@ export const EditorService = editorPlugin.remote("service", {
 				path: str({ min: 1, max: 4096 }),
 			}),
 			EditorFileSnapshotSchema,
+		),
+		resolveMarkdownTarget: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: opt(MachineId),
+				folder: opt(str({ max: 4096 })),
+				path: str({ min: 1, max: 4096 }),
+			}),
+			EditorResolvedTargetSchema,
+		),
+		readMarkdownAsset: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: opt(MachineId),
+				folder: opt(str({ max: 4096 })),
+				path: str({ min: 1, max: 4096 }),
+			}),
+			EditorMarkdownAssetSchema,
 		),
 		saveFile: method(
 			obj({

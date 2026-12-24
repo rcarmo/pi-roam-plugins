@@ -34,6 +34,7 @@ import {
 import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
+	EDITOR_MAX_IMAGE_BYTES,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorPanePreference,
@@ -41,6 +42,7 @@ import {
 	EditorTabSizePreference,
 	EditorVimPreference,
 	EditorWhitespacePreference,
+	inferMarkdownImageMime,
 } from "./contract.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "./file-ops.ts";
 import { WorkspaceSearchPool } from "./file-search.ts";
@@ -245,6 +247,104 @@ export default defineFacet((host, self) => {
 						sha256: computeContentSha256(bytesRes.value),
 						writable: reach.kind === "use",
 					};
+				},
+
+				resolveMarkdownTarget: async ({ workspace, machine: explicitMachine, folder, path }, callCtx) => {
+					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
+					const caller = callerOfPrincipal(callCtx.principal);
+					const { machine, reach, machineHost } = await resolveMachineAndReach(
+						workspace,
+						explicitMachine,
+						caller,
+						callCtx,
+					);
+					const rootFolder =
+						isFullPath(path.trim()) && !path.trim().startsWith("~")
+							? machineHost.home
+							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
+					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
+
+					const infoRes = await machineHost.env.fileInfo(resolvedPath, callCtx);
+					if (!infoRes.ok) {
+						if (infoRes.error.code === "not_found") {
+							return { machine, resolvedPath, kind: "missing" as const };
+						}
+						throw invalid("args", `Cannot inspect "${resolvedPath}": ${infoRes.error.message}`);
+					}
+					return {
+						machine,
+						resolvedPath,
+						kind: infoRes.value.kind === "directory" ? ("directory" as const) : ("file" as const),
+					};
+				},
+
+				readMarkdownAsset: async ({ workspace, machine: explicitMachine, folder, path }, callCtx) => {
+					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
+					const caller = callerOfPrincipal(callCtx.principal);
+					const { machine, reach, machineHost } = await resolveMachineAndReach(
+						workspace,
+						explicitMachine,
+						caller,
+						callCtx,
+					);
+					const rootFolder =
+						isFullPath(path.trim()) && !path.trim().startsWith("~")
+							? machineHost.home
+							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
+					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
+
+					const mime = inferMarkdownImageMime(resolvedPath);
+					if (!mime) {
+						throw invalid("args", `Unsupported Markdown image extension for "${resolvedPath}".`);
+					}
+
+					const readerRes = await machineHost.env.openBinaryReader(resolvedPath, { noFollow: true }, callCtx);
+					if (!readerRes.ok) {
+						throw invalid("args", `Cannot open image "${resolvedPath}": ${readerRes.error.message}`);
+					}
+					const reader = readerRes.value;
+					try {
+						const infoRes = await reader.info(callCtx);
+						if (!infoRes.ok) {
+							throw invalid("args", `Cannot stat image "${resolvedPath}": ${infoRes.error.message}`);
+						}
+						const size = infoRes.value.size;
+						if (size > EDITOR_MAX_IMAGE_BYTES) {
+							throw invalid(
+								"args",
+								`Image "${resolvedPath}" (${size} bytes) exceeds 16 MiB Markdown preview limit.`,
+							);
+						}
+						const chunks: Uint8Array[] = [];
+						let offset = 0;
+						while (offset < size) {
+							const want = Math.min(256 * 1024, size - offset);
+							const chunkRes = await reader.read(offset, want, callCtx);
+							if (!chunkRes.ok) {
+								throw invalid("args", `Failed reading image "${resolvedPath}": ${chunkRes.error.message}`);
+							}
+							if (chunkRes.value.byteLength === 0) break;
+							chunks.push(chunkRes.value);
+							offset += chunkRes.value.byteLength;
+						}
+						const merged = new Uint8Array(offset);
+						let ptr = 0;
+						for (const chunk of chunks) {
+							merged.set(chunk, ptr);
+							ptr += chunk.byteLength;
+						}
+						return {
+							machine,
+							path: resolvedPath,
+							mime,
+							size,
+							base64: Buffer.from(merged).toString("base64"),
+						};
+					} finally {
+						await reader.close(callCtx).catch(() => {});
+					}
 				},
 
 				saveFile: async ({ workspace, machine, path, content, expectedSha256, force }, callCtx) => {

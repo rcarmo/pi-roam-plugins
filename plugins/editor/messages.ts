@@ -8,6 +8,7 @@ export const messages = editorPlugin.messages({
 		sectionLead:
 			"CodeMirror 6 + Shiki code editor integrated into File tabs and the Editor pane, with conflict detection and machine RBAC.",
 		viewerEdit: "Edit",
+		viewerMarkdown: "Rich Markdown",
 		paneTitle: "Editor",
 		commandOpenPane: "Open editor pane",
 		commandOpenSettings: "Open editor settings…",
