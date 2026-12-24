@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-24
+
+- The owner can set a default continuation model in **Your preferences → Goals**. Set a per-goal override in the **Goals** pane or through `rcarmo__goals__goal__set`. Both pickers respect the PowerToys allowlist when enabled.
+- Goals checks model access before queuing each continuation and skips the dispatch if the goal changed during the check. A model change persists for later chat and updates the session default when applied to the main conversation.
+
 ## [0.1.1] - 2026-12-24
 
 - Added `rcarmo__goals__pane__close` so agents can close the **Goals** pane in the current session.

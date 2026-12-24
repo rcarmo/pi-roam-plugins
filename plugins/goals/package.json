@@ -1,7 +1,7 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-goals",
-	"version": "0.1.1",
-	"description": "Bounded autonomous session goal continuation loops with token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.",
+	"version": "0.2.0",
+	"description": "Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.",
 	"type": "module",
 	"license": "MIT",
 	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/goals/",

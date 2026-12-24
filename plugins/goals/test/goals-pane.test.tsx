@@ -1,20 +1,87 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
-import { GoalsPanePreference, SessionGoal, type SessionGoalSnapshot } from "../contract.ts";
+import { ModelAllowlistPreference, PowertoysTerminalUpload } from "../../powertoys/contract.ts";
+import { anthropic, anthropicRow, haiku, modelRows, sonnet } from "../../powertoys/test/model-fixtures.ts";
+import powertoysWeb from "../../powertoys/web.tsx";
+import {
+	GoalsPanePreference,
+	GoalsService,
+	type GoalsSettings,
+	SessionGoal,
+	type SessionGoalSnapshot,
+} from "../contract.ts";
 import { goalsPaneRoute } from "../contract.web.ts";
 import goalsWeb, { GoalsIcon, GoalsSidePane } from "../web.tsx";
+import { modelPageServices } from "./model-page-services.ts";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("goals-demo");
 const EMPTY_PIECE: readonly string[] = [];
 const NOOP = () => {};
+const tree = {
+	workspace: pi,
+	kind: ids.kind("pi.things.pi"),
+	name: "Root",
+	children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Goals demo" }],
+};
+const builtIns = [
+	"things",
+	"chrome",
+	"commands",
+	"preferences",
+	"providers",
+	"sessions",
+	"transcript",
+	"mentions",
+	"layout",
+	"coding",
+] as const;
+const haikuChoice = { provider: anthropic, model: haiku.model, thinking: "medium" } satisfies ModelChoice;
+const sonnetChoice = { provider: anthropic, model: sonnet.model, thinking: "low" } satisfies ModelChoice;
+const badge = () => document.querySelector("[data-goals-model]")?.textContent;
+
+function required(selector: string, scope: ParentNode = document): HTMLElement {
+	const node = scope.querySelector<HTMLElement>(selector);
+	assert.ok(node !== null, `missing ${selector}`);
+	return node;
+}
+
+async function openPicker(activePage: PageStandIns, rows: string) {
+	await activePage.user.click(await waitFor(() => required(`${rows} [data-providers-model-trigger]`)));
+	return waitFor(() => required("[data-providers-models]"));
+}
+
+function goalSettings(serveSettings: () => GoalsSettings, onConfigure: (choice: ModelChoice | null) => void): StandIn {
+	return {
+		serve: (host) =>
+			host.serve(
+				GoalsService,
+				(_params, _principal, _admitted, self) => {
+					const revision = self.writable(1);
+					return {
+						revision: self.derive([revision], ([rev]) => rev),
+						settings: async () => serveSettings(),
+						configure: async ({ defaultModel }) => {
+							if (defaultModel !== undefined) onConfigure(defaultModel);
+							revision.set(revision.value + 1);
+							return serveSettings();
+						},
+						validateSessionModel: async () => ({ ok: true }),
+					};
+				},
+				{ admit: () => constant(allow({})) },
+			),
+	};
+}
 
 function StandaloneGoalsPane() {
 	const route = useHostedRoute(goalsPaneRoute, EMPTY_PIECE, NOOP);
@@ -53,7 +120,7 @@ afterEach(async () => {
 	}
 });
 
-it("renders active goal, linked Plan progress, and Pause / Stop operator controls", async () => {
+it("edits a goal with the PowerToys allowlist, shows linked Plan progress, and pauses and stops", async () => {
 	let current: SessionGoalSnapshot = {
 		session: testSession,
 		revision: 2,
@@ -61,6 +128,7 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 		rubric: "Zero test failures",
 		status: "active",
 		stopReason: null,
+		modelOverride: null,
 		budgets: { maxTokens: 50_000, maxTurns: 10, maxDurationMinutes: 30 },
 		tokensUsed: 8_400,
 		turnsUsed: 2,
@@ -91,14 +159,49 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 
 	page = await pageStandIns(
 		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Goals demo" }],
-			},
-			preferences: [[GoalsPanePreference, true]],
+			tree,
+			preferences: [
+				[GoalsPanePreference, true],
+				[
+					ModelAllowlistPreference,
+					{
+						enabled: true,
+						models: [
+							{
+								provider: anthropic,
+								model: haiku.model,
+								modelName: haiku.name,
+								providerLabel: anthropicRow.name,
+							},
+						],
+					},
+				],
+			],
 			serve: [
+				modelPageServices(modelRows),
+				goalSettings(
+					() => ({ piWorkspace: pi, defaultModel: sonnetChoice }),
+					() => assert.fail("unexpected settings update"),
+				),
+				{
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal?.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+						host.serve(
+							PowertoysTerminalUpload,
+							() => ({
+								uploadFiles: async () => {
+									throw new Error("Unexpected upload");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
 				{
 					session: testSession,
 					serve: (host) => {
@@ -114,7 +217,12 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 								return {
 									goal: () => self.derive([cell], ([g]) => g),
 									readGoal: async () => current,
-									setGoal: async (input) => update({ objective: input.objective, status: "active" }),
+									setGoal: async (input) =>
+										update({
+											objective: input.objective,
+											modelOverride: input.modelOverride ?? null,
+											status: "active",
+										}),
 									checkpoint: async () => current,
 									pause: async () => update({ status: "paused" }),
 									resume: async () => update({ status: "active", consecutiveNoProgress: 0 }),
@@ -127,18 +235,11 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
+			builtIns,
+			facets: [
+				{ name: "rcarmo.goals", facet: goalsWeb },
+				{ name: "rcarmo.powertoys", facet: powertoysWeb },
 			],
-			facets: [{ name: "rcarmo.goals", facet: goalsWeb }],
 			address: "/",
 		},
 		context,
@@ -151,6 +252,27 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 		assert.equal(document.querySelector("[data-goals-plan]")?.textContent, "2/4 · 50%");
 		assert.equal(document.querySelector("[data-goals-strikes]")?.textContent, "1 / 3");
 	});
+
+	await waitFor(() => assert.equal(badge(), "Default · Claude Sonnet (Anthropic work)"));
+	await page.user.click(required("[data-goals-edit] button"));
+	let picker = await openPicker(page, "[data-goals-model-rows]");
+	assert.deepEqual(
+		Array.from(picker.querySelectorAll("[data-providers-model]"), (item) =>
+			item.getAttribute("data-providers-model"),
+		),
+		[haiku.model],
+	);
+	await page.user.click(required(`[data-providers-model="${haiku.model}"]`, picker));
+	await page.user.click(required("[data-goals-submit] button"));
+	await waitFor(() => assert.equal(badge(), "Claude Haiku (Anthropic work)"));
+	assert.deepEqual(current.modelOverride, haikuChoice);
+
+	await page.user.click(required("[data-goals-edit] button"));
+	picker = await openPicker(page, "[data-goals-model-rows]");
+	await page.user.click(required("[data-providers-no-model]", picker));
+	await page.user.click(required("[data-goals-submit] button"));
+	await waitFor(() => assert.equal(badge(), "Default · Claude Sonnet (Anthropic work)"));
+	assert.equal(current.modelOverride, null);
 
 	// Pause, then Stop.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-goals-pause] button")!);
@@ -167,7 +289,7 @@ it("renders active goal, linked Plan progress, and Pause / Stop operator control
 	assert.deepEqual(page.errors, []);
 });
 
-it("renders read-only view without send tick and toggles GoalsPanePreference", async () => {
+it("keeps Goals preferences and the read-only pane usable when GoalsService denies access", async () => {
 	const readOnlyGoal: SessionGoalSnapshot = {
 		session: testSession,
 		revision: 1,
@@ -175,6 +297,7 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 		rubric: null,
 		status: "active",
 		stopReason: null,
+		modelOverride: null,
 		budgets: { maxTokens: null, maxTurns: 10, maxDurationMinutes: null },
 		tokensUsed: 500,
 		turnsUsed: 1,
@@ -188,14 +311,22 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 
 	page = await pageStandIns(
 		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Goals demo" }],
-			},
+			tree,
 			preferences: [[GoalsPanePreference, true]],
 			serve: [
+				modelPageServices([]),
+				{
+					serve: (host) =>
+						host.serve(
+							GoalsService,
+							() => {
+								throw new Error("unreachable");
+							},
+							{
+								admit: () => constant(deny("Owner access required")),
+							},
+						),
+				},
 				{
 					session: testSession,
 					serve: (host) => {
@@ -219,17 +350,7 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
+			builtIns,
 			facets: [{ name: "rcarmo.goals", facet: goalsWeb }],
 			address: "/?modal=pi.chrome.me/goals",
 		},
@@ -244,6 +365,13 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-goals-readonly]") !== null);
+		assert.equal(badge(), "Session model");
+		assert.ok(document.querySelector('[data-goals-settings-panel="unavailable"]') !== null);
+		assert.match(
+			document.querySelector('[data-goals-settings-panel="unavailable"]')?.textContent ?? "",
+			/Goals are unavailable for this session/,
+		);
+		assert.ok(document.querySelector("[data-goals-default-model-rows]") === null);
 		assert.ok(document.querySelector("[data-goals-toolbar]") === null);
 		assert.equal(document.querySelector("[data-goals-opens]")?.getAttribute("data-goals-opens"), "menu");
 	});
@@ -257,5 +385,41 @@ it("renders read-only view without send tick and toggles GoalsPanePreference", a
 		assert.equal(document.querySelector("[data-goals-opens]")?.getAttribute("data-goals-opens"), "open");
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("selects and clears the default model in Your preferences → Goals", async () => {
+	let defaultModel: ModelChoice | null = null;
+	page = await pageStandIns(
+		{
+			tree,
+			builtIns,
+			address: "/?modal=pi.chrome.me/goals",
+			facets: [{ name: "rcarmo.goals", facet: goalsWeb }],
+			serve: [
+				modelPageServices(modelRows),
+				goalSettings(
+					() => ({ piWorkspace: pi, defaultModel }),
+					(choice) => {
+						defaultModel = choice;
+					},
+				),
+			],
+		},
+		context,
+	);
+	page.render(<PreferencesProbe />);
+
+	const rows = "[data-goals-default-model-rows]";
+	const trigger = () => required(`${rows} [data-providers-model-trigger]`);
+	let picker = await openPicker(page, rows);
+	await page.user.click(required(`[data-providers-model="${haiku.model}"]`, picker));
+	await waitFor(() => assert.match(trigger().textContent ?? "", /Claude Haiku/));
+	assert.deepEqual(defaultModel, haikuChoice);
+
+	picker = await openPicker(page, rows);
+	await page.user.click(required("[data-providers-no-model]", picker));
+	await waitFor(() => assert.match(trigger().textContent ?? "", /Choose a model/i));
+	assert.equal(defaultModel, null);
 	assert.deepEqual(page.errors, []);
 });
