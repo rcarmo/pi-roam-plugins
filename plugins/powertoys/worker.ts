@@ -720,7 +720,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const systemMetricsTool = defineTool({
 			name: "rcarmo__powertoys__system_metrics",
 			description:
-				"Read live host CPU, RAM, buffer cache, swap, disk storage, Linux I/O pressure (PSI), Pi Roam server RSS/heap, and GPU metrics.",
+				"Read live host CPU, RAM, buffer/dirty cache, swap, disk storage, topology-resolved storage & process I/O throughput/IOPS/busy, Linux PSI (10s/60s/5m), Node/Bun runtime metrics (event loop lag/ELU, V8/JSC heap, GC, handles/FDs), session worker fleet RSS/I/O, and GPU metrics.",
 			parameters: obj({}),
 			structuredOutputSchema: SystemMetricsSnapshotSchema,
 			replay: "safe",

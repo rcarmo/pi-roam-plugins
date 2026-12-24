@@ -1,6 +1,20 @@
 // Personal preferences, system metrics schemas, and helper exports for `rcarmo.powertoys`.
 
-import { arr, bool, int, method, nul, num, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	nul,
+	num,
+	obj,
+	opt,
+	Server,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -11,7 +25,9 @@ export {
 	clampPercentSeries,
 	classifyUsageSeverity,
 	formatBytesCompact,
+	formatDurationCompact,
 	formatPercentCompact,
+	formatRateCompact,
 	MAX_METER_SAMPLES,
 	type MeterSeverity,
 	type ResolvedMeterRow,
@@ -90,6 +106,108 @@ export const ProcessMemorySnapshotSchema = obj({
 
 export type ProcessMemorySnapshot = Static<typeof ProcessMemorySnapshotSchema>;
 
+export const LinuxPsiWindowSchema = obj({
+	someAvg10: num(),
+	someAvg60: union([num(), nul()]),
+	someAvg300: union([num(), nul()]),
+	fullAvg10: union([num(), nul()]),
+	fullAvg60: union([num(), nul()]),
+	fullAvg300: union([num(), nul()]),
+	windowStallPercent: union([num(), nul()]),
+});
+
+export type LinuxPsiWindow = Static<typeof LinuxPsiWindowSchema>;
+
+export const IoMetricsSourceSchema = union([lit("block"), lit("cgroup"), lit("process"), lit("rusage"), nul()]);
+
+export type IoMetricsSource = Static<typeof IoMetricsSourceSchema>;
+
+export const IoMetricsSnapshotSchema = obj({
+	source: IoMetricsSourceSchema,
+	deviceCount: int({ min: 0 }),
+	readBytesPerSec: union([num(), nul()]),
+	writeBytesPerSec: union([num(), nul()]),
+	totalBytesPerSec: union([num(), nul()]),
+	totalBytesPerSecSeries: arr(union([num(), nul()])),
+	readIops: union([num(), nul()]),
+	writeIops: union([num(), nul()]),
+	busyPercent: union([num(), nul()]),
+	busySeries: arr(union([num(), nul()])),
+	dirtyBytes: union([num(), nul()]),
+	writebackBytes: union([num(), nul()]),
+	processReadBytes: union([num(), nul()]),
+	processWriteBytes: union([num(), nul()]),
+	processReadChars: union([num(), nul()]),
+	processWriteChars: union([num(), nul()]),
+	processFsReads: union([num(), nul()]),
+	processFsWrites: union([num(), nul()]),
+});
+
+export type IoMetricsSnapshot = Static<typeof IoMetricsSnapshotSchema>;
+
+export const RuntimeMetricsSnapshotSchema = obj({
+	engine: union([lit("node"), lit("bun")]),
+	runtimeVersion: str(),
+	vmName: union([lit("V8"), lit("JavaScriptCore")]),
+	vmVersion: union([str(), nul()]),
+	allocatorName: union([str(), nul()]),
+	sqliteVersion: union([str(), nul()]),
+	uptimeSec: num(),
+	cpuPercent: union([num(), nul()]),
+	cpuUserPercent: union([num(), nul()]),
+	cpuSysPercent: union([num(), nul()]),
+	eventLoopUtilizationPercent: union([num(), nul()]),
+	eventLoopLagP50Ms: union([num(), nul()]),
+	eventLoopLagP95Ms: union([num(), nul()]),
+	eventLoopLagP99Ms: union([num(), nul()]),
+	eventLoopLagMaxMs: union([num(), nul()]),
+	heapLimitBytes: union([num(), nul()]),
+	mallocedBytes: union([num(), nul()]),
+	peakMallocedBytes: union([num(), nul()]),
+	allocRateBytesPerSec: union([num(), nul()]),
+	nativeContexts: union([int({ min: 0 }), nul()]),
+	detachedContexts: union([int({ min: 0 }), nul()]),
+	heapOldUsedBytes: union([num(), nul()]),
+	heapNewUsedBytes: union([num(), nul()]),
+	heapCodeBytes: union([num(), nul()]),
+	jscObjectCount: union([int({ min: 0 }), nul()]),
+	jscProtectedObjectCount: union([int({ min: 0 }), nul()]),
+	mimallocCommittedBytes: union([num(), nul()]),
+	mimallocAbandonedPages: union([int({ min: 0 }), nul()]),
+	availableMemoryBytes: union([num(), nul()]),
+	constrainedMemoryBytes: union([num(), nul()]),
+	gcCountDelta: union([int({ min: 0 }), nul()]),
+	gcMajorCountDelta: union([int({ min: 0 }), nul()]),
+	gcPauseMsDelta: union([num(), nul()]),
+	gcMaxPauseMs: union([num(), nul()]),
+	majorPageFaults: union([int({ min: 0 }), nul()]),
+	majorPageFaultsDelta: union([int({ min: 0 }), nul()]),
+	minorPageFaultsDelta: union([int({ min: 0 }), nul()]),
+	voluntaryCtxSwitchesDelta: union([int({ min: 0 }), nul()]),
+	involuntaryCtxSwitchesDelta: union([int({ min: 0 }), nul()]),
+	openFds: union([int({ min: 0 }), nul()]),
+	maxFds: union([int({ min: 0 }), nul()]),
+	activeResourcesTotal: union([int({ min: 0 }), nul()]),
+	activeResourcesSummary: union([str(), nul()]),
+});
+
+export type RuntimeMetricsSnapshot = Static<typeof RuntimeMetricsSnapshotSchema>;
+
+export const WorkerFleetSnapshotSchema = obj({
+	running: int({ min: 0 }),
+	starting: int({ min: 0 }),
+	stopping: int({ min: 0 }),
+	failed: int({ min: 0 }),
+	rssBytes: union([num(), nul()]),
+	threads: union([int({ min: 0 }), nul()]),
+	readBytes: union([num(), nul()]),
+	writeBytes: union([num(), nul()]),
+	readChars: union([num(), nul()]),
+	writeChars: union([num(), nul()]),
+});
+
+export type WorkerFleetSnapshot = Static<typeof WorkerFleetSnapshotSchema>;
+
 export const GpuEngineSnapshotSchema = obj({
 	name: str(),
 	busyPercent: union([num(), nul()]),
@@ -139,8 +257,14 @@ export const SystemMetricsSnapshotSchema = obj({
 	ioPressureFullPercent: union([num(), nul()]),
 	ioPressureSomeSeries: arr(num()),
 	ioPressureFullSeries: arr(num()),
+	cpuPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	memoryPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	ioPsi: opt(union([LinuxPsiWindowSchema, nul()])),
+	io: opt(IoMetricsSnapshotSchema),
 	processMemory: ProcessMemorySnapshotSchema,
 	processRssSeriesBytes: arr(num()),
+	runtime: opt(RuntimeMetricsSnapshotSchema),
+	workers: opt(WorkerFleetSnapshotSchema),
 	gpus: arr(GpuDeviceSnapshotSchema),
 });
 

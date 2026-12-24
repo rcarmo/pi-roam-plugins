@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.2] - 2026-12-24
+
+- Replaced PSI-only `I/O` sampling with layered, zero-hardcoding storage and process I/O discovery (`dev_t` + sysfs partition/mapper/RAID DAG walk, `/sys/fs/btrfs`, `/proc/swaps` swap exclusion, cgroup v2 `io.stat`, `/proc/<pid>/io`, and `getrusage` block ops) so the sidebar `I/O` sparkline tracks live read/write throughput (`B/s–G/s`) and queue busy `%` even when `/proc/pressure/io` is `0%` or disabled, while expanding Linux PSI reporting to `10s / 60s / 5m` + burst stall windows across CPU, memory, and I/O.
+- Expanded the **System** diagnostic popover and `rcarmo__powertoys__system_metrics` with demand-leased Node.js and Bun runtime telemetry: active session worker fleet counts and combined RSS/I/O (`ServerRuntime.runner`), process CPU (`user`/`sys`), event-loop utilization (ELU) and `p95`/`p99` lag (`monitorEventLoopDelay`), heap limits and V8 space breakdown (`old`/`new`/`code`) or Bun `bun:jsc` + `mimalloc` stats, allocation rate and GC pause counts/durations, `External`/`ArrayBuffers`, peak RSS (`VmHWM`), normalized cgroup memory limits, active libuv handle summaries, open file descriptors, and major page faults.
+
 ## [0.4.1] - 2026-12-24
 
 - Prefixed `rcarmo__powertoys__system_metrics` consistently under the `rcarmo__powertoys` namespace and added `rcarmo__powertoys__timing__read` and `rcarmo__powertoys__timing__open` so agents can inspect turn timing waterfalls and open the Timing pane.
