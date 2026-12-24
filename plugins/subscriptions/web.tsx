@@ -761,10 +761,8 @@ export function selectFeaturedAccount(
 ): SubscriptionAccount | undefined {
 	if (activeProviderId !== undefined) return accounts.find((a) => a.providerId === activeProviderId);
 	if (!pickerProviderLabel) return accounts[0];
-	const norm = pickerProviderLabel.toLowerCase();
-	const matches = accounts.filter(
-		(a) => a.accountName.toLowerCase() === norm || PROVIDER_META[a.provider][0].toLowerCase() === norm,
-	);
+	// The start screen shows the provider row name, not a generic provider type.
+	const matches = accounts.filter((account) => account.accountName === pickerProviderLabel);
 	return matches.length === 1 ? matches[0] : undefined;
 }
 

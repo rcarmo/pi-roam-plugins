@@ -279,6 +279,18 @@ it("does not assign a known unmetered provider or ambiguous picker label another
 	assert.equal(selectFeaturedAccount(accounts, other.providerId, "Radius Credits"), other);
 });
 
+it("matches the start-screen picker by unique account name, never a generic provider label", () => {
+	const work: SubscriptionAccount = {
+		...COPILOT_ACCOUNT,
+		providerId: ids.thing("work", ModelProvider),
+		provider: "openai-codex",
+		thingKind: "pi.providers.openai-codex" as KindName,
+		accountName: "Work",
+	};
+	assert.equal(selectFeaturedAccount([work], undefined, "OpenAI Codex"), undefined);
+	assert.equal(selectFeaturedAccount([work], undefined, "Work"), work);
+});
+
 it("drops a newly unmetered account on targeted refresh and keeps a neutral footer", async () => {
 	const activePage = await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
 	await waitFor(() => {
