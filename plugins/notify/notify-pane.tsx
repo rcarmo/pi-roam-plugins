@@ -27,19 +27,24 @@ import {
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
+	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
 	NotifyAdmin,
 	type NotifyDeliveryRecord,
 	type NotifyLogFormat,
 	NotifyLogFormatPreference,
 	type NotifyPublicStatus,
+	type NotifySummarizerConfig,
+	type NotifySummarizerUsage,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notify.module.css";
 
 const REVISION_READ = ["revision"] as const;
+const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
 const timeFmt = new Intl.DateTimeFormat(undefined, {
 	month: "short",
@@ -88,9 +93,21 @@ function formatDeliveryStatus(status: NotifyDeliveryRecord["status"]): string {
 	}
 }
 
+function formatSummarizerUsageBadge(usage: NotifySummarizerUsage): string {
+	if (usage.calls === 0 && usage.totalTokens === 0) return "0 tokens";
+	const parts = [
+		`${intFmt.format(usage.calls)} call${usage.calls === 1 ? "" : "s"}`,
+		`${intFmt.format(usage.totalTokens)} token${usage.totalTokens === 1 ? "" : "s"}`,
+	];
+	if (usage.costUSD > 0) {
+		parts.push(`$${usage.costUSD < 0.01 ? usage.costUSD.toFixed(4) : usage.costUSD.toFixed(2)}`);
+	}
+	return parts.join(" · ");
+}
+
 /**
  * Pure read-only notification viewer for `~side/rcarmo.notify.pane`.
- * All channel credentials, trigger toggles, Markdown stripping, quiet hours, and log clearing live in `Your preferences -> Notify`.
+ * All channel credentials, summarizer settings, trigger toggles, Markdown stripping, quiet hours, and log clearing live in `Your preferences -> Notify`.
  */
 export function NotifySidePane(_props: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
@@ -268,6 +285,13 @@ export function NotifyViewerPanel({
 										<span>{d.trigger}</span>
 										{d.priority !== "normal" ? <span>· {d.priority}</span> : null}
 										{d.channels.length > 0 ? <span>· {d.channels.join(", ")}</span> : null}
+										{d.summarized ? (
+											<span>
+												{d.summarizerTokens && d.summarizerTokens > 0
+													? `· summarized (${intFmt.format(d.summarizerTokens)} tok)`
+													: "· summarized"}
+											</span>
+										) : null}
 									</div>
 									{format === "markdown" ? (
 										<div data-notify-body="markdown">
@@ -345,6 +369,12 @@ export function NotifyConnectedSettings({
 	const [quietEnd, setQuietEnd] = useState("07:00");
 	const [quietTz, setQuietTz] = useState("UTC");
 
+	const [summarizerPrompt, setSummarizerPrompt] = useState(DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
+	const [promptEdited, setPromptEdited] = useState(false);
+
+	const offeredModels = useSessionModels(status?.piWorkspace, "new");
+	const models = offeredModels.kind === "ready" ? offeredModels.rows : undefined;
+
 	const load = useCallback(async () => {
 		setBusy(true);
 		setError(undefined);
@@ -354,12 +384,13 @@ export function NotifyConnectedSettings({
 			setQuietStart(next.quietHours.start);
 			setQuietEnd(next.quietHours.end);
 			setQuietTz(next.quietHours.timezone);
+			setSummarizerPrompt((prev) => (promptEdited ? prev : next.summarizer.prompt));
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
 		}
-	}, [client]);
+	}, [client, promptEdited]);
 
 	useEffect(() => {
 		void revision;
@@ -482,6 +513,27 @@ export function NotifyConnectedSettings({
 		}
 	};
 
+	const updateSummarizer = async (patch: Partial<NotifySummarizerConfig>) => {
+		if (!status) return;
+		setBusy(true);
+		setError(undefined);
+		try {
+			const merged: NotifySummarizerConfig = {
+				...status.summarizer,
+				...patch,
+				prompt: (patch.prompt ?? summarizerPrompt).trim() || DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
+			};
+			const next = await client.configure({ summarizer: merged }, BACKGROUND_CONTEXT);
+			setStatus(next);
+			setSummarizerPrompt(next.summarizer.prompt);
+			setPromptEdited(false);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const saveQuietHours = async (enabled: boolean) => {
 		setBusy(true);
 		setError(undefined);
@@ -515,6 +567,8 @@ export function NotifyConnectedSettings({
 		(quietStart.trim() !== status.quietHours.start ||
 			quietEnd.trim() !== status.quietHours.end ||
 			quietTz.trim() !== status.quietHours.timezone);
+	const promptDirty = status !== null && summarizerPrompt.trim() !== status.summarizer.prompt;
+	const promptDiffersFromDefault = summarizerPrompt.trim() !== DEFAULT_NOTIFY_SUMMARIZER_PROMPT;
 
 	return (
 		<div className={styles.settingsWrap} data-notify-settings-panel="ready">
@@ -678,9 +732,87 @@ export function NotifyConnectedSettings({
 				</div>
 			</form>
 
-			{/* 3. Trigger rules, Markdown stripping, quiet hours & 30-day local log */}
+			{/* 3. Optional model-backed notification summarizer, triggers, Markdown stripping, quiet hours & 30-day log */}
 			{status ? (
 				<>
+					<form
+						className={styles.section}
+						data-notify-summarizer-section=""
+						onSubmit={(e) => {
+							e.preventDefault();
+							void updateSummarizer({ prompt: summarizerPrompt });
+						}}
+					>
+						<h3 className={styles.sectionHeading}>
+							<span>{t("summarizerHeading")}</span>
+							<span className={styles.mutedBadge} data-notify-summarizer-usage="">
+								{formatSummarizerUsageBadge(status.summarizerUsage)}
+							</span>
+						</h3>
+						<RowList data={{ "data-notify-summarizer-rows": "" }}>
+							<CheckRow
+								checked={status.summarizer.enabled}
+								data={{ "data-notify-summarizer-enabled": "" }}
+								description={t("summarizerEnableDescription")}
+								disabled={busy}
+								label={t("summarizerEnableLabel")}
+								onChange={(next) => void updateSummarizer({ enabled: next })}
+							/>
+							<ModelPicker
+								models={models}
+								onChange={(choice) => void updateSummarizer({ model: choice })}
+								onNone={() => void updateSummarizer({ model: null })}
+								value={status.summarizer.model}
+								variant="rows"
+							/>
+						</RowList>
+						<label className={styles.fieldLabel}>
+							<span>{t("summarizerPromptLabel")}</span>
+							<textarea
+								className={styles.textarea}
+								data-notify-input="summarizer-prompt"
+								disabled={busy}
+								maxLength={4000}
+								onChange={(e) => {
+									setSummarizerPrompt(e.target.value);
+									setPromptEdited(true);
+								}}
+								rows={3}
+								value={summarizerPrompt}
+							/>
+						</label>
+						{promptDiffersFromDefault || promptDirty ? (
+							<div className={styles.rowActions}>
+								{promptDiffersFromDefault ? (
+									<span data-notify-reset-prompt="" style={{ display: "contents" }}>
+										<Button
+											className={styles.quiet}
+											density="compact"
+											disabled={busy}
+											hierarchy="tertiary"
+											onClick={() => void updateSummarizer({ prompt: DEFAULT_NOTIFY_SUMMARIZER_PROMPT })}
+											type="button"
+										>
+											{t("resetPromptButton")}
+										</Button>
+									</span>
+								) : null}
+								{promptDirty ? (
+									<span data-notify-save-prompt="" style={{ display: "contents" }}>
+										<Button
+											density="compact"
+											disabled={busy || !summarizerPrompt.trim()}
+											hierarchy="secondary"
+											type="submit"
+										>
+											{t("savePromptButton")}
+										</Button>
+									</span>
+								) : null}
+							</div>
+						) : null}
+					</form>
+
 					<div className={styles.section}>
 						<RowList>
 							<CheckRow

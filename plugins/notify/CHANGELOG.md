@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+- Added an optional **Notification summarizer** in **Your preferences → Notify** (`rcarmo.notify.summarizer`, defaulting to **off**) with Pi Roam's native provider/model picker (`ModelPicker`) and an editable synthesis prompt (`DEFAULT_NOTIFY_SUMMARIZER_PROMPT` + **Reset default prompt**).
+- Tracked summarizer token and cost spend per provider/model in `notify_summarizer_usage` (surfaced in Preferences, `rcarmo__notify__status`, and per-delivery viewer badges) and forwarded cumulative counters into `rcarmo.usage` (`SessionUsageFeed`) so summarizer spend appears in **Usage** and **Telemetry** charts.
+- Skipped LLM synthesis whenever triggers are disabled, quiet hours suppress an alert, or no outbound channel is configured so zero tokens are wasted.
+
 ## [0.3.0] - 2026-12-24
 
 - Added compact Markdown preview with downsized headings (`h4`–`h6`) and a small **Markdown** / **Plaintext** toggle (`rcarmo.notify.log-format`) in the **Notify** viewer pane (`~side/rcarmo.notify.pane`).
