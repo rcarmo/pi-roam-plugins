@@ -18,6 +18,7 @@ export const messages = subscriptionsPlugin.messages({
 		checking: "Checking…",
 		checkingAccounts: "Checking connected accounts…",
 		unavailable: "Unavailable",
+		viewChatGPTUsage: "ChatGPT usage",
 		couldNotCheck: "Could not check subscriptions.",
 		noAccounts: "No supported subscription or credit accounts connected.",
 		legendPrefix: "Coloured gap:",

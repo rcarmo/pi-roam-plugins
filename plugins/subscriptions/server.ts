@@ -24,7 +24,12 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { builtInKindOf, ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import {
+	builtInKindOf,
+	ModelProvider,
+	type ModelProviderInfo,
+	type ProviderId,
+} from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, ServerRuntime, ThingRecords } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { redactedAnswer } from "@earendil-works/pi-roam/v1/server/providers";
@@ -36,7 +41,7 @@ import {
 	Subscriptions,
 	SubscriptionsWorkerReader,
 } from "./contract.ts";
-import { createSubscriptionService, type ResolvedSubscriptionCredential } from "./service.ts";
+import { createSubscriptionService, type ResolvedSubscriptionAccount } from "./service.ts";
 
 interface StoredSecretPayload {
 	readonly type?: string;
@@ -61,7 +66,7 @@ interface DiscoveredProviderThing {
 const SECRETS_OWNER = "pi.secrets" as PluginName;
 const BUILTIN_KIND_PREFIX = "pi.providers.";
 /** Providers whose billing/usage APIs only accept subscription OAuth tokens (not standard pay-per-token API keys). */
-const OAUTH_ONLY = new Set<SubscriptionProvider>(["openai", "openai-codex", "anthropic", "xai"]);
+const OAUTH_ONLY = new Set<SubscriptionProvider>(["openai-codex", "anthropic", "xai"]);
 const EXPIRY_BUFFER_MS = 30_000;
 
 /** Reads a remote `Watchable`'s current value by opening a single watch and stopping it immediately. */
@@ -178,18 +183,16 @@ function inferProviderTypeFromKind(kind: KindName): string {
 async function resolveAccountsForCaller(
 	callCtx: Ctx<PiRoamPrincipal>,
 	serverHost: Host<PiRoamPrincipal>,
-): Promise<readonly ResolvedSubscriptionCredential[]> {
+): Promise<readonly ResolvedSubscriptionAccount[]> {
 	const discovered = await discoverProviderThings(callCtx).catch(() => []);
 	if (discovered.length === 0) return [];
 
-	const resolved: ResolvedSubscriptionCredential[] = [];
+	const resolved: ResolvedSubscriptionAccount[] = [];
 	for (const entry of discovered) {
 		const inferredType = inferProviderTypeFromKind(entry.kind);
 		const BuiltInKind = inferredType !== "" ? builtInKindOf(inferredType) : undefined;
 
-		let providerTypeStr = inferredType;
-		let providerName = entry.name;
-		let method: string | undefined;
+		let info: ModelProviderInfo | null = null;
 		let authorizeFn: (() => Promise<string | null>) | undefined;
 
 		if (BuiltInKind !== undefined) {
@@ -197,12 +200,7 @@ async function resolveAccountsForCaller(
 				.get(BuiltInKind.contract, { workspace: entry.workspace, thing: entry.provider })
 				.catch(() => null);
 			if (providerRef !== null) {
-				const info = await valueOnce(providerRef.info, callCtx).catch(() => null);
-				if (info !== null) {
-					providerTypeStr = info.providerType;
-					providerName = info.providerName;
-					method = info.method;
-				}
+				info = await valueOnce(providerRef.info, callCtx).catch(() => null);
 				authorizeFn = async () => {
 					if (providerRef.authorize === undefined) return null;
 					const authRes = await providerRef.authorize({}, callCtx).catch(() => null);
@@ -211,16 +209,30 @@ async function resolveAccountsForCaller(
 			}
 		}
 
-		if (!isSubscriptionProvider(providerTypeStr)) continue;
-		const providerType = providerTypeStr;
+		const providerType = info?.providerType ?? inferredType;
+		if (!isSubscriptionProvider(providerType)) continue;
+		const accountName = entry.name.trim() || info?.providerName || entry.name;
+
+		// Sign in with ChatGPT grants access to the Responses API, not Codex usage.
+		// Provider metadata is enough: never read or refresh the token for this account.
+		if (providerType === "openai") {
+			if (info?.method === "oauth") {
+				resolved.push({
+					providerId: entry.provider,
+					thingKind: entry.kind,
+					accountName,
+					provider: providerType,
+					status: info.status,
+				});
+			}
+			continue;
+		}
 
 		const secretTargetThing = entry.radiusAccountThing ?? entry.provider;
 		const secretPayload = await readSecretPayload(serverHost, secretTargetThing, callCtx);
-		const effectiveMethod = method ?? secretPayload?.type;
+		const effectiveMethod = info?.method ?? secretPayload?.type;
 
 		if (OAUTH_ONLY.has(providerType) && effectiveMethod !== "oauth") continue;
-
-		const accountName = entry.name.trim() || providerName;
 
 		if (providerType === "github-copilot") {
 			let ghToken = "";

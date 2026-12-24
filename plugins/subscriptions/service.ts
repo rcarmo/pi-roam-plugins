@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import type { KindName } from "@earendil-works/pi-roam/v1";
-import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import type { ModelProviderInfo, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import {
 	boundedUsageFetcher,
 	type Fetcher,
@@ -19,19 +19,26 @@ import {
 import type { SubscriptionAccount, SubscriptionProvider, SubscriptionUsage } from "./contract.ts";
 import { SubscriptionUsageError } from "./window-math.ts";
 
-export interface ResolvedSubscriptionCredential {
+interface AccountIdentity {
 	readonly providerId: ProviderId;
 	readonly thingKind?: KindName | undefined;
 	readonly accountName: string;
-	readonly provider: SubscriptionProvider;
+}
+
+interface ResolvedSubscriptionCredential extends AccountIdentity {
+	readonly provider: Exclude<SubscriptionProvider, "openai">;
 	readonly token: string;
 	readonly accountId?: string | undefined;
 	readonly enterpriseUrl?: string | undefined;
 	readonly gatewayUrl?: string | undefined;
 }
 
+export type ResolvedSubscriptionAccount =
+	| ResolvedSubscriptionCredential
+	| (AccountIdentity & { readonly provider: "openai"; readonly status: ModelProviderInfo["status"] });
+
 export interface SubscriptionServiceOptions {
-	readonly listAccounts: () => Promise<readonly ResolvedSubscriptionCredential[]>;
+	readonly listAccounts: () => Promise<readonly ResolvedSubscriptionAccount[]>;
 	readonly fetcher?: Fetcher | undefined;
 	readonly now?: (() => number) | undefined;
 	readonly redact?: ((text: string, secret: string) => string) | undefined;
@@ -41,6 +48,16 @@ function defaultRedact(text: string, secret: string): string {
 	return (secret === "" ? text : text.replaceAll(secret, "[redacted]"))
 		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
 		.replace(/token\s+\S+/gi, "token [redacted]");
+}
+
+// Copy only public account fields. A resolved credential can also contain a bearer token.
+function accountIdentity(cred: ResolvedSubscriptionAccount) {
+	return {
+		providerId: cred.providerId,
+		...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
+		accountName: cred.accountName,
+		provider: cred.provider,
+	};
 }
 
 function credentialDigest(cred: ResolvedSubscriptionCredential): string {
@@ -62,7 +79,6 @@ async function queryProvider(cred: ResolvedSubscriptionCredential, fetchUsage: F
 		case "anthropic":
 			return fetchAnthropicSubscriptionUsage(cred.token, fetchUsage);
 		case "openai-codex":
-		case "openai":
 			return fetchCodexSubscriptionUsage(cred.token, fetchUsage, cred.accountId);
 		case "github-copilot":
 			return fetchGitHubCopilotSubscriptionUsage(cred.token, fetchUsage, cred.enterpriseUrl);
@@ -127,10 +143,7 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 		try {
 			const usage = await queryProvider(cred, fetchUsage);
 			account = {
-				providerId: cred.providerId,
-				...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
-				accountName: cred.accountName,
-				provider: cred.provider,
+				...accountIdentity(cred),
 				usage,
 				stale: false,
 				error: null,
@@ -141,10 +154,7 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 			}
 			const rawMessage = err instanceof SubscriptionUsageError ? err.message : "Unable to check subscriptions.";
 			account = {
-				providerId: cred.providerId,
-				...(cred.thingKind !== undefined ? { thingKind: cred.thingKind } : {}),
-				accountName: cred.accountName,
-				provider: cred.provider,
+				...accountIdentity(cred),
 				usage: cached?.account.usage ?? null,
 				stale: cached?.account.usage != null,
 				error: redact(rawMessage, cred.token),
@@ -170,11 +180,19 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 		return account;
 	}
 
-	function readOne(
-		cred: ResolvedSubscriptionCredential,
+	async function readOne(
+		cred: ResolvedSubscriptionAccount,
 		manual: boolean,
 		recheckKey: () => Promise<string | null>,
 	): Promise<SubscriptionAccount | null> {
+		if (cred.provider === "openai") {
+			return {
+				...accountIdentity(cred),
+				usage: null,
+				stale: false,
+				error: cred.status === "signInAgain" ? "Sign in to OpenAI again with ChatGPT." : null,
+			};
+		}
 		const inFlight = pending.get(cred.providerId);
 		if (inFlight !== undefined) return inFlight;
 		const req = refreshOne(cred, manual, recheckKey)
@@ -187,7 +205,7 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 	return async (
 		filterProviderId?: ProviderId | undefined,
 		manual = false,
-		listOverride?: () => Promise<readonly ResolvedSubscriptionCredential[]>,
+		listOverride?: () => Promise<readonly ResolvedSubscriptionAccount[]>,
 	): Promise<SubscriptionAccount[]> => {
 		const listFn = listOverride ?? options.listAccounts;
 		const discovered = await listFn();
@@ -202,7 +220,7 @@ export function createSubscriptionService(options: SubscriptionServiceOptions) {
 			targets.map((cred) =>
 				readOne(cred, manual, async () => {
 					const latest = (await listFn()).find((c) => c.providerId === cred.providerId);
-					return latest ? credentialDigest(latest) : null;
+					return latest && latest.provider !== "openai" ? credentialDigest(latest) : null;
 				}),
 			),
 		);

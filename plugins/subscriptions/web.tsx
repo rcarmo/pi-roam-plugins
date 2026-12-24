@@ -844,6 +844,20 @@ function SubscriptionsBottomDockController({
 	);
 }
 
+function ChatGPTUsageLink() {
+	const { t } = useMessages(messages);
+	return (
+		<a
+			className="subscriptions-pop-link"
+			href="https://chatgpt.com/settings/usage"
+			rel="noopener noreferrer"
+			target="_blank"
+		>
+			{t("viewChatGPTUsage")} <span aria-hidden="true">↗</span>
+		</a>
+	);
+}
+
 /** Rich Context/Cache-style figure section inside the permanent Inbox-side gauge Popover (`figures.tsx` parity). */
 function AccountPopoverSection({
 	account,
@@ -947,7 +961,7 @@ function AccountPopoverSection({
 					<h3 className="subscriptions-pop-heading">{titleInner}</h3>
 				)}
 				<span className="subscriptions-pop-headline" data-subscriptions-headline="">
-					{headline}
+					{account.provider === "openai" && !account.error ? <ChatGPTUsageLink /> : headline}
 				</span>
 			</header>
 			{balance !== undefined ? (
@@ -1423,6 +1437,7 @@ function SubscriptionAccountCard({
 						{account.stale ? "Last checked" : "Checked"} {fmtTimestamp(usage.checkedAt)}
 					</small>
 				) : null}
+				{account.provider === "openai" && !account.error ? <ChatGPTUsageLink /> : null}
 				{account.error ? <p className="subscription-error">{account.error}</p> : null}
 				{shown.map((w, idx) => (
 					<WindowDetailView

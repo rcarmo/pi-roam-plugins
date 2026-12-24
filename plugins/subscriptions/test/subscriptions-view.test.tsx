@@ -246,3 +246,27 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	fakeComposer.remove();
 	assert.deepEqual(activePage.errors, []);
 });
+
+it("links ChatGPT sign-in to usage settings in the sidebar and footer without a false error", async () => {
+	const providerId = ids.thing("openai", ModelProvider);
+	const activePage = await startPage([
+		{ providerId, provider: "openai", accountName: "OpenAI", usage: null, error: null, stale: false },
+	]);
+
+	function checkLink(container: Element | null) {
+		assert.ok(container);
+		const link = container.querySelector("a");
+		assert.equal(link?.href, "https://chatgpt.com/settings/usage");
+		assert.match(link.textContent, /ChatGPT usage/);
+		assert.doesNotMatch(container.textContent, /Unavailable|Reconnect|% left/);
+	}
+
+	await waitFor(() =>
+		checkLink(document.querySelector('[data-subscriptions-rail] [data-subscription-provider="openai"]')),
+	);
+	const gauge = document.querySelector<HTMLElement>("[data-subscriptions-foot-gauge]");
+	assert.ok(gauge);
+	await activePage.user.click(gauge);
+	await waitFor(() => checkLink(document.querySelector(`[data-subscriptions-pop-account="${providerId}"]`)));
+	assert.deepEqual(activePage.errors, []);
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-24
+
+- OpenAI accounts signed in with ChatGPT now link to ChatGPT usage instead of asking you to reconnect OpenAI Codex. Codex accounts still show their own usage windows.
+
 ## [0.1.3] - 2026-12-24
 
 - Added `rcarmo__subscriptions__status` and `rcarmo__subscriptions__pane__open` in Code Mode so agents can inspect redacted provider subscription windows/balances and open the Subscriptions pane.
