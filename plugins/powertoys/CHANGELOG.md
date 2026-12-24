@@ -1,10 +1,15 @@
 # Changelog
 
-## [0.5.4]
+## [0.6.1]
 
 - Keep the Timing toolbar controls on one row and keep the elision label in view after scrolling, resizing, or zooming.
 - Place prompt and context updates before or between the work they accompany, including in inline subagent lanes. Untimed updates retain their position without a fabricated timestamp.
 - Link subagent launches to the originating model call when the recorded tool evidence identifies it.
+
+## [0.6.0] - 2026-12-24
+
+- Add a personal model allowlist under **Your preferences → PowerToys**, with searchable lists grouped by provider and controls to move individual or multiple models.
+- Filter session and New Session pickers and **Change model…** commands when the allowlist is enabled and populated. Keep existing session and subagent selections, and offer a temporary bypass in pickers when a workspace has no matching models.
 
 ## [0.5.3] - 2026-12-24
 

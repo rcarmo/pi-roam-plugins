@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { testPlugin } from "@earendil-works/pi-roam/v1/testing";
+import {
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testPlugin,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
@@ -172,6 +179,55 @@ it("normalises payloads across all eleven Pi Roam subscription and credit usage 
 	assert.equal(moonshotCn.balance?.available, 88);
 });
 
+it("keeps ChatGPT sign-in separate from Codex usage, including on manual refresh", async () => {
+	const direct = {
+		providerId: "direct" as ProviderId,
+		accountName: "OpenAI",
+		provider: "openai",
+		status: "signedIn",
+		// Simulate the old resolver passing a direct token without a Codex account claim.
+		token: "header.e30.signature",
+	} as const;
+	const codex = {
+		providerId: "codex" as ProviderId,
+		accountName: "OpenAI Codex",
+		provider: "openai-codex",
+		token: "codex-token",
+		accountId: "codex-account",
+	} as const;
+	const requests: string[][] = [];
+	const poll = createSubscriptionService({
+		listAccounts: async () => [direct, codex],
+		fetcher: async (url, init) => {
+			const headers = new Headers(init.headers);
+			const auth = headers.get("Authorization");
+			requests.push([url, auth ?? "", headers.get("ChatGPT-Account-Id") ?? ""]);
+			if (auth !== "Bearer codex-token") return jsonResponse({}, 401);
+			return jsonResponse({ plan_type: "pro" });
+		},
+	});
+
+	const [chatgpt, metered] = await poll();
+	assert.equal(chatgpt?.error, null);
+	assert.equal(chatgpt?.usage, null);
+	assert.equal(chatgpt?.providerId, direct.providerId);
+	assert.equal(metered?.usage?.plan, "pro");
+	assert.deepEqual(await poll(direct.providerId, true), [chatgpt]);
+	assert.deepEqual(requests, [["https://chatgpt.com/backend-api/wham/usage", "Bearer codex-token", "codex-account"]]);
+	assert.ok(!JSON.stringify(chatgpt).includes(direct.token));
+});
+
+it("asks for ChatGPT sign-in only when Pi Roam requires it", async () => {
+	const poll = createSubscriptionService({
+		listAccounts: async () => [
+			{ providerId: "direct" as ProviderId, accountName: "Work", provider: "openai", status: "signInAgain" },
+		],
+	});
+	const [account] = await poll();
+	assert.equal(account?.error, "Sign in to OpenAI again with ChatGPT.");
+	assert.equal(account?.usage, null);
+});
+
 it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secrets from errors", async () => {
 	const timing = usageWindowTiming(
 		{
@@ -248,11 +304,12 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 	assert.ok(!staleRes[0]?.error?.includes("secret-ant-token"));
 });
 
-it("builds and loads the server facet cleanly via testPlugin", async () => {
+it("builds, loads the server facet, and executes rcarmo__subscriptions__pane__close in Code Mode", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "subscriptions-isolated-"));
 	await cp(ROOT, join(isolated, "subscriptions"), { recursive: true });
+	const pluginDir = join(isolated, "subscriptions");
 	const tested = await testPlugin(
-		join(isolated, "subscriptions"),
+		pluginDir,
 		{ kind: "server", stubs: [{ name: "pi.preferences", facet: preferencesStub }] },
 		context,
 	);
@@ -261,6 +318,32 @@ it("builds and loads the server facet cleanly via testPlugin", async () => {
 		assert.equal(declared.get(RailPanelPreference.name)?.value.default, true);
 	} finally {
 		await tested.close(context);
+	}
+
+	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	try {
+		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
+		try {
+			harness.respond([
+				() =>
+					fauxAssistantMessage(
+						fauxToolCall(CODEMODE_TOOL_NAME, {
+							code: `
+								await tools.rcarmo__subscriptions__pane__open({});
+								return await tools.rcarmo__subscriptions__pane__close({});
+							`,
+						}),
+						{ stopReason: "toolUse" },
+					),
+				() => fauxAssistantMessage("Closed Subscriptions pane."),
+			]);
+			const sub = await harness.ask("Open and close Subscriptions pane", context);
+			assert.equal(sub.status, "done");
+		} finally {
+			await harness.close(context);
+		}
+	} finally {
+		await server.close(context);
 		await rm(isolated, { recursive: true, force: true });
 	}
 });

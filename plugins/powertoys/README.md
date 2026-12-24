@@ -1,6 +1,12 @@
 # PowerToys
 
-Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, native `Cmd+K` / `Ctrl+K` dock and Timing pane commands, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: a personal active-model allowlist for the session model picker, live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, native `Cmd+K` / `Ctrl+K` dock and Timing pane commands, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+
+## Active model allowlist
+
+In **Your preferences → PowerToys**, search **Available models** and move models to **Allowed models**. Select several models to move them together, or double-click a model to move it. You can save up to 512 models.
+
+With **Filter model picker with active model allowlist** checked and **Allowed models** populated, the session and New Session pickers show only matching models. Existing sessions and subagents keep their selected model. If the current workspace offers no match, choose **Show all workspace models** to bypass the filter for that opening. Clear **Allowed models** or uncheck the filter to show every offered model again.
 
 ## System resource meters
 

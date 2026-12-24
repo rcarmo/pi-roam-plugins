@@ -7,6 +7,8 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { modelPageServices } from "../../goals/test/model-page-services.ts";
+import { anthropic, gpt, modelRows, openai, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -61,13 +63,13 @@ afterEach(async () => {
 	}
 });
 
-it("creates agent prompt and shell script tasks, edits tasks, runs manually, and renders exit/output summaries", async () => {
+it("creates and edits tasks with model badges, runs scripts manually, and shows exit and output summaries", async () => {
 	let tasks: ScheduledTask[] = [];
 	const runs: ScheduledTaskRun[] = [];
 	let settings: SchedulerSettings = {
 		piWorkspace: pi,
 		defaultExecutionKind: "agent",
-		defaultModel: null,
+		defaultModel: { provider: anthropic, model: sonnet.model, thinking: "low" },
 		defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 		defaultTimeoutSec: DEFAULT_SCRIPT_TIMEOUT_SEC,
 		defaultTimezone: "UTC",
@@ -83,16 +85,15 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 			},
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
+				modelPageServices(modelRows),
 				{
 					serve: (host) => {
 						host.serve(
 							SchedulerService,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
-								const closeSeq = self.writable(0);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
 									settings: async () => settings,
 									configure: async (patch) => {
 										settings = {
@@ -113,10 +114,6 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 										};
 										rev.set(rev.value + 1);
 										return settings;
-									},
-									closePane: async () => {
-										closeSeq.set(closeSeq.value + 1);
-										return { closed: true as const };
 									},
 									list: async () => ({ tasks, runs }),
 									make: async (input) => {
@@ -163,6 +160,9 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 															: input.prompt !== undefined
 																? { prompt: input.prompt }
 																: {}),
+														...(input.modelOverride !== undefined
+															? { modelOverride: input.modelOverride }
+															: {}),
 														...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
 														...(input.timeoutSec !== undefined ? { timeoutSec: input.timeoutSec } : {}),
 													}
@@ -234,9 +234,40 @@ it("creates agent prompt and shell script tasks, edits tasks, runs manually, and
 		assert.ok(document.querySelector("[data-scheduler-empty]") !== null);
 	});
 
+	const rows = "[data-scheduler-task-model-rows]";
+	const agentBadge = () => document.querySelector('[data-scheduler-mode="agent"]')?.textContent;
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-new] button")!);
+	await waitFor(() => assert.ok(document.querySelector(`${rows} [data-providers-model-trigger]`) !== null));
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="name"]')!, {
+		target: { value: "Review build" },
+	});
+	fireEvent.change(document.querySelector<HTMLTextAreaElement>('[data-scheduler-input="prompt"]')!, {
+		target: { value: "Summarise the latest build." },
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
+	await waitFor(() => assert.equal(agentBadge(), "default: Claude Sonnet (Anthropic work)"));
+	const agentId = tasks.find((task) => task.name === "Review build")?.id;
+	assert.ok(agentId !== undefined);
+
+	await page.user.click(document.querySelector<HTMLButtonElement>(`[data-scheduler-edit="${agentId}"] button`)!);
+	await page.user.click(document.querySelector<HTMLElement>(`${rows} [data-providers-model-trigger]`)!);
+	const option = await waitFor(() => {
+		const option = document.querySelector<HTMLElement>(
+			`[data-providers-models] [data-providers-model="${gpt.model}"]`,
+		);
+		assert.ok(option !== null);
+		return option;
+	});
+	await page.user.click(option);
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
+	await waitFor(() => assert.equal(agentBadge(), "model: GPT-5.2 (OpenAI)"));
+	assert.equal(tasks.find((task) => task.id === agentId)?.modelOverride?.provider, openai);
+	assert.equal(tasks.find((task) => task.id === agentId)?.modelOverride?.model, gpt.model);
+
 	// 1. Create a Shell script task.
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-new] button")!);
 	await page.user.click(document.querySelector<HTMLElement>('[data-scheduler-exec="script"]')!);
+	assert.ok(document.querySelector(rows) === null);
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="name"]')!, {
 		target: { value: "Nightly backup" },
 	});
@@ -292,10 +323,8 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 							SchedulerService,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
-								const closeSeq = self.writable(0);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									paneCloseSeq: self.derive([closeSeq], ([c]) => c),
 									settings: async () => settings,
 									configure: async (patch) => {
 										settings = {
@@ -316,7 +345,6 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 										rev.set(rev.value + 1);
 										return settings;
 									},
-									closePane: async () => ({ closed: true as const }),
 									list: async () => ({ tasks: [], runs: [] }),
 									make: async () => {
 										throw new Error("unused");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -18,6 +18,7 @@ import {
 import { timingPaneRoute } from "../contract.web.ts";
 import { SessionTiming, type TimingPage } from "../own.ts";
 import powertoysWeb, { TimingSidePane } from "../web.tsx";
+import { allowlistPageServices } from "./allowlist-page-services.ts";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("timing-demo");
@@ -288,6 +289,9 @@ function Root() {
 	return (
 		<>
 			<span data-powertoys-timing-opens={timingSide?.slot === "side" ? timingSide.opens : "none"} hidden />
+			<div data-composer-field="">
+				<textarea aria-label="Message" data-message="" />
+			</div>
 			{Page === undefined ? null : <Page />}
 		</>
 	);
@@ -339,12 +343,13 @@ async function mountPowertoysPage(options?: {
 				[HideInvitePreference, true],
 				[FocusTitlePreference, true],
 			],
-			...(options?.renderTimingPane
-				? {
-						serve: [
+			serve: [
+				allowlistPageServices([]),
+				...(options?.renderTimingPane
+					? [
 							{
 								session: testSession,
-								serve: (host) => {
+								serve: (host: Parameters<StandIn["serve"]>[0]) => {
 									host.serve(
 										SessionTiming,
 										(_params, _principal, _admitted, self) => {
@@ -364,20 +369,10 @@ async function mountPowertoysPage(options?: {
 									);
 								},
 							},
-						],
-					}
-				: {}),
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				...(options?.renderTimingPane ? [] : ["coding" as const]),
+						]
+					: []),
 			],
+			builtIns: ["things", "chrome", "commands", "preferences", "sessions", "transcript", "mentions", "layout"],
 			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
 			address: options?.renderTimingPane ? "/" : "/?modal=pi.chrome.me/powertoys",
 		},
@@ -403,7 +398,7 @@ afterEach(async () => {
 	}
 });
 
-it("renders all four PowerToys preference checkboxes (including Enable timing pane), resizes compose boxes, and tears down cleanly", async () => {
+it("renders PowerToys preferences, resizes the composer, and tears down cleanly", async () => {
 	const activePage = await mountPowertoysPage();
 
 	await waitFor(() => {

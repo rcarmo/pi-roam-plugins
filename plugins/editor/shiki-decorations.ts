@@ -206,6 +206,11 @@ export const markdownFrontmatterField = StateField.define<DecorationSet>({
  * matched to View & Live Preview heading hierarchy (`1.5em / 1.3em / 1.15em / 1.05em`).
  */
 export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
+	// Lezer tags the whole list or quote. Colour its mark instead so inline code and links keep their own styles.
+	{
+		tag: [tags.processingInstruction, tags.contentSeparator, tags.meta],
+		color: "var(--semantic-color-text-code-punctuation)",
+	},
 	{
 		tag: tags.heading1,
 		color: "var(--semantic-color-text-code-keyword)",
@@ -240,10 +245,6 @@ export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
 	{ tag: tags.strikethrough, textDecoration: "line-through", color: "var(--semantic-color-text-secondary)" },
 	{ tag: [tags.link, tags.url], color: "var(--semantic-color-text-link)" },
 	{ tag: [tags.monospace, tags.string], color: "var(--semantic-color-text-code-string)" },
-	{
-		tag: [tags.processingInstruction, tags.contentSeparator, tags.list, tags.quote, tags.meta],
-		color: "var(--semantic-color-text-code-punctuation)",
-	},
 	{ tag: tags.comment, color: "var(--semantic-color-text-code-comment)", fontStyle: "italic" },
 ]);
 

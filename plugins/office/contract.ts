@@ -1,8 +1,23 @@
 // Shared schemas, MIME types, file extension sets, and route helpers for `rcarmo.office`.
 
-import { arr, bool, int, lit, nul, num, obj, opt, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	nul,
+	num,
+	obj,
+	opt,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { FileType } from "@earendil-works/pi-roam/v1/files";
+import { officePlugin } from "./plugin.ts";
 
 /** Binary Word-processing formats rendered by the Document viewer (`docx-preview`). */
 export const OFFICE_DOC_EXTENSIONS = ["docx"] as const;
@@ -133,6 +148,19 @@ export const OfficeOpenResultSchema = obj({
 });
 
 export type OfficeOpenResult = Static<typeof OfficeOpenResultSchema>;
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const OfficePaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+
+export const OfficePaneClose = officePlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: OfficePaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
 
 export interface OfficeSpot {
 	readonly machine: MachineId;

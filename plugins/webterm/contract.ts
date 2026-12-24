@@ -13,6 +13,7 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
 	SessionId,
 	type Static,
 	str,
@@ -113,9 +114,22 @@ export function encodeShowTerminalId(terminalId: string): string {
 	return terminalId.trim();
 }
 
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const WebtermPaneCloseEvent = obj({});
+
+export const WebtermPaneClose = webtermPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: WebtermPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
+
 export const WebtermService = webtermPlugin.remote("service", {
 	version: 1,
-	params: {},
+	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {

@@ -41,6 +41,7 @@ interface TaskRow {
 	run_at_ms: number | null;
 	timezone: string;
 	prompt: string;
+	script_command: string | null;
 	system_prompt_override: string | null;
 	model_override_json: string | null;
 	cwd: string | null;
@@ -117,6 +118,7 @@ function rowToTask(row: TaskRow): ScheduledTask {
 		runAtMs: row.run_at_ms,
 		timezone: row.timezone,
 		prompt: row.prompt,
+		...(row.execution_kind === "script" ? { command: row.script_command } : {}),
 		systemPromptOverride: row.system_prompt_override ?? null,
 		modelOverride,
 		cwd: row.cwd ?? null,
@@ -159,6 +161,26 @@ function parseRunAtMs(runAt: string | undefined): number {
 	return Math.floor(parsed);
 }
 
+function bodyRequired(kind: TaskExecutionKind): Error {
+	return new Error(
+		kind === "script"
+			? "Scheduled script task requires a non-empty shell `command`."
+			: "Scheduled agent task requires a non-empty `prompt`.",
+	);
+}
+
+function taskBody(kind: TaskExecutionKind, input: { prompt?: string; command?: string }): string | undefined {
+	const body = kind === "script" ? input.command : input.prompt;
+	const other = kind === "script" ? input.prompt : input.command;
+	if (other !== undefined) {
+		if (body === undefined) throw bodyRequired(kind);
+		throw new Error(`Pass only ${kind === "script" ? "`command` for script tasks" : "`prompt` for agent tasks"}.`);
+	}
+	if (body === undefined) return undefined;
+	if (!body.trim()) throw bodyRequired(kind);
+	return body.trim();
+}
+
 export class SchedulerStore {
 	readonly #db: DatabaseSync;
 
@@ -183,7 +205,7 @@ export class SchedulerStore {
 				key TEXT PRIMARY KEY,
 				value TEXT NOT NULL
 			);
-			INSERT OR IGNORE INTO scheduler_meta (key, value) VALUES ('schema_version', '2');
+			INSERT OR IGNORE INTO scheduler_meta (key, value) VALUES ('schema_version', '3');
 
 			CREATE TABLE IF NOT EXISTS scheduled_tasks (
 				id TEXT PRIMARY KEY,
@@ -196,6 +218,7 @@ export class SchedulerStore {
 				run_at_ms INTEGER,
 				timezone TEXT NOT NULL,
 				prompt TEXT NOT NULL,
+				script_command TEXT,
 				system_prompt_override TEXT,
 				model_override_json TEXT,
 				cwd TEXT,
@@ -256,7 +279,16 @@ export class SchedulerStore {
 		if (!this.#hasColumn("task_runs", "output_summary")) {
 			this.#db.exec("ALTER TABLE task_runs ADD COLUMN output_summary TEXT;");
 		}
-		this.#db.prepare("INSERT OR REPLACE INTO scheduler_meta (key, value) VALUES ('schema_version', '2')").run();
+		if (!this.#hasColumn("scheduled_tasks", "script_command")) {
+			this.#db.exec("ALTER TABLE scheduled_tasks ADD COLUMN script_command TEXT;");
+		}
+		// v2 reused the prompt column even when script mode was selected without an explicit command.
+		// Keep the old text for review, but do not grant any old script permission to execute it.
+		this.#db.exec(`
+			UPDATE scheduled_tasks SET enabled = 0, next_run_ms = NULL
+			WHERE execution_kind = 'script' AND script_command IS NULL AND (enabled = 1 OR next_run_ms IS NOT NULL);
+			INSERT OR REPLACE INTO scheduler_meta (key, value) VALUES ('schema_version', '3');
+		`);
 	}
 
 	close(): void {
@@ -331,7 +363,11 @@ export class SchedulerStore {
 	listRuns(opts?: { taskId?: string; session?: SessionId; limit?: number }): ScheduledTaskRun[] {
 		const limit = Math.max(1, Math.min(MAX_RUN_HISTORY, opts?.limit ?? 40));
 		let rows: RunRow[];
-		if (opts?.taskId) {
+		if (opts?.taskId !== undefined && opts.session !== undefined) {
+			rows = this.#db
+				.prepare("SELECT * FROM task_runs WHERE task_id = ? AND session = ? ORDER BY started_at_ms DESC LIMIT ?")
+				.all(opts.taskId, opts.session, limit) as unknown as RunRow[];
+		} else if (opts?.taskId !== undefined) {
 			rows = this.#db
 				.prepare("SELECT * FROM task_runs WHERE task_id = ? ORDER BY started_at_ms DESC LIMIT ?")
 				.all(opts.taskId, limit) as unknown as RunRow[];
@@ -347,23 +383,23 @@ export class SchedulerStore {
 		return rows.map(rowToRun);
 	}
 
+	newTaskExecutionKind(input: MakeScheduledTaskInput): TaskExecutionKind {
+		return (
+			input.executionKind ??
+			(input.command !== undefined && input.prompt === undefined
+				? "script"
+				: this.getSettings().defaultExecutionKind)
+		);
+	}
+
 	createTask(
 		input: MakeScheduledTaskInput & { readonly session: SessionId; readonly conversation: ConversationKey },
 		nowMs = Date.now(),
 	): ScheduledTask {
 		const settings = this.getSettings();
-		const executionKind: TaskExecutionKind =
-			input.executionKind ?? (input.command && !input.prompt ? "script" : settings.defaultExecutionKind);
-		const body = (
-			executionKind === "script" ? (input.command ?? input.prompt) : (input.prompt ?? input.command)
-		)?.trim();
-		if (!body) {
-			throw new Error(
-				executionKind === "script"
-					? "Scheduled script task requires a shell `command` (or `prompt`)."
-					: "Scheduled agent task requires a `prompt`.",
-			);
-		}
+		const executionKind = this.newTaskExecutionKind(input);
+		const body = taskBody(executionKind, input);
+		if (body === undefined) throw bodyRequired(executionKind);
 
 		const timezone = input.timezone?.trim() || settings.defaultTimezone || defaultSystemTimezone();
 		if (!isValidIanaTimezone(timezone)) {
@@ -404,12 +440,12 @@ export class SchedulerStore {
 		this.#db
 			.prepare(
 				`INSERT INTO scheduled_tasks (
-					id, name, session, conversation, kind, execution_kind, cron, run_at_ms, timezone, prompt,
+					id, name, session, conversation, kind, execution_kind, cron, run_at_ms, timezone, prompt, script_command,
 					system_prompt_override, model_override_json, cwd, timeout_sec,
 					quiet_start, quiet_end, enabled, muted,
 					lease_token, lease_until_ms, next_run_ms, last_run_ms, last_status,
 					created_at_ms, updated_at_ms
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, ?, ?)`,
 			)
 			.run(
 				id,
@@ -422,6 +458,7 @@ export class SchedulerStore {
 				runAtMs,
 				timezone,
 				body,
+				executionKind === "script" ? body : null,
 				systemPromptOverride,
 				input.modelOverride ? JSON.stringify(input.modelOverride) : null,
 				cwd,
@@ -454,15 +491,10 @@ export class SchedulerStore {
 			parseClockHhMm(quietHours.end);
 		}
 
-		const rawBody = executionKind === "script" ? (input.command ?? input.prompt) : (input.prompt ?? input.command);
-		const prompt = rawBody !== undefined ? rawBody.trim() : existing.prompt;
-		if (!prompt) {
-			throw new Error(
-				executionKind === "script"
-					? "Scheduled script task requires a non-empty shell `command`."
-					: "Scheduled agent task requires a non-empty `prompt`.",
-			);
-		}
+		const body = taskBody(executionKind, input);
+		if (body === undefined && executionKind !== existing.executionKind) throw bodyRequired(executionKind);
+		const prompt = body ?? existing.prompt;
+		const command = executionKind === "script" ? (body ?? existing.command ?? null) : null;
 
 		const systemPromptOverride =
 			input.systemPromptOverride !== undefined
@@ -479,6 +511,7 @@ export class SchedulerStore {
 					: Math.max(1, Math.min(3_600, Math.round(input.timeoutSec)))
 				: existing.timeoutSec;
 		const enabled = input.enabled !== undefined ? input.enabled : existing.enabled;
+		if (executionKind === "script" && enabled && command === null) throw bodyRequired(executionKind);
 		const muted = input.muted !== undefined ? input.muted : existing.muted;
 
 		let cron = existing.cron;
@@ -498,7 +531,7 @@ export class SchedulerStore {
 		this.#db
 			.prepare(
 				`UPDATE scheduled_tasks SET
-					name = ?, execution_kind = ?, cron = ?, run_at_ms = ?, timezone = ?, prompt = ?,
+					name = ?, execution_kind = ?, cron = ?, run_at_ms = ?, timezone = ?, prompt = ?, script_command = ?,
 					system_prompt_override = ?, model_override_json = ?, cwd = ?, timeout_sec = ?,
 					quiet_start = ?, quiet_end = ?,
 					enabled = ?, muted = ?, next_run_ms = ?, updated_at_ms = ?
@@ -511,6 +544,7 @@ export class SchedulerStore {
 				runAtMs,
 				timezone,
 				prompt,
+				command,
 				systemPromptOverride,
 				modelOverride ? JSON.stringify(modelOverride) : null,
 				cwd,
@@ -543,6 +577,7 @@ export class SchedulerStore {
 				.prepare(
 					`SELECT * FROM scheduled_tasks
 					 WHERE enabled = 1
+					   AND (execution_kind <> 'script' OR script_command IS NOT NULL)
 					   AND next_run_ms IS NOT NULL
 					   AND next_run_ms <= ?
 					   AND (lease_until_ms IS NULL OR lease_until_ms <= ?)

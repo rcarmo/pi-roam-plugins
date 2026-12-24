@@ -14,7 +14,7 @@ export function selectPluginsForChangedFiles(changedFiles: readonly string[], al
 			touched.add(match[1]!);
 			continue;
 		}
-		// Any shared script, root package.json, or workflow change runs all plugin checks.
+		// Any shared source or script, root package.json, or workflow change runs all plugin checks.
 		return [...allSlugs];
 	}
 	return touched.size > 0 ? [...touched].sort() : [...allSlugs];

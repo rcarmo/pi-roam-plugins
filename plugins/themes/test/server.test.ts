@@ -13,6 +13,7 @@ import {
 	normaliseHexTint,
 	PalettePreference,
 	resolveThemePreset,
+	StripedTablesPreference,
 	THEME_IDS,
 	TintPreference,
 	WEB_THEME_PRESETS,
@@ -67,7 +68,7 @@ it("includes all 56 presets with contrast-safe UI foregrounds and authored synta
 	assert.deepEqual(deriveTintVariables("", "dark"), {});
 });
 
-it("builds and loads the server facet, registering palette/tint preferences and the zero-FOUC head script", async () => {
+it("builds and loads the server facet, registering appearance preferences and the zero-FOUC head script", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "themes-isolated-"));
 	await cp(ROOT, join(isolated, "themes"), { recursive: true });
 	const tested = await testPlugin(
@@ -81,12 +82,15 @@ it("builds and loads the server facet, registering palette/tint preferences and 
 
 		const declared = (await tested.host.registry(Preferences, context)).value;
 		assert.equal(declared.get(PalettePreference.name)?.value.default, "default");
+		assert.equal(declared.get(StripedTablesPreference.name)?.value.default, false);
 		assert.equal(declared.get(TintPreference.name)?.value.default, "");
 
 		assert.equal(readPreferenceValue(PalettePreference, { version: 1, value: "dracula" }), "dracula");
 		assert.equal(readPreferenceValue(PalettePreference, { version: 1, value: "invalid" }), "default");
 		assert.equal(readPreferenceValue(TintPreference, { version: 1, value: "#3683aa" }), "#3683aa");
 		assert.equal(readPreferenceValue(TintPreference, { version: 1, value: "bad" }), "");
+		assert.equal(readPreferenceValue(StripedTablesPreference, { version: 1, value: true }), true);
+		assert.equal(readPreferenceValue(StripedTablesPreference, { version: 1, value: "true" }), false);
 	} finally {
 		await tested.close(context);
 		await rm(isolated, { recursive: true, force: true });

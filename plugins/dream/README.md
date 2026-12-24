@@ -12,7 +12,7 @@ Open **Your settings → Your preferences → Dream** (or run **Open dream setti
 
 ## Search & inspect in the Dream pane
 
-Choose **+ → Dream** in a session to open the read-only **Dream** recall viewer beside the conversation:
+Choose **+ → Dream** in a session (or call `rcarmo__dream__pane__open` and `rcarmo__dream__pane__close` from Code Mode) to open or close the read-only **Dream** recall viewer beside the conversation:
 
 - **Revision-cited FTS5 search:** Query indexed Markdown chunks with exact 1-based `startLine`–`endLine` spans and SHA-256 `sourceRevision` hashes (failing closed with `source_stale` if a file changed on disk since indexing).
 - **Compact Markdown / Plaintext toggle:** Preview matched chunks with downsized headings (`h4`–`h6`) or toggle **Plaintext** in the header, visually unified with the **Notify** viewer pane.

@@ -468,14 +468,16 @@ export async function fetchCodexSubscriptionUsage(
 	fetcher: Fetcher = fetch,
 	storedAccountId?: string,
 ): Promise<SubscriptionUsage> {
-	let accountId = storedAccountId;
-	if (!accountId) {
-		try {
-			accountId = extractCodexAccountId(accessToken);
-		} catch {
-			throw new SubscriptionUsageError("OpenAI credentials are invalid. Reconnect OpenAI Codex.");
-		}
+	let claim: string | undefined;
+	try {
+		if (!storedAccountId || accessToken.split(".").length === 3) claim = extractCodexAccountId(accessToken);
+	} catch {
+		throw new SubscriptionUsageError("OpenAI credentials are invalid. Reconnect OpenAI Codex.");
 	}
+	if (claim && storedAccountId && claim !== storedAccountId) {
+		throw new SubscriptionUsageError("OpenAI Codex account changed. Reconnect OpenAI Codex.");
+	}
+	const accountId = claim ?? storedAccountId;
 	const headers = new Headers({ Authorization: `Bearer ${accessToken}`, Accept: "application/json" });
 	if (accountId) headers.set("ChatGPT-Account-Id", accountId);
 	const payload = await fetchSubscriptionUsageJson(

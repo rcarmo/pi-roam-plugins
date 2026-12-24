@@ -6,12 +6,18 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import { readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	owner,
+	Place,
+	person,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
+	testModelProvider,
 	testPlugin,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
@@ -33,6 +39,8 @@ import {
 	formatToolArgsPreview,
 	HideInvitePreference,
 	horizontalSawtoothBandPath,
+	ModelAllowlistPreference,
+	PowertoysModelCatalog,
 	readStoredComposerHeight,
 	stepTimingZoom,
 	summarizeToolArgs,
@@ -621,7 +629,7 @@ it("unions overlapping wait bands, auto-fits SVG horizontally at zoom=1, and rou
 	);
 });
 
-it("builds server & worker facets, registers all four preferences, and captures live worker turns via SessionTiming", async () => {
+it("builds server & worker facets, registers preferences, and captures live worker turns via SessionTiming", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-isolated-"));
 	await cp(ROOT, join(isolated, "powertoys"), { recursive: true });
 	const pluginDir = join(isolated, "powertoys");
@@ -637,6 +645,10 @@ it("builds server & worker facets, registers all four preferences, and captures 
 		assert.equal(declared.get(ComposerResizePreference.name)?.value.default, true);
 		assert.equal(declared.get(HideInvitePreference.name)?.value.default, true);
 		assert.equal(declared.get(FocusTitlePreference.name)?.value.default, true);
+		const allowlist = declared.get(ModelAllowlistPreference.name)?.value;
+		assert.equal(allowlist?.version, 1);
+		assert.deepEqual(allowlist?.default, { enabled: true, models: [] });
+		assert.deepEqual(allowlist?.schema, ModelAllowlistPreference.schema);
 		assert.equal(readPreferenceValue(TimingPanePreference, { version: 1, value: false }), false);
 		assert.equal(readPreferenceValue(ComposerResizePreference, { version: 1, value: false }), false);
 	} finally {
@@ -694,5 +706,89 @@ it("builds server & worker facets, registers all four preferences, and captures 
 	} finally {
 		await server.close(context);
 		await rm(isolated, { recursive: true, force: true });
+	}
+});
+
+it("discovers live model provider things across workspaces without exposing inaccessible providers", async (test) => {
+	const isolated = await mkdtemp(join(tmpdir(), "powertoys-model-catalog-"));
+	const pluginDir = join(isolated, "powertoys");
+	test.after(() => rm(isolated, { recursive: true, force: true }));
+	await cp(ROOT, pluginDir, { recursive: true });
+	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	try {
+		const by = await owner(server, context);
+		const { pi, visible, privatePlace, session } = await server.host.root(async (call) => {
+			const things = await call.get(Things, {});
+			const pi = await things.pi({}, call);
+			const make = (name: string, privateWorkspace: boolean) =>
+				makeWorkspace(
+					things,
+					Place,
+					{
+						workspace: pi,
+						name,
+						input: { private: privateWorkspace },
+						by: { kind: "person", person: by.person },
+					},
+					call,
+				);
+			const visible = (await make("Visible", false)).workspace;
+			const privatePlace = (await make("Private", true)).workspace;
+			const { workspace: session } = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{
+					workspace: visible,
+					name: "Session with its own provider",
+					input: { model: null, location: null, shared: true },
+					by: { kind: "person", person: by.person },
+				},
+				call,
+			);
+			return { pi, visible, privatePlace, session };
+		}, context);
+		const admin = await server.client(by, context);
+		const limited = await server.client(
+			await person(server, { name: "Reader", in: [visible], role: "editor" }, context),
+			context,
+		);
+		const list = (client: typeof admin) =>
+			client.root(async (call) => {
+				const catalog = await call.get(PowertoysModelCatalog, {});
+				return (await catalog.list({}, call)).rows;
+			}, context);
+		assert.deepEqual(await list(admin), []);
+		const rootProvider = await testModelProvider(server, { workspace: pi, by, name: "Root account" }, context);
+		const visibleProvider = await testModelProvider(
+			server,
+			{ workspace: visible, by, name: "Visible account" },
+			context,
+		);
+		const hiddenProvider = await testModelProvider(
+			server,
+			{ workspace: privatePlace, by, name: "Private account" },
+			context,
+		);
+		const sessionProvider = await testModelProvider(
+			server,
+			{ workspace: session, by, name: "Session account" },
+			context,
+		);
+		const all = await list(admin);
+		assert.deepEqual(
+			new Set(all.map(({ provider }) => provider)),
+			new Set([rootProvider, visibleProvider, hiddenProvider, sessionProvider]),
+		);
+		assert.equal(all.length, 4);
+		const visibleAccount = all.find((row) => row.provider === visibleProvider);
+		assert.equal(visibleAccount?.name, "Visible account");
+		assert.deepEqual(visibleAccount?.models.map(({ model }) => model).sort(), ["faux-1", "faux-thinking"]);
+		const limitedRows = await list(limited);
+		assert.ok(limitedRows.some(({ provider }) => provider === visibleProvider));
+		assert.ok(limitedRows.some(({ provider }) => provider === sessionProvider));
+		assert.ok(!limitedRows.some(({ provider }) => provider === hiddenProvider));
+		assert.deepEqual(server.errors, []);
+	} finally {
+		await server.close(context);
 	}
 });

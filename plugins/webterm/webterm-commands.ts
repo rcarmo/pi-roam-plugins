@@ -58,3 +58,15 @@ export const OpenWebtermSettingsCommand: Command = {
 	title: messages.message("commandOpenSettings"),
 	icon: WebtermIcon,
 };
+
+export const CloseWebtermTerminalCommand: Command = {
+	id: webtermPlugin.id("close-terminal"),
+	title: messages.message("commandCloseTerminal"),
+	icon: WebtermIcon,
+};
+
+export const UploadWebtermFilesCommand: Command = {
+	id: webtermPlugin.id("upload"),
+	title: messages.message("commandUploadFiles"),
+	icon: WebtermIcon,
+};

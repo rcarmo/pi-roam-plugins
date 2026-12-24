@@ -29,12 +29,14 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
@@ -54,6 +56,7 @@ import {
 	type SubscriptionAccount,
 	type SubscriptionProvider,
 	Subscriptions,
+	SubscriptionsPaneClose,
 	type UsageWindow,
 	usageWindowTiming,
 } from "./contract.ts";
@@ -239,6 +242,27 @@ function useSessionPaneOpener(): (() => void) | undefined {
 	return opener;
 }
 
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(SubscriptionsPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${SubscriptionsPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	pageHold(self, SubscriptionsPageHold);
@@ -252,6 +276,8 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: SubscriptionsIcon,
 			component: SubscriptionsSidePane,
+			tabName: PaneCloseWatcher,
+			route: { parse: () => ({ value: undefined, inner: [] }), format: () => [] },
 			keepMounted: true,
 			commands: SubscriptionsSessionCommands,
 		}),
@@ -371,12 +397,13 @@ function triggerSharedLoad(
 				if (controller.signal.aborted) return;
 				let nextAccounts = res.accounts;
 				if (targetProviderId !== undefined && sharedSnapshot.accounts.length > 0) {
-					const byId = new Map(res.accounts.map((a) => [a.providerId, a]));
-					const merged = sharedSnapshot.accounts.map((a) => byId.get(a.providerId) ?? a);
-					for (const item of res.accounts) {
-						if (!merged.some((a) => a.providerId === item.providerId)) merged.push(item);
+					// A successful empty reply removes a disconnected or newly API-key-backed account.
+					const replacement = res.accounts.find((a) => a.providerId === targetProviderId);
+					nextAccounts = sharedSnapshot.accounts.filter((a) => a.providerId !== targetProviderId);
+					if (replacement) {
+						const index = sharedSnapshot.accounts.findIndex((a) => a.providerId === targetProviderId);
+						nextAccounts.splice(index < 0 ? nextAccounts.length : index, 0, replacement);
 					}
-					nextAccounts = merged;
 				}
 				publishStore({ accounts: nextAccounts, loading: false, error: undefined });
 			},
@@ -727,23 +754,16 @@ function useSidebarBottomDockSlots(): readonly DockMount[] {
 	return mounts;
 }
 
-function resolveActiveAccount(
+export function selectFeaturedAccount(
 	accounts: readonly SubscriptionAccount[],
 	activeProviderId: ProviderId | undefined,
 	pickerProviderLabel: string | undefined,
 ): SubscriptionAccount | undefined {
-	if (activeProviderId !== undefined) {
-		const byId = accounts.find((a) => a.providerId === activeProviderId);
-		if (byId !== undefined) return byId;
-	}
-	if (pickerProviderLabel) {
-		const norm = pickerProviderLabel.toLowerCase();
-		const byLabel = accounts.find(
-			(a) => a.accountName.toLowerCase() === norm || PROVIDER_META[a.provider][0].toLowerCase() === norm,
-		);
-		if (byLabel !== undefined) return byLabel;
-	}
-	return undefined;
+	if (activeProviderId !== undefined) return accounts.find((a) => a.providerId === activeProviderId);
+	if (!pickerProviderLabel) return accounts[0];
+	// The start screen shows the provider row name, not a generic provider type.
+	const matches = accounts.filter((account) => account.accountName === pickerProviderLabel);
+	return matches.length === 1 ? matches[0] : undefined;
 }
 
 function orderAccountsByActive(
@@ -768,21 +788,22 @@ function SubscriptionsBottomDockController({
 	const effectiveProviderId = domChat.session !== undefined ? sessionProviderId : undefined;
 
 	const state = useSubscriptionsData(true);
-	const activeAccount = useMemo(
-		() => resolveActiveAccount(state.accounts, effectiveProviderId, domChat.pickerProviderLabel),
+	const featured = useMemo(
+		() => selectFeaturedAccount(state.accounts, effectiveProviderId, domChat.pickerProviderLabel),
 		[state.accounts, effectiveProviderId, domChat.pickerProviderLabel],
 	);
-	const activeAccountId = activeAccount?.providerId;
+	const activeAccountId = featured?.providerId;
 	const prevActiveRef = useRef<ProviderId | undefined>(undefined);
 
 	useEffect(() => {
+		if (effectiveProviderId === undefined && !domChat.pickerProviderLabel) return;
 		if (activeAccountId !== undefined && activeAccountId !== prevActiveRef.current) {
 			prevActiveRef.current = activeAccountId;
 			state.refreshProvider(activeAccountId);
 		} else if (activeAccountId === undefined) {
 			prevActiveRef.current = undefined;
 		}
-	}, [activeAccountId, state.refreshProvider]);
+	}, [activeAccountId, state.refreshProvider, effectiveProviderId, domChat.pickerProviderLabel]);
 
 	const mounts = useSidebarBottomDockSlots();
 	const openPane = useSessionPaneOpener();
@@ -792,7 +813,6 @@ function SubscriptionsBottomDockController({
 		[state.accounts, activeAccountId],
 	);
 	const hasConnectedAccounts = orderedAccounts.length > 0;
-	const featured = orderedAccounts[0];
 	const activeKey = `${domChat.session ?? "start"}:${activeAccountId ?? domChat.pickerProviderLabel ?? ""}`;
 
 	return (
@@ -806,7 +826,7 @@ function SubscriptionsBottomDockController({
 			) : null}
 			{mounts.map((mount) => (
 				<span key={mount.id} style={{ display: "contents" }}>
-					{hasConnectedAccounts && featured !== undefined && mount.footGaugeSlot !== null
+					{hasConnectedAccounts && mount.footGaugeSlot !== null
 						? createPortal(
 								<PermanentFootSubscriptionGauge
 									accounts={orderedAccounts}
@@ -841,6 +861,20 @@ function SubscriptionsBottomDockController({
 				</span>
 			))}
 		</>
+	);
+}
+
+function ChatGPTUsageLink() {
+	const { t } = useMessages(messages);
+	return (
+		<a
+			className="subscriptions-pop-link"
+			href="https://chatgpt.com/settings/usage"
+			rel="noopener noreferrer"
+			target="_blank"
+		>
+			{t("viewChatGPTUsage")} <span aria-hidden="true">↗</span>
+		</a>
 	);
 }
 
@@ -947,9 +981,10 @@ function AccountPopoverSection({
 					<h3 className="subscriptions-pop-heading">{titleInner}</h3>
 				)}
 				<span className="subscriptions-pop-headline" data-subscriptions-headline="">
-					{headline}
+					{account.provider === "openai" && !account.error ? null : headline}
 				</span>
 			</header>
+			{account.provider === "openai" && !account.error ? <ChatGPTUsageLink /> : null}
 			{balance !== undefined ? (
 				<span aria-hidden="true" className="subscriptions-pop-bar">
 					<span data-part={balance.available > 0 ? "behind" : "ahead"} style={{ flexGrow: 1 }} />
@@ -990,7 +1025,7 @@ function PermanentFootSubscriptionGauge({
 	onOpenPane,
 	onRefresh,
 }: {
-	readonly featured: SubscriptionAccount;
+	readonly featured: SubscriptionAccount | undefined;
 	readonly accounts: readonly SubscriptionAccount[];
 	readonly collapsed: boolean;
 	readonly railShown: boolean;
@@ -1002,16 +1037,18 @@ function PermanentFootSubscriptionGauge({
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	const [, subtitle, fallbackKind] = PROVIDER_META[featured.provider];
-	const markKind = featured.thingKind ?? fallbackKind;
-	const windows = featured.usage?.windows ?? [];
+	const meta = featured && PROVIDER_META[featured.provider];
+	const windows = featured?.usage?.windows ?? [];
 	const primary = windows.find((w) => w.kind === "primary") ?? windows[0];
-	const balance = featured.usage?.balance;
+	const balance = featured?.usage?.balance;
 
 	let ringStyle: CSSProperties;
 	let summaryLine: string;
 
-	if (primary !== undefined) {
+	if (!featured) {
+		ringStyle = {};
+		summaryLine = t("unmeteredActive");
+	} else if (primary !== undefined) {
 		const view = buildWindowView(primary, now);
 		ringStyle = view.style;
 		const remPct = clampPct(100 - primary.usedPercent);
@@ -1037,7 +1074,7 @@ function PermanentFootSubscriptionGauge({
 			"--sub-gap-end": "100%",
 			"--sub-gap": "var(--semantic-color-icon-secondary)",
 		} as CSSProperties;
-		summaryLine = `${featured.accountName} · ${subtitle}`;
+		summaryLine = `${featured.accountName} · ${meta?.[1]}`;
 	}
 
 	return (
@@ -1046,14 +1083,18 @@ function PermanentFootSubscriptionGauge({
 				aria-label={summaryLine}
 				className="subscriptions-root subscriptions-foot-btn"
 				closeDelay={140}
-				data-subscriptions-compact={featured.providerId}
-				data-subscriptions-foot-gauge={featured.providerId}
+				data-subscriptions-compact={featured?.providerId ?? ""}
+				data-subscriptions-foot-gauge={featured?.providerId ?? ""}
 				delay={160}
 				openOnHover
 			>
-				<span className="subscriptions-compact-ring" style={ringStyle}>
-					<ProviderMark kind={markKind} name={featured.accountName} size="10px" />
-				</span>
+				{featured && meta ? (
+					<span className="subscriptions-compact-ring" style={ringStyle}>
+						<ProviderMark kind={featured.thingKind ?? meta[2]} name={featured.accountName} size="10px" />
+					</span>
+				) : (
+					<SubscriptionsIcon size={18} />
+				)}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner
@@ -1063,6 +1104,7 @@ function PermanentFootSubscriptionGauge({
 				>
 					<Popover.Popup data-subscriptions-popover="" initialFocus={false}>
 						<div className="subscriptions-root subscriptions-pop-body">
+							{!featured ? <span>{t("unmeteredActive")}</span> : null}
 							{accounts.slice(0, 3).map((acc, idx) => (
 								<AccountPopoverSection
 									account={acc}
@@ -1170,7 +1212,7 @@ function SubscriptionsPanelContent({
 		[state.accounts, activeAccountId],
 	);
 
-	const defaultOpenId = activeAccountId ?? (compactRail ? ordered[0]?.providerId : undefined);
+	const defaultOpenId = activeAccountId;
 	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
 
 	useLayoutEffect(() => {
@@ -1423,6 +1465,7 @@ function SubscriptionAccountCard({
 						{account.stale ? "Last checked" : "Checked"} {fmtTimestamp(usage.checkedAt)}
 					</small>
 				) : null}
+				{account.provider === "openai" && !account.error ? <ChatGPTUsageLink /> : null}
 				{account.error ? <p className="subscription-error">{account.error}</p> : null}
 				{shown.map((w, idx) => (
 					<WindowDetailView

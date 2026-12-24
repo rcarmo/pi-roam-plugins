@@ -5,20 +5,23 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { namedContext, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	EditorFontSizePreference,
+	EditorPaneClose,
 	EditorPanePreference,
 	EditorService,
 	EditorTabSizePreference,
 	EditorVimPreference,
 	EditorWhitespacePreference,
 } from "../contract.ts";
-import { editorPaneRoute } from "../contract.web.ts";
-import editorWeb, { EditorFileViewer, EditorIcon, EditorSidePane } from "../web.tsx";
+import { EditorPane, editorPaneRoute } from "../contract.web.ts";
+import editorWeb, { EditorFileViewer, EditorIcon, EditorPaneCloseWatcher, EditorSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("editor-demo");
@@ -362,7 +365,7 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 	page.render(<StandaloneEditorSidePane />);
 
 	const input = await waitFor(() => {
-		const el = document.querySelector<HTMLInputElement>("[data-editor-path-input]");
+		const el = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]");
 		assert.ok(el !== null);
 		return el;
 	});
@@ -376,7 +379,7 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 	fireEvent.change(input, { target: { value: "Make" } });
 
 	const option = await waitFor(() => {
-		const item = document.querySelector<HTMLElement>('[data-editor-typeahead-item="Makefile"]');
+		const item = document.querySelector<HTMLElement>('[data-workspace-finder-option="Makefile"]');
 		assert.ok(item !== null, "shows debounced Makefile typeahead match");
 		assert.ok(item.querySelector("mark") !== null, "highlights matched characters");
 		return item;
@@ -814,5 +817,78 @@ it("resolves relative workspace links, #anchor headings, and relative embedded i
 		assert.deepEqual(resolvedTargets, ["/workspace/docs/SPEC.md"]);
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("closes an exact background Editor tab without closing a similar path or another plugin's tab", async () => {
+	const report = namedContext<SessionTabs | undefined>("pi.coding.session-tabs", undefined);
+	const closed: (readonly PaneId[])[] = [];
+	const piece = editorPaneRoute.format({ machine: testMachine, path: "/workspace/app.ts" });
+	const prefix = `side:${EditorPane.part}`;
+	const encoded = piece.map(encodeURIComponent).join("/");
+	const selected = `${prefix}/${encoded}` as PaneId;
+	const active = `${prefix}/${encoded}x` as PaneId;
+	const other = `side:rcarmo.other.pane/${encoded}` as PaneId;
+	const testTabs: SessionTabs = {
+		views: [active, selected, other].map((pane) => ({
+			pane,
+			kind: "part",
+			title: pane,
+			icon: undefined,
+			unseen: false,
+			closable: true,
+			pending: false,
+			shown: pane === active,
+		})),
+		shown: active,
+		show: NOOP,
+		close: (panes) => closed.push(panes),
+		keep: NOOP,
+		entries: [],
+		things: { kind: "ready", rows: [] },
+		open: NOOP,
+		make: undefined,
+		area: { current: null },
+	};
+
+	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Close Editor" }],
+			},
+			serve: [
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							EditorPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number; target?: string }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
+			],
+			address: "/",
+		},
+		context,
+	);
+	page.render(
+		<report.Provider value={testTabs}>
+			<EditorPaneCloseWatcher session={testSession} />
+			<EditorPaneCloseWatcher session={testSession} />
+		</report.Provider>,
+	);
+	await waitFor(() => {
+		assert.ok(emit);
+		if (closed.length === 0) emit({ id: 1, target: "/workspace/app.ts" });
+		assert.deepEqual(closed, [[selected]]);
+	});
 	assert.deepEqual(page.errors, []);
 });

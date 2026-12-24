@@ -9,6 +9,8 @@ import {
 	oneOf,
 	opt,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	str,
 	union,
@@ -70,6 +72,19 @@ export const DiagramSnapshot = obj({
 export type DiagramSnapshot = Static<typeof DiagramSnapshot>;
 export const SaveResult = union([obj({ ok: lit(true), revision }), obj({ ok: lit(false), conflict: lit(true) })]);
 export type SaveResult = Static<typeof SaveResult>;
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const DrawioPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+
+export const DrawioPaneClose = drawioPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: DrawioPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
 
 export const DrawioService = drawioPlugin.remote("service", {
 	version: 1,

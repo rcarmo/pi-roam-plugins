@@ -8,7 +8,7 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../contract.ts";
-import subscriptionsWeb from "../web.tsx";
+import subscriptionsWeb, { selectFeaturedAccount } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const ownerPerson = ids.person("owner");
@@ -243,5 +243,80 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	});
 
 	fakeComposer.remove();
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("links ChatGPT sign-in to usage settings in the sidebar and footer without a false error", async () => {
+	const providerId = ids.thing("openai", ModelProvider);
+	const activePage = await startPage([
+		{ providerId, provider: "openai", accountName: "OpenAI", usage: null, error: null, stale: false },
+	]);
+
+	function checkLink(container: Element | null) {
+		assert.ok(container);
+		const link = container.querySelector("a");
+		assert.equal(link?.href, "https://chatgpt.com/settings/usage");
+		assert.match(link.textContent, /ChatGPT usage/);
+		assert.match(link.textContent, /signed in to this browser/);
+		assert.doesNotMatch(container.textContent, /Unavailable|Reconnect|% left/);
+	}
+
+	await waitFor(() =>
+		checkLink(document.querySelector('[data-subscriptions-rail] [data-subscription-provider="openai"]')),
+	);
+	const gauge = document.querySelector<HTMLElement>("[data-subscriptions-foot-gauge]");
+	assert.ok(gauge);
+	await activePage.user.click(gauge);
+	await waitFor(() => checkLink(document.querySelector(`[data-subscriptions-pop-account="${providerId}"]`)));
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("does not assign a known unmetered provider or ambiguous picker label another account's quota", () => {
+	const other = { ...COPILOT_ACCOUNT, providerId: ids.thing("other", ModelProvider) };
+	const accounts = [RADIUS_ACCOUNT, COPILOT_ACCOUNT, other];
+	assert.equal(selectFeaturedAccount(accounts, ids.thing("unmetered", ModelProvider), "Radius Credits"), undefined);
+	assert.equal(selectFeaturedAccount(accounts, undefined, "GitHub Copilot"), undefined);
+	assert.equal(selectFeaturedAccount(accounts, other.providerId, "Radius Credits"), other);
+});
+
+it("matches the start-screen picker by unique account name, never a generic provider label", () => {
+	const work: SubscriptionAccount = {
+		...COPILOT_ACCOUNT,
+		providerId: ids.thing("work", ModelProvider),
+		provider: "openai-codex",
+		thingKind: "pi.providers.openai-codex" as KindName,
+		accountName: "Work",
+	};
+	assert.equal(selectFeaturedAccount([work], undefined, "OpenAI Codex"), undefined);
+	assert.equal(selectFeaturedAccount([work], undefined, "Work"), work);
+});
+
+it("drops a newly unmetered account on targeted refresh and keeps a neutral footer", async () => {
+	const activePage = await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
+	await waitFor(() => {
+		const rail = document.querySelector<HTMLElement>("[data-subscriptions-rail]");
+		assert.ok(rail !== null);
+		assert.equal(rail.querySelectorAll("[data-subscription-account]").length, 2);
+	});
+	servedAccounts = [RADIUS_ACCOUNT];
+	const composer = document.createElement("div");
+	composer.setAttribute("data-focused", "");
+	composer.innerHTML = `<div data-composer-root=""><span><span data-providers-name="">Claude Sonnet</span><span>(GitHub Copilot)</span></span></div>`;
+	document.body.append(composer);
+	try {
+		await waitFor(() => {
+			const rail = document.querySelector<HTMLElement>("[data-subscriptions-rail]");
+			assert.ok(rail !== null);
+			assert.equal(rail.querySelectorAll("[data-subscription-account]").length, 1);
+			assert.ok(document.querySelector("[data-subscriptions-rail] [data-subscription-active]") === null);
+			const gauge = document.querySelector<HTMLElement>("[data-subscriptions-foot-gauge]");
+			assert.equal(gauge?.dataset.subscriptionsFootGauge, "");
+			assert.match(gauge?.getAttribute("aria-label") ?? "", /No meter/);
+		});
+		await activePage.user.click(document.querySelector<HTMLElement>("[data-subscriptions-foot-gauge]")!);
+		await waitFor(() => assert.ok(document.querySelector(`[data-subscriptions-pop-account="${radiusId}"]`)));
+	} finally {
+		composer.remove();
+	}
 	assert.deepEqual(activePage.errors, []);
 });

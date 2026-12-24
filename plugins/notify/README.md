@@ -14,7 +14,7 @@ Open **Your settings → Your preferences → Notify** (or run **Open notify set
 
 ## View recent notifications
 
-Choose **+ → Notify** in a session to open the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries from the last 30 days (including summarized token counts when synthesized) with a compact **Markdown** / **Plaintext** preview toggle, plus buttons to refresh or jump to **Your preferences → Notify**.
+Choose **+ → Notify** in a session (or call `rcarmo__notify__pane__open` and `rcarmo__notify__pane__close` from Code Mode) to open or close the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries from the last 30 days (including summarized token counts when synthesized) with a compact **Markdown** / **Plaintext** preview toggle, plus buttons to refresh or jump to **Your preferences → Notify**.
 
 ## How it works
 

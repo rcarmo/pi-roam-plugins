@@ -8,7 +8,8 @@ describe("route-plugin-checks", () => {
 		expect(selectPluginsForChangedFiles(["plugins/beta/server.ts", "catalog.json"], slugs)).toEqual(["beta"]);
 	});
 
-	test("routes shared script or root package changes to all plugins", () => {
+	test("routes shared source and script changes to all plugins", () => {
+		expect(selectPluginsForChangedFiles(["shared/workspace-finder/path-typeahead.tsx"], slugs)).toEqual(slugs);
 		expect(selectPluginsForChangedFiles(["scripts/sync-catalog.ts", "plugins/alpha/web.tsx"], slugs)).toEqual(slugs);
 	});
 });

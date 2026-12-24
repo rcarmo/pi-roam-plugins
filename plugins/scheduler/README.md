@@ -2,17 +2,21 @@
 
 Cron and one-shot scheduled agent prompts and shell scripts (`rcarmo.scheduler`), IANA timezone and quiet-hour gates, per-task model overrides, global defaults in **Your preferences -> Scheduler**, `rcarmo__scheduler` Code Mode tools, and a splittable **Scheduler** session side-pane.
 
-## Features
+## Tasks and permissions
 
-- **Agent prompts or shell scripts per task:** Choose `executionKind: "agent"` to dispatch fenced `<sender kind="plugin">` prompts into a conversation, or `executionKind: "script"` to run shell commands directly in the session's working folder on its `pi-env` machine (local or remote SSH) with bounded `timeoutSec`, exit codes, and output summaries — without waking a model or spending tokens.
-- **Global defaults in Preferences (`Your preferences -> Scheduler`):** Configure the default task mode (`Agent prompt` vs `Shell script`), default provider/model (`ModelPicker`), default agent instructions, default IANA timezone, and default script timeout.
-- **Per-task model & instruction overrides:** Select a specific `modelOverride` (validated against `SessionModels` and applied atomically to the conversation) or custom `systemPromptOverride` when creating or editing any task in the Scheduler pane or via Code Mode.
-- **Cron and one-shot schedules with quiet hours:** Evaluates 5-field cron expressions (`min hour dom month dow` plus `@hourly`, `@daily`, `@weekly`, `@monthly`) and one-shot ISO timestamps in any IANA timezone, automatically skipping configured quiet-hour windows (`quietHours: { start: "23:00", end: "07:00" }`).
-- **Fenced SQLite WAL store:** Claims due tasks inside an atomic SQLite transaction with lease tokens (`lease_until_ms`) and deterministic `requestId` values so restarts never double-fire uncertain side effects.
-- **Code Mode tools (`rcarmo__scheduler`):** Exposes `task__list`, `task__make`, `task__update`, `task__pause`, `task__resume`, `task__run`, `task__remove`, `task__runs`, `settings__read`, `settings__configure`, `pane__open`, and `pane__close`.
-- **Cross-plugin server registry (`./contract.server`):** Exports `SchedulerJobs` so sibling plugins (such as `rcarmo.dream`) can register recurring background server jobs without runtime package coupling.
+- **Agent prompt:** Set `executionKind: "agent"` and supply `prompt`. Agents can manage prompt tasks in their own session and read that session's task history. The Scheduler sends prompts as a plugin message. Any task or default instructions appear in that message as text.
+- **Shell script:** The machine owner can create, edit, resume or run shell scripts from the Scheduler pane. Set `executionKind: "script"` and supply an explicit `command`. Switching execution mode requires a new body for the destination mode. The script runs only in the target conversation's execution environment, using its current folder unless you set `cwd`. Missing location, environment or worker, and execution errors, fail the run without a retry on another host. Run history has an exit code when available and a bounded output summary.
+- **Defaults:** The machine owner can set the default task mode, model, instructions, IANA timezone and script timeout in **Your preferences → Scheduler**. Agents can read defaults in Code Mode.
+- **Model selection:** An agent task's `modelOverride`, or the Scheduler default if it has no override, changes the target conversation's saved model and thinking level before submitting the prompt. The change persists and can affect other turns. Pi Roam does not pin a model to a queued prompt. If neither setting supplies a model, Scheduler leaves the conversation's choice unchanged.
+- **Schedules:** Use a five-field cron expression (`min hour dom month dow`, or `@hourly`, `@daily`, `@weekly`, `@monthly`) or an ISO timestamp. Set quiet hours with `quietHours: { start: "23:00", end: "07:00" }` in the task's IANA timezone.
+- **Code Mode:** `rcarmo__scheduler` provides task listing and history, agent task creation and changes, manual runs of agent tasks, settings read, and Scheduler pane open and close.
+- **Server jobs:** Sibling plugins can register recurring server jobs through `SchedulerJobs` (`./contract.server`).
+
+Scripts saved by Scheduler 0.2.0 are disabled on upgrade. The old format did not record whether the body came from `command` or `prompt`. Review and save the command in the Scheduler pane before enabling or running the task.
 
 ## How scheduled execution works
+
+The server claims due tasks in a SQLite transaction, checks whether the target session is archived, then calls the session worker. If a call is interrupted, the run may fail after the target accepted it. Check the target and the run history before starting it again.
 
 ```mermaid
 ---
@@ -26,7 +30,7 @@ Defaults · task overrides`"]
   Store["`**SQLite WAL store**
 Cron · quiet hours · lease`"]
   Runner["`**Server tick**
-Model & archive checks`"]
+Schedule & archive checks`"]
   Worker["`**Session worker**
 Agent prompt or shell script`"]
   Pane --> Store

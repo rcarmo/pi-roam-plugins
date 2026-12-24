@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { Text } from "@codemirror/state";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
-import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import {
+	ids,
+	owner,
+	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	classifyLivePreviewLinkHref,
 	decodeSentinelImagePath,
@@ -34,8 +41,6 @@ import {
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "../file-ops.ts";
 import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
@@ -205,8 +210,7 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 
 it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "editor-isolated-"));
-	await cp(ROOT, join(isolated, "editor"), { recursive: true });
-	const pluginDir = join(isolated, "editor");
+	const pluginDir = await stagePlugin(isolated, "editor");
 	const workDir = join(isolated, "workspace");
 	await mkdtemp(join(tmpdir(), "editor-ws-")).then(async (d) => {
 		await writeFile(join(d, "Makefile"), "all:\n\techo ok\n", "utf8");
@@ -214,7 +218,7 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 	});
 	void workDir;
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
 		try {
@@ -225,25 +229,31 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, {
 							code: `
-								return await tools.rcarmo__editor__open({
+								const opened = await tools.rcarmo__editor__open({
 									path: "/workspace/Makefile",
 									line: 2,
 									machine: "${explicitMachine}"
 								});
+								const closed = await tools.rcarmo__editor__close({
+									path: "/workspace/Makefile"
+								});
+								return { opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
 					),
 				(req) => {
 					toolOutput = JSON.stringify(req.messages.at(-1));
-					return fauxAssistantMessage("Opened Makefile in Editor.");
+					return fauxAssistantMessage("Opened and closed Makefile in Editor.");
 				},
 			]);
 
 			const turn = await harness.ask("Open Makefile in editor", context);
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"opened\\":true/);
+			assert.match(toolOutput, /\\"closed\\":true/);
 			assert.match(toolOutput, /\/workspace\/Makefile/);
+			const _admin = await server.client(await owner(server, context), context);
 			const declared = (await server.host.registry(Preferences, context)).value;
 			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
 			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");

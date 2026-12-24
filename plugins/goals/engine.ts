@@ -1,10 +1,23 @@
 // Pure state transitions, budget limiters, `rcarmo.plan` progress correlation,
 // and 3-strike no-progress circuit breaker for `rcarmo.goals`.
 
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { CheckpointGoalInput, GoalCheckpoint, GoalStatus } from "./contract.ts";
 
 export const DEFAULT_MAX_NO_PROGRESS_STRIKES = 3;
 const MAX_CHECKPOINTS = 30;
+
+export function formatGoalModelLabel(choice: ModelChoice, rows: readonly ProviderRows[] | undefined): string {
+	if (rows) {
+		for (const row of rows) {
+			if (row.provider !== choice.provider) continue;
+			const found = row.models.find((m) => m.model === choice.model);
+			if (found) return `${found.name} (${row.name})`;
+		}
+	}
+	return choice.model;
+}
 
 export interface LinkedPlanProgress {
 	readonly adopted: boolean;
@@ -21,6 +34,7 @@ export type StoredGoalState = {
 	rubric: string | null;
 	status: GoalStatus;
 	stopReason: string | null;
+	modelOverride?: ModelChoice | null;
 	budgets: {
 		maxTokens: number | null;
 		maxTurns: number | null;
@@ -53,6 +67,7 @@ export function emptyStoredGoalState(): StoredGoalState {
 		rubric: null,
 		status: "idle",
 		stopReason: null,
+		modelOverride: null,
 		budgets: {
 			maxTokens: null,
 			maxTurns: 12,

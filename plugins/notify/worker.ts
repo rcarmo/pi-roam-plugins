@@ -1,5 +1,5 @@
 // Worker facet for `rcarmo.notify`: exposes `rcarmo__notify__push__send`, `rcarmo__notify__status`,
-// and `rcarmo__notify__pane__open` in Code Mode, and watches session turn completion / failure transitions.
+// `rcarmo__notify__pane__open`, and `rcarmo__notify__pane__close` in Code Mode, and watches session turn completion / failure transitions.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -20,9 +20,11 @@ import {
 	NotifyPublicStatusSchema,
 	NotifyWorkerGateway,
 } from "./contract.ts";
+import { NotifyPaneCloseRequests, serveNotifyPaneClose } from "./pane-close.worker.ts";
 import { notifyPlugin } from "./plugin.ts";
 
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveNotifyPaneClose(host);
 	contribute(host, notifyPlugin.id("harness"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const session = runtime.value.session;
@@ -84,14 +86,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: "rcarmo__notify__pane__close",
+			description: "Close any open Notify viewer side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(NotifyPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: notifyPlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__notify",
 				description:
-					"Operator notifications (Pushover & Web Push / webhooks): send nudges, inspect channel/quiet-hour status, and open the Notify pane.",
+					"Operator notifications (Pushover & Web Push / webhooks): send nudges, inspect channel/quiet-hour status, and open or close the Notify pane.",
 			},
-			tools: [pushSendTool, statusTool, openPaneTool],
+			tools: [pushSendTool, statusTool, openPaneTool, closePaneTool],
 			hooks: [
 				hook(GenerationTask, {
 					afterResponse(message) {

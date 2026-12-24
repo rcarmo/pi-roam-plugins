@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+
+- Added `rcarmo__notify__pane__close` so agents can close the **Notify** pane in the current session.
+
 ## [0.4.0] - 2026-12-24
 
 - Added an optional **Notification summarizer** in **Your preferences → Notify** (`rcarmo.notify.summarizer`, defaulting to **off**) with Pi Roam's native provider/model picker (`ModelPicker`) and an editable synthesis prompt (`DEFAULT_NOTIFY_SUMMARIZER_PROMPT` + **Reset default prompt**).

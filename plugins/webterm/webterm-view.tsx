@@ -5,8 +5,9 @@
 //   clipboard image / file drag-drop upload (`<= 16 MiB` × 8 files, quoted path without `Enter`),
 //   single-driver `BroadcastChannel` Resume / Take over banner, and `Read`-only `"Watching only"` mode.
 
-import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, useCommand, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { IconButton } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { AddIcon, ErrorLine, useCommand, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -27,6 +28,7 @@ import { type MountedWebtermHandle, mountGhosttySession } from "./ghostty-client
 import { messages } from "./messages.ts";
 import { TerminalDriverCoordinator } from "./viewer-handoff.ts";
 import {
+	CloseWebtermTerminalCommand,
 	ExportWebtermHtmlCommand,
 	ExportWebtermTextCommand,
 	ExportWebtermVtCommand,
@@ -34,6 +36,7 @@ import {
 	NewWebtermCommand,
 	NextWebtermPromptCommand,
 	PrevWebtermPromptCommand,
+	UploadWebtermFilesCommand,
 } from "./webterm-commands.ts";
 
 const TERMINALS_STATE = ["terminals"] as const;
@@ -91,14 +94,9 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	const where = useConversationLocation(session, conversation);
 	const convLoc = where.kind === "ready" ? where.chosen : null;
 
-	const hold = useHeld(WebtermService, {}, TERMINALS_STATE);
+	const hold = useHeld(WebtermService, { session }, TERMINALS_STATE);
 	const svc = hold.kind === "ready" ? hold.held.plain : undefined;
-	const allTerminals = hold.kind === "ready" ? hold.held.data.terminals : undefined;
-
-	const sessionTerminals = useMemo<readonly WebtermSummary[]>(
-		() => (allTerminals ? allTerminals.filter((row) => row.session === session) : []),
-		[allTerminals, session],
-	);
+	const sessionTerminals = hold.kind === "ready" ? hold.held.data.terminals : [];
 
 	const activeTerminal = useMemo<WebtermSummary | undefined>(() => {
 		if (sessionTerminals.length === 0) return undefined;
@@ -125,6 +123,9 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	const [paused, setPaused] = useState(false);
 	const [attachGeneration, setAttachGeneration] = useState(0);
 	const [errorText, setErrorText] = useState<string>();
+	const [connection, setConnection] = useState<"connecting" | "ready" | "paused" | "ended" | "fallback" | "failed">(
+		"connecting",
+	);
 	const [dropActive, setDropActive] = useState(false);
 
 	// Search state
@@ -158,12 +159,13 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 	const activeTerminalId = activeTerminal?.id;
 
-	// Attach Ghostty session whenever `activeTerminalId` or `attachGeneration` changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Retry intentionally remounts the client with a new attach ticket.
 	useEffect(() => {
 		const stageEl = stageRef.current;
-		const genKey = `${attachGeneration}:${activeTerminalId ?? ""}`;
-		if (!svc || !activeTerminalId || !stageEl || !genKey) return;
+		if (!svc || !activeTerminalId || !stageEl) return;
 		let cancelled = false;
+		let attaching: AbortController | undefined;
+		setConnection("connecting");
 		const wantTakeover = takeoverNextRef.current;
 		takeoverNextRef.current = false;
 
@@ -172,6 +174,9 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 			() => {
 				if (cancelled) return;
 				setPaused(false);
+				attaching?.abort();
+				const request = new AbortController();
+				attaching = request;
 				void (async () => {
 					try {
 						setErrorText(undefined);
@@ -181,9 +186,9 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 								terminal: activeTerminalId,
 								takeover: wantTakeover,
 							},
-							BACKGROUND_CONTEXT,
+							withAbortSignal(request.signal, BACKGROUND_CONTEXT),
 						);
-						if (cancelled) return;
+						if (cancelled || request.signal.aborted) return;
 						setAccessMode(ticket.access);
 						const handle = await mountGhosttySession({
 							container: stageEl,
@@ -192,6 +197,16 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 							fontSize: fontSizeRef.current,
 							renderer: rendererPref,
 							bidi: bidiPref,
+							signal: request.signal,
+							onStateChange: (state) => {
+								if (!cancelled && !request.signal.aborted) setConnection(state);
+							},
+							onConnectionError: () => {
+								if (!cancelled && !request.signal.aborted) {
+									setConnection("failed");
+									setErrorText(t("connectionFailed"));
+								}
+							},
 							onSearchResult: (res) => {
 								if (!cancelled) setSearchResult(res);
 							},
@@ -202,13 +217,14 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 								}
 							},
 						});
-						if (cancelled) {
+						if (cancelled || request.signal.aborted) {
 							handle.dispose();
 							return;
 						}
 						handleRef.current = handle;
 					} catch (err) {
-						if (!cancelled) {
+						if (!cancelled && !request.signal.aborted) {
+							setConnection("failed");
 							setErrorText(err instanceof Error ? err.message : String(err));
 						}
 					}
@@ -217,6 +233,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 			() => {
 				if (cancelled) return;
 				setPaused(true);
+				attaching?.abort();
 				handleRef.current?.dispose();
 				handleRef.current = undefined;
 			},
@@ -225,12 +242,13 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 		return () => {
 			cancelled = true;
+			attaching?.abort();
 			coordinator.dispose();
 			coordinatorRef.current = undefined;
 			handleRef.current?.dispose();
 			handleRef.current = undefined;
 		};
-	}, [svc, session, activeTerminalId, attachGeneration, rendererPref, bidiPref]);
+	}, [svc, session, activeTerminalId, attachGeneration, rendererPref, bidiPref, t]);
 
 	// Live font-size updates without reconnecting PTY!
 	useEffect(() => {
@@ -373,6 +391,14 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	useCommand(ExportWebtermTextCommand, activeTerminal ? () => void handleExport("text") : undefined);
 	useCommand(ExportWebtermHtmlCommand, activeTerminal ? () => void handleExport("html") : undefined);
 	useCommand(ExportWebtermVtCommand, activeTerminal ? () => void handleExport("vt") : undefined);
+	useCommand(
+		CloseWebtermTerminalCommand,
+		activeTerminal && accessMode === "use" ? () => void handleCloseActive() : undefined,
+	);
+	useCommand(
+		UploadWebtermFilesCommand,
+		activeTerminal?.running && accessMode === "use" ? () => fileInputRef.current?.click() : undefined,
+	);
 
 	useEffect(() => {
 		const rootEl = rootRef.current;
@@ -458,143 +484,30 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 	return (
 		<div className="rcarmo-webterm-root" data-webterm-pane={session} ref={rootRef}>
-			<div className="rcarmo-webterm-header">
-				<div className="rcarmo-webterm-tabs" role="tablist">
-					{sessionTerminals.map((row) => {
-						const selected = row.id === activeTerminal?.id;
-						const ringing = isUnreadBell(row);
-						return (
-							<button
-								aria-selected={selected}
-								className="rcarmo-webterm-tab"
-								data-webterm-tab={row.id}
-								key={row.id}
-								onClick={() => {
-									acknowledgeBell(row);
-									route.go(row.id);
-								}}
-								role="tab"
-								type="button"
-							>
-								<span>
-									{row.windowNumber}: {row.title}
-								</span>
-								{ringing ? (
-									<span
-										aria-label={t("bellLabel")}
-										className="rcarmo-webterm-bell"
-										data-webterm-bell=""
-										role="img"
-									>
-										🔔
-									</span>
-								) : null}
-							</button>
-						);
-					})}
-				</div>
-
-				{activeTerminal?.programStatus ? (
-					<span className="rcarmo-webterm-status-pill" data-webterm-program-status="">
-						{activeTerminal.programStatus}
-						{activeTerminal.progressPercent !== null ? ` ${activeTerminal.progressPercent}%` : ""}
-					</span>
-				) : null}
-
-				{activeTerminal && !activeTerminal.running ? (
-					<span className="rcarmo-webterm-status-pill" data-webterm-ended="">
-						{t("endedBadge", activeTerminal.exitCode)}
-					</span>
-				) : null}
-
-				{activeTerminal && accessMode === "read" ? (
-					<span className="rcarmo-webterm-status-pill" data-webterm-watching="">
-						{t("watchingOnly")}
-					</span>
-				) : null}
-
-				{accessMode === "use" ? (
-					<button
-						className="rcarmo-webterm-btn"
-						data-webterm-new=""
-						onClick={() => void handleOpenNew()}
-						type="button"
+			{activeTerminal && sessionTerminals.length > 1 ? (
+				<div className="rcarmo-webterm-switcher" data-webterm-switcher="">
+					<select
+						aria-label={t("terminalWindows")}
+						onChange={(event) => {
+							const row = sessionTerminals.find((item) => item.id === event.target.value);
+							if (row) {
+								acknowledgeBell(row);
+								route.go(row.id);
+							}
+						}}
+						value={activeTerminal.id}
 					>
-						+ {t("newButton")}
-					</button>
-				) : null}
-
-				{activeTerminal ? (
-					<>
-						<button
-							aria-pressed={searchOpen}
-							className="rcarmo-webterm-btn"
-							data-webterm-find=""
-							onClick={() => (searchOpen ? closeSearchBar() : openSearchBar())}
-							type="button"
-						>
-							{t("findButton")}
-						</button>
-						<button
-							className="rcarmo-webterm-btn"
-							data-webterm-prev-prompt=""
-							onClick={() => handleRef.current?.scrollToPrompt(true)}
-							type="button"
-						>
-							{t("prevPromptButton")}
-						</button>
-						<button
-							className="rcarmo-webterm-btn"
-							data-webterm-next-prompt=""
-							onClick={() => handleRef.current?.scrollToPrompt(false)}
-							type="button"
-						>
-							{t("nextPromptButton")}
-						</button>
-						{accessMode === "use" && activeTerminal.running ? (
-							<>
-								<input hidden multiple onChange={onPickUpload} ref={fileInputRef} type="file" />
-								<button
-									className="rcarmo-webterm-btn"
-									data-webterm-upload=""
-									onClick={() => fileInputRef.current?.click()}
-									type="button"
-								>
-									{t("uploadButton")}
-								</button>
-							</>
-						) : null}
-						<select
-							aria-label={t("exportMenuLabel")}
-							className="rcarmo-webterm-select"
-							data-webterm-export-select=""
-							defaultValue=""
-							onChange={(e) => {
-								const val = e.target.value as WebtermExportFormat | "";
-								e.target.value = "";
-								if (val === "text" || val === "html" || val === "vt") {
-									void handleExport(val);
-								}
-							}}
-						>
-							<option value="">{t("exportMenuLabel")}…</option>
-							<option value="text">{t("exportText")}</option>
-							<option value="html">{t("exportHtml")}</option>
-							<option value="vt">{t("exportVt")}</option>
-						</select>
-						{accessMode === "use" ? (
-							<button
-								className="rcarmo-webterm-btn"
-								data-webterm-close=""
-								onClick={() => void handleCloseActive()}
-								type="button"
-							>
-								{t("closeButton")}
-							</button>
-						) : null}
-					</>
-				) : null}
-			</div>
+						{sessionTerminals.map((row) => (
+							<option key={row.id} value={row.id}>
+								{row.windowNumber}: {row.title}
+							</option>
+						))}
+					</select>
+				</div>
+			) : null}
+			{activeTerminal?.running && accessMode === "use" ? (
+				<input hidden multiple onChange={onPickUpload} ref={fileInputRef} type="file" />
+			) : null}
 
 			{searchOpen ? (
 				<div className="rcarmo-webterm-search-bar" data-webterm-search-bar="">
@@ -692,29 +605,129 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 				</div>
 			) : null}
 
-			<ErrorLine text={errorText} />
+			{errorText ? (
+				<div className="rcarmo-webterm-notice">
+					<ErrorLine text={errorText} />
+					{activeTerminal && connection === "failed" ? (
+						<button
+							className="rcarmo-webterm-btn"
+							onClick={() => setAttachGeneration((g) => g + 1)}
+							type="button"
+						>
+							{t("retryConnection")}
+						</button>
+					) : null}
+				</div>
+			) : null}
 
-			<div className="rcarmo-webterm-body" data-drop-active={dropActive ? "true" : undefined} ref={bodyRef}>
-				{!activeTerminal ? (
-					<div className="rcarmo-webterm-empty" data-webterm-empty="">
-						<strong>{t("emptyHeading")}</strong>
-						<p>{t("emptyDetail")}</p>
+			<div className="rcarmo-webterm-work">
+				<div className="rcarmo-webterm-body" data-drop-active={dropActive ? "true" : undefined} ref={bodyRef}>
+					{hold.kind !== "ready" ? (
+						<output className="rcarmo-webterm-empty">
+							{hold.kind === "loading"
+								? t("loadingTerminals")
+								: hold.kind === "failed"
+									? hold.error
+									: (hold.why ?? t("unavailableTerminals"))}
+						</output>
+					) : !activeTerminal ? (
+						<div className="rcarmo-webterm-empty" data-webterm-empty="">
+							<strong>{t("emptyHeading")}</strong>
+							<p>{t("emptyDetail")}</p>
+							{accessMode === "use" ? (
+								<button
+									className="rcarmo-webterm-btn"
+									data-webterm-empty-open=""
+									onClick={() => void handleOpenNew()}
+									type="button"
+								>
+									+ {t("newButton")}
+								</button>
+							) : null}
+						</div>
+					) : (
+						<>
+							<div
+								className="rcarmo-webterm-stage"
+								data-webterm-stage={activeTerminal.id}
+								data-webterm-connection={connection}
+								ref={stageRef}
+							/>
+							{connection === "connecting" && !paused ? (
+								<output className="rcarmo-webterm-connecting">{t("connectingTerminal")}</output>
+							) : null}
+						</>
+					)}
+				</div>
+				{activeTerminal ? (
+					<aside aria-label={t("terminalWindows")} className="rcarmo-webterm-list" data-webterm-list="">
 						{accessMode === "use" ? (
-							<button
-								className="rcarmo-webterm-btn"
-								data-webterm-empty-open=""
-								onClick={() => void handleOpenNew()}
-								type="button"
-							>
-								+ {t("newButton")}
-							</button>
+							<div className="rcarmo-webterm-list-head">
+								<IconButton
+									aria-label={t("commandNewTerminal")}
+									data-webterm-new=""
+									density="compact"
+									hierarchy="tertiary"
+									onClick={() => void handleOpenNew()}
+									title={t("commandNewTerminal")}
+								>
+									<AddIcon />
+								</IconButton>
+							</div>
 						) : null}
-					</div>
-				) : (
-					<div className="rcarmo-webterm-stage" data-webterm-stage={activeTerminal.id} ref={stageRef} />
-				)}
+						<div className="rcarmo-webterm-tabs">
+							{sessionTerminals.map((row) => (
+								<button
+									aria-current={row.id === activeTerminal.id ? "true" : undefined}
+									className="rcarmo-webterm-tab"
+									data-webterm-tab={row.id}
+									key={row.id}
+									onClick={() => {
+										acknowledgeBell(row);
+										route.go(row.id);
+									}}
+									type="button"
+								>
+									<span>
+										{row.windowNumber}: {row.title}
+									</span>
+									{isUnreadBell(row) ? (
+										<span
+											aria-label={t("bellLabel")}
+											className="rcarmo-webterm-bell"
+											data-webterm-bell=""
+											role="img"
+										>
+											🔔
+										</span>
+									) : null}
+								</button>
+							))}
+						</div>
+					</aside>
+				) : null}
 			</div>
 
+			{activeTerminal ? (
+				<div className="rcarmo-webterm-status">
+					<span className="rcarmo-webterm-location" title={activeTerminal.reportedCwd ?? activeTerminal.cwd}>
+						{activeTerminal.reportedCwd ?? activeTerminal.cwd}
+					</span>
+					{!paused && activeTerminal.running && (connection === "ready" || connection === "fallback") ? (
+						<span>{t("runningTerminal")}</span>
+					) : null}
+					{accessMode === "read" ? <span data-webterm-watching="">{t("watchingOnly")}</span> : null}
+					{!activeTerminal.running ? (
+						<span data-webterm-ended="">{t("endedBadge", activeTerminal.exitCode)}</span>
+					) : null}
+					{activeTerminal.programStatus ? (
+						<span data-webterm-program-status="">
+							{activeTerminal.programStatus}
+							{activeTerminal.progressPercent !== null ? ` ${activeTerminal.progressPercent}%` : ""}
+						</span>
+					) : null}
+				</div>
+			) : null}
 			{activeTerminal && accessMode === "use" && activeTerminal.running ? (
 				<div className="rcarmo-webterm-keybar" data-webterm-keybar="">
 					{[

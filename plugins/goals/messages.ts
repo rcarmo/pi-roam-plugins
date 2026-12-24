@@ -12,6 +12,10 @@ export const messages = goalsPlugin.messages({
 		enablePaneLabel: "Enable goals pane",
 		enablePaneDescription:
 			"Show Goals in session + menus and the command palette to configure objectives, budgets, and Pause/Resume/Stop controls.",
+		defaultsHeading: "Continuation model defaults",
+		loadingSettings: "Loading Goals settings…",
+		sessionModelLabel: "Session model",
+		defaultModelPrefix: "Default · ",
 		setGoalButton: "Set goal",
 		editGoalButton: "Edit",
 		cancelButton: "Cancel",

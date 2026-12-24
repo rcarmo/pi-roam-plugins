@@ -17,19 +17,15 @@ import {
 	PI_WORKSPACE,
 	type SessionId,
 	type WorkspaceId,
-	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	codeLanguage,
-	DescriptionIcon,
 	ErrorLine,
-	FolderIcon,
 	type Held,
 	NotAvailable,
 	RowNote,
-	SearchIcon,
 	useAction,
 	useHeld,
 	useMessages,
@@ -38,18 +34,8 @@ import { FilePane, FilesPane, type FileViewerProps } from "@earendil-works/pi-ro
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import {
-	createContext,
-	type FormEvent,
-	type KeyboardEvent,
-	useCallback,
-	useContext,
-	useEffect,
-	useId,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { type CodeMirrorHandle, CodeMirrorShikiSurface } from "./cm-surface.tsx";
 import {
 	decodeSentinelImagePath,
@@ -69,15 +55,10 @@ import {
 	findHeadingElementByAnchor,
 	isMarkdownLanguage,
 	LruQueryCache,
-	narrowCachedCandidates,
 	normalizeEditorLanguage,
 	parseMarkdownFrontmatter,
 	parseMarkdownLinkTarget,
 	resolveRelativeMarkdownImagePath,
-	splitHighlightedLabel,
-	TYPEAHEAD_DEBOUNCE_MS,
-	TYPEAHEAD_LIMIT_DEFAULT,
-	type TypeaheadCandidate,
 } from "./contract.ts";
 import { EditorPane } from "./contract.web.ts";
 import styles from "./editor.module.css";
@@ -849,294 +830,6 @@ export function EditorFileViewer({
 	);
 }
 
-// Shared per-page LRU query cache for instant 0ms backspace & re-focus responses.
-const sharedTypeaheadCache = new LruQueryCache<readonly TypeaheadCandidate[]>();
-
-/**
- * Debounced (`140 ms`), LRU-cached, `AbortController`-fenced workspace file typeahead combobox.
- */
-function EditorPathTypeahead({
-	client,
-	workspace,
-	machine,
-	folder,
-	value,
-	onChange,
-	onOpenFile,
-}: {
-	readonly client: Held<typeof EditorService, typeof EMPTY_READ>["plain"];
-	readonly workspace: WorkspaceId;
-	readonly machine: MachineId | undefined;
-	readonly folder: string | undefined;
-	readonly value: string;
-	readonly onChange: (next: string) => void;
-	readonly onOpenFile: (path: string, resolvedMachine?: MachineId) => void;
-}) {
-	const { t } = useMessages(messages);
-	const listboxId = useId();
-	const [open, setOpen] = useState(false);
-	const [items, setItems] = useState<readonly TypeaheadCandidate[]>([]);
-	const [activeIndex, setActiveIndex] = useState(0);
-	const [resolvedMachine, setResolvedMachine] = useState<MachineId | undefined>(machine);
-	const latestCandidatesRef = useRef<readonly TypeaheadCandidate[]>([]);
-	const seqRef = useRef(0);
-	const abortRef = useRef<AbortController | null>(null);
-	const timerRef = useRef<number | null>(null);
-	const containerRef = useRef<HTMLDivElement>(null);
-
-	useEffect(() => {
-		if (machine !== undefined) setResolvedMachine(machine);
-	}, [machine]);
-
-	const cancelPending = useCallback(() => {
-		if (timerRef.current !== null) {
-			window.clearTimeout(timerRef.current);
-			timerRef.current = null;
-		}
-		if (abortRef.current !== null) {
-			abortRef.current.abort();
-			abortRef.current = null;
-		}
-	}, []);
-
-	const executeSearch = useCallback(
-		(query: string, immediate: boolean) => {
-			cancelPending();
-			const normalizedQuery = query.trim();
-			const cacheKey = `${workspace}\0${machine ?? ""}\0${folder ?? ""}\0${normalizedQuery}`;
-
-			const cached = sharedTypeaheadCache.get(cacheKey);
-			if (cached !== undefined) {
-				latestCandidatesRef.current = cached;
-				setItems(cached);
-				setActiveIndex(0);
-				return;
-			}
-
-			if (!immediate && latestCandidatesRef.current.length > 0 && normalizedQuery.length > 0) {
-				const narrowed = narrowCachedCandidates(latestCandidatesRef.current, normalizedQuery);
-				if (narrowed.length > 0) {
-					setItems(narrowed);
-					setActiveIndex(0);
-				}
-			}
-
-			const seq = ++seqRef.current;
-			const runRpc = async () => {
-				timerRef.current = null;
-				const controller = new AbortController();
-				abortRef.current = controller;
-				try {
-					const ctx = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
-					const res = await client.findFiles(
-						{
-							workspace,
-							...(machine !== undefined ? { machine } : {}),
-							...(folder !== undefined ? { folder } : {}),
-							query: normalizedQuery,
-							limit: TYPEAHEAD_LIMIT_DEFAULT,
-						},
-						ctx,
-					);
-					if (controller.signal.aborted || seq !== seqRef.current) return;
-					setResolvedMachine(res.machine);
-					sharedTypeaheadCache.set(cacheKey, res.items);
-					latestCandidatesRef.current = res.items;
-					setItems(res.items);
-					setActiveIndex(0);
-				} catch {
-					// Ignore aborted or unconfigured workspace lookups.
-				}
-			};
-
-			if (immediate) {
-				void runRpc();
-			} else {
-				timerRef.current = window.setTimeout(() => {
-					void runRpc();
-				}, TYPEAHEAD_DEBOUNCE_MS);
-			}
-		},
-		[cancelPending, client, folder, machine, workspace],
-	);
-
-	useEffect(() => () => cancelPending(), [cancelPending]);
-
-	const chooseCandidate = (candidate: TypeaheadCandidate) => {
-		if (candidate.kind === "directory") {
-			const nextDir = candidate.displayPath.endsWith("/") ? candidate.displayPath : `${candidate.displayPath}/`;
-			onChange(nextDir);
-			setOpen(true);
-			executeSearch(nextDir, true);
-			return;
-		}
-		onChange(candidate.displayPath);
-		setOpen(false);
-		cancelPending();
-		onOpenFile(candidate.path, resolvedMachine);
-	};
-
-	const handleInputChange = (nextVal: string) => {
-		onChange(nextVal);
-		setOpen(true);
-		executeSearch(nextVal, nextVal.endsWith("/"));
-	};
-
-	const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-		if (e.key === "Escape") {
-			if (open) {
-				e.preventDefault();
-				setOpen(false);
-				cancelPending();
-			}
-			return;
-		}
-		if (e.key === "ArrowDown") {
-			e.preventDefault();
-			if (!open) {
-				setOpen(true);
-				executeSearch(value, true);
-				return;
-			}
-			if (items.length > 0) {
-				setActiveIndex((idx) => (idx + 1) % items.length);
-			}
-			return;
-		}
-		if (e.key === "ArrowUp") {
-			e.preventDefault();
-			if (open && items.length > 0) {
-				setActiveIndex((idx) => (idx - 1 + items.length) % items.length);
-			}
-			return;
-		}
-		if (e.key === "Tab" && open && items.length > 0) {
-			const picked = items[activeIndex];
-			if (picked) {
-				e.preventDefault();
-				const nextText =
-					picked.kind === "directory" && !picked.displayPath.endsWith("/")
-						? `${picked.displayPath}/`
-						: picked.displayPath;
-				onChange(nextText);
-				if (picked.kind === "directory") {
-					executeSearch(nextText, true);
-				}
-			}
-			return;
-		}
-		if (e.key === "Enter" && open && items.length > 0) {
-			const picked = items[activeIndex];
-			if (picked && (picked.displayPath === value.trim() || value.trim() !== picked.path)) {
-				e.preventDefault();
-				chooseCandidate(picked);
-			}
-		}
-	};
-
-	const handleSubmit = (e: FormEvent) => {
-		e.preventDefault();
-		const trimmed = value.trim();
-		if (!trimmed) return;
-		setOpen(false);
-		cancelPending();
-		onOpenFile(trimmed, resolvedMachine);
-	};
-
-	return (
-		<div className={styles.typeaheadWrap} ref={containerRef}>
-			<form className={styles.pathBar} onSubmit={handleSubmit}>
-				<div className={styles.inputShell}>
-					<span aria-hidden="true" className={styles.inputIcon}>
-						<SearchIcon />
-					</span>
-					<input
-						aria-activedescendant={open && items[activeIndex] ? `${listboxId}-opt-${activeIndex}` : undefined}
-						aria-autocomplete="list"
-						aria-controls={open ? listboxId : undefined}
-						aria-expanded={open}
-						autoComplete="off"
-						className={styles.pathInput}
-						data-editor-path-input=""
-						onBlur={(e) => {
-							if (!containerRef.current?.contains(e.relatedTarget as Node | null)) {
-								setOpen(false);
-							}
-						}}
-						onChange={(e) => handleInputChange(e.target.value)}
-						onFocus={() => {
-							setOpen(true);
-							executeSearch(value, true);
-						}}
-						onKeyDown={handleKeyDown}
-						placeholder={t("pathPlaceholder")}
-						role="combobox"
-						spellCheck={false}
-						value={value}
-					/>
-				</div>
-				<span data-editor-open-btn="" style={{ display: "contents" }}>
-					<Button density="compact" disabled={!value.trim()} hierarchy="secondary" type="submit">
-						{t("openFileButton")}
-					</Button>
-				</span>
-			</form>
-
-			{open && (items.length > 0 || value.trim().length > 0) ? (
-				<div className={styles.dropdown} data-editor-typeahead-list="" id={listboxId} role="listbox" tabIndex={-1}>
-					{items.length === 0 ? (
-						<div className={styles.dropdownEmpty}>{t("typeaheadNoMatches")}</div>
-					) : (
-						items.map((item, idx) => {
-							const active = idx === activeIndex;
-							const segments = splitHighlightedLabel(item.displayPath, item.marks);
-							return (
-								<div
-									aria-selected={active}
-									className={active ? `${styles.option} ${styles.optionActive}` : styles.option}
-									data-editor-typeahead-item={item.displayPath}
-									id={`${listboxId}-opt-${idx}`}
-									key={item.path}
-									onMouseDown={(e) => {
-										e.preventDefault();
-										chooseCandidate(item);
-									}}
-									onMouseEnter={() => setActiveIndex(idx)}
-									role="option"
-									tabIndex={-1}
-								>
-									<span
-										aria-hidden="true"
-										className={
-											item.kind === "directory"
-												? `${styles.optionIcon} ${styles.optionFolderIcon}`
-												: styles.optionIcon
-										}
-									>
-										{item.kind === "directory" ? <FolderIcon /> : <DescriptionIcon />}
-									</span>
-									<span className={styles.optionLabel}>
-										{segments.map((seg) =>
-											seg.highlighted ? (
-												<mark className={styles.matchMark} key={seg.start}>
-													{seg.text}
-												</mark>
-											) : (
-												<span key={seg.start}>{seg.text}</span>
-											),
-										)}
-									</span>
-									{item.kind === "directory" ? <span className={styles.optionMeta}>folder</span> : null}
-								</div>
-							);
-						})
-					)}
-				</div>
-			) : null}
-		</div>
-	);
-}
-
 /**
  * Companion splittable **Editor** side-pane (`~side/rcarmo.editor.pane[/<machine>/<path…>]`)
  * featuring workspace fuzzy file typeahead and full support for extensionless files.
@@ -1188,6 +881,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 
 	const client = hold.held.plain;
 	const effectiveMachine = activeMachine ?? sessionMachine;
+	const effectiveFolder = effectiveMachine === sessionMachine ? sessionFolder : undefined;
 
 	const syntheticFile =
 		activePath !== undefined
@@ -1200,7 +894,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 							{
 								workspace: session,
 								...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-								...(sessionFolder !== undefined ? { folder: sessionFolder } : {}),
+								...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
 								path: activePath,
 							},
 							BACKGROUND_CONTEXT,
@@ -1219,10 +913,13 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			data-coding-session={session as SessionId}
 			data-editor-pane="ready"
 		>
-			<EditorPathTypeahead
-				client={client}
-				folder={sessionFolder}
+			<WorkspacePathFinder
+				findFiles={client.findFiles}
+				folder={effectiveFolder}
 				machine={effectiveMachine}
+				noMatchesLabel={t("typeaheadNoMatches")}
+				openLabel={t("openFileButton")}
+				placeholder={t("pathPlaceholder")}
 				onChange={setPathInput}
 				onOpenFile={(targetPath, resolvedMach) => {
 					setLoadErr(undefined);
@@ -1237,7 +934,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 
 			{syntheticFile ? (
 				<EditorFileViewer
-					explicitFolder={sessionFolder}
+					explicitFolder={effectiveFolder}
 					explicitMachine={effectiveMachine}
 					file={syntheticFile}
 					key={`${effectiveMachine ?? "auto"}:${activePath}`}

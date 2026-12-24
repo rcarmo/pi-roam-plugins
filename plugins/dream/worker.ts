@@ -1,5 +1,5 @@
 // Worker facet for `rcarmo.dream`: records session turn activity signals for AutoDream
-// and exposes `rcarmo__dream` Code Mode tools (`notes__query`, `notes__get`, `status`, `run`, `index__rebuild`, `pane__open`).
+// and exposes `rcarmo__dream` Code Mode tools (`notes__query`, `notes__get`, `status`, `run`, `index__rebuild`, `pane__open`, `pane__close`).
 
 import {
 	arr,
@@ -36,7 +36,10 @@ function extractAssistantText(msg: AssistantMessage): string {
 	return parts.join(" ").slice(0, 600);
 }
 
+import { DreamPaneCloseRequests, serveDreamPaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveDreamPaneClose(host);
 	contribute(host, dreamPlugin.id("harness"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const session = runtime.value.session;
@@ -150,14 +153,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: "rcarmo__dream__pane__close",
+			description: "Close any open Dream memory side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(DreamPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: dreamPlugin.id("extension"),
 			namespace: {
 				name: "rcarmo__dream",
 				description:
-					"Dream memory consolidation & FTS5 note recall: search/read revision-cited Markdown chunks, rebuild the index, trigger consolidation, and open the Dream pane.",
+					"Dream memory consolidation & FTS5 note recall: search/read revision-cited Markdown chunks, rebuild the index, trigger consolidation, and open or close the Dream pane.",
 			},
-			tools: [queryTool, getTool, statusTool, rebuildTool, runTool, openPaneTool],
+			tools: [queryTool, getTool, statusTool, rebuildTool, runTool, openPaneTool, closePaneTool],
 			hooks: [
 				hook(GenerationTask, {
 					afterResponse(message) {

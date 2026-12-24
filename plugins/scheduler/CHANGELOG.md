@@ -1,10 +1,20 @@
 # Changelog
 
+## [0.2.2] - 2026-12-24
+
+- Aligned the per-task model picker in the **Scheduler** side-pane on `RowList` + `ModelPicker` (`variant="rows"`, matching **Your preferences -> Scheduler**, **Notify**, **Dream**, and **Goals**), resolved human-readable `Model (Provider)` labels on task badges when session models are loaded, and pre-held root workspace models in **Preferences**.
+
+## [0.2.1] - 2026-12-24
+
+- Run a scheduled script only in its target conversation’s execution environment. Record failures without falling back to a shell on the worker or server host.
+- Require an explicit command, including when switching to script mode. Disable existing 0.2.0 scripts until the owner reviews and saves their commands. Restrict script task changes, manual runs and default settings changes to the machine owner in Scheduler.
+- Apply model selections through Pi Roam’s persistent conversation settings. Scope agent task management and pane closing to the current session.
+
 ## [0.2.0] - 2026-12-24
 
 - Added per-task **Agent prompt** (`executionKind: "agent"`) vs **Shell script** (`executionKind: "script"`) execution modes: shell scripts run directly in the target session's `pi-env` working directory (`cwd` override + bounded `timeoutSec`) and record `exitCode` and `outputSummary` without spending model tokens.
 - Added global **Task & model defaults** in **Your preferences -> Scheduler** (`ModelPicker`, default execution mode, editable default agent instructions, default IANA timezone, and default script timeout) plus `rcarmo__scheduler__settings__read` and `rcarmo__scheduler__settings__configure`.
-- Applied per-task `modelOverride` (or Preferences `defaultModel`) atomically via `configure(tx, ...)` and `AgentKind.setModel` when dispatching scheduled agent prompts, and added inline task editing in the Scheduler side-pane.
+- Added a task-level `modelOverride` (or Preferences `defaultModel`) when dispatching agent prompts. This changes the conversation model beyond the scheduled turn. Added inline task editing in the Scheduler side-pane.
 - Added `rcarmo__scheduler__pane__close` and `Close scheduler pane` (`Cmd+K`) to close open Scheduler panes programmatically.
 
 ## [0.1.0] - 2026-12-24

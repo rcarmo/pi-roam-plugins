@@ -17,6 +17,7 @@ import {
 	type Caller,
 	type Context,
 	type Ctx,
+	callerKeyOf,
 	constant,
 	contribute,
 	defineFacet,
@@ -29,6 +30,7 @@ import {
 	type PiRoamPrincipal,
 	type SessionId,
 	ThingsList,
+	untilAborted,
 	uuidv7,
 	type Watchable,
 	type WorkspaceId,
@@ -36,8 +38,11 @@ import {
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerOfPrincipal,
+	Gives,
 	Http,
 	type RemoteTerminal,
+	ServerRuntime,
+	SessionAccess,
 	Things,
 	type WebSocketHandle,
 } from "@earendil-works/pi-roam/v1/server";
@@ -115,7 +120,7 @@ interface ManagedTerminal {
 	exitCode: number | null;
 	write(bytes: Uint8Array): void;
 	resize(cols: number, rows: number): void;
-	kill(ctx: Context): Promise<void>;
+	dispose(): void;
 }
 
 let cachedGhosttyBundle: Promise<string> | undefined;
@@ -239,7 +244,18 @@ export default defineFacet((host, self) => {
 
 	const terminalsById = new Map<string, ManagedTerminal>();
 	const tickets = new Map<string, AttachTicket>();
-	let publishSummaries: (() => void) | undefined;
+	const summaryListeners = new Map<SessionId, Set<(rows: WebtermSummary[]) => void>>();
+	const summariesOf = (session: SessionId) =>
+		Array.from(terminalsById.values())
+			.filter((terminal) => terminal.session === session)
+			.sort((a, b) => a.createdAtMs - b.createdAtMs)
+			.map(summaryOf);
+	const publishSummaries = (session: SessionId) => {
+		const listeners = summaryListeners.get(session);
+		if (!listeners?.size) return;
+		const rows = summariesOf(session);
+		for (const listener of listeners) listener(rows);
+	};
 
 	const pruneTickets = () => {
 		const now = Date.now();
@@ -260,54 +276,51 @@ export default defineFacet((host, self) => {
 
 	host.serve(
 		WebtermService,
-		(_params, _principal, _admitted, svcSelf) => {
+		({ session: scope }, principal, _admitted, svcSelf) => {
 			const things = svcSelf.get(Things, {});
 			const keep = svcSelf.registry(MachineConnections);
-			const terminalsCell = svcSelf.writable<WebtermSummary[]>([]);
-
-			const syncSummaries = () => {
-				const list = Array.from(terminalsById.values())
-					.sort((a, b) => a.createdAtMs - b.createdAtMs)
-					.map(summaryOf);
-				terminalsCell.set(list);
+			const caller = callerOfPrincipal(principal);
+			const terminalsCell = svcSelf.writable(summariesOf(scope));
+			const answers = svcSelf.get(Gives, { workspace: scope, callerKey: callerKeyOf(caller) }).answers;
+			const visible = (rows: WebtermSummary[], given: typeof answers.value) =>
+				rows.filter((row) => {
+					const answer = given[row.machine];
+					return machineAccess(caller, answer?.implements === Machine.name ? answer : undefined) !== "none";
+				});
+			const checkSession = (session: SessionId) => {
+				if (session !== scope) throw forbidden("rcarmo.webterm: terminal service is scoped to its session");
 			};
-			publishSummaries = syncSummaries;
 
 			svcSelf.onLive(async (ctx) => {
-				await new Promise<void>((resolve) => {
-					if (ctx.abortSignal?.aborted) {
-						resolve();
-						return;
-					}
-					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
-				});
-				for (const term of terminalsById.values()) {
-					for (const peer of term.peers) {
-						try {
-							peer.socket.close(1001, "plugin reloading");
-						} catch {}
-					}
+				const listeners = summaryListeners.get(scope) ?? new Set<(rows: WebtermSummary[]) => void>();
+				summaryListeners.set(scope, listeners);
+				const onSummaries = (rows: WebtermSummary[]) => {
+					if (!ctx.abortSignal?.aborted) terminalsCell.set(rows);
+				};
+				listeners.add(onSummaries);
+				try {
+					onSummaries(summariesOf(scope));
+					await untilAborted(ctx);
+				} finally {
+					listeners.delete(onSummaries);
+					if (!listeners.size) summaryListeners.delete(scope);
 				}
 			});
 
 			return {
-				terminals: svcSelf.derive([terminalsCell], ([v]) => v),
+				terminals: svcSelf.derive([terminalsCell, answers], ([rows, given]) => visible(rows, given)),
 
 				listTerminals: async ({ session }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
-					const rows = Array.from(terminalsById.values())
-						.filter((t) => t.session === session)
-						.sort((a, b) => a.createdAtMs - b.createdAtMs)
-						.map(summaryOf);
-					return { terminals: rows };
+					checkSession(session);
+					const given = await valueOnce(answers, callCtx);
+					return { terminals: visible(summariesOf(session), given) };
 				},
 
 				openTerminal: async (
 					{ session, machine: explicitMachine, cwd: explicitCwd, name, command, cols, rows, scheme },
 					callCtx,
 				) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
-					const caller = callerOfPrincipal(callCtx.principal);
+					checkSession(session);
 					const sessionCount = Array.from(terminalsById.values()).filter(
 						(t) => t.session === session && t.running,
 					).length;
@@ -349,7 +362,7 @@ export default defineFacet((host, self) => {
 						if (notifyTimer !== undefined) return;
 						notifyTimer = setTimeout(() => {
 							notifyTimer = undefined;
-							publishSummaries?.();
+							publishSummaries(session);
 						}, 80);
 						notifyTimer.unref?.();
 					};
@@ -403,14 +416,9 @@ export default defineFacet((host, self) => {
 							remoteHandle?.resize(nextCols, nextRows);
 							schedulePublish();
 						},
-						async kill(ctx: Context) {
+						dispose() {
 							managed.running = false;
-							if (managed.keptId) {
-								const curHost = await reachMachine(things, keep.value, session, machine, ctx).catch(
-									() => undefined,
-								);
-								await curHost?.terminals?.close(WEBTERM_SCOPE, managed.keptId).catch(() => {});
-							}
+							if (notifyTimer !== undefined) clearTimeout(notifyTimer);
 							remoteHandle?.detach();
 							if (fallbackProc && !fallbackProc.killed) {
 								fallbackProc.kill("SIGTERM");
@@ -436,7 +444,7 @@ export default defineFacet((host, self) => {
 								} catch {}
 							}
 						}
-						publishSummaries?.();
+						publishSummaries(session);
 					};
 
 					if (machineHost.terminals) {
@@ -475,17 +483,16 @@ export default defineFacet((host, self) => {
 					if (command?.trim()) {
 						managed.write(new TextEncoder().encode(`${command}\n`));
 					}
-					syncSummaries();
+					publishSummaries(session);
 					return summaryOf(managed);
 				},
 
 				mintAttachTicket: async ({ session, terminal, takeover }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						throw invalid("args", `Terminal "${terminal}" not found in this session.`);
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					const access = machineAccess(caller, answer);
 					if (access === "none") {
@@ -513,12 +520,11 @@ export default defineFacet((host, self) => {
 				},
 
 				sendInput: async ({ session, terminal, text, keys }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						throw invalid("args", `Terminal "${terminal}" not found in this session.`);
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					checkMachine(managed.machine, caller, answer);
 
@@ -532,12 +538,11 @@ export default defineFacet((host, self) => {
 				},
 
 				readOutput: async ({ session, terminal, cursor }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						throw invalid("args", `Terminal "${terminal}" not found in this session.`);
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					if (machineAccess(caller, answer) === "none") {
 						throw forbidden("rcarmo.webterm: no access to this terminal's machine.");
@@ -555,12 +560,11 @@ export default defineFacet((host, self) => {
 				},
 
 				exportCapture: async ({ session, terminal, format }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						throw invalid("args", `Terminal "${terminal}" not found in this session.`);
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					if (machineAccess(caller, answer) === "none") {
 						throw forbidden("rcarmo.webterm: no access to this terminal's machine.");
@@ -580,7 +584,7 @@ export default defineFacet((host, self) => {
 				},
 
 				uploadFiles: async ({ session, terminal, files }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						throw invalid("args", `Terminal "${terminal}" not found in this session.`);
@@ -588,7 +592,6 @@ export default defineFacet((host, self) => {
 					if (files.length === 0 || files.length > WEBTERM_UPLOAD_MAX_FILES) {
 						throw invalid("args", `At most ${WEBTERM_UPLOAD_MAX_FILES} files may be uploaded at once.`);
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					checkMachine(managed.machine, caller, answer);
 
@@ -634,32 +637,49 @@ export default defineFacet((host, self) => {
 				},
 
 				closeTerminal: async ({ session, terminal }, callCtx) => {
-					if (!callCtx.principal) throw forbidden("rcarmo.webterm: authentication required");
+					checkSession(session);
 					const managed = terminalsById.get(terminal);
 					if (!managed || managed.session !== session) {
 						return { closed: true as const };
 					}
-					const caller = callerOfPrincipal(callCtx.principal);
 					const answer = await machineAnswer(things, session, managed.machine, caller, callCtx);
 					checkMachine(managed.machine, caller, answer);
 
+					callCtx.abortSignal?.throwIfAborted();
 					terminalsById.delete(terminal);
-					await managed.kill(callCtx);
-					syncSummaries();
+					managed.dispose();
+					publishSummaries(session);
+					if (managed.keptId) {
+						const machineHost = await reachMachine(things, keep.value, session, managed.machine, callCtx).catch(
+							() => undefined,
+						);
+						await machineHost?.terminals?.close(WEBTERM_SCOPE, managed.keptId).catch(() => {});
+					}
 					return { closed: true as const };
 				},
 			};
 		},
 		{
-			admit: (_params, principal) =>
-				principal !== undefined ? constant(allow({})) : constant(deny("rcarmo.webterm: authentication required")),
+			admit: ({ session }, principal, admitSelf) => {
+				const admitted = allow({});
+				const denied = deny("rcarmo.webterm: no access to this session");
+				if (principal.kind === "server") return constant(admitted);
+				if (principal.kind === "worker") return constant(principal.session === session ? admitted : denied);
+				const { answer } = admitSelf.get(SessionAccess, {
+					session,
+					callerKey: callerKeyOf(callerOfPrincipal(principal)),
+				});
+				return admitSelf.derive([answer], ([given]) => (given?.ticks.includes("read") ? admitted : denied));
+			},
 		},
 	);
 
 	contribute(host, webtermPlugin.id("http-runtime"), (httpSelf) => {
 		const things = httpSelf.get(Things, {});
+		const runtime = httpSelf.registry(ServerRuntime);
 
 		httpSelf.contribute(Http, {
+			csp: { "script-src": ["'wasm-unsafe-eval'"] },
 			scripts: [WEBTERM_RUNTIME_PREFIX],
 			routes: {
 				[`GET ${WEBTERM_RUNTIME_JS_PATH}`]: {
@@ -706,11 +726,30 @@ export default defineFacet((host, self) => {
 							return;
 						}
 
-						// Re-verify live access on socket upgrade.
+						// The socket carries only the ticket, not the browser's Pi Roam sign-in. Ask as the server about
+						// the issuer established when the ticket was minted, not as the anonymous HTTP caller.
+						if (ticket.caller.kind === "person") {
+							const canReadSession = await runtime.value.host.root(async (root) => {
+								const access = await root.get(SessionAccess, {
+									session: ticket.session,
+									callerKey: callerKeyOf(ticket.caller),
+								});
+								const given = await valueOnce(access.answer, root);
+								return given?.ticks.includes("read") === true;
+							}, ctx);
+							if (!canReadSession) {
+								socket.close(4003, "forbidden");
+								return;
+							}
+						}
 						const answer = await machineAnswer(things, ticket.session, managed.machine, ticket.caller, ctx);
 						const liveAccess = machineAccess(ticket.caller, answer);
 						if (liveAccess === "none") {
 							socket.close(4003, "forbidden");
+							return;
+						}
+						if (terminalsById.get(managed.id) !== managed || socket.readyState !== socket.OPEN) {
+							socket.close(4004, "terminal gone");
 							return;
 						}
 						const effectiveAccess: "use" | "read" =
@@ -758,6 +797,7 @@ export default defineFacet((host, self) => {
 						}
 
 						socket.on("message", (rawData: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+							if (socket.readyState !== socket.OPEN) return;
 							if (isBinary) {
 								if (effectiveAccess === "use" && managed.driverSocket === socket) {
 									const buf = Buffer.isBuffer(rawData)
@@ -793,18 +833,7 @@ export default defineFacet((host, self) => {
 							}
 						});
 
-						socket.once("close", () => {
-							managed.peers.delete(peer);
-							if (managed.driverSocket === socket) {
-								managed.driverSocket = null;
-							}
-						});
-
-						await new Promise<void>((resolve) => {
-							socket.once("close", () => resolve());
-							if (ctx.abortSignal?.aborted) resolve();
-							else ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
-						});
+						await untilAborted(ctx);
 						managed.peers.delete(peer);
 						if (managed.driverSocket === socket) {
 							managed.driverSocket = null;

@@ -1,5 +1,5 @@
 // Synchronous `<head>` script (`PageHeadScripts`) that applies the remembered palette,
-// explicit light/dark scheme, dedicated `theme-color` meta tag, and cached custom properties before first paint.
+// explicit light/dark scheme, table stripes, theme colour, and cached custom properties before first paint.
 
 import { REMEMBERED_KEY, THEMES_META_ATTR } from "./remembered.ts";
 
@@ -19,6 +19,7 @@ export const THEME_HEAD_SCRIPT = `(() => {
 	}
 	if (!state || typeof state !== "object") return;
 	const root = document.documentElement;
+	root.toggleAttribute("data-rcarmo-striped-tables", state.stripedTables === true);
 	if (typeof state.palette === "string" && state.palette !== "default" && /^[a-z0-9-]+$/.test(state.palette)) {
 		root.dataset.piTheme = state.palette;
 	}

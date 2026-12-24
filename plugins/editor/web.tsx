@@ -13,6 +13,7 @@ import {
 	defineFacet,
 	lastName,
 	PI_WORKSPACE,
+	type SessionId,
 	Translations,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -28,12 +29,14 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { type FileViewer, fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -50,6 +53,7 @@ import {
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorLivePreviewPreference,
+	EditorPaneClose,
 	EditorPanePreference,
 	type EditorProseFont,
 	EditorProseFontPreference,
@@ -78,6 +82,47 @@ export { EditorIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
 const EMPTY_READ = [] as const;
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+const handledByArea = new WeakMap<object, { id: number; at: number }>();
+
+function matchesCloseTarget(piece: readonly string[], target: string): boolean {
+	return editorPaneRoute.parse(piece)?.value?.path === target;
+}
+
+export function EditorPaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(EditorPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, ({ value, at }) => {
+		if (!tabs) return;
+		const prefix = `side:${EditorPane.part}`;
+		// Several tabs can subscribe to the same event; move the area just once.
+		const handled = handledByArea.get(tabs.area);
+		if (handled?.id === value.id && handled.at === at) return;
+		handledByArea.set(tabs.area, { id: value.id, at });
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				if (value.target === undefined) return true;
+				if (pane === prefix) return false;
+				try {
+					return matchesCloseTarget(
+						pane
+							.slice(prefix.length + 1)
+							.split("/")
+							.map(decodeURIComponent),
+						value.target,
+					);
+				} catch {
+					return false;
+				}
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 export const EDITOR_FILE_VIEWER: FileViewer = {
 	viewer: editorPlugin.id("edit"),
@@ -118,10 +163,11 @@ function makeEditorSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: EditorIcon,
 		component: EditorSidePane,
+		tabName: EditorPaneCloseWatcher,
 		route: editorPaneRoute,
 		tabs: "each",
 		tabTitle: (spot) => (spot ? lastName(spot.path) || spot.path : undefined),
-		keepMounted: false,
+
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: EditorSessionCommands } : {}),
 	});

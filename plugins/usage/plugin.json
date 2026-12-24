@@ -1,12 +1,13 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.usage",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Usage",
 	"description": "Local 30-day token and cost ledger, prompt-cache re-bill diagnostics, and Usage charts pane for Pi Roam.",
 	"icon": "monitoring",
 	"requires": [
 		"pi.chrome",
+		"pi.coding",
 		"pi.commands",
 		"pi.harness",
 		"pi.preferences",

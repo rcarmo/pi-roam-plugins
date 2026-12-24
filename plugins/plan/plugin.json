@@ -1,10 +1,18 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.plan",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"title": "Plan",
 	"description": "Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.",
 	"icon": "view_agenda",
-	"requires": ["pi.chrome", "pi.commands", "pi.harness", "pi.preferences", "pi.sessions", "pi.transcript"],
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.harness",
+		"pi.preferences",
+		"pi.sessions",
+		"pi.transcript"
+	],
 	"default": "off"
 }

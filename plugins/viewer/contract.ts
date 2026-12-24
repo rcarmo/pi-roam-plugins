@@ -14,6 +14,8 @@ import {
 	opt,
 	pathSegments,
 	Server,
+	Session,
+	SessionId,
 	type Static,
 	segmentsPath,
 	str,
@@ -22,6 +24,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { FileType } from "@earendil-works/pi-roam/v1/files";
+import { FindFilesInputSchema, FindFilesResultSchema } from "../../shared/workspace-finder/schema.ts";
 import { viewerPlugin } from "./plugin.ts";
 
 export {
@@ -468,6 +471,19 @@ export const ViewerSlotEntrySchema = obj({
 });
 export type ViewerSlotEntry = Static<typeof ViewerSlotEntrySchema>;
 
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const ViewerPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+
+export const ViewerPaneClose = viewerPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: ViewerPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
+
 export const ViewerService = viewerPlugin.remote("service", {
 	version: 1,
 	params: {},
@@ -478,6 +494,7 @@ export const ViewerService = viewerPlugin.remote("service", {
 		slots: whileFollowed(arr(ViewerSlotEntrySchema)),
 	},
 	methods: {
+		findFiles: method(FindFilesInputSchema, FindFilesResultSchema),
 		setSlot: method(
 			obj({
 				workspace: WorkspaceId,

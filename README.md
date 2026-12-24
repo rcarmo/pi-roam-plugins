@@ -41,6 +41,8 @@ For declarative configuration in `pi.json`:
 
 ## Development
 
+See the [reusable component index](shared/README.md) for shared source, host components, and adoption guides.
+
 ```sh
 bun install --frozen-lockfile --ignore-scripts
 bun run check && bun run test

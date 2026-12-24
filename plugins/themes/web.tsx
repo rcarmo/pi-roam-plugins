@@ -8,10 +8,12 @@ import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckIcon,
+	CheckRow,
 	type Command,
 	command,
 	ErrorLine,
 	pageHold,
+	RowList,
 	useAction,
 	useCommand,
 	useHeld,
@@ -33,6 +35,7 @@ import {
 	normaliseHexTint,
 	PalettePreference,
 	resolveThemePreset,
+	StripedTablesPreference,
 	type ThemeId,
 	type ThemeMode,
 	type ThemePreset,
@@ -96,16 +99,18 @@ function setBrowserThemeColor(hex: string | null): void {
 	}
 }
 
-/** Page-lifetime follower syncing `PalettePreference`, `TintPreference`, and `pi.chrome.theme` onto `:root`. */
+/** Page-lifetime follower syncing personal appearance preferences onto `:root`. */
 export function ThemeAppearanceHold() {
 	const me = useMe();
 	const paletteHold = useHeld(MyPreferences, { key: PalettePreference.name }, CURRENT);
 	const tintHold = useHeld(MyPreferences, { key: TintPreference.name }, CURRENT);
+	const stripesHold = useHeld(MyPreferences, { key: StripedTablesPreference.name }, CURRENT);
 	const chromeHold = useHeld(MyPreferences, { key: ChromeTheme.name }, CURRENT);
 
 	const initialRemembered = useMemo(readRememberedTheme, []);
 	const [knownPalette, setKnownPalette] = useState<ThemeId>(initialRemembered.palette);
 	const [knownTint, setKnownTint] = useState<string>(initialRemembered.tint);
+	const [knownStripes, setKnownStripes] = useState(initialRemembered.stripedTables);
 	const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 	const appliedInlineKeys = useRef<Set<string>>(new Set(Object.keys(initialRemembered.vars)));
 
@@ -113,6 +118,10 @@ export function ThemeAppearanceHold() {
 		paletteHold.kind === "ready" ? readPreferenceValue(PalettePreference, paletteHold.held.data.current) : undefined;
 	const liveTint =
 		tintHold.kind === "ready" ? readPreferenceValue(TintPreference, tintHold.held.data.current) : undefined;
+	const liveStripes =
+		stripesHold.kind === "ready"
+			? readPreferenceValue(StripedTablesPreference, stripesHold.held.data.current)
+			: undefined;
 	const chromeTheme =
 		chromeHold.kind === "ready"
 			? readPreferenceValue(ChromeTheme, chromeHold.held.data.current)
@@ -120,9 +129,11 @@ export function ThemeAppearanceHold() {
 
 	if (livePalette !== undefined && livePalette !== knownPalette) setKnownPalette(livePalette);
 	if (liveTint !== undefined && liveTint !== knownTint) setKnownTint(liveTint);
+	if (liveStripes !== undefined && liveStripes !== knownStripes) setKnownStripes(liveStripes);
 
 	const activePalette = livePalette ?? knownPalette;
 	const activeTint = normaliseHexTint(liveTint ?? knownTint);
+	const stripedTables = liveStripes ?? knownStripes;
 
 	useEffect(() => {
 		if (typeof matchMedia !== "function") return;
@@ -152,6 +163,7 @@ export function ThemeAppearanceHold() {
 
 	useLayoutEffect(() => {
 		const root = document.documentElement;
+		root.toggleAttribute("data-rcarmo-striped-tables", stripedTables);
 		const preset = resolveThemePreset(activePalette);
 		const baseMode: ThemeMode = chromeTheme === "system" ? (systemDark ? "dark" : "light") : chromeTheme;
 		const effectiveMode: ThemeMode = preset.mode === "auto" ? baseMode : preset.mode;
@@ -182,6 +194,7 @@ export function ThemeAppearanceHold() {
 			writeRememberedTheme({
 				palette: "default",
 				tint: activeTint,
+				stripedTables,
 				explicitScheme: null,
 				themeColor: null,
 				vars: tintVars,
@@ -210,6 +223,7 @@ export function ThemeAppearanceHold() {
 			writeRememberedTheme({
 				palette: preset.id,
 				tint: activeTint,
+				stripedTables,
 				explicitScheme: preset.mode === "auto" ? null : preset.mode,
 				themeColor: preset.mode === "auto" && chromeTheme === "system" ? null : bgHex,
 				vars: derivedVars,
@@ -217,6 +231,7 @@ export function ThemeAppearanceHold() {
 		}
 
 		return () => {
+			root.removeAttribute("data-rcarmo-striped-tables");
 			delete root.dataset.piTheme;
 			delete root.dataset.piTint;
 			delete root.dataset.themeMotion;
@@ -229,7 +244,7 @@ export function ThemeAppearanceHold() {
 			else root.dataset.colorScheme = restored;
 			setBrowserThemeColor(null);
 		};
-	}, [activePalette, activeTint, chromeTheme, systemDark]);
+	}, [activePalette, activeTint, chromeTheme, stripedTables, systemDark]);
 
 	const signedIn = me?.kind === "person";
 	useCommand(ChoosePaletteCommand, signedIn ? () => ({ page: <PaletteCommandPage /> }) : undefined);
@@ -272,6 +287,7 @@ function ThemeGallerySection() {
 	const { t } = useMessages(messages);
 	const [palette, setPalette] = usePreference(PalettePreference);
 	const [tint, setTint] = usePreference(TintPreference);
+	const [stripedTables, setStripedTables] = usePreference(StripedTablesPreference);
 	const action = useAction();
 
 	const [query, setQuery] = useState("");
@@ -292,6 +308,16 @@ function ThemeGallerySection() {
 	return (
 		<div className={styles.section} data-themes-gallery="">
 			<p className={styles.lead}>{t("sectionLead")}</p>
+			<RowList>
+				<CheckRow
+					checked={stripedTables}
+					data={{ "data-themes-striped-tables": "" }}
+					description={t("stripedTablesDescription")}
+					disabled={action.pending}
+					label={t("stripedTablesLabel")}
+					onChange={(next) => void action.run((ctx) => setStripedTables(next, ctx))}
+				/>
+			</RowList>
 			<div className={styles.tintBox} data-themes-tint-box="">
 				<div className={styles.tintRow}>
 					<span className={styles.cardTitle}>{t("customTintHeading")}</span>

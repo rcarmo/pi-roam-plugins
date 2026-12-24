@@ -10,13 +10,16 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Server,
 	Session,
 	SessionId,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { goalsPlugin } from "./plugin.ts";
 
 export {
@@ -25,6 +28,7 @@ export {
 	DEFAULT_MAX_NO_PROGRESS_STRIKES,
 	emptyStoredGoalState,
 	evaluateTurnBoundary,
+	formatGoalModelLabel,
 	type LinkedPlanProgress,
 	type StoredGoalState,
 } from "./engine.ts";
@@ -68,6 +72,7 @@ export const SessionGoalSnapshotSchema = obj({
 	rubric: union([str({ max: 8192 }), nul()]),
 	status: GoalStatusSchema,
 	stopReason: union([str(), nul()]),
+	modelOverride: union([ModelChoice, nul()]),
 	budgets: GoalBudgetsSchema,
 	tokensUsed: int({ min: 0 }),
 	turnsUsed: int({ min: 0 }),
@@ -83,12 +88,24 @@ export type SessionGoalSnapshot = Static<typeof SessionGoalSnapshotSchema>;
 export const SetGoalInputSchema = obj({
 	objective: str({ min: 1, max: 8192 }),
 	rubric: opt(union([str({ max: 8192 }), nul()])),
+	modelOverride: opt(union([ModelChoice, nul()])),
 	maxTokens: opt(union([int({ min: 100 }), nul()])),
 	maxTurns: opt(union([int({ min: 1, max: 500 }), nul()])),
 	maxDurationMinutes: opt(union([num({ min: 1, max: 1440 }), nul()])),
 	activate: opt(bool()),
 });
 export type SetGoalInput = Static<typeof SetGoalInputSchema>;
+
+export const GoalsSettingsSchema = obj({
+	piWorkspace: opt(WorkspaceId),
+	defaultModel: union([ModelChoice, nul()]),
+});
+export type GoalsSettings = Static<typeof GoalsSettingsSchema>;
+
+export const GoalsConfigureInputSchema = obj({
+	defaultModel: opt(union([ModelChoice, nul()])),
+});
+export type GoalsConfigureInput = Static<typeof GoalsConfigureInputSchema>;
 
 export const CheckpointGoalInputSchema = obj({
 	note: str({ min: 1, max: 2000 }),
@@ -128,5 +145,34 @@ export const SessionGoal = goalsPlugin.remote("session-goal", {
 	ticks: {
 		read: { gives: ["goal", "readGoal"] },
 		send: { gives: ["setGoal", "checkpoint", "pause", "resume", "stop", "reset"] },
+	},
+});
+
+// A live request, not saved layout state. Reopening later cannot replay a close.
+export const GoalsPaneCloseEvent = obj({});
+
+export const GoalsPaneClose = goalsPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: GoalsPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
+});
+
+/** Server-hosted `GoalsService` storing global `defaultModel` and validating `ModelChoice` offers. */
+export const GoalsService = goalsPlugin.remote("service", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		revision: int({ min: 1 }),
+	},
+	methods: {
+		settings: method(obj({}), GoalsSettingsSchema),
+		configure: method(GoalsConfigureInputSchema, GoalsSettingsSchema),
+		validateSessionModel: method(obj({ session: SessionId, model: ModelChoice }), obj({ ok: bool() })),
 	},
 });

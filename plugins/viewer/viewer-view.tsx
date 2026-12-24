@@ -18,15 +18,8 @@ import { FilePane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/f
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import {
-	type FormEvent,
-	type MouseEvent as ReactMouseEvent,
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import {
 	classifyTreeItemKind,
 	extensionOfPath,
@@ -491,7 +484,20 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	const [fitMode, setFitMode] = useState<"fit" | "actual">("fit");
 	const [backdrop, setBackdrop] = useState<ViewerBackdrop>(prefs.backdropDefault);
 	const [localReload, setLocalReload] = useState(0);
-	const [cap, setCap] = useState<ViewerCapabilitySnapshot>();
+	const [opened, setOpened] = useState<{
+		readonly cap: ViewerCapabilitySnapshot;
+		readonly requestedPath: string;
+		readonly requestedMachine: MachineId | undefined;
+	}>();
+	const cap = opened?.cap;
+	const activeMachine =
+		resolvedTarget?.machine ??
+		(opened?.requestedPath === resolvedTarget?.path && opened?.requestedMachine === resolvedTarget?.machine
+			? cap?.machine
+			: undefined) ??
+		convLoc?.machine;
+	const activeFolder = activeMachine === convLoc?.machine ? convLoc?.folder : undefined;
+	const targetFolder = resolvedTarget?.machine === convLoc?.machine ? convLoc?.folder : undefined;
 	const [errorText, setErrorText] = useState<string>();
 	const [cadMesh, setCadMesh] = useState<ParsedCadMesh>();
 	const [blobUrl, setBlobUrl] = useState<string>();
@@ -523,7 +529,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	useEffect(() => {
 		const reloadTag = `${localReload}:${serverReloadRev}`;
 		if (!svc || !resolvedTarget?.path || !reloadTag) {
-			setCap(undefined);
+			setOpened(undefined);
 			setErrorText(undefined);
 			return;
 		}
@@ -542,7 +548,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 					{
 						workspace: session,
 						...(resolvedTarget.machine ? { machine: resolvedTarget.machine } : {}),
-						...(convLoc?.folder ? { folder: convLoc.folder } : {}),
+						...(targetFolder ? { folder: targetFolder } : {}),
 						path: resolvedTarget.path,
 						tree: resolvedTarget.tree,
 					},
@@ -553,7 +559,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 					return;
 				}
 				mintedToken = nextCap.token;
-				setCap(nextCap);
+				setOpened({ cap: nextCap, requestedPath: resolvedTarget.path, requestedMachine: resolvedTarget.machine });
 
 				if (nextCap.status === "missing") {
 					setCadMesh(undefined);
@@ -646,7 +652,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	}, [
 		svc,
 		session,
-		convLoc?.folder,
+		targetFolder,
 		resolvedTarget?.machine,
 		resolvedTarget?.path,
 		resolvedTarget?.tree,
@@ -680,24 +686,16 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	}, [svc, session, watchEnabled, cap, resolvedTarget?.tree, prefs.watchIntervalMs]);
 
 	const navigateToPath = useCallback(
-		(nextPath: string, tree = false) => {
-			const trimmed = nextPath.trim();
-			if (!trimmed) return;
-			const machine = resolvedTarget?.machine ?? convLoc?.machine;
+		(nextPath: string, tree = false, machine = activeMachine) => {
 			route.go({
 				kind: "path",
 				...(machine ? { machine } : {}),
-				path: trimmed,
+				path: nextPath,
 				...(tree ? { tree: true } : {}),
 			});
 		},
-		[route, resolvedTarget?.machine, convLoc?.machine],
+		[route, activeMachine],
 	);
-
-	const onSubmitPath = (ev: FormEvent) => {
-		ev.preventDefault();
-		navigateToPath(pathDraft, false);
-	};
 
 	const openFromPinboard = useCallback(
 		(entry: ViewerDirectoryEntry, ev: ReactMouseEvent) => {
@@ -764,22 +762,19 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 
 	return (
 		<div className="rcarmo-viewer-root" data-viewer-side-pane={session}>
+			<WorkspacePathFinder
+				findFiles={svc?.findFiles}
+				folder={activeFolder}
+				machine={activeMachine}
+				noMatchesLabel={t("typeaheadNoMatches")}
+				openLabel={t("openButton")}
+				placeholder={t("pathPlaceholder")}
+				onChange={setPathDraft}
+				onOpenFile={(path, machine) => navigateToPath(path, false, machine)}
+				value={pathDraft}
+				workspace={session}
+			/>
 			<div className="rcarmo-viewer-toolbar">
-				<form className="rcarmo-viewer-path-form" onSubmit={onSubmitPath}>
-					<input
-						aria-label={t("pathPlaceholder")}
-						className="rcarmo-viewer-input"
-						data-viewer-path-input=""
-						onChange={(e) => setPathDraft(e.target.value)}
-						placeholder={t("pathPlaceholder")}
-						spellCheck={false}
-						type="text"
-						value={pathDraft}
-					/>
-					<button className="rcarmo-viewer-pill-btn" data-viewer-open-btn="" type="submit">
-						{t("openButton")}
-					</button>
-				</form>
 				{shortBadge ? (
 					<span className="rcarmo-viewer-badge" data-viewer-status-badge="">
 						{shortBadge}

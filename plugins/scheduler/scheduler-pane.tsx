@@ -2,8 +2,9 @@
 // `SchedulerSettingsPanel` (`Your preferences -> Scheduler`) for `rcarmo.scheduler`.
 
 import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
 	CloseIcon,
 	type Command,
@@ -15,15 +16,17 @@ import {
 	RowNote,
 	SettingsIcon,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMessages,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -38,10 +41,12 @@ import {
 } from "./contract.ts";
 import { SchedulerPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { SchedulerPaneClose } from "./pane-close.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import styles from "./scheduler.module.css";
 
-const PANE_HOLD_READ = ["revision", "paneCloseSeq"] as const;
+const PANE_HOLD_READ = ["revision"] as const;
+const CLOSE_READ = [] as const;
 const SETTINGS_HOLD_READ = ["revision"] as const;
 type ScopeFilter = "session" | "all";
 
@@ -61,6 +66,17 @@ const timeFmt = new Intl.DateTimeFormat(undefined, {
 function formatTimestamp(ms: number | null): string {
 	if (ms === null || !Number.isFinite(ms)) return "—";
 	return timeFmt.format(ms);
+}
+
+function formatSchedulerModelLabel(choice: ModelChoice, rows: readonly ProviderRows[] | undefined): string {
+	if (rows) {
+		for (const row of rows) {
+			if (row.provider !== choice.provider) continue;
+			const found = row.models.find((m) => m.model === choice.model);
+			if (found) return `${found.name} (${row.name})`;
+		}
+	}
+	return choice.model;
 }
 
 export function SchedulerSidePane({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
@@ -85,20 +101,11 @@ function SchedulerPaneBody({
 	useCommand(CloseSchedulerPaneCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 
 	const hold = useHeld(SchedulerService, {}, PANE_HOLD_READ);
-	const closeSeq = hold.kind === "ready" ? hold.held.data.paneCloseSeq : undefined;
-	const closeBaselineRef = useRef<number | undefined>(undefined);
-
-	useEffect(() => {
-		if (closeSeq === undefined) return;
-		if (closeBaselineRef.current === undefined) {
-			closeBaselineRef.current = closeSeq;
-			return;
-		}
-		if (closeSeq > closeBaselineRef.current) {
-			closeBaselineRef.current = closeSeq;
-			if (openIds.length > 0) tabs?.close(openIds);
-		}
-	}, [closeSeq, openIds, tabs]);
+	const closeHold = useHeld(SchedulerPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const readClose = closeHold.kind === "ready" ? closeHold.held.can.read : undefined;
+	useEvents(readClose?.requested, () => {
+		if (openIds.length > 0) tabs?.close(openIds);
+	});
 
 	if (hold.kind === "loading") {
 		return (
@@ -389,7 +396,10 @@ export function SchedulerConnectedView({
 								aria-label="Execution mode"
 								density="compact"
 								onValueChange={([next]) => {
-									if (next) setExecKind(next);
+									if (next && next !== execKind) {
+										setExecKind(next);
+										setPrompt("");
+									}
 								}}
 								value={[execKind]}
 							>
@@ -441,15 +451,16 @@ export function SchedulerConnectedView({
 
 						{execKind === "agent" ? (
 							<>
-								<div className={styles.fieldLabel} data-scheduler-task-model="">
-									<span>{t("taskModelLabel")}</span>
-									<ModelPicker
-										models={sessionModels}
-										onChange={(choice) => setModelOverride(choice)}
-										onNone={() => setModelOverride(null)}
-										value={modelOverride}
-										variant="field"
-									/>
+								<div data-scheduler-task-model="">
+									<RowList data={{ "data-scheduler-task-model-rows": "" }}>
+										<ModelPicker
+											models={sessionModels}
+											onChange={(choice) => setModelOverride(choice)}
+											onNone={() => setModelOverride(null)}
+											value={modelOverride}
+											variant="rows"
+										/>
+									</RowList>
 								</div>
 
 								<label className={styles.fieldLabel}>
@@ -568,9 +579,9 @@ export function SchedulerConnectedView({
 								task.executionKind === "script"
 									? `script · ${task.timeoutSec ?? defaults?.defaultTimeoutSec ?? DEFAULT_SCRIPT_TIMEOUT_SEC}s`
 									: task.modelOverride
-										? `model: ${task.modelOverride.model}`
+										? `model: ${formatSchedulerModelLabel(task.modelOverride, sessionModels)}`
 										: defaults?.defaultModel
-											? `default: ${defaults.defaultModel.model}`
+											? `default: ${formatSchedulerModelLabel(defaults.defaultModel, sessionModels)}`
 											: "session model";
 							return (
 								<li
@@ -759,7 +770,9 @@ function SchedulerConnectedSettings({
 	const [timeoutStr, setTimeoutStr] = useState(String(DEFAULT_SCRIPT_TIMEOUT_SEC));
 	const [fieldsEdited, setFieldsEdited] = useState(false);
 
-	const offeredModels = useSessionModels(settings?.piWorkspace, "new");
+	const rootHold = useWorkspace(PI_WORKSPACE, ["info"] as const);
+	const fallbackPiWorkspace = rootHold.kind === "ready" ? rootHold.held.data.info.workspace : undefined;
+	const offeredModels = useSessionModels(settings?.piWorkspace ?? fallbackPiWorkspace, "new");
 	const models = offeredModels.kind === "ready" ? offeredModels.rows : undefined;
 
 	const loadSettings = useCallback(async () => {

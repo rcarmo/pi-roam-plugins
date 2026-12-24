@@ -211,7 +211,10 @@ function unwrapMutationForTool(result: PlanMutationResult): StructuredSessionPla
 	return result.plan;
 }
 
+import { PlanPaneCloseRequests, servePlanPaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	servePlanPaneClose(host);
 	const coordinator = new WorkerPlanCoordinator();
 
 	// 1. Contribute `rcarmo__plan` Code Mode tools, static `<plan>` prompt section, and prefix-preserving `beforeRequest` hook.
@@ -429,15 +432,37 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: `${PLAN_NAMESPACE}__pane__close`,
+			description: "Close any open Plan checklist side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(PlanPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: planPlugin.id("agent"),
 			namespace: {
 				name: PLAN_NAMESPACE,
 				description:
-					"Session plan: read, patch, update, edit, write, reset, or open the active session's 3-state checklist pane.",
+					"Session plan: read, patch, update, edit, write, reset, and open or close the active session's 3-state checklist pane.",
 				instructions: PLAN_NAMESPACE_INSTRUCTIONS,
 			},
-			tools: [unifiedPlanTool, readTool, patchTool, updateTool, editTool, writeTool, resetTool, openPaneTool],
+			tools: [
+				unifiedPlanTool,
+				readTool,
+				patchTool,
+				updateTool,
+				editTool,
+				writeTool,
+				resetTool,
+				openPaneTool,
+				closePaneTool,
+			],
 			sections: [
 				{
 					key: "plan",

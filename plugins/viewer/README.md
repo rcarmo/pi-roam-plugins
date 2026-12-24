@@ -37,9 +37,11 @@ Every interactive HTML frame can import vendored `three@0.188.0` offline at any 
 </html>
 ```
 
-In the **Viewer** side-pane (`Open viewer pane` in `Cmd+K` / `Ctrl+K`), **Watch** polls file metadata while visible and reloads modified graphics, meshes, scenes, or Markdown in place—showing **Waiting for file…** when pointed at an output path before a build finishes. Opening a folder (or calling `rcarmo__viewer__view__files`) displays a compact filterable directory pinboard that routes clicked files to the **Preview** slot, the **File** pane, or a new tab. Configure defaults under **Your preferences -> Viewer**.
+In the **Viewer** side-pane (`Open viewer pane` in `Cmd+K` / `Ctrl+K`), type part of a workspace file name to find it. Use the arrow keys to select a suggestion and `Enter` to open a file. `Tab` completes the path, and choosing a folder lists its contents. Type `/` or `~/` for path completion. Press `Escape` to dismiss suggestions, or use **Open** to open the typed path directly, including a folder or an output file that does not exist yet.
 
-Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, and `rcarmo__viewer__view__vendor`.
+**Watch** polls file metadata while the pane is visible and reloads changed files. **Waiting for file…** stays visible until a missing output appears. Opening a folder (or calling `rcarmo__viewer__view__files`) shows a filterable directory pinboard that routes files to the **Preview** slot, the **File** pane, or a new tab. Configure defaults under **Your preferences -> Viewer**.
+
+Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, `rcarmo__viewer__view__vendor`, and `rcarmo__viewer__view__close` (all Viewer tabs, or the tab for a named `slot`).
 
 ## How it works
 

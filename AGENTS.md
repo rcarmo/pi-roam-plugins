@@ -33,13 +33,20 @@ For plugin READMEs, changelogs and Mermaid diagrams, follow [the plugin docs ski
    - Declare `"roam": { "owner": "<github-login>", "contributors": [...], "tags": [...] }` in `plugins/<slug>/package.json` (`sync-catalog.ts` also preserves hand-managed `owner`/`contributors` in `catalog.json`).
    - `.github/workflows/triage-issues.yml` (`scripts/lib/triage-issue.mjs`) fuzzy-matches newly opened issues, applies `plugin:<slug>`, and pings `@owner` (skipping self-pings when `owner === issueAuthor`).
 
+## Reusable components
+
+- Before adding a UI control or cross-plugin helper, check the [reusable component index](shared/README.md) and Pi Roam's public API. Reuse an existing implementation when it fits.
+- Keep source shared by catalog plugins under `shared/`. Use `WorkspacePathFinder` for searchable workspace path inputs; see the [adoption guide](shared/workspace-finder/README.md). Editor and Viewer keep their own open handlers and do not depend on each other.
+- Keep shared code separate by facet. The consuming plugin still owns its permissions, navigation, and actions. Do not import a sibling plugin's private modules to reuse a component.
+- When adding a shared component, update the index with its entry point, consumers, and an adoption guide. Test it through its consuming plugins. When staging one plugin, preserve the catalog's `plugins/` and `shared/` layout.
+
 ## Development & Validation Commands
 
 ```sh
 bun install --ignore-scripts
 bun run sync:icons       # regenerate assets/icons/*.svg, manifest.json & contact-sheet.svg
 bun run sync:catalog     # regenerate catalog.json after adding or bumping a plugin
-bun run format           # format plugins with Biome
+bun run format           # format plugins and shared source with Biome
 bun run check            # check:icons + check:catalog + pi-roam plugin check + tsc + biome
 bun run test             # icon, catalog & router tests + Node v1/testing server & page suites
 bun run build:site       # generate static GitHub Pages catalog into ./docs

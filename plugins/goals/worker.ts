@@ -21,11 +21,12 @@ import {
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationKey, inputDraft, type ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
 	type ConversationId,
 	chord,
+	configure,
 	defineDoc,
 	defineExtension,
 	GenerationTask,
@@ -38,6 +39,7 @@ import {
 	HarnessPlugins,
 	type OpenHarness,
 	SessionHarness,
+	SessionSettings,
 	Shows,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
@@ -47,6 +49,8 @@ import {
 	DEFAULT_MAX_NO_PROGRESS_STRIKES,
 	emptyStoredGoalState,
 	evaluateTurnBoundary,
+	GoalsService,
+	GoalsSettingsSchema,
 	type LinkedPlanProgress,
 	SessionGoal,
 	type SessionGoalSnapshot,
@@ -129,6 +133,8 @@ function toSnapshot(
 		rubric: doc.rubric,
 		status: doc.status,
 		stopReason: doc.stopReason,
+		// Durable document values cannot be read after the transaction closes.
+		modelOverride: doc.modelOverride ? { ...doc.modelOverride } : null,
 		budgets: {
 			maxTokens: doc.budgets.maxTokens,
 			maxTurns: doc.budgets.maxTurns,
@@ -145,6 +151,124 @@ function toSnapshot(
 	};
 }
 
+async function validateGoalModel(
+	host: Host<PiRoamPrincipal>,
+	session: SessionId,
+	model: ModelChoice,
+	context: Context,
+): Promise<void> {
+	await host.root(
+		async (root) => (await root.get(GoalsService, {})).validateSessionModel({ session, model }, root),
+		context,
+	);
+}
+
+type ContinuationModel =
+	| { readonly kind: "change"; readonly choice: ModelChoice }
+	| { readonly kind: "current" | "unavailable" };
+
+export async function selectContinuationModel(options: {
+	readonly override: ModelChoice | null;
+	readonly readDefault: () => Promise<ModelChoice | null>;
+	readonly current: () => Promise<ModelChoice | null>;
+	readonly sessionModels: () => readonly (ModelChoice | null | undefined)[];
+	readonly isOffered: (model: ModelChoice) => Promise<boolean>;
+}): Promise<ContinuationModel> {
+	const { override, readDefault, current, sessionModels, isOffered } = options;
+	if (override && (await isOffered(override))) return { kind: "change", choice: override };
+	const preferred = await readDefault();
+	if (preferred && (await isOffered(preferred))) return { kind: "change", choice: preferred };
+	const existing = await current();
+	if (existing && (await isOffered(existing))) return { kind: "current" };
+	// The conversation may still be using an earlier goal model whose grant has been revoked.
+	for (const choice of sessionModels()) {
+		if (choice && (await isOffered(choice))) return { kind: "change", choice };
+	}
+	return { kind: "unavailable" };
+}
+
+type Conversation = NonNullable<Awaited<ReturnType<OpenHarness["durable"]["conversation"]>>>;
+
+export async function admitGoalContinuation(
+	open: OpenHarness,
+	args: {
+		readonly convId: ConversationId;
+		readonly prompt: string;
+		readonly requestId: string;
+		readonly session: SessionId;
+		readonly linkedPlan: LinkedPlanProgress | null;
+		readonly revision: number;
+		readonly selectModel: (
+			conversation: Conversation,
+			rejected: readonly ModelChoice[],
+		) => Promise<ContinuationModel>;
+		readonly prepareModel: (conversation: Conversation, choice: ModelChoice) => Promise<boolean>;
+	},
+): Promise<SessionGoalSnapshot | null> {
+	const { convId, prompt, requestId, session, linkedPlan, revision, selectModel, prepareModel } = args;
+	const conv = await open.durable.conversation(convId, BACKGROUND_CONTEXT);
+	if (!conv || open.closing) return null;
+	let model: ContinuationModel = { kind: "unavailable" };
+	const rejected: ModelChoice[] = [];
+	// At most one attempt for each possible configured choice: goal, global, conversation, session.
+	for (let attempt = 0; attempt < 4; attempt++) {
+		const selected = await selectModel(conv, rejected);
+		if (open.closing) return null;
+		if (selected.kind !== "change") {
+			model = selected;
+			break;
+		}
+		// Check before changing Pi Roam's conversation settings and again before admitting any input.
+		const before = await open.durable.snapshot(SessionGoalDoc, BACKGROUND_CONTEXT);
+		if (open.closing || before?.status !== "active" || before.revision !== revision) return null;
+		if (await prepareModel(conv, selected.choice)) {
+			model = selected;
+			break;
+		}
+		// A grant can change (or the model can fail to load) while Pi Roam applies the choice.
+		rejected.push(selected.choice);
+	}
+	if (open.closing) return null;
+	const draft = inputDraft({ kind: "plugin", plugin: goalsPlugin.name, name: "Goals" }, prompt, []);
+	return open.durable.commit(async (tx) => {
+		const doc = await tx.doc(SessionGoalDoc);
+		if (doc.status !== "active" || doc.revision !== revision) return null;
+		if (model.kind === "unavailable") {
+			doc.status = "blocked";
+			doc.stopReason = "Goals could not verify an available continuation model.";
+			doc.revision += 1;
+			doc.updatedAtMs = Date.now();
+			return toSnapshot(session, doc, linkedPlan);
+		}
+		if (model.kind === "change") {
+			// Keep the verified model and admission in the same Durable commit.
+			await configure(tx, convId, {
+				model: { provider: model.choice.provider, modelId: model.choice.model },
+				thinkingLevel: model.choice.thinking,
+			});
+		}
+		await conv.admit(tx, { ...draft, whenBusy: "followUp", requestId });
+		return null;
+	}, BACKGROUND_CONTEXT);
+}
+
+function sameModel(choice: ModelChoice | null | undefined, expected: ModelChoice): boolean {
+	return (
+		choice?.provider === expected.provider && choice.model === expected.model && choice.thinking === expected.thinking
+	);
+}
+
+async function runningModel(conversation: Conversation, context: Context): Promise<ModelChoice | null> {
+	const agent = await conversation.agent(context);
+	return agent.model
+		? {
+				provider: agent.model.provider as ModelChoice["provider"],
+				model: agent.model.modelId as ModelChoice["model"],
+				thinking: agent.thinkingLevel,
+			}
+		: null;
+}
+
 class GoalCoordinator {
 	readonly #listeners = new Set<(snap: SessionGoalSnapshot) => void>();
 
@@ -158,7 +282,10 @@ class GoalCoordinator {
 	}
 }
 
+import { GoalsPaneCloseRequests, serveGoalsPaneClose } from "./pane-close.worker.ts";
+
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
+	serveGoalsPaneClose(host);
 	const coordinator = new GoalCoordinator();
 
 	const mutateAndNotify = async (
@@ -182,6 +309,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 	contribute(host, goalsPlugin.id("harness"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
+		const sessionSettings = self.registry(SessionSettings);
 		const session = runtime.value.session;
 
 		const requireOpen = async (ctx: Context): Promise<OpenHarness> =>
@@ -209,11 +337,14 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const setTool = defineTool({
 			name: "rcarmo__goals__goal__set",
 			description:
-				"Configure and optionally activate a bounded autonomous Goal for this session with optional acceptance rubric and token/turn/duration budgets.",
+				"Configure and optionally activate a bounded autonomous Goal for this session with optional acceptance rubric, modelOverride, and token/turn/duration budgets.",
 			parameters: SetGoalInputSchema,
 			structuredOutputSchema: SessionGoalSnapshotSchema,
 			execute: async (input, _api, context) => {
 				const open = await requireOpen(context);
+				if (input.modelOverride) {
+					await validateGoalModel(runtime.value.host, session, input.modelOverride, context);
+				}
 				const nowMs = Date.now();
 				return answered(
 					await mutateAndNotify(
@@ -223,6 +354,9 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						(doc, plan) => {
 							doc.objective = input.objective.trim();
 							doc.rubric = input.rubric?.trim() || null;
+							if (input.modelOverride !== undefined) {
+								doc.modelOverride = input.modelOverride;
+							}
 							doc.budgets = {
 								maxTokens: input.maxTokens !== undefined ? input.maxTokens : doc.budgets.maxTokens,
 								maxTurns: input.maxTurns !== undefined ? input.maxTurns : (doc.budgets.maxTurns ?? 12),
@@ -362,6 +496,33 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const closePaneTool = defineTool({
+			name: "rcarmo__goals__pane__close",
+			description: "Close any open Goals side-pane tabs in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "unsafe",
+			execute: async (_args, _api, context) => {
+				await chord(async (ctx) => (await ctx.get(GoalsPaneCloseRequests, {})).close({}, ctx), context);
+				return answered({ closed: true as const });
+			},
+		});
+
+		const readSettingsTool = defineTool({
+			name: "rcarmo__goals__settings__read",
+			description: "Read global Goals defaults (`defaultModel`).",
+			parameters: obj({}),
+			structuredOutputSchema: GoalsSettingsSchema,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				answered(
+					await runtime.value.host.root(
+						async (root) => (await root.get(GoalsService, {})).settings({}, root),
+						context,
+					),
+				),
+		});
+
 		const handleTurnEnd = async (convId: ConversationId, turnTokens: number) => {
 			const open = harness.value;
 			if (!open || open.closing) return;
@@ -385,22 +546,75 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			if (!snap) return;
 			coordinator.notify(snap);
 
-			if (continuationPrompt && requestId) {
-				const conv = await open.durable.conversation(convId, BACKGROUND_CONTEXT);
-				if (!conv || open.closing) return;
-				const draft = inputDraft(
-					{ kind: "plugin", plugin: goalsPlugin.name, name: "Goals" },
-					continuationPrompt,
-					[],
-				);
-				await open.durable.commit(async (tx) => {
-					await conv.admit(tx, {
-						...draft,
-						whenBusy: "followUp",
-						requestId,
+			if (continuationPrompt === null) return;
+			const blocked = await admitGoalContinuation(open, {
+				convId,
+				prompt: continuationPrompt,
+				requestId,
+				session,
+				linkedPlan,
+				revision: snap.revision,
+				selectModel: async (conversation, rejected) => {
+					const withDeadline = () => withAbortSignal(AbortSignal.timeout(1_000), BACKGROUND_CONTEXT);
+					return selectContinuationModel({
+						override: snap.modelOverride,
+						readDefault: async () => {
+							try {
+								const settings = await runtime.value.host.root(
+									async (root) => (await root.get(GoalsService, {})).settings({}, root),
+									withDeadline(),
+								);
+								return settings.defaultModel;
+							} catch {
+								return null;
+							}
+						},
+						current: () => runningModel(conversation, BACKGROUND_CONTEXT),
+						sessionModels: () => {
+							const settings = sessionSettings.value;
+							return settings?.known && !settings.ended
+								? [settings.conversations.get(String(convId) as ConversationKey)?.model, settings.model]
+								: [];
+						},
+						isOffered: async (model) => {
+							if (rejected.some((choice) => choice.provider === model.provider && choice.model === model.model))
+								return false;
+							try {
+								await validateGoalModel(runtime.value.host, session, model, withDeadline());
+								return true;
+							} catch {
+								return false;
+							}
+						},
 					});
-				}, BACKGROUND_CONTEXT);
-			}
+				},
+				prepareModel: async (conversation, choice) => {
+					const context = withAbortSignal(AbortSignal.timeout(8_000), BACKGROUND_CONTEXT);
+					try {
+						if (!sameModel(await runningModel(conversation, context), choice)) {
+							const agent = open.objects?.agent;
+							if (!agent?.setModel) return false;
+							// The providers facet loads chat models from SessionSettings, not Durable's agent document.
+							const key = String(convId) as ConversationKey;
+							await agent.setModel({ conversation: key, model: choice }, context);
+							await until(
+								sessionSettings,
+								(settings) =>
+									settings?.known === true && sameModel(settings.conversations.get(key)?.model, choice),
+								context,
+							);
+							await open.ready(context);
+							const ready = await runningModel(conversation, context);
+							if (ready?.provider !== choice.provider || ready.model !== choice.model) return false;
+						}
+						await validateGoalModel(runtime.value.host, session, choice, context);
+						return true;
+					} catch {
+						return false;
+					}
+				},
+			});
+			if (blocked) coordinator.notify(blocked);
 		};
 
 		const extension = defineExtension({
@@ -408,9 +622,19 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			namespace: {
 				name: "rcarmo__goals",
 				description:
-					"Bounded autonomous Goals: configure objectives & budgets, record checkpoints, pause/resume/stop, and open the Goals pane.",
+					"Bounded autonomous Goals: configure objectives, model overrides & budgets, record checkpoints, pause/resume/stop, and open or close the Goals pane.",
 			},
-			tools: [readTool, setTool, checkpointTool, pauseTool, resumeTool, stopTool, openPaneTool],
+			tools: [
+				readTool,
+				setTool,
+				checkpointTool,
+				pauseTool,
+				resumeTool,
+				stopTool,
+				readSettingsTool,
+				openPaneTool,
+				closePaneTool,
+			],
 			hooks: [
 				hook(GenerationTask, {
 					afterResponse(message, api) {
@@ -483,6 +707,9 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				readGoal: async (_args, ctx) => refreshCell(ctx),
 				setGoal: async (input, ctx) => {
 					const open = await requireOpen(ctx);
+					if (input.modelOverride) {
+						await validateGoalModel(runtime.value.host, session, input.modelOverride, ctx);
+					}
 					const nowMs = Date.now();
 					return mutateAndNotify(
 						open,
@@ -491,6 +718,9 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						(doc, plan) => {
 							doc.objective = input.objective.trim();
 							doc.rubric = input.rubric?.trim() || null;
+							if (input.modelOverride !== undefined) {
+								doc.modelOverride = input.modelOverride;
+							}
 							doc.budgets = {
 								maxTokens: input.maxTokens !== undefined ? input.maxTokens : null,
 								maxTurns: input.maxTurns !== undefined ? input.maxTurns : 12,
@@ -577,7 +807,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						session,
 						(doc) => {
 							const fresh = emptyStoredGoalState();
-							Object.assign(doc, fresh);
+							Object.assign(doc, fresh, { revision: doc.revision + 1 });
 						},
 						ctx,
 					);

@@ -1,5 +1,4 @@
-// Pure fuzzy path scoring, UTF-16 highlight segmentation, optimistic in-memory narrowing,
-// and bounded LRU query caching for `rcarmo.editor` workspace file typeahead.
+// Fuzzy path scoring, UTF-16 highlights, optimistic narrowing and bounded query caching.
 
 export const TYPEAHEAD_DEBOUNCE_MS = 140;
 export const TYPEAHEAD_CACHE_TTL_MS = 15_000;
@@ -114,10 +113,11 @@ export function narrowCachedCandidates(
 		const scored: Array<{ item: TypeaheadCandidate; score: number }> = [];
 		for (const item of previous) {
 			if (!item.displayPath.startsWith(dirPrefix) && !item.path.startsWith(dirPrefix)) continue;
-			const leaf = item.displayPath.slice(item.displayPath.lastIndexOf("/") + 1);
+			const label = item.displayPath.replace(/\/$/, "");
+			const leaf = label.slice(label.lastIndexOf("/") + 1);
 			const m = matchFuzzyPath(leafPrefix, leaf);
 			if (!m) continue;
-			const offset = item.displayPath.length - leaf.length;
+			const offset = label.length - leaf.length;
 			scored.push({
 				item: {
 					...item,

@@ -9,6 +9,7 @@ export const THEMES_META_ATTR = "data-rcarmo-themes-color";
 export interface RememberedThemeState {
 	readonly palette: ThemeId;
 	readonly tint: string;
+	readonly stripedTables: boolean;
 	readonly explicitScheme: ThemeMode | null;
 	readonly themeColor: string | null;
 	readonly vars: Readonly<Record<string, string>>;
@@ -28,6 +29,7 @@ export function readRememberedTheme(): RememberedThemeState {
 	const fallback: RememberedThemeState = {
 		palette: "default",
 		tint: "",
+		stripedTables: false,
 		explicitScheme: null,
 		themeColor: null,
 		vars: {},
@@ -49,7 +51,7 @@ export function readRememberedTheme(): RememberedThemeState {
 				if (k.startsWith("--") && typeof v === "string" && v.length <= 120) vars[k] = v;
 			}
 		}
-		return { palette, tint, explicitScheme, themeColor, vars };
+		return { palette, tint, stripedTables: parsed.stripedTables === true, explicitScheme, themeColor, vars };
 	} catch {
 		return fallback;
 	}
@@ -57,7 +59,7 @@ export function readRememberedTheme(): RememberedThemeState {
 
 export function writeRememberedTheme(state: RememberedThemeState): void {
 	try {
-		if (state.palette === "default" && state.tint === "") {
+		if (state.palette === "default" && state.tint === "" && !state.stripedTables) {
 			safeStorage()?.removeItem(REMEMBERED_KEY);
 			return;
 		}

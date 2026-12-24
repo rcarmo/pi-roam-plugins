@@ -6,7 +6,7 @@
 
 import "./viewer.css";
 import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, lastName, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, lastName, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { fileTypes } from "@earendil-works/pi-roam/v1/files";
 import {
 	CheckRow,
@@ -18,10 +18,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
+	useHeld,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { type FileViewer, fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -39,6 +42,7 @@ import {
 	VIEWER_SVG_EXTENSIONS,
 	type ViewerBackdrop,
 	ViewerBackdropPreference,
+	ViewerPaneClose,
 	ViewerPanePreference,
 	type ViewerWatchInterval,
 	ViewerWatchIntervalPreference,
@@ -89,6 +93,49 @@ export const OpenViewerSettingsCommand: Command = {
 	icon: ViewerIcon,
 };
 
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+const handledByArea = new WeakMap<object, { id: number; at: number }>();
+
+function matchesCloseTarget(piece: readonly string[], target: string): boolean {
+	const spot = viewerPaneRoute.parse(piece)?.value;
+	return spot?.kind === "slot" && spot.slot === target;
+}
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(ViewerPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, ({ value, at }) => {
+		if (!tabs) return;
+		const prefix = `side:${ViewerPane.part}`;
+		// Several tabs can subscribe to the same event; move the area just once.
+		const handled = handledByArea.get(tabs.area);
+		if (handled?.id === value.id && handled.at === at) return;
+		handledByArea.set(tabs.area, { id: value.id, at });
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				if (value.target === undefined) return true;
+				if (pane === prefix) return false;
+				try {
+					return matchesCloseTarget(
+						pane
+							.slice(prefix.length + 1)
+							.split("/")
+							.map(decodeURIComponent),
+						value.target,
+					);
+				} catch {
+					return false;
+				}
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
+
 function ViewerSessionCommands({ open }: SideCommandsProps<ViewerRouteSpot | undefined>) {
 	useCommand(OpenViewerPaneCommand, () => open(undefined));
 	return null;
@@ -100,6 +147,7 @@ function makeViewerSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: ViewerIcon,
 		component: ViewerSidePane,
+		tabName: PaneCloseWatcher,
 		route: viewerPaneRoute,
 		tabs: "each",
 		tabTitle: (spot) => {
@@ -107,7 +155,7 @@ function makeViewerSidePart(inMenu: boolean): SessionPart {
 			if (spot.kind === "slot") return spot.slot === "preview" ? "Preview" : spot.slot;
 			return lastName(spot.path) || spot.path;
 		},
-		keepMounted: true,
+
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: ViewerSessionCommands } : {}),
 	});

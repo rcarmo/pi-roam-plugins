@@ -2,7 +2,7 @@
 // (`~side/rcarmo.goals.pane`), `Your preferences -> Goals`, and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -15,11 +15,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -29,17 +31,37 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
-import { GoalsPanePreference } from "./contract.ts";
+import { GoalsPaneClose, GoalsPanePreference } from "./contract.ts";
 import { GoalsPane, goalsPaneRoute } from "./contract.web.ts";
-import { GoalsSidePane } from "./goals-pane.tsx";
+import { GoalsSettingsPanel, GoalsSidePane } from "./goals-pane.tsx";
 import { GoalsIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 
-export { GoalsSidePane } from "./goals-pane.tsx";
+export { GoalsSettingsPanel, GoalsSidePane } from "./goals-pane.tsx";
 export { GoalsIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+const CLOSE_READ = [] as const;
+
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(GoalsPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const prefix = `side:${GoalsPane.part}`;
+		const ids = tabs.views
+			.filter(({ pane, closable }) => {
+				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
+				return true;
+			})
+			.map((view) => view.pane);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
 
 export const OpenGoalsPaneCommand: Command = {
 	id: goalsPlugin.id("open-pane"),
@@ -64,6 +86,7 @@ function makeGoalsSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: GoalsIcon,
 		component: GoalsSidePane,
+		tabName: PaneCloseWatcher,
 		route: goalsPaneRoute,
 		keepMounted: false,
 		opens: inMenu ? "menu" : "open",
@@ -121,7 +144,7 @@ function GoalsPreferenceSection() {
 	return (
 		<Stack
 			data-goals-settings=""
-			gap="small"
+			gap="medium"
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
@@ -136,6 +159,7 @@ function GoalsPreferenceSection() {
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />
+			<GoalsSettingsPanel />
 		</Stack>
 	);
 }

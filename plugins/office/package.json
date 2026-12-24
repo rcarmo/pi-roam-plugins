@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-office",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools.",
 	"type": "module",
 	"license": "MIT",

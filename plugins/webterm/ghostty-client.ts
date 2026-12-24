@@ -51,6 +51,8 @@ export interface MountWebtermOptions {
 	readonly fontSize: WebtermFontSize;
 	readonly renderer: WebtermRenderer;
 	readonly bidi: boolean;
+	readonly signal?: AbortSignal;
+	readonly onConnectionError?: () => void;
 	readonly onSearchResult?: (res: SearchResults) => void;
 	readonly onRemoteTakenOver?: () => void;
 	readonly onStateChange?: (state: "connecting" | "ready" | "paused" | "ended" | "fallback") => void;
@@ -67,14 +69,18 @@ function loadRuntimeScript(doc: Document): Promise<GhosttyRuntimeGlobal> {
 	if (!runtimeScriptPromise) {
 		runtimeScriptPromise = new Promise<GhosttyRuntimeGlobal>((resolve, reject) => {
 			const script = doc.createElement("script");
+			const finish = (error?: Error) => {
+				clearTimeout(timeout);
+				script.remove();
+				const loaded = doc.defaultView?.__rcarmoGhosttyWeb;
+				if (loaded && !error) resolve(loaded);
+				else reject(error ?? new Error("ghostty-web runtime global missing after script load"));
+			};
+			const timeout = setTimeout(() => finish(new Error("Timed out loading the Ghostty runtime.")), 20_000);
 			script.src = WEBTERM_RUNTIME_JS_PATH;
 			script.async = true;
-			script.onload = () => {
-				const loaded = (doc.defaultView as Window | null)?.__rcarmoGhosttyWeb;
-				if (loaded) resolve(loaded);
-				else reject(new Error("ghostty-web runtime global missing after script load"));
-			};
-			script.onerror = () => reject(new Error("Failed loading ghostty-web runtime script"));
+			script.onload = () => finish();
+			script.onerror = () => finish(new Error("Failed loading ghostty-web runtime script"));
 			doc.head.appendChild(script);
 		}).catch((err) => {
 			runtimeScriptPromise = undefined;
@@ -91,7 +97,7 @@ async function getSharedGhosttyInstance(doc: Document): Promise<{
 	const runtime = await loadRuntimeScript(doc);
 	if (!sharedGhosttyPromise) {
 		sharedGhosttyPromise = (async () => {
-			const resp = await fetch(WEBTERM_RUNTIME_WASM_PATH);
+			const resp = await fetch(WEBTERM_RUNTIME_WASM_PATH, { signal: AbortSignal.timeout(20_000) });
 			if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ghostty-vt.wasm`);
 			const bytes = await resp.arrayBuffer();
 			return await runtime.Ghostty.loadFromBytes(bytes);
@@ -176,11 +182,21 @@ function canUseCanvas2D(doc: Document): boolean {
 }
 
 export async function mountGhosttySession(opts: MountWebtermOptions): Promise<MountedWebtermHandle> {
-	const { container, socketPath, access, onSearchResult, onRemoteTakenOver, onStateChange } = opts;
+	const {
+		container,
+		socketPath,
+		access,
+		signal,
+		onSearchResult,
+		onRemoteTakenOver,
+		onStateChange,
+		onConnectionError,
+	} = opts;
 	const doc = container.ownerDocument;
+	signal?.throwIfAborted();
 
-	// Headless / jsdom fallback (e.g. `pageStandIns` unit tests where HTMLCanvasElement lacks 2D context).
-	if (!canUseCanvas2D(doc) || typeof WebSocket === "undefined") {
+	// JSDOM intentionally has no renderer; do not silently show this mock input in a real browser.
+	if (/jsdom/i.test(doc.defaultView?.navigator.userAgent ?? "")) {
 		container.replaceChildren();
 		const fallbackPre = doc.createElement("pre");
 		fallbackPre.className = "rcarmo-webterm-fallback-screen";
@@ -219,8 +235,12 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 		};
 	}
 
+	if (!canUseCanvas2D(doc) || typeof WebSocket === "undefined") {
+		throw new Error("Webterm requires Canvas 2D and WebSocket support.");
+	}
 	onStateChange?.("connecting");
 	const { runtime, ghostty } = await getSharedGhosttyInstance(doc);
+	signal?.throwIfAborted();
 	let disposed = false;
 
 	const termOptions: ITerminalOptions = {
@@ -249,19 +269,43 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 		searchAddon.onDidChangeResults((res) => onSearchResult(res));
 	}
 
-	container.replaceChildren();
-	try {
-		await terminal.openAsync(container);
-	} catch {
-		terminal.open(container);
-	}
+	const mountPoint = doc.createElement("div");
+	mountPoint.className = "rcarmo-webterm-terminal";
+	container.replaceChildren(mountPoint);
 
 	const wsUrl = new URL(socketPath, doc.baseURI);
 	wsUrl.protocol = wsUrl.protocol === "https:" ? "wss:" : "ws:";
-	const ws = new WebSocket(wsUrl.href);
+	let ws: WebSocket;
+	try {
+		try {
+			await terminal.openAsync(mountPoint);
+		} catch {
+			signal?.throwIfAborted();
+			terminal.open(mountPoint);
+		}
+		signal?.throwIfAborted();
+		ws = new WebSocket(wsUrl.href);
+	} catch (error) {
+		terminal.dispose();
+		mountPoint.remove();
+		throw error;
+	}
 	ws.binaryType = "arraybuffer";
 
 	let streamReady = false;
+	let terminalEnded = false;
+	let failed = false;
+	const fail = () => {
+		if (disposed || failed || terminalEnded) return;
+		failed = true;
+		streamReady = false;
+		clearTimeout(connectTimeout);
+		onConnectionError?.();
+	};
+	const connectTimeout = setTimeout(() => {
+		fail();
+		ws.close();
+	}, 15_000);
 
 	ws.onmessage = (ev) => {
 		if (disposed) return;
@@ -277,23 +321,32 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 					const r = Number(payload?.rows);
 					if (c >= 2 && r >= 1) terminal.resize(c, r);
 				} else if (kind === "ready") {
+					if (failed) return;
+					clearTimeout(connectTimeout);
 					streamReady = true;
 					try {
 						fitAddon.fit();
 					} catch {}
 					onStateChange?.("ready");
 				} else if (kind === "exit") {
+					terminalEnded = true;
+					streamReady = false;
+					clearTimeout(connectTimeout);
 					onStateChange?.("ended");
 				}
 			} catch {}
 		}
 	};
 
+	ws.onerror = fail;
 	ws.onclose = (ev) => {
-		if (disposed) return;
+		clearTimeout(connectTimeout);
+		if (disposed || terminalEnded) return;
 		if (ev.code === 4001) {
 			onStateChange?.("paused");
 			onRemoteTakenOver?.();
+		} else {
+			fail();
 		}
 	};
 
@@ -344,7 +397,7 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 			terminal.paste(text);
 		},
 		sendRaw(text) {
-			if (access !== "use" || ws.readyState !== WebSocket.OPEN) return;
+			if (access !== "use" || !streamReady || ws.readyState !== WebSocket.OPEN) return;
 			ws.send(JSON.stringify(["stdin", text]));
 		},
 		setFontSize(size) {
@@ -363,12 +416,14 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 		},
 		dispose() {
 			disposed = true;
+			clearTimeout(connectTimeout);
 			resizeObserver?.disconnect();
 			try {
 				ws.close();
 			} catch {}
 			searchAddon.dispose();
 			terminal.dispose();
+			mountPoint.remove();
 		},
 	};
 }
