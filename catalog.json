@@ -95,7 +95,7 @@
       "pluginName": "rcarmo.editor",
       "packageName": "@rcarmo/pi-roam-plugin-editor",
       "title": "Editor",
-      "version": "0.4.2",
+      "version": "0.5.0",
       "description": "CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback.",
       "icon": "code",
       "iconSvg": "plugins/editor/icon.svg",
@@ -572,7 +572,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.themes"
       },
-      "updatedAt": "2026-12-23",
+      "updatedAt": "2026-12-24",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

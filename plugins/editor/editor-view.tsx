@@ -2,11 +2,12 @@
 // with debounced workspace file typeahead, PiClaw-style cursor-aware Live Preview, YAML syntax-highlighted
 // frontmatter in Edit mode, prettified bold-field-name frontmatter in View mode, and inline Live / View / Wrap / Vim toggles.
 
-import { githubTags } from "@earendil-works/elanor-markdown/core";
+import { githubTags, type UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	Markdown,
 	type MarkdownComponents,
 	type MarkdownImageProps,
+	type MarkdownLinkProps,
 	markdownComponents,
 } from "@earendil-works/elanor-markdown/react";
 import { Button } from "@earendil-works/elanor-react";
@@ -33,34 +34,52 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import type { FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
+import { FilePane, FilesPane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
-import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	createContext,
+	type FormEvent,
+	type KeyboardEvent,
+	useCallback,
+	useContext,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { type CodeMirrorHandle, CodeMirrorShikiSurface } from "./cm-surface.tsx";
 import {
+	decodeSentinelImagePath,
 	type EditorFileSnapshot,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorLivePreviewPreference,
+	type EditorMarkdownAsset,
 	EditorProseFontPreference,
 	EditorService,
 	type EditorSpot,
 	EditorTabSizePreference,
 	EditorVimPreference,
 	EditorWhitespacePreference,
+	encodeSentinelImagePath,
 	extractMachineFromAddress,
+	findHeadingElementByAnchor,
 	isMarkdownLanguage,
 	LruQueryCache,
 	narrowCachedCandidates,
 	normalizeEditorLanguage,
 	parseMarkdownFrontmatter,
+	parseMarkdownLinkTarget,
+	resolveRelativeMarkdownImagePath,
 	splitHighlightedLabel,
 	TYPEAHEAD_DEBOUNCE_MS,
 	TYPEAHEAD_LIMIT_DEFAULT,
 	type TypeaheadCandidate,
 } from "./contract.ts";
+import { EditorPane } from "./contract.web.ts";
 import styles from "./editor.module.css";
 import { FrontmatterProperties } from "./frontmatter-dom.tsx";
 import { messages } from "./messages.ts";
@@ -71,6 +90,30 @@ const CURRENT = ["current"] as const;
 const EMPTY_READ = [] as const;
 
 const DefaultMarkdownImage = markdownComponents.image;
+const DefaultMarkdownLink = markdownComponents.link;
+
+interface MarkdownWorkspaceContextValue {
+	readonly filePath: string;
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId | undefined;
+	readonly folder: string | undefined;
+	readonly client: Held<typeof EditorService, typeof EMPTY_READ>["plain"] | undefined;
+	readonly navigateRelativeLink: (rawHref: string, modKey: boolean, originEl: HTMLElement | null) => void;
+}
+
+const MarkdownWorkspaceContext = createContext<MarkdownWorkspaceContextValue | null>(null);
+const sharedMarkdownAssetCache = new LruQueryCache<EditorMarkdownAsset>(32, 30_000);
+const inFlightMarkdownAssets = new Map<string, Promise<EditorMarkdownAsset>>();
+
+function base64ToUint8Array(base64: string): Uint8Array {
+	if (typeof Buffer !== "undefined") {
+		return new Uint8Array(Buffer.from(base64, "base64"));
+	}
+	const raw = atob(base64);
+	const out = new Uint8Array(raw.length);
+	for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+	return out;
+}
 
 function CaptionedMarkdownImage(props: MarkdownImageProps) {
 	if (props.inLink || !props.title) {
@@ -84,8 +127,127 @@ function CaptionedMarkdownImage(props: MarkdownImageProps) {
 	);
 }
 
+function WorkspaceMarkdownImage(props: MarkdownImageProps) {
+	const ctx = useContext(MarkdownWorkspaceContext);
+	const resolvedPath = decodeSentinelImagePath(props.src);
+	const [blobUrl, setBlobUrl] = useState<string>();
+
+	useEffect(() => {
+		if (!resolvedPath || !ctx?.client) {
+			setBlobUrl(undefined);
+			return;
+		}
+		let cancelled = false;
+		let createdUrl: string | undefined;
+		const cacheKey = `${ctx.workspace}\0${ctx.machine ?? ""}\0${resolvedPath}`;
+		const cached = sharedMarkdownAssetCache.get(cacheKey);
+		const assetPromise = cached
+			? Promise.resolve(cached)
+			: (inFlightMarkdownAssets.get(cacheKey) ??
+				(() => {
+					const p = ctx.client
+						.readMarkdownAsset(
+							{
+								workspace: ctx.workspace,
+								...(ctx.machine !== undefined ? { machine: ctx.machine } : {}),
+								...(ctx.folder !== undefined ? { folder: ctx.folder } : {}),
+								path: resolvedPath,
+							},
+							BACKGROUND_CONTEXT,
+						)
+						.then((res) => {
+							sharedMarkdownAssetCache.set(cacheKey, res);
+							return res;
+						})
+						.finally(() => {
+							inFlightMarkdownAssets.delete(cacheKey);
+						});
+					inFlightMarkdownAssets.set(cacheKey, p);
+					return p;
+				})());
+
+		void assetPromise
+			.then((asset) => {
+				if (cancelled) return;
+				const bytes = base64ToUint8Array(asset.base64);
+				createdUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: asset.mime }));
+				setBlobUrl(createdUrl);
+			})
+			.catch(() => {
+				if (!cancelled) setBlobUrl(undefined);
+			});
+		return () => {
+			cancelled = true;
+			if (createdUrl) URL.revokeObjectURL(createdUrl);
+		};
+	}, [resolvedPath, ctx?.client, ctx?.workspace, ctx?.machine, ctx?.folder]);
+
+	if (!resolvedPath) {
+		return <CaptionedMarkdownImage {...props} />;
+	}
+	if (!blobUrl) {
+		return (
+			<span data-editor-pending-image={resolvedPath} role="img">
+				{props.alt}
+			</span>
+		);
+	}
+	return (
+		<span data-editor-resolved-image={resolvedPath} style={{ display: "contents" }}>
+			<CaptionedMarkdownImage {...props} src={blobUrl as typeof props.src} />
+		</span>
+	);
+}
+
+function WorkspaceMarkdownLink(props: MarkdownLinkProps) {
+	const ctx = useContext(MarkdownWorkspaceContext);
+	if (props.target.kind === "web" || !ctx) {
+		return <DefaultMarkdownLink {...props} />;
+	}
+	const rawTarget = props.target.raw;
+	const parsed = parseMarkdownLinkTarget(ctx.filePath, rawTarget);
+	if (!parsed) {
+		return <>{props.children}</>;
+	}
+	if (parsed.kind === "external") {
+		return <DefaultMarkdownLink {...props} target={{ kind: "web", href: parsed.href as never }} />;
+	}
+	if (parsed.kind === "anchor") {
+		return (
+			<a
+				className={styles.localMarkdownLink}
+				data-editor-anchor-link={parsed.fragment}
+				href={`#${parsed.fragment}`}
+				onClick={(e) => {
+					e.preventDefault();
+					ctx.navigateRelativeLink(rawTarget, e.metaKey || e.ctrlKey, e.currentTarget);
+				}}
+				title={props.title ?? undefined}
+			>
+				{props.children}
+			</a>
+		);
+	}
+	return (
+		<a
+			className={styles.localMarkdownLink}
+			data-editor-local-line={parsed.line !== undefined ? String(parsed.line) : undefined}
+			data-editor-local-link={parsed.path}
+			href={rawTarget}
+			onClick={(e) => {
+				e.preventDefault();
+				ctx.navigateRelativeLink(rawTarget, e.metaKey || e.ctrlKey, e.currentTarget);
+			}}
+			title={props.title ?? parsed.path}
+		>
+			{props.children}
+		</a>
+	);
+}
+
 const EDITOR_MARKDOWN_COMPONENTS: Partial<MarkdownComponents> = {
-	image: CaptionedMarkdownImage,
+	image: WorkspaceMarkdownImage,
+	link: WorkspaceMarkdownLink,
 };
 
 export interface ResolvedEditorPrefs {
@@ -172,12 +334,17 @@ export function EditorFileViewer({
 	line,
 	explicitMachine,
 	explicitFolder,
+	initialPreview = false,
+	onNavigateWorkspaceFile,
 }: FileViewerProps & {
 	readonly explicitMachine?: MachineId | undefined;
 	readonly explicitFolder?: string | undefined;
+	readonly initialPreview?: boolean | undefined;
+	readonly onNavigateWorkspaceFile?: (targetPath: string, resolvedMachine?: MachineId, targetLine?: number) => void;
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
 	const prefs = useEditorPreferences();
+	const side = useSessionSide();
 	const svcHold = useHeld(EditorService, {}, EMPTY_READ);
 	const client = svcHold.kind === "ready" ? svcHold.held.plain : undefined;
 
@@ -189,8 +356,142 @@ export function EditorFileViewer({
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [justSaved, setJustSaved] = useState(false);
-	const [markdownPreview, setMarkdownPreview] = useState(false);
+	const [markdownPreview, setMarkdownPreview] = useState(initialPreview);
+	const [ambientWorkspace, setAmbientWorkspace] = useState<WorkspaceId | undefined>(undefined);
 	const cmHandleRef = useRef<CodeMirrorHandle>(null);
+
+	useEffect(() => {
+		setAmbientWorkspace(resolveAmbientSessionWorkspace(rootRef.current));
+	}, []);
+
+	const effectiveFilePath = loaded?.path ?? file.path;
+
+	const markdownUrlTransform: UrlTransform = useCallback(
+		(url, kind, defaultUrl) => {
+			if (kind !== "image" || defaultUrl !== null) return defaultUrl;
+			const rel = resolveRelativeMarkdownImagePath(effectiveFilePath, url);
+			return rel ? encodeSentinelImagePath(rel) : null;
+		},
+		[effectiveFilePath],
+	);
+
+	const navigateRelativeLink = useCallback(
+		(rawHref: string, modKey: boolean, originEl: HTMLElement | null) => {
+			const parsed = parseMarkdownLinkTarget(effectiveFilePath, rawHref);
+			if (!parsed) return;
+			if (parsed.kind === "external") {
+				window.open(parsed.href, "_blank", "noopener,noreferrer");
+				return;
+			}
+			if (parsed.kind === "anchor") {
+				const scope =
+					originEl?.closest<HTMLElement>("[data-editor-markdown-preview]") ??
+					rootRef.current?.querySelector<HTMLElement>("[data-editor-markdown-preview]");
+				if (scope) {
+					const heading = findHeadingElementByAnchor(scope, parsed.fragment);
+					heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+				}
+				return;
+			}
+
+			const workspace = resolveAmbientSessionWorkspace(rootRef.current);
+			const fallbackMachine =
+				loaded?.machine ?? explicitMachine ?? extractMachineFromAddress(window.location.href, effectiveFilePath);
+
+			void (async () => {
+				try {
+					const resolved = client
+						? await client.resolveMarkdownTarget(
+								{
+									workspace,
+									...(fallbackMachine && fallbackMachine !== ("fallback" as MachineId)
+										? { machine: fallbackMachine }
+										: {}),
+									...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
+									path: parsed.path,
+								},
+								BACKGROUND_CONTEXT,
+							)
+						: {
+								machine: (fallbackMachine ?? ("fallback" as MachineId)) as MachineId,
+								resolvedPath: parsed.path,
+								kind: "file" as const,
+							};
+
+					if (resolved.kind === "directory") {
+						side?.open(
+							FilesPane,
+							{ spot: { machine: resolved.machine, path: resolved.resolvedPath } },
+							modKey ? { focus: false } : undefined,
+						);
+						return;
+					}
+
+					if (onNavigateWorkspaceFile && !modKey) {
+						onNavigateWorkspaceFile(resolved.resolvedPath, resolved.machine, parsed.line);
+						return;
+					}
+
+					if (parsed.line !== undefined) {
+						side?.open(
+							EditorPane,
+							{ machine: resolved.machine, path: resolved.resolvedPath, line: parsed.line },
+							modKey ? { focus: false } : undefined,
+						);
+						return;
+					}
+
+					side?.open(
+						FilePane,
+						{ machine: resolved.machine, path: resolved.resolvedPath },
+						modKey ? { focus: false } : { pending: true },
+					);
+				} catch (err) {
+					setError(err instanceof Error ? err.message : String(err));
+				}
+			})();
+		},
+		[client, effectiveFilePath, explicitFolder, explicitMachine, loaded?.machine, onNavigateWorkspaceFile, side],
+	);
+
+	useEffect(() => {
+		const el = rootRef.current;
+		if (!el) return;
+		const onCustomLink = (ev: Event) => {
+			const custom = ev as CustomEvent<{ rawUrl?: string; modKey?: boolean }>;
+			if (custom.detail?.rawUrl) {
+				navigateRelativeLink(custom.detail.rawUrl, custom.detail.modKey === true, el);
+			}
+		};
+		el.addEventListener("rcarmo-editor-link", onCustomLink);
+		return () => el.removeEventListener("rcarmo-editor-link", onCustomLink);
+	}, [navigateRelativeLink]);
+
+	const mdWorkspaceCtx = useMemo<MarkdownWorkspaceContextValue>(
+		() => ({
+			filePath: effectiveFilePath,
+			workspace: ambientWorkspace ?? PI_WORKSPACE,
+			machine:
+				loaded?.machine && loaded.machine !== ("fallback" as MachineId)
+					? loaded.machine
+					: (explicitMachine ??
+						(typeof window !== "undefined"
+							? extractMachineFromAddress(window.location.href, effectiveFilePath)
+							: undefined)),
+			folder: explicitFolder,
+			client: ambientWorkspace ? client : undefined,
+			navigateRelativeLink,
+		}),
+		[
+			ambientWorkspace,
+			client,
+			effectiveFilePath,
+			explicitFolder,
+			explicitMachine,
+			loaded?.machine,
+			navigateRelativeLink,
+		],
+	);
 
 	useEffect(() => {
 		if (svcHold.kind === "loading") return;
@@ -503,16 +804,19 @@ export function EditorFileViewer({
 
 					{isMd && markdownPreview ? (
 						<div className={styles.previewScroller}>
-							<div data-editor-markdown-preview="" data-editor-prose={prefs.proseFont}>
-								{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
-									<FrontmatterProperties frontmatter={parsedFrontmatter} />
-								) : null}
-								<Markdown
-									allowedTags={githubTags}
-									components={EDITOR_MARKDOWN_COMPONENTS}
-									text={parsedFrontmatter ? parsedFrontmatter.body : draft}
-								/>
-							</div>
+							<MarkdownWorkspaceContext.Provider value={mdWorkspaceCtx}>
+								<div data-editor-markdown-preview="" data-editor-prose={prefs.proseFont}>
+									{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
+										<FrontmatterProperties frontmatter={parsedFrontmatter} />
+									) : null}
+									<Markdown
+										allowedTags={githubTags}
+										components={EDITOR_MARKDOWN_COMPONENTS}
+										text={parsedFrontmatter ? parsedFrontmatter.body : draft}
+										urlTransform={markdownUrlTransform}
+									/>
+								</div>
+							</MarkdownWorkspaceContext.Provider>
 						</div>
 					) : (
 						<CodeMirrorShikiSurface
@@ -938,6 +1242,13 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 					file={syntheticFile}
 					key={`${effectiveMachine ?? "auto"}:${activePath}`}
 					line={askedLine}
+					onNavigateWorkspaceFile={(targetPath, resolvedMach, targetLine) => {
+						setLoadErr(undefined);
+						setPathInput(targetPath);
+						if (resolvedMach) setActiveMachine(resolvedMach);
+						setAskedLine(targetLine);
+						setActivePath(targetPath);
+					}}
 					onStatus={(st) => {
 						if (st.kind === "failed") setLoadErr(st.text);
 						else setLoadErr(undefined);
@@ -950,4 +1261,12 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			)}
 		</section>
 	);
+}
+
+/**
+ * `FileViewer` implementation (`rcarmo.editor.markdown`) opening `.md` / `.mdx` directly
+ * in rendered Workspace Markdown with relative link & relative image resolution.
+ */
+export function EditorMarkdownFileViewer(props: FileViewerProps) {
+	return <EditorFileViewer {...props} initialPreview={true} />;
 }

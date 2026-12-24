@@ -9,14 +9,16 @@
  *    and Elanor horizontal lines, no outer box) across both `rcarmo.editor` View and `pi.files.markdown`.
  */
 
-[data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"] {
+[data-files-shown="rcarmo.editor.edit"][data-files-shown="rcarmo.editor.edit"],
+[data-files-shown="rcarmo.editor.markdown"][data-files-shown="rcarmo.editor.markdown"] {
 	display: flex;
 	flex-direction: column;
 	padding: 0;
 	overflow: hidden;
 }
 
-[data-files-shown="rcarmo.editor.edit"] > div:not([hidden]) {
+[data-files-shown="rcarmo.editor.edit"] > div:not([hidden]),
+[data-files-shown="rcarmo.editor.markdown"] > div:not([hidden]) {
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;

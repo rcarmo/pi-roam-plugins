@@ -15,6 +15,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate
 import type { SyntaxNode } from "@lezer/common";
 import type { EditorProseFont } from "./contract.ts";
 import { parseMarkdownFrontmatter } from "./frontmatter.ts";
+import { classifyLivePreviewLinkHref } from "./markdown-links.ts";
 
 export interface DecorationEntry {
 	readonly from: number;
@@ -264,22 +265,6 @@ class OrderedMarkerWidget extends WidgetType {
 	}
 }
 
-function normalizeSafeHref(raw: string): string | null {
-	const v = raw.trim();
-	if (!v) return null;
-	if (v.startsWith("#") || v.startsWith("/")) return v;
-	try {
-		const base = typeof window !== "undefined" ? window.location.href : "http://localhost/";
-		const parsed = new URL(v, base);
-		if (parsed.protocol === "http:" || parsed.protocol === "https:" || parsed.protocol === "mailto:") {
-			return parsed.href;
-		}
-		return null;
-	} catch {
-		return null;
-	}
-}
-
 class LinkWidget extends WidgetType {
 	readonly text: string;
 	readonly rawUrl: string;
@@ -296,11 +281,14 @@ class LinkWidget extends WidgetType {
 		const a = document.createElement("a");
 		a.className = "cm-md-link cm-md-link-widget";
 		a.textContent = this.text || this.rawUrl;
-		const href = normalizeSafeHref(this.rawUrl);
-		if (href) {
-			a.href = href;
+		const classified = classifyLivePreviewLinkHref(this.rawUrl);
+		if (classified?.kind === "external") {
+			a.href = classified.href;
 			a.target = "_blank";
 			a.rel = "noopener noreferrer";
+		} else if (classified?.kind === "local") {
+			a.href = classified.raw;
+			a.dataset.editorLocalHref = classified.raw;
 		} else {
 			a.href = "#";
 			a.classList.add("cm-md-link-invalid");
@@ -313,7 +301,17 @@ class LinkWidget extends WidgetType {
 		a.addEventListener("click", (e) => {
 			e.preventDefault();
 			e.stopPropagation();
-			if (href) window.open(href, "_blank", "noopener,noreferrer");
+			if (classified?.kind === "external") {
+				window.open(classified.href, "_blank", "noopener,noreferrer");
+			} else if (classified?.kind === "local") {
+				a.dispatchEvent(
+					new CustomEvent("rcarmo-editor-link", {
+						detail: { rawUrl: classified.raw, modKey: e.metaKey || e.ctrlKey },
+						bubbles: true,
+						composed: true,
+					}),
+				);
+			}
 		});
 		return a;
 	}

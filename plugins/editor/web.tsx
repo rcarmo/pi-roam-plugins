@@ -61,18 +61,19 @@ import {
 	EditorWhitespacePreference,
 	extractMachineFromAddress,
 	type FrontmatterTokenRole,
+	findHeadingElementByAnchor,
 	type ParsedFrontmatter,
 	parseMarkdownFrontmatter,
 	tokenizeFrontmatterSpans,
 } from "./contract.ts";
 import { EditorPane, editorPaneRoute } from "./contract.web.ts";
-import { EditorFileViewer, EditorSidePane } from "./editor-view.tsx";
+import { EditorFileViewer, EditorMarkdownFileViewer, EditorSidePane } from "./editor-view.tsx";
 import { buildFrontmatterDomElement } from "./frontmatter-dom.tsx";
 import { EditorIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { editorPlugin } from "./plugin.ts";
 
-export { EditorFileViewer, EditorSidePane } from "./editor-view.tsx";
+export { EditorFileViewer, EditorMarkdownFileViewer, EditorSidePane } from "./editor-view.tsx";
 export { EditorIcon } from "./icon.tsx";
 
 const CURRENT = ["current"] as const;
@@ -84,6 +85,14 @@ export const EDITOR_FILE_VIEWER: FileViewer = {
 	extensions: EDITOR_FILE_EXTENSIONS,
 	holds: "text",
 	component: EditorFileViewer,
+};
+
+export const EDITOR_MARKDOWN_VIEWER: FileViewer = {
+	viewer: editorPlugin.id("markdown"),
+	title: messages.message("viewerMarkdown"),
+	extensions: ["md", "markdown", "mdown", "mkd", "mdx"],
+	holds: "text",
+	component: EditorMarkdownFileViewer,
 };
 
 export const OpenEditorPaneCommand: Command = {
@@ -122,6 +131,7 @@ const MENU_PARTS: readonly SessionPart[] = [makeEditorSidePart(true)];
 const HIDDEN_PARTS: readonly SessionPart[] = [makeEditorSidePart(false)];
 
 export default defineFacet((host, self) => {
+	fileViewer(self, EDITOR_MARKDOWN_VIEWER);
 	fileViewer(self, EDITOR_FILE_VIEWER);
 
 	let setMenuVisible: ((inMenu: boolean) => void) | undefined;
@@ -448,7 +458,23 @@ function EditorHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean)
 			attributes: true,
 			attributeFilter: ["data-files-shown", "data-code-look"],
 		});
+		const onDocClick = (ev: MouseEvent) => {
+			const target = ev.target as Element | null;
+			const anchor = target?.closest<HTMLAnchorElement>("[data-files-markdown] a[href^='#']");
+			if (!anchor) return;
+			const rawHref = anchor.getAttribute("href") ?? "";
+			const frag = rawHref.slice(1).trim();
+			const mdRoot = anchor.closest<HTMLElement>("[data-files-markdown]");
+			if (!frag || !mdRoot) return;
+			const heading = findHeadingElementByAnchor(mdRoot, frag);
+			if (heading) {
+				ev.preventDefault();
+				heading.scrollIntoView({ behavior: "smooth", block: "start" });
+			}
+		};
+		document.addEventListener("click", onDocClick);
 		return () => {
+			document.removeEventListener("click", onDocClick);
 			observer.disconnect();
 			if (raf !== 0) window.cancelAnimationFrame(raf);
 		};

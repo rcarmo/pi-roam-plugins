@@ -11,16 +11,23 @@ import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { ids, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	classifyLivePreviewLinkHref,
+	decodeSentinelImagePath,
 	EDITOR_FILE_EXTENSIONS,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
 	EditorLivePreviewPreference,
 	EditorProseFontPreference,
+	encodeSentinelImagePath,
 	extractMachineFromAddress,
+	inferMarkdownImageMime,
 	LruQueryCache,
 	matchFuzzyPath,
 	narrowCachedCandidates,
 	parseMarkdownFrontmatter,
+	parseMarkdownLinkTarget,
+	resolveRelativeMarkdownImagePath,
+	slugifyMarkdownHeading,
 	splitHighlightedLabel,
 	tokenizeFrontmatterSpans,
 } from "../contract.ts";
@@ -167,6 +174,33 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	assert.equal(cache.get("b", 250), undefined);
 	assert.equal(cache.get("a", 250), 1);
 	assert.equal(cache.get("a", 1500), undefined); // TTL expired
+
+	// Relative Markdown link & image resolution + scheme/escape guards
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "../src/app.ts#L42"), {
+		kind: "workspace",
+		path: "/workspace/src/app.ts",
+		line: 42,
+	});
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "#Section Heading"), {
+		kind: "anchor",
+		fragment: "Section Heading",
+	});
+	assert.deepEqual(parseMarkdownLinkTarget("/workspace/docs/guide.md", "https://example.com/a"), {
+		kind: "external",
+		href: "https://example.com/a",
+	});
+	assert.equal(parseMarkdownLinkTarget("/workspace/docs/guide.md", "javascript:alert(1)"), null);
+	assert.equal(parseMarkdownLinkTarget("/workspace/docs/guide.md", "../../../../outside.md"), null);
+	assert.equal(
+		resolveRelativeMarkdownImagePath("/workspace/docs/guide.md", "./assets/arch.svg"),
+		"/workspace/docs/assets/arch.svg",
+	);
+	assert.equal(resolveRelativeMarkdownImagePath("/workspace/docs/guide.md", "https://example.com/a.png"), null);
+	assert.equal(inferMarkdownImageMime("/workspace/docs/assets/arch.svg"), "image/svg+xml");
+	assert.equal(decodeSentinelImagePath(encodeSentinelImagePath("/workspace/a.png")), "/workspace/a.png");
+	assert.equal(slugifyMarkdownHeading("How It Works!"), "how-it-works");
+	assert.deepEqual(classifyLivePreviewLinkHref("./SPEC.md"), { kind: "local", raw: "./SPEC.md" });
+	assert.equal(classifyLivePreviewLinkHref("javascript:void(0)"), null);
 });
 
 it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly", async () => {
