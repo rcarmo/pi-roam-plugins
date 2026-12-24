@@ -1,0 +1,7 @@
+# Changelog
+
+## [0.1.0] - 2026-12-24
+
+- Add workspace-inheritable Proxmox clusters with vault-backed tokens, a connection test, and separate **Use** and **Edit** permissions. New clusters verify TLS certificates and are read-only by default.
+- Add 59 server-side workflows for cluster inspection, QEMU VMs, LXC containers, guest agents, storage, backups, snapshots, tasks, and metrics. Code Mode tools support progressive discovery and bounded raw API requests.
+- Add a cluster dashboard and a session pane with guest filters and node CPU history. Agents can open and close the pane. **Your preferences → Proxmox** controls pane visibility and the default history timeframe.

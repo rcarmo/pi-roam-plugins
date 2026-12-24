@@ -1,0 +1,19 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rcarmo.proxmox",
+	"version": "0.1.0",
+	"title": "Proxmox",
+	"description": "Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows.",
+	"icon": "computer",
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.harness",
+		"pi.preferences",
+		"pi.secrets",
+		"pi.sessions",
+		"pi.transcript"
+	],
+	"default": "off"
+}
