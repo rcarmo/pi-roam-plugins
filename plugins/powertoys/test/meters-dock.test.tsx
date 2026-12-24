@@ -145,7 +145,7 @@ it("docks System resource meters directly below Subscriptions (order 20), opens 
 		const subSlot = document.querySelector<HTMLElement>('[data-rcarmo-rail-slot="subscriptions"]');
 		const metersSlot = document.querySelector<HTMLElement>('[data-rcarmo-rail-slot="powertoys-meters"]');
 		assert.ok(subSlot !== null && metersSlot !== null);
-		assert.equal(subSlot.parentElement, metersSlot.parentElement);
+		assert.ok(subSlot.parentElement === metersSlot.parentElement);
 		assert.equal(Number(metersSlot.style.order), 20);
 		assert.ok(Number(metersSlot.style.order) > Number(subSlot.style.order));
 		assert.equal(document.querySelector('[data-powertoys-meter-value="cpu"]')?.textContent, "24%");
@@ -171,7 +171,7 @@ it("docks System resource meters directly below Subscriptions (order 20), opens 
 	await page.user.click(checkbox);
 
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-powertoys-meters]"), null);
+		assert.ok(document.querySelector("[data-powertoys-meters]") === null);
 	});
 
 	assert.deepEqual(page.errors, []);

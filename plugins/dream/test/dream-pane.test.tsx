@@ -172,8 +172,8 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	// Viewer has zero checkboxes, zero rebuild/consolidate buttons, and only the search input.
 	const paneRoot = document.querySelector('[data-dream-pane="ready"]')!;
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
-	assert.equal(paneRoot.querySelector("[data-dream-rebuild]"), null);
-	assert.equal(paneRoot.querySelector("[data-dream-run]"), null);
+	assert.ok(paneRoot.querySelector("[data-dream-rebuild]") === null);
+	assert.ok(paneRoot.querySelector("[data-dream-run]") === null);
 	assert.ok(paneRoot.querySelector("[data-dream-open-settings] button") !== null);
 
 	// Search notes and verify compact Markdown rendering with downsized heading (`h4` for `## Raft Quorum`).

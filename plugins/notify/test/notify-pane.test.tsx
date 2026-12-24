@@ -173,7 +173,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	assert.equal(paneRoot.querySelectorAll("form").length, 0);
 	assert.equal(paneRoot.querySelectorAll("input").length, 0);
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
-	assert.equal(paneRoot.querySelector("[data-notify-test]"), null);
+	assert.ok(paneRoot.querySelector("[data-notify-test]") === null);
 	assert.ok(paneRoot.querySelector("[data-notify-open-settings] button") !== null);
 	assert.ok(paneRoot.querySelector("[data-notify-refresh] button") !== null);
 
