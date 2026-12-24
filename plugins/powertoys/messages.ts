@@ -32,6 +32,21 @@ export const messages = powertoysPlugin.messages({
 		focusTitleLabel: "Update browser title with current focus",
 		focusTitleDescription:
 			"Update the browser tab title with the active session name, focused pane, live turn status, and open modal or view.",
+		paneControlsLabel: "Show quick pane zoom and split controls",
+		paneControlsDescription:
+			"Add 1-click Zoom/Restore (Shift+Mod+Enter), Split right/down, and directional Move buttons to desktop pane tab bars.",
+		terminalDropPasteLabel: "Enable file drop and clipboard image paste in terminals",
+		terminalDropPasteDescription:
+			"Drop files or paste clipboard images onto a terminal to save them into the session uploads folder and insert their shell-quoted paths without pressing Enter.",
+		paneZoomLabel: "Zoom pane (Shift+Mod+Enter)",
+		paneRestoreLabel: "Restore pane (Shift+Mod+Enter)",
+		paneRestoreBadge: "Restore",
+		paneSplitRightLabel: "Split pane to the right",
+		paneSplitDownLabel: "Split pane down",
+		paneMoveLeftLabel: "Move pane left",
+		paneMoveRightLabel: "Move pane right",
+		paneMoveUpLabel: "Move pane up",
+		paneMoveDownLabel: "Move pane down",
 		handleLabel: "Resize compose box",
 		handleHint: "Drag vertically to resize compose box; double-click to reset height",
 		defaultPaneTitle: "Chat",

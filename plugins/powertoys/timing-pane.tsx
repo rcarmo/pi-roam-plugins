@@ -8,10 +8,13 @@ import { BACKGROUND_CONTEXT, type SessionId, withAbortSignal } from "@earendil-w
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type Access,
+	CloseIcon,
+	type Command,
 	ErrorLine,
 	NotAvailable,
 	RefreshIcon,
 	RowNote,
+	useCommand,
 	useHeld,
 	useMessages,
 	usePopup,
@@ -35,6 +38,7 @@ import {
 	type TimingToolCall,
 	type TimingTurn,
 } from "./own.ts";
+import { powertoysPlugin } from "./plugin.ts";
 import styles from "./timing.module.css";
 import {
 	type ChartBarRole,
@@ -59,6 +63,12 @@ const PULSE_READ = ["pulse", "timingCloseSeq"] as const;
 const AGENT_CONVERSATIONS_READ = ["main", "conversations"] as const;
 const INITIAL_ENTRIES_LIMIT = 120;
 const EARLIER_ENTRIES_LIMIT = 120;
+
+export const CloseTimingCommand: Command = {
+	id: powertoysPlugin.id("close-timing"),
+	title: messages.message("commandCloseTiming"),
+	icon: CloseIcon,
+};
 
 const THEME_SURFACE = "var(--semantic-color-background-surface, Canvas)";
 const ROLE_SEEDS: Readonly<Record<Exclude<ChartBarRole, "unknown">, string>> = {
@@ -240,6 +250,13 @@ function TimingSessionHost({
 }) {
 	const { t } = useMessages(messages);
 	const tabs = useSessionTabs();
+	const prefix = `side:${TimingPane.part}`;
+	const openTimingIds =
+		tabs?.views
+			.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
+			.map((v) => v.pane) ?? [];
+	useCommand(CloseTimingCommand, openTimingIds.length > 0 ? () => tabs?.close(openTimingIds) : undefined);
+
 	const hold = useHeld(SessionTiming, { session }, PULSE_READ);
 	const closeSeq = hold.kind === "ready" ? hold.held.data.timingCloseSeq : undefined;
 	const closeBaselineRef = useRef<number | undefined>(undefined);
@@ -252,14 +269,9 @@ function TimingSessionHost({
 		}
 		if (closeSeq > closeBaselineRef.current) {
 			closeBaselineRef.current = closeSeq;
-			const prefix = `side:${TimingPane.part}`;
-			const ids =
-				tabs?.views
-					.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
-					.map((v) => v.pane) ?? [];
-			if (ids.length > 0) tabs?.close(ids);
+			if (openTimingIds.length > 0) tabs?.close(openTimingIds);
 		}
-	}, [closeSeq, tabs]);
+	}, [closeSeq, openTimingIds, tabs]);
 
 	if (hold.kind === "loading") {
 		return (
@@ -848,8 +860,30 @@ function TurnWaterfallCard({
 }) {
 	const { t } = useMessages(messages);
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+	const cardRef = useRef<HTMLElement | null>(null);
+	const headBarRef = useRef<HTMLDivElement | null>(null);
 	const svgRef = useRef<SVGSVGElement | null>(null);
 	const axisScrollRef = useRef<HTMLDivElement | null>(null);
+	const [chartScrollLeft, setChartScrollLeft] = useState(0);
+
+	useLayoutEffect(() => {
+		const card = cardRef.current;
+		const head = headBarRef.current;
+		if (!card || !head) return;
+		const syncHeadHeight = () => {
+			const h = head.offsetHeight;
+			if (h > 0) card.style.setProperty("--timing-head-sticky-offset", `${h}px`);
+		};
+		syncHeadHeight();
+		if (typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver(syncHeadHeight);
+		ro.observe(head);
+		return () => ro.disconnect();
+	}, []);
+
+	useEffect(() => {
+		if (zoom === 1) setChartScrollLeft(0);
+	}, [zoom]);
 
 	const layout = useMemo(
 		() =>
@@ -863,9 +897,11 @@ function TurnWaterfallCard({
 	);
 
 	const handleChartScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+		const sl = e.currentTarget.scrollLeft;
 		if (axisScrollRef.current) {
-			axisScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+			axisScrollRef.current.scrollLeft = sl;
 		}
+		setChartScrollLeft(sl);
 	}, []);
 
 	const handleChartWheel = useCallback(
@@ -1040,8 +1076,13 @@ function TurnWaterfallCard({
 	const bands = layout?.bands ?? [];
 
 	return (
-		<article className={styles.turnCard} data-collapsed={collapsed ? "true" : undefined} data-timing-turn={turn.id}>
-			<div className={styles.turnHeadBar}>
+		<article
+			className={styles.turnCard}
+			data-collapsed={collapsed ? "true" : undefined}
+			data-timing-turn={turn.id}
+			ref={cardRef}
+		>
+			<div className={styles.turnHeadBar} ref={headBarRef}>
 				<button
 					aria-expanded={!collapsed}
 					className={styles.turnHead}
@@ -1345,7 +1386,14 @@ function TurnWaterfallCard({
 													className={styles.elisionBandPath}
 													d={horizontalSawtoothBandPath(0, layout.width, bandY, bandH)}
 												/>
-												<text className={styles.bandText} x={layout.width / 2} y={midY + 3.5}>
+												<text
+													className={styles.bandText}
+													x={Math.min(
+														layout.width / 2,
+														Math.max(120, chartScrollLeft + chartViewportWidth / 2),
+													)}
+													y={midY + 3.5}
+												>
 													{row.barLabel}
 												</text>
 											</g>

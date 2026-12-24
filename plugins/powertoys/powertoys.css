@@ -179,6 +179,54 @@
 	min-inline-size: 0;
 }
 
+/* Desktop pane-bar quick Zoom/Restore, Split right/down, and Move controls (`PaneControlsPreference`). */
+.rcarmo-pt-pane-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	padding-inline: 2px;
+}
+
+.rcarmo-pt-pane-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-inline-size: 24px;
+	block-size: 24px;
+	padding-inline: 5px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.rcarmo-pt-pane-btn:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover, rgba(127, 127, 127, 0.12));
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-pt-pane-btn-restore {
+	padding-inline: 7px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+}
+
+.rcarmo-pt-restore-label {
+	line-height: 1;
+}
+
+/* Active file drag-over outline on `[data-terminal]` (`TerminalDropPastePreference`). */
+[data-terminal][data-powertoys-drop-active="true"] {
+	outline: 2px dashed var(--semantic-color-accent-primary, #3683aa);
+	outline-offset: -3px;
+}
+
 @media (forced-colors: active) {
 	[data-powertoys-composer-handle]::before {
 		background: ButtonText;

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1] - 2026-12-24
+
+- Added **Show quick pane zoom and split controls** (`rcarmo.powertoys.pane-controls`, default on): injects 1-click **Zoom pane** / **Restore pane** (with `Shift+Mod+Enter` keyboard toggle and visible **Restore** pill while zoomed), **Split right**, **Split down**, and directional **Move pane** actions onto desktop pane tab bars via `commandsAt` and `runCommand`.
+- Added **Enable file drop and clipboard image paste in terminals** (`rcarmo.powertoys.terminal-drop-paste`, default on): intercepts file `drop` and non-text image `paste` events over `[data-terminal]`, saves up to 8 files (`<= 16 MiB` each) atomically into `<uploads>/<session>/` on the session's `pi-env` machine (enforcing `Use` access), and pastes shell-quoted paths without pressing `Enter`.
+- Fixed **Timing** waterfall pane `Close timing pane` command scope (`SessionTabsProvider`), dynamic sticky header offset measurement when turn headers wrap, and viewport-centered horizontal sawtooth elision labels at `1.5×–16×` zoom.
+
 ## [0.5.0] - 2026-12-24
 
 - Enhanced the **Timing** waterfall pane with scrubbed, truncated tool-call argument previews (in sidebar rows, wide bars, and hover tooltips), sticky turn headers and time-axis rulers for vertical scrolling on tall turns (`Collapse all` / `Expand all` + `↓ Latest turn`), and clickable horizontal sawtooth middle-elision break bands that cap large turns at 24 rows and expand hidden steps in 20-row chunks.
