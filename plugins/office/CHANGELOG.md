@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-24
+
+- Fixed `.pptx` auto-fit when compressing the pane horizontally by attaching `ResizeObserver` after async slide load mounts the stage element and isolating the fit viewport (`position: absolute; inset: 0`) so canvas width never prevents the container from shrinking.
+
 ## [0.1.1] - 2026-12-24
 
 - Fixed `.pptx` slide aspect-ratio distortion when stretching or compressing the viewer pane horizontally by reading intrinsic `<p:sldSz>` dimensions, removing asymmetric flex clamping, and re-fitting/re-rendering via `ResizeObserver`.

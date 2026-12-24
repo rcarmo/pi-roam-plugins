@@ -103,6 +103,63 @@ afterEach(async () => {
 	}
 });
 
+it("attaches resize listener after async PPTX load and auto-fits the slide when compressed horizontally", async () => {
+	const pptxBytes = zipSync({
+		"ppt/presentation.xml": strToU8(
+			'<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldSz cx="12192000" cy="6858000"/></p:presentation>',
+		),
+		"ppt/slides/slide1.xml": strToU8(
+			'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>AutoFit Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+		),
+	});
+	const pptxFile = makeBytesViewedFile(
+		"autofit.pptx",
+		pptxBytes,
+		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	);
+
+	let status: ViewerStatus = { kind: "loading" };
+	page = await pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			builtIns: PAGE_BUILT_INS,
+			facets: [{ name: "rcarmo.office", facet: officeWeb }],
+			address: "/",
+		},
+		context,
+	);
+
+	page.render(
+		<OfficePresentationViewer
+			file={pptxFile}
+			onStatus={(next) => {
+				status = next;
+			}}
+		/>,
+	);
+
+	await waitFor(() => {
+		assert.equal(status.kind, "shown");
+		assert.ok(document.querySelector("[data-office-pptx-stage]")?.getAttribute("data-fitted-size"));
+	});
+
+	const stage = document.querySelector<HTMLElement>("[data-office-pptx-stage]")!;
+	let stageW = 900;
+	const stageH = 600;
+	Object.defineProperty(stage, "clientWidth", { configurable: true, get: () => stageW });
+	Object.defineProperty(stage, "clientHeight", { configurable: true, get: () => stageH });
+
+	// Wide stage (900×600) -> 868×488 (16:9)
+	window.dispatchEvent(new window.Event("resize"));
+	assert.equal(stage.dataset.fittedSize, "868x488");
+
+	// Compress horizontally down to 360px -> auto-fits down to 328×185 (16:9)!
+	stageW = 360;
+	window.dispatchEvent(new window.Event("resize"));
+	assert.equal(stage.dataset.fittedSize, "328x185");
+	assert.deepEqual(page.errors, []);
+});
+
 it("preserves exact PPTX slide aspect ratios across extreme horizontal compression and stretch", () => {
 	// 16:9 widescreen slide (1280×720) inside narrow compressed pane (300×900)
 	const narrow = computeFittedSlideSize(300, 900, 1280, 720, 1);

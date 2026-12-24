@@ -962,15 +962,19 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 
 	const syncCanvasScale = useCallback(
 		(currentZoom: number): { readonly width: number; readonly height: number } | undefined => {
-			const canvas = canvasRef.current;
 			const stage = stageRef.current;
-			if (!canvas || !stage) return undefined;
-			const stageW = stage.clientWidth || intrinsicSlideW;
-			const stageH = stage.clientHeight || intrinsicSlideH;
+			if (!stage) return undefined;
+			const rect = typeof stage.getBoundingClientRect === "function" ? stage.getBoundingClientRect() : undefined;
+			const stageW = stage.clientWidth || Math.round(rect?.width ?? 0) || intrinsicSlideW;
+			const stageH = stage.clientHeight || Math.round(rect?.height ?? 0) || intrinsicSlideH;
 			const fitted = computeFittedSlideSize(stageW, stageH, intrinsicSlideW, intrinsicSlideH, currentZoom);
-			canvas.style.aspectRatio = `${intrinsicSlideW} / ${intrinsicSlideH}`;
-			canvas.style.width = `${fitted.width}px`;
-			canvas.style.height = `${fitted.height}px`;
+			stage.dataset.fittedSize = `${fitted.width}x${fitted.height}`;
+			const canvas = canvasRef.current;
+			if (canvas) {
+				canvas.style.aspectRatio = `${intrinsicSlideW} / ${intrinsicSlideH}`;
+				canvas.style.width = `${fitted.width}px`;
+				canvas.style.height = `${fitted.height}px`;
+			}
 			return fitted;
 		},
 		[intrinsicSlideW, intrinsicSlideH],
@@ -1055,22 +1059,27 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 	}, [zoom, syncCanvasScale, scheduleSlideRedraw]);
 
 	useEffect(() => {
+		if (!loaded) return;
 		const stage = stageRef.current;
-		if (!stage || typeof ResizeObserver === "undefined") return;
+		if (!stage) return;
 		let debounceTimer: ReturnType<typeof setTimeout> | undefined;
-		const observer = new ResizeObserver(() => {
+		const handleResize = () => {
 			syncCanvasScale(zoomRef.current);
 			if (debounceTimer !== undefined) clearTimeout(debounceTimer);
 			debounceTimer = setTimeout(() => {
 				scheduleSlideRedraw();
 			}, 120);
-		});
-		observer.observe(stage);
+		};
+		handleResize();
+		const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(handleResize) : undefined;
+		observer?.observe(stage);
+		window.addEventListener("resize", handleResize);
 		return () => {
-			observer.disconnect();
+			observer?.disconnect();
+			window.removeEventListener("resize", handleResize);
 			if (debounceTimer !== undefined) clearTimeout(debounceTimer);
 		};
-	}, [syncCanvasScale, scheduleSlideRedraw]);
+	}, [loaded, syncCanvasScale, scheduleSlideRedraw]);
 
 	const matchingSlides = useMemo(() => {
 		const q = searchQuery.trim().toLowerCase();
@@ -1143,19 +1152,25 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 			{totalSlides === 0 && !canRenderCanvas ? (
 				<div className={styles.emptyState}>{t("emptyPresentation")}</div>
 			) : (
-				<div className={styles.pptxStage} ref={stageRef}>
-					{canRenderCanvas ? (
-						<canvas className={styles.pptxCanvas} ref={canvasRef} />
-					) : (
-						<div className={styles.pptxOutlineCard} data-office-pptx-outline="">
-							<div className={styles.pptxOutlineHeader}>
-								Slide {clampedSlideIndex + 1} of {totalSlides}
+				<div
+					className={`${styles.pptxStage}${zoom > 1 ? ` ${styles.pptxStageZoomed}` : ""}`}
+					data-office-pptx-stage=""
+					ref={stageRef}
+				>
+					<div className={zoom > 1 ? styles.pptxStageViewportZoomed : styles.pptxStageViewportFit}>
+						{canRenderCanvas ? (
+							<canvas className={styles.pptxCanvas} data-office-pptx-canvas="" ref={canvasRef} />
+						) : (
+							<div className={styles.pptxOutlineCard} data-office-pptx-outline="">
+								<div className={styles.pptxOutlineHeader}>
+									Slide {clampedSlideIndex + 1} of {totalSlides}
+								</div>
+								<div className={styles.pptxOutlineBody}>
+									<HighlightedCellText query={searchQuery} text={loaded.slideTexts[clampedSlideIndex] ?? ""} />
+								</div>
 							</div>
-							<div className={styles.pptxOutlineBody}>
-								<HighlightedCellText query={searchQuery} text={loaded.slideTexts[clampedSlideIndex] ?? ""} />
-							</div>
-						</div>
-					)}
+						)}
+					</div>
 				</div>
 			)}
 
