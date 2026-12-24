@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.2] - 2026-12-24
+
+- Fixed a catastrophic Timing pane freeze when sessions contain non-`pi.user` context entries (`rcarmo.plan.context`) or `NO_TIME` (`timestamp: 0`) messages, which previously anchored `t0 = 0` (`spanSec = 57 years`), clamped `pxPerSec >= 0.05` (`~90M px` SVG width), and generated ~500k SVG tick nodes per turn; non-`pi.user` context entries now attach inside the active turn, `pxPerSec` scales cleanly without a minimum floor, SVG width is capped at `32,768px`, and axis ticks are hard-capped at `64`.
+- Eliminated browser main-thread layout and re-render bottlenecks in the **Timing** waterfall pane: replaced the synchronous `useLayoutEffect` + `getComputedTextLength()` reflow loop with pure layout math, isolated `TimingTooltipController` so `pointermove` updates `translate3d` without re-rendering turn cards, memoized `TurnWaterfallCard` (preserving completed turn identity and skipping 1s live ticks on finished turns), auto-collapsed older historical turns beyond the latest 3 on initial open (`content-visibility: auto`), and merged obstacle intervals with `O(1)` call lookups in `computeTurnChartLayout`.
+- Optimized `SessionTiming` on the session worker: cached immutable `EntryRecord` step conversions (`LRU 2,000`) and idle/archived subagent turn builds, parallelized subagent reads, eliminated 50 KB `toolResult` string concatenations and full-payload `JSON.stringify` allocations, split structural (`180ms`) vs streaming (`1,200ms`) pulse throttles, and fixed `rcarmo__powertoys__timing__read` `durationMs` units (`s -> ms`).
+
 ## [0.5.1] - 2026-12-24
 
 - Added **Show quick pane zoom and split controls** (`rcarmo.powertoys.pane-controls`, default on): injects 1-click **Zoom pane** / **Restore pane** (with `Shift+Mod+Enter` keyboard toggle and visible **Restore** pill while zoomed), **Split right**, **Split down**, and directional **Move pane** actions onto desktop pane tab bars via `commandsAt` and `runCommand`.

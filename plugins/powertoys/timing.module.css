@@ -241,6 +241,11 @@
 	background: color-mix(in oklch, var(--semantic-color-background-surface) 93%, var(--semantic-color-text-primary) 7%);
 }
 
+.turnCard[data-collapsed="true"] {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 48px;
+}
+
 .turnCard[data-collapsed="true"] .turnHeadBar {
 	border-block-end: none;
 	border-end-start-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
@@ -655,6 +660,8 @@
 
 .tooltip {
 	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
 	z-index: 1200;
 	max-inline-size: min(410px, calc(100vw - 16px));
 	padding: 8px 10px;
@@ -665,6 +672,7 @@
 	box-shadow: var(--semantic-shadow-popup);
 	font-size: 0.77rem;
 	pointer-events: none;
+	will-change: transform;
 }
 
 .tipTitle {

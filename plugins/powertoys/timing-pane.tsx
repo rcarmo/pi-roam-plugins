@@ -23,7 +23,18 @@ import {
 import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type SVGProps, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	memo,
+	type SVGProps,
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { TimingPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
@@ -61,14 +72,17 @@ import {
 
 const PULSE_READ = ["pulse", "timingCloseSeq"] as const;
 const AGENT_CONVERSATIONS_READ = ["main", "conversations"] as const;
-const INITIAL_ENTRIES_LIMIT = 120;
-const EARLIER_ENTRIES_LIMIT = 120;
+const INITIAL_ENTRIES_LIMIT = 60;
+const EARLIER_ENTRIES_LIMIT = 100;
 
 export const CloseTimingCommand: Command = {
 	id: powertoysPlugin.id("close-timing"),
 	title: messages.message("commandCloseTiming"),
 	icon: CloseIcon,
 };
+/** In long sessions (`> 4` turns), keep the newest 3 turns expanded on initial load so cold open paints in `<8ms`. */
+const AUTO_COLLAPSE_THRESHOLD_TURNS = 4;
+const DEFAULT_EXPANDED_RECENT_TURNS = 3;
 
 const THEME_SURFACE = "var(--semantic-color-background-surface, Canvas)";
 const ROLE_SEEDS: Readonly<Record<Exclude<ChartBarRole, "unknown">, string>> = {
@@ -107,6 +121,18 @@ export const TIMING_ROLE_STROKES: Readonly<Record<ChartBarRole, string>> = {
 	fail: `color-mix(in oklch, ${ROLE_SEEDS.fail} 86%, ${THEME_SURFACE})`,
 	compact: `color-mix(in oklch, ${ROLE_SEEDS.compact} 86%, ${THEME_SURFACE})`,
 	unknown: `color-mix(in oklch, var(--semantic-color-text-secondary, GrayText) 64%, ${THEME_SURFACE})`,
+};
+
+/** Pre-allocated immutable segment style objects (zero per-rect allocations during render). */
+const ROLE_SEGMENT_STYLES: Readonly<Record<ChartBarRole, CSSProperties>> = {
+	wait: Object.freeze({ fill: TIMING_ROLE_COLORS.wait, stroke: TIMING_ROLE_STROKES.wait }),
+	stream: Object.freeze({ fill: TIMING_ROLE_COLORS.stream, stroke: TIMING_ROLE_STROKES.stream }),
+	tool: Object.freeze({ fill: TIMING_ROLE_COLORS.tool, stroke: TIMING_ROLE_STROKES.tool }),
+	nested: Object.freeze({ fill: TIMING_ROLE_COLORS.nested, stroke: TIMING_ROLE_STROKES.nested }),
+	subagent: Object.freeze({ fill: TIMING_ROLE_COLORS.subagent, stroke: TIMING_ROLE_STROKES.subagent }),
+	fail: Object.freeze({ fill: TIMING_ROLE_COLORS.fail, stroke: TIMING_ROLE_STROKES.fail }),
+	compact: Object.freeze({ fill: TIMING_ROLE_COLORS.compact, stroke: TIMING_ROLE_STROKES.compact }),
+	unknown: Object.freeze({ fill: TIMING_ROLE_COLORS.unknown, stroke: TIMING_ROLE_STROKES.unknown }),
 };
 
 /** Vivid theme-derived legend swatches matching `telemetry/charts.tsx` (`82%` seed blend). */
@@ -227,11 +253,84 @@ type TooltipTarget =
 	  }
 	| { readonly kind: "activity"; readonly activity: TimingActivity; readonly t0: number };
 
-type ActiveTooltip = {
-	readonly target: TooltipTarget;
-	readonly x: number;
-	readonly y: number;
-};
+/**
+ * Isolated tooltip coordinator: keeps high-frequency `pointermove` events completely off `TimingWaterfallView`
+ * and `TurnWaterfallCard` React state. Moving within the same `key` updates `translate3d(...)` directly on the DOM.
+ */
+class TimingTooltipController {
+	#key: string | null = null;
+	#target: TooltipTarget | null = null;
+	#x = 0;
+	#y = 0;
+	#targetListeners = new Set<() => void>();
+	#moveListeners = new Set<() => void>();
+
+	get target(): TooltipTarget | null {
+		return this.#target;
+	}
+
+	get x(): number {
+		return this.#x;
+	}
+
+	get y(): number {
+		return this.#y;
+	}
+
+	show(key: string, target: TooltipTarget, x: number, y: number): void {
+		this.#x = x;
+		this.#y = y;
+		if (this.#key === key && this.#target !== null) {
+			for (const fn of this.#moveListeners) fn();
+			return;
+		}
+		this.#key = key;
+		this.#target = target;
+		for (const fn of this.#targetListeners) fn();
+	}
+
+	hide(): void {
+		if (this.#key === null && this.#target === null) return;
+		this.#key = null;
+		this.#target = null;
+		for (const fn of this.#targetListeners) fn();
+	}
+
+	subscribeTarget(fn: () => void): () => void {
+		this.#targetListeners.add(fn);
+		return () => {
+			this.#targetListeners.delete(fn);
+		};
+	}
+
+	subscribeMove(fn: () => void): () => void {
+		this.#moveListeners.add(fn);
+		return () => {
+			this.#moveListeners.delete(fn);
+		};
+	}
+}
+
+function isTurnRunning(turn: TimingTurn): boolean {
+	return turn.status === "running" || (turn.subagents ?? []).some((s) => s.turn.status === "running");
+}
+
+function isSameCompletedTurn(prev: TimingTurn, next: TimingTurn): boolean {
+	if (isTurnRunning(prev) || isTurnRunning(next)) return false;
+	return (
+		prev.id === next.id &&
+		prev.number === next.number &&
+		prev.status === next.status &&
+		prev.start === next.start &&
+		prev.end === next.end &&
+		prev.calls.length === next.calls.length &&
+		prev.tools.length === next.tools.length &&
+		prev.compactions.length === next.compactions.length &&
+		prev.activities.length === next.activities.length &&
+		prev.waits.length === next.waits.length &&
+		(prev.subagents?.length ?? 0) === (next.subagents?.length ?? 0)
+	);
+}
 
 type TimingReader = Access<typeof SessionTiming, "read">;
 
@@ -342,6 +441,7 @@ export function TimingWaterfallView({
 	readonly onPickConversation: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
+	const tipCtrl = useMemo(() => new TimingTooltipController(), []);
 	const [chartZooms, setChartZooms] = useState<Readonly<Record<string, number>>>({});
 	const [manualRefresh, setManualRefresh] = useState(0);
 	const [latestPage, setLatestPage] = useState<TimingPage | null>(null);
@@ -350,30 +450,43 @@ export function TimingWaterfallView({
 	const [hasMoreOlder, setHasMoreOlder] = useState(false);
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
-	const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
+	/** Explicit user overrides (`true` = open, `false` = collapsed); `undefined` follows recent-turns default. */
+	const [openOverrides, setOpenOverrides] = useState<Readonly<Record<string, boolean>>>({});
 	const [expandedByTurn, setExpandedByTurn] = useState<Readonly<Record<string, number>>>({});
 	const [atBottom, setAtBottom] = useState(true);
 	const [nowSec, setNowSec] = useState(() => Date.now() / 1000);
 	const [paneWidth, setPaneWidth] = useState(640);
-	const [activeTip, setActiveTip] = useState<ActiveTooltip | null>(null);
 
 	const scrollRef = useRef<HTMLDivElement | null>(null);
 	const inflightRef = useRef<AbortController | null>(null);
 	const hasLoadedRef = useRef(false);
+	const prevTurnsByIdRef = useRef<Map<string, TimingTurn>>(new Map());
 
-	// Track `.scroll` width with `ResizeObserver` so `Fit` (`zoom === 1`) auto-fits horizontally at any split width.
+	// Track `.scroll` width with rAF-coalesced `ResizeObserver` + 1px hysteresis so scrollbar/splitter jitter never thrash layout.
 	useLayoutEffect(() => {
 		const el = scrollRef.current;
 		if (!el) return;
-		const measure = () => {
+		let rafId = 0;
+		const applyWidth = () => {
+			rafId = 0;
 			const w = el.clientWidth;
-			if (w > 0) setPaneWidth(w);
+			if (w > 0) {
+				setPaneWidth((prev) => (Math.abs(prev - w) <= 1 ? prev : w));
+			}
 		};
-		measure();
+		const w0 = el.clientWidth;
+		if (w0 > 0) setPaneWidth(w0);
 		if (typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(measure);
+		const ro = new ResizeObserver(() => {
+			if (rafId === 0) {
+				rafId = requestAnimationFrame(applyWidth);
+			}
+		});
 		ro.observe(el);
-		return () => ro.disconnect();
+		return () => {
+			if (rafId !== 0) cancelAnimationFrame(rafId);
+			ro.disconnect();
+		};
 	}, []);
 
 	// Load latest page whenever `pulse` or `manualRefresh` advances.
@@ -420,13 +533,8 @@ export function TimingWaterfallView({
 		return () => controller.abort();
 	}, [conversation, manualRefresh, pulse, reader]);
 
-	// Advance `nowSec` smoothly every 1s while a turn (or subagent run) is live.
-	const isLive = Boolean(
-		latestPage?.live ||
-			latestPage?.turns.some(
-				(tr) => tr.status === "running" || (tr.subagents ?? []).some((s) => s.turn.status === "running"),
-			),
-	);
+	// Advance `nowSec` smoothly every 1s only while a turn (or subagent run) is live.
+	const isLive = Boolean(latestPage?.live || latestPage?.turns.some(isTurnRunning));
 	useEffect(() => {
 		if (!isLive) return;
 		const id = setInterval(() => setNowSec(Date.now() / 1000), 1000);
@@ -463,11 +571,22 @@ export function TimingWaterfallView({
 			);
 	}, [conversation, earliestEntry, hasMoreOlder, loadingOlder, reader]);
 
+	// Preserve completed `TimingTurn` object identity across live updates so `React.memo(TurnWaterfallCard)` skips them in O(1).
 	const turns = useMemo(() => {
 		const latest = latestPage?.turns ?? [];
 		const latestIds = new Set(latest.map((x) => x.id));
 		const merged = [...olderTurns.filter((x) => !latestIds.has(x.id)), ...latest];
-		return merged.map((tr, idx) => ({ ...tr, number: idx + 1 }));
+		const prevMap = prevTurnsByIdRef.current;
+		const nextMap = new Map<string, TimingTurn>();
+		const out = merged.map((tr, idx) => {
+			const numbered = tr.number === idx + 1 ? tr : { ...tr, number: idx + 1 };
+			const prev = prevMap.get(numbered.id);
+			const kept = prev && isSameCompletedTurn(prev, numbered) ? prev : numbered;
+			nextMap.set(kept.id, kept);
+			return kept;
+		});
+		prevTurnsByIdRef.current = nextMap;
+		return out;
 	}, [latestPage?.turns, olderTurns]);
 
 	const totalCalls = useMemo(
@@ -493,12 +612,29 @@ export function TimingWaterfallView({
 	const labelColWidth = Math.max(156, Math.min(236, Math.floor(innerCardWidth * 0.38)));
 	const chartViewportWidth = Math.max(200, innerCardWidth - labelColWidth - 2);
 
+	const defaultCollapsedCutoff =
+		turns.length > AUTO_COLLAPSE_THRESHOLD_TURNS ? turns.length - DEFAULT_EXPANDED_RECENT_TURNS : 0;
+
+	const isTurnCollapsed = useCallback(
+		(turnId: string, idx: number): boolean => {
+			const explicit = openOverrides[turnId];
+			if (explicit !== undefined) return !explicit;
+			return idx < defaultCollapsedCutoff;
+		},
+		[defaultCollapsedCutoff, openOverrides],
+	);
+
+	const turnsRef = useRef(turns);
+	turnsRef.current = turns;
+	const cutoffRef = useRef(defaultCollapsedCutoff);
+	cutoffRef.current = defaultCollapsedCutoff;
+
 	const toggleTurnCollapsed = useCallback((turnId: string) => {
-		setCollapsedIds((prev) => {
-			const next = new Set(prev);
-			if (next.has(turnId)) next.delete(turnId);
-			else next.add(turnId);
-			return next;
+		setOpenOverrides((prev) => {
+			const idx = turnsRef.current.findIndex((x) => x.id === turnId);
+			const defaultOpen = idx < 0 || idx >= cutoffRef.current;
+			const currentlyOpen = prev[turnId] ?? defaultOpen;
+			return { ...prev, [turnId]: !currentlyOpen };
 		});
 	}, []);
 
@@ -522,22 +658,33 @@ export function TimingWaterfallView({
 		});
 	}, []);
 
-	const allCollapsed = turns.length > 0 && turns.every((tr) => collapsedIds.has(tr.id));
+	const handlePickSubagent = useCallback(
+		(subKey: string) => {
+			onPickConversation(subKey as ConversationKey);
+		},
+		[onPickConversation],
+	);
+
+	const allCollapsed = turns.length > 0 && turns.every((tr, idx) => isTurnCollapsed(tr.id, idx));
 	const toggleAllCollapsed = useCallback(() => {
-		setCollapsedIds((prev) => {
-			if (turns.length > 0 && turns.every((tr) => prev.has(tr.id))) {
-				return new Set();
-			}
-			return new Set(turns.map((tr) => tr.id));
+		setOpenOverrides((prev) => {
+			const list = turnsRef.current;
+			const cut = cutoffRef.current;
+			const everyCollapsed = list.length > 0 && list.every((tr, idx) => !(prev[tr.id] ?? idx >= cut));
+			const targetOpen = everyCollapsed;
+			const next: Record<string, boolean> = {};
+			for (const tr of list) next[tr.id] = targetOpen;
+			return next;
 		});
-	}, [turns]);
+	}, []);
 
 	const handlePaneScroll = useCallback(() => {
-		setActiveTip(null);
+		tipCtrl.hide();
 		const el = scrollRef.current;
 		if (!el) return;
-		setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 56);
-	}, []);
+		const nextBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 56;
+		setAtBottom((prev) => (prev === nextBottom ? prev : nextBottom));
+	}, [tipCtrl]);
 
 	const jumpToLatest = useCallback(() => {
 		const el = scrollRef.current;
@@ -613,7 +760,7 @@ export function TimingWaterfallView({
 					</p>
 				) : null}
 
-				<div className={styles.turnsList} onPointerLeave={() => setActiveTip(null)}>
+				<div className={styles.turnsList} onPointerLeave={() => tipCtrl.hide()}>
 					{turns.map((turn, idx) => {
 						const prev = idx > 0 ? turns[idx - 1] : undefined;
 						const gapSec =
@@ -621,6 +768,8 @@ export function TimingWaterfallView({
 								? turn.start - prev.end
 								: null;
 						const turnZoom = normalizeTimingZoom(chartZooms[turn.id] ?? 1);
+						const collapsed = isTurnCollapsed(turn.id, idx);
+						const liveNowSec = isTurnRunning(turn) ? nowSec : 0;
 
 						return (
 							<div key={turn.id} style={{ display: "contents" }}>
@@ -628,31 +777,33 @@ export function TimingWaterfallView({
 									<button
 										className={styles.idleGap}
 										data-timing-gap=""
-										onBlur={() => setActiveTip(null)}
+										onBlur={() => tipCtrl.hide()}
 										onFocus={(e) => {
 											const r = e.currentTarget.getBoundingClientRect();
-											setActiveTip({
-												target: {
+											tipCtrl.show(
+												`gap:${turn.id}`,
+												{
 													kind: "idle",
 													prevEnd: prev.end!,
 													nextStart: turn.start!,
 													nextReceived: turn.received,
 												},
-												x: r.left,
-												y: r.bottom,
-											});
+												r.left,
+												r.bottom,
+											);
 										}}
 										onPointerMove={(e) =>
-											setActiveTip({
-												target: {
+											tipCtrl.show(
+												`gap:${turn.id}`,
+												{
 													kind: "idle",
 													prevEnd: prev.end!,
 													nextStart: turn.start!,
 													nextReceived: turn.received,
 												},
-												x: e.clientX,
-												y: e.clientY,
-											})
+												e.clientX,
+												e.clientY,
+											)
 										}
 										type="button"
 									>
@@ -662,15 +813,14 @@ export function TimingWaterfallView({
 
 								<TurnWaterfallCard
 									chartViewportWidth={chartViewportWidth}
-									collapsed={collapsedIds.has(turn.id)}
+									collapsed={collapsed}
 									expandedRows={expandedByTurn[turn.id] ?? 0}
-									nowSec={nowSec}
-									onExpandElision={(delta) => expandTurnElision(turn.id, delta)}
-									onHideTip={() => setActiveTip(null)}
-									onPickSubagent={(subKey) => onPickConversation(subKey as ConversationKey)}
-									onShowTip={setActiveTip}
-									onToggle={() => toggleTurnCollapsed(turn.id)}
-									onZoomChange={(next) => setTurnZoom(turn.id, next)}
+									liveNowSec={liveNowSec}
+									onExpandTurnElision={expandTurnElision}
+									onPickSubagent={handlePickSubagent}
+									onToggleTurn={toggleTurnCollapsed}
+									onZoomTurn={setTurnZoom}
+									tipCtrl={tipCtrl}
 									turn={turn}
 									zoom={turnZoom}
 								/>
@@ -731,7 +881,7 @@ export function TimingWaterfallView({
 				<span className={styles.legendItem}>{t("timingLegendArrow")}</span>
 			</footer>
 
-			{activeTip ? <FloatingTimingTooltip tip={activeTip} /> : null}
+			<TimingTooltipHost controller={tipCtrl} />
 		</section>
 	);
 }
@@ -774,7 +924,7 @@ function ConversationSelector({
 		if (!map.has(value)) {
 			const isMain = value === main;
 			map.set(value, {
-				value,
+				value: value,
 				label: isMain ? t("timingMainConversation") : `@${value}`,
 				isMain,
 			});
@@ -831,32 +981,31 @@ function statusDisplay(status: TimingTurn["status"]): string {
 	}
 }
 
-function TurnWaterfallCard({
+const TurnWaterfallCard = memo(function TurnWaterfallCard({
 	turn,
 	collapsed,
 	expandedRows,
 	chartViewportWidth,
 	zoom,
-	nowSec,
-	onToggle,
-	onExpandElision,
-	onZoomChange,
+	liveNowSec,
+	tipCtrl,
+	onToggleTurn,
+	onExpandTurnElision,
+	onZoomTurn,
 	onPickSubagent,
-	onShowTip,
-	onHideTip,
 }: {
 	readonly turn: TimingTurn;
 	readonly collapsed: boolean;
 	readonly expandedRows: number;
 	readonly chartViewportWidth: number;
 	readonly zoom: number;
-	readonly nowSec: number;
-	readonly onToggle: () => void;
-	readonly onExpandElision: (delta: number) => void;
-	readonly onZoomChange: (next: number) => void;
+	/** Non-zero only while this turn (or one of its subagents) is actively running. */
+	readonly liveNowSec: number;
+	readonly tipCtrl: TimingTooltipController;
+	readonly onToggleTurn: (turnId: string) => void;
+	readonly onExpandTurnElision: (turnId: string, delta: number) => void;
+	readonly onZoomTurn: (turnId: string, next: number) => void;
 	readonly onPickSubagent: (conversation: string) => void;
-	readonly onShowTip: (tip: ActiveTooltip) => void;
-	readonly onHideTip: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -864,54 +1013,59 @@ function TurnWaterfallCard({
 	const headBarRef = useRef<HTMLDivElement | null>(null);
 	const svgRef = useRef<SVGSVGElement | null>(null);
 	const axisScrollRef = useRef<HTMLDivElement | null>(null);
-	const [chartScrollLeft, setChartScrollLeft] = useState(0);
-
-	useLayoutEffect(() => {
-		const card = cardRef.current;
-		const head = headBarRef.current;
-		if (!card || !head) return;
-		const syncHeadHeight = () => {
-			const h = head.offsetHeight;
-			if (h > 0) card.style.setProperty("--timing-head-sticky-offset", `${h}px`);
-		};
-		syncHeadHeight();
-		if (typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(syncHeadHeight);
-		ro.observe(head);
-		return () => ro.disconnect();
-	}, []);
+	const elisionTextRef = useRef<SVGTextElement | null>(null);
 
 	useEffect(() => {
-		if (zoom === 1) setChartScrollLeft(0);
-	}, [zoom]);
+		if (collapsed) return;
+		const card = cardRef.current;
+		const head = headBarRef.current;
+		if (!card || !head || typeof ResizeObserver === "undefined") return;
+		const ro = new ResizeObserver((entries) => {
+			const h = entries[0]?.borderBoxSize?.[0]?.blockSize ?? head.offsetHeight;
+			if (h > 0) card.style.setProperty("--timing-head-sticky-offset", `${Math.round(h)}px`);
+		});
+		ro.observe(head);
+		return () => ro.disconnect();
+	}, [collapsed]);
 
+	const effectiveNowSec = liveNowSec > 0 ? liveNowSec : (turn.end ?? turn.start ?? turn.received ?? 0);
+
+	// Skip layout & arrow routing completely while the card is collapsed!
 	const layout = useMemo(
 		() =>
-			computeTurnChartLayout(turn, {
-				containerWidth: chartViewportWidth,
-				zoom,
-				nowSec,
-				expandedRows,
-			}),
-		[chartViewportWidth, expandedRows, nowSec, turn, zoom],
+			collapsed
+				? null
+				: computeTurnChartLayout(turn, {
+						containerWidth: chartViewportWidth,
+						zoom,
+						nowSec: effectiveNowSec,
+						expandedRows,
+					}),
+		[chartViewportWidth, collapsed, effectiveNowSec, expandedRows, turn, zoom],
 	);
 
-	const handleChartScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-		const sl = e.currentTarget.scrollLeft;
-		if (axisScrollRef.current) {
-			axisScrollRef.current.scrollLeft = sl;
-		}
-		setChartScrollLeft(sl);
-	}, []);
+	const handleChartScroll = useCallback(
+		(e: React.UIEvent<HTMLDivElement>) => {
+			const sl = e.currentTarget.scrollLeft;
+			if (axisScrollRef.current) {
+				axisScrollRef.current.scrollLeft = sl;
+			}
+			if (elisionTextRef.current && layout) {
+				const cx = Math.min(layout.width - 120, Math.max(120, sl + chartViewportWidth / 2));
+				elisionTextRef.current.setAttribute("x", String(Math.round(cx)));
+			}
+		},
+		[chartViewportWidth, layout],
+	);
 
 	const handleChartWheel = useCallback(
 		(e: React.WheelEvent) => {
 			if (!(e.ctrlKey || e.metaKey)) return;
 			e.preventDefault();
 			const dir = e.deltaY < 0 ? 1 : -1;
-			onZoomChange(stepTimingZoom(zoom, dir));
+			onZoomTurn(turn.id, stepTimingZoom(zoom, dir));
 		},
-		[onZoomChange, zoom],
+		[onZoomTurn, turn.id, zoom],
 	);
 
 	const tipRegistry = useMemo(() => {
@@ -925,7 +1079,12 @@ function TurnWaterfallCard({
 		}
 		for (const row of layout.rows) {
 			if (row.kind === "subagent") {
-				map.set(`row:${row.id}`, { kind: "subagent", subagent: row.subagent, t0: layout.t0, nowSec });
+				map.set(`row:${row.id}`, {
+					kind: "subagent",
+					subagent: row.subagent,
+					t0: layout.t0,
+					nowSec: effectiveNowSec,
+				});
 			} else if (row.kind === "call") {
 				const ownerTurn = row.subagent ? row.subagent.turn : turn;
 				map.set(`row:${row.id}`, {
@@ -980,21 +1139,21 @@ function TurnWaterfallCard({
 			}
 		}
 		return map;
-	}, [layout, nowSec, turn]);
+	}, [effectiveNowSec, layout, turn]);
 
 	const handleSvgPointerMove = useCallback(
 		(e: React.PointerEvent<SVGSVGElement>) => {
 			const el = (e.target as Element | null)?.closest?.("[data-tip-key]");
 			if (!el) {
-				onHideTip();
+				tipCtrl.hide();
 				return;
 			}
 			const key = el.getAttribute("data-tip-key");
 			const found = key ? tipRegistry.get(key) : undefined;
-			if (found) onShowTip({ target: found, x: e.clientX, y: e.clientY });
-			else onHideTip();
+			if (key && found) tipCtrl.show(`${turn.id}:${key}`, found, e.clientX, e.clientY);
+			else tipCtrl.hide();
 		},
-		[onHideTip, onShowTip, tipRegistry],
+		[tipCtrl, tipRegistry, turn.id],
 	);
 
 	useEffect(() => {
@@ -1003,55 +1162,53 @@ function TurnWaterfallCard({
 		const onClick = (e: MouseEvent) => {
 			const el = (e.target as Element | null)?.closest?.("[data-timing-elision]");
 			if (!el) return;
-			onExpandElision(e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP);
+			onExpandTurnElision(turn.id, e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP);
 		};
 		svg.addEventListener("click", onClick);
 		return () => svg.removeEventListener("click", onClick);
-	}, [collapsed, onExpandElision]);
+	}, [collapsed, onExpandTurnElision, turn.id]);
 
-	useLayoutEffect(() => {
-		const svg = svgRef.current;
-		if (!svg || collapsed || !layout) return;
-		const measureText = (el: SVGTextElement, candidate: string): number => {
-			el.textContent = candidate;
-			let textWidth = candidate.length * 6.1;
-			try {
-				const measured = el.getComputedTextLength();
-				if (Number.isFinite(measured) && measured > 0) textWidth = measured;
-			} catch {
-				// Fallback to character estimate in non-layout environments.
+	const headerSummary = useMemo(() => {
+		const subRuns = turn.subagents ?? [];
+		let callCount = turn.calls.length;
+		let toolCount = turn.tools.length;
+		let totalInput = 0;
+		let totalCacheRead = 0;
+		let totalCost = 0;
+		let nestedCount = 0;
+
+		for (const c of turn.calls) {
+			totalInput += c.usage.input + c.usage.cacheRead + c.usage.cacheWrite;
+			totalCacheRead += c.usage.cacheRead;
+			totalCost += c.usage.cost;
+		}
+		for (const tl of turn.tools) {
+			nestedCount += tl.nested.length;
+			totalCost += tl.modelUsage?.usage.cost ?? 0;
+		}
+		for (const s of subRuns) {
+			for (const c of s.turn.calls) {
+				callCount += 1;
+				totalInput += c.usage.input + c.usage.cacheRead + c.usage.cacheWrite;
+				totalCacheRead += c.usage.cacheRead;
+				totalCost += c.usage.cost;
 			}
-			return textWidth;
-		};
-
-		for (const el of svg.querySelectorAll<SVGTextElement>("text[data-bar-room]")) {
-			const room = Number(el.dataset.barRoom ?? 0);
-			const fullLabel = el.dataset.barFull ?? el.textContent ?? "";
-			const fallbackLabel = el.dataset.barFallback ?? "";
-			if (measureText(el, fullLabel) + 8 <= room) {
-				el.style.display = "";
-			} else if (fallbackLabel && fallbackLabel !== fullLabel && measureText(el, fallbackLabel) + 8 <= room) {
-				el.style.display = "";
-			} else {
-				el.textContent = fullLabel;
-				el.style.display = "none";
+			for (const tl of s.turn.tools) {
+				toolCount += 1;
+				nestedCount += tl.nested.length;
+				totalCost += tl.modelUsage?.usage.cost ?? 0;
 			}
 		}
-	}, [collapsed, layout]);
+		void callCount;
+		void toolCount;
 
-	const subRuns = turn.subagents ?? [];
-	const allCalls = [...turn.calls, ...subRuns.flatMap((s) => s.turn.calls)];
-	const allTools = [...turn.tools, ...subRuns.flatMap((s) => s.turn.tools)];
+		return { subRuns, totalInput, totalCacheRead, totalCost, nestedCount };
+	}, [turn]);
 
 	const t0 = layout?.t0 ?? turn.start ?? turn.received;
 	const tEnd =
-		layout?.tEnd ?? (turn.status === "running" ? Math.max(nowSec, turn.end ?? t0 ?? nowSec) : (turn.end ?? t0));
-	const totalInput = allCalls.reduce((acc, c) => acc + c.usage.input + c.usage.cacheRead + c.usage.cacheWrite, 0);
-	const totalCacheRead = allCalls.reduce((acc, c) => acc + c.usage.cacheRead, 0);
-	const totalCost =
-		allCalls.reduce((acc, c) => acc + c.usage.cost, 0) +
-		allTools.reduce((acc, tl) => acc + (tl.modelUsage?.usage.cost ?? 0), 0);
-	const nestedCount = allTools.reduce((acc, tl) => acc + tl.nested.length, 0);
+		layout?.tEnd ??
+		(turn.status === "running" ? Math.max(effectiveNowSec, turn.end ?? t0 ?? effectiveNowSec) : (turn.end ?? t0));
 
 	const metaParts: string[] = [formatClock(t0), statusDisplay(turn.status)];
 	if (t0 !== null && tEnd !== null && Number.isFinite(tEnd - t0)) {
@@ -1059,21 +1216,24 @@ function TurnWaterfallCard({
 	}
 	metaParts.push(`${turn.calls.length} model ${turn.calls.length === 1 ? "call" : "calls"}`);
 	metaParts.push(
-		`${turn.tools.length} ${turn.tools.length === 1 ? "tool" : "tools"}${nestedCount > 0 ? ` (+${nestedCount} nested)` : ""}`,
+		`${turn.tools.length} ${turn.tools.length === 1 ? "tool" : "tools"}${headerSummary.nestedCount > 0 ? ` (+${headerSummary.nestedCount} nested)` : ""}`,
 	);
-	if (subRuns.length > 0) {
-		const names = [...new Set(subRuns.map((s) => `@${s.name}`))].join(", ");
-		metaParts.push(`${subRuns.length} ${subRuns.length === 1 ? "subagent" : "subagents"} (${names})`);
+	if (headerSummary.subRuns.length > 0) {
+		const names = [...new Set(headerSummary.subRuns.map((s) => `@${s.name}`))].join(", ");
+		metaParts.push(
+			`${headerSummary.subRuns.length} ${headerSummary.subRuns.length === 1 ? "subagent" : "subagents"} (${names})`,
+		);
 	}
-	if (totalInput > 0) {
-		const hit = pctString(totalCacheRead, totalInput);
-		metaParts.push(`${compactFmt.format(totalInput)} in${hit ? ` (${hit} cached)` : ""}`);
+	if (headerSummary.totalInput > 0) {
+		const hit = pctString(headerSummary.totalCacheRead, headerSummary.totalInput);
+		metaParts.push(`${compactFmt.format(headerSummary.totalInput)} in${hit ? ` (${hit} cached)` : ""}`);
 	}
-	const costStr = formatUsd(totalCost);
+	const costStr = formatUsd(headerSummary.totalCost);
 	if (costStr) metaParts.push(costStr);
 
 	const turnTitle = `Turn ${turn.number}${turn.kind === "compact" ? " · compaction" : ""}`;
 	const bands = layout?.bands ?? [];
+	const hasAnyTimestamps = (turn.start !== null && turn.start > 0) || (turn.received !== null && turn.received > 0);
 
 	return (
 		<article
@@ -1087,14 +1247,24 @@ function TurnWaterfallCard({
 					aria-expanded={!collapsed}
 					className={styles.turnHead}
 					data-timing-turn-head=""
-					onBlur={onHideTip}
-					onClick={onToggle}
+					onBlur={() => tipCtrl.hide()}
+					onClick={() => onToggleTurn(turn.id)}
 					onFocus={(e) => {
 						const r = e.currentTarget.getBoundingClientRect();
-						onShowTip({ target: { kind: "turn", turn, bands, nowSec }, x: r.left, y: r.bottom });
+						tipCtrl.show(
+							`turn:${turn.id}`,
+							{ kind: "turn", turn, bands, nowSec: effectiveNowSec },
+							r.left,
+							r.bottom,
+						);
 					}}
 					onPointerMove={(e) =>
-						onShowTip({ target: { kind: "turn", turn, bands, nowSec }, x: e.clientX, y: e.clientY })
+						tipCtrl.show(
+							`turn:${turn.id}`,
+							{ kind: "turn", turn, bands, nowSec: effectiveNowSec },
+							e.clientX,
+							e.clientY,
+						)
 					}
 					type="button"
 				>
@@ -1121,7 +1291,7 @@ function TurnWaterfallCard({
 							className={styles.zoomStep}
 							data-timing-zoom-out=""
 							disabled={zoom <= TIMING_ZOOMS[0]}
-							onClick={() => onZoomChange(stepTimingZoom(zoom, -1))}
+							onClick={() => onZoomTurn(turn.id, stepTimingZoom(zoom, -1))}
 							title={t("timingZoomOut")}
 							type="button"
 						>
@@ -1131,7 +1301,7 @@ function TurnWaterfallCard({
 							className={styles.zoomScale}
 							data-timing-scale=""
 							disabled={zoom === 1}
-							onClick={() => onZoomChange(1)}
+							onClick={() => onZoomTurn(turn.id, 1)}
 							title={t("timingZoomFitTitle")}
 							type="button"
 						>
@@ -1142,7 +1312,7 @@ function TurnWaterfallCard({
 							className={styles.zoomStep}
 							data-timing-zoom-in=""
 							disabled={zoom >= TIMING_ZOOMS[TIMING_ZOOMS.length - 1]!}
-							onClick={() => onZoomChange(stepTimingZoom(zoom, 1))}
+							onClick={() => onZoomTurn(turn.id, stepTimingZoom(zoom, 1))}
 							title={t("timingZoomIn")}
 							type="button"
 						>
@@ -1152,7 +1322,7 @@ function TurnWaterfallCard({
 				) : null}
 			</div>
 
-			{collapsed ? null : layout === null ? (
+			{collapsed ? null : !hasAnyTimestamps || layout === null ? (
 				<p className={styles.turnNote}>No timing timestamps were recorded for this turn.</p>
 			) : (
 				<div className={styles.turnBody}>
@@ -1188,7 +1358,8 @@ function TurnWaterfallCard({
 					<div className={styles.labels}>
 						<div aria-hidden="true" className={styles.labelHeaderSpacer} />
 						{layout.rows.map((row) => {
-							const tipTarget = tipRegistry.get(`row:${row.id}`);
+							const tipKey = `row:${row.id}`;
+							const tipTarget = tipRegistry.get(tipKey);
 							if (row.kind === "elision") {
 								return (
 									<button
@@ -1196,17 +1367,20 @@ function TurnWaterfallCard({
 										data-timing-elision-row=""
 										data-timing-row="elision"
 										key={row.id}
-										onBlur={onHideTip}
+										onBlur={() => tipCtrl.hide()}
 										onClick={(e) =>
-											onExpandElision(e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP)
+											onExpandTurnElision(
+												turn.id,
+												e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP,
+											)
 										}
 										onFocus={(e) => {
 											if (!tipTarget) return;
 											const r = e.currentTarget.getBoundingClientRect();
-											onShowTip({ target: tipTarget, x: r.left, y: r.bottom });
+											tipCtrl.show(`${turn.id}:${tipKey}`, tipTarget, r.left, r.bottom);
 										}}
 										onPointerMove={(e) => {
-											if (tipTarget) onShowTip({ target: tipTarget, x: e.clientX, y: e.clientY });
+											if (tipTarget) tipCtrl.show(`${turn.id}:${tipKey}`, tipTarget, e.clientX, e.clientY);
 										}}
 										type="button"
 									>
@@ -1249,17 +1423,17 @@ function TurnWaterfallCard({
 									}
 									data-timing-row={row.kind}
 									key={row.id}
-									onBlur={onHideTip}
+									onBlur={() => tipCtrl.hide()}
 									onClick={
 										row.kind === "subagent" ? () => onPickSubagent(row.subagent.conversation) : undefined
 									}
 									onFocus={(e) => {
 										if (!tipTarget) return;
 										const r = e.currentTarget.getBoundingClientRect();
-										onShowTip({ target: tipTarget, x: r.left, y: r.bottom });
+										tipCtrl.show(`${turn.id}:${tipKey}`, tipTarget, r.left, r.bottom);
 									}}
 									onPointerMove={(e) => {
-										if (tipTarget) onShowTip({ target: tipTarget, x: e.clientX, y: e.clientY });
+										if (tipTarget) tipCtrl.show(`${turn.id}:${tipKey}`, tipTarget, e.clientX, e.clientY);
 									}}
 									type="button"
 								>
@@ -1297,7 +1471,7 @@ function TurnWaterfallCard({
 							className={styles.svg}
 							data-timing-svg=""
 							height={layout.height}
-							onPointerLeave={onHideTip}
+							onPointerLeave={() => tipCtrl.hide()}
 							onPointerMove={handleSvgPointerMove}
 							ref={svgRef}
 							role="img"
@@ -1388,10 +1562,8 @@ function TurnWaterfallCard({
 												/>
 												<text
 													className={styles.bandText}
-													x={Math.min(
-														layout.width / 2,
-														Math.max(120, chartScrollLeft + chartViewportWidth / 2),
-													)}
+													ref={elisionTextRef}
+													x={Math.min(layout.width / 2, Math.max(120, chartViewportWidth / 2))}
 													y={midY + 3.5}
 												>
 													{row.barLabel}
@@ -1402,8 +1574,6 @@ function TurnWaterfallCard({
 
 									const barY = row.y + 5;
 									const barH = TIMING_ROW_HEIGHT - 10;
-									const fallbackLbl =
-										row.kind === "tool" || row.kind === "nested" ? row.barFallbackLabel : null;
 
 									return (
 										<g
@@ -1422,10 +1592,7 @@ function TurnWaterfallCard({
 													key={`${row.id}-s-${sIdx}`}
 													rx={2}
 													strokeWidth={0.75}
-													style={{
-														fill: TIMING_ROLE_COLORS[seg.role],
-														stroke: TIMING_ROLE_STROKES[seg.role],
-													}}
+													style={ROLE_SEGMENT_STYLES[seg.role]}
 													width={seg.width}
 													x={seg.x}
 													y={barY}
@@ -1437,22 +1604,12 @@ function TurnWaterfallCard({
 													d={`M${row.markerX},${midY - 4}l4,4l-4,4l-4,-4z`}
 													data-role="compact"
 													strokeWidth={0.75}
-													style={{
-														fill: TIMING_ROLE_COLORS.compact,
-														stroke: TIMING_ROLE_STROKES.compact,
-													}}
+													style={ROLE_SEGMENT_STYLES.compact}
 												/>
 											) : null}
 
-											{"barLabel" in row && row.barLabel && row.barLabelRoom >= 36 ? (
-												<text
-													className={styles.inBarLabel}
-													data-bar-fallback={fallbackLbl ?? undefined}
-													data-bar-full={row.barLabel}
-													data-bar-room={row.barLabelRoom}
-													x={row.barLabelX}
-													y={row.y + 17}
-												>
+											{"barLabel" in row && row.barLabel ? (
+												<text className={styles.inBarLabel} x={row.barLabelX} y={row.y + 17}>
 													{row.barLabel}
 												</text>
 											) : null}
@@ -1487,33 +1644,44 @@ function TurnWaterfallCard({
 			)}
 		</article>
 	);
-}
+});
 
-function FloatingTimingTooltip({ tip }: { readonly tip: ActiveTooltip }) {
+function TimingTooltipHost({ controller }: { readonly controller: TimingTooltipController }) {
+	const [target, setTarget] = useState<TooltipTarget | null>(() => controller.target);
 	const boxRef = useRef<HTMLDivElement | null>(null);
-	const [pos, setPos] = useState<{ left: number; top: number }>({ left: tip.x + 14, top: tip.y + 16 });
+	const sizeRef = useRef<{ width: number; height: number }>({ width: 280, height: 140 });
+
+	const applyTransform = useCallback(() => {
+		const el = boxRef.current;
+		if (!el) return;
+		const { width, height } = sizeRef.current;
+		const vw = window.innerWidth || 1024;
+		const vh = window.innerHeight || 768;
+		const left = Math.max(8, Math.min(controller.x + 14, vw - width - 8));
+		const top = controller.y + 16 + height > vh - 8 ? Math.max(8, controller.y - height - 12) : controller.y + 16;
+		el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+	}, [controller]);
+
+	useEffect(() => controller.subscribeTarget(() => setTarget(controller.target)), [controller]);
 
 	useLayoutEffect(() => {
 		const el = boxRef.current;
-		if (!el) return;
+		if (!el || !target) return;
 		const r = el.getBoundingClientRect();
-		const vw = window.innerWidth || 1024;
-		const vh = window.innerHeight || 768;
-		const left = Math.max(8, Math.min(tip.x + 14, vw - r.width - 8));
-		const top = tip.y + 16 + r.height > vh - 8 ? Math.max(8, tip.y - r.height - 12) : tip.y + 16;
-		setPos({ left, top });
-	}, [tip]);
+		if (r.width > 0 && r.height > 0) {
+			sizeRef.current = { width: r.width, height: r.height };
+		}
+		applyTransform();
+		return controller.subscribeMove(applyTransform);
+	}, [applyTransform, controller, target]);
 
-	const { title, leadNote, rows, footNote, codePreview } = useMemo(() => renderTooltipData(tip.target), [tip.target]);
+	const rendered = useMemo(() => (target ? renderTooltipData(target) : null), [target]);
+	if (!rendered) return null;
+
+	const { title, leadNote, rows, footNote, codePreview } = rendered;
 
 	return (
-		<div
-			className={styles.tooltip}
-			data-timing-tooltip=""
-			ref={boxRef}
-			role="tooltip"
-			style={{ left: `${pos.left}px`, top: `${pos.top}px` }}
-		>
+		<div className={styles.tooltip} data-timing-tooltip="" ref={boxRef} role="tooltip">
 			{leadNote ? <p className={styles.tipNote}>{leadNote}</p> : null}
 			<h3 className={styles.tipTitle}>{title}</h3>
 			<dl className={styles.tipGrid}>

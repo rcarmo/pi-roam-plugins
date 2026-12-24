@@ -26,7 +26,10 @@ export const TIMING_DEFAULT_MAX_ROWS = 24;
 export const TIMING_ELISION_HEAD_ROWS = 10;
 export const TIMING_ELISION_TAIL_ROWS = 10;
 export const TIMING_ELISION_EXPAND_STEP = 20;
+export const TIMING_MAX_CHART_TICKS = 64;
+export const TIMING_MAX_SVG_WIDTH = 32_768;
 
+const USER_ENTRY_KIND = "pi.user";
 const COMPACTION_ENTRY_KIND = "pi.compaction";
 const RESET_ENTRY_KIND = "pi.reset";
 const SENDER_RE = /^<sender ([^>]*?)\/>\s*/;
@@ -424,7 +427,8 @@ export function formatToolArgsPreview(rawArgs: unknown, maxChars = 220): string 
 
 /** Vertical sawtooth/zigzag band path for collapsed parked-wait intervals along the X time axis. */
 export function sawtoothBandPath(x: number, w: number, y0: number, y1: number): string {
-	const step = 8;
+	const span = Math.max(0, y1 - y0);
+	const step = Math.max(8, Math.ceil(span / 160));
 	const amp = 3.5;
 	let left = `M${r2(x)},${r2(y0)}`;
 	let right = "";
@@ -442,7 +446,8 @@ export function sawtoothBandPath(x: number, w: number, y0: number, y1: number): 
  * geometric 90° twin of `sawtoothBandPath` so vertical wait breaks and horizontal step breaks share one visual language.
  */
 export function horizontalSawtoothBandPath(x0: number, x1: number, y: number, h: number): string {
-	const step = 8;
+	const span = Math.max(0, x1 - x0);
+	const step = Math.max(8, Math.ceil(span / 180));
 	const amp = 3;
 	let top = `M${r2(x0)},${r2(y)}`;
 	let bottom = "";
@@ -523,6 +528,21 @@ export function approvalBands(
 	return bands;
 }
 
+function mergeObstacleIntervals(obstacles: readonly (readonly [number, number])[]): [number, number][] {
+	if (obstacles.length <= 1) return obstacles.map(([l, h]) => [l, h]);
+	const sorted = [...obstacles].sort((a, b) => a[0] - b[0]);
+	const merged: [number, number][] = [];
+	for (const [l, h] of sorted) {
+		const last = merged.at(-1);
+		if (last && l <= last[1] + 6) {
+			if (h > last[1]) last[1] = h;
+		} else {
+			merged.push([l, h]);
+		}
+	}
+	return merged;
+}
+
 /**
  * Routes an orthogonal connector from `(x1, y1)` to `(x2, y2)` around intermediate row bar obstacles,
  * sharing clear vertical trunks so shafts never pass behind unrelated bars (`rcarmo/ms-durable` `arrow()`).
@@ -537,13 +557,12 @@ export function routeDependencyArrow(options: {
 	readonly obstacles: readonly (readonly [number, number])[];
 }): string {
 	const { x1, y1, x2, y2, rowHeight, svgWidth, obstacles } = options;
+	const merged = mergeObstacleIntervals(obstacles);
 	const stub = 7;
 	const out = x1 + stub;
 	const into = x2 - stub - 2;
-	const candidates = [out, into, ...obstacles.flatMap(([l, h]) => [l - stub, h + stub])];
-	const clear = candidates.filter(
-		(x) => x >= 1 && x < svgWidth && obstacles.every(([l, h]) => x <= l - 3 || x >= h + 3),
-	);
+	const candidates = [out, into, ...merged.flatMap(([l, h]) => [l - stub, h + stub])];
+	const clear = candidates.filter((x) => x >= 1 && x < svgWidth && merged.every(([l, h]) => x <= l - 3 || x >= h + 3));
 	const trunk =
 		clear.sort((a, b) => Math.abs(a - out) + Math.abs(a - into) - (Math.abs(b - out) + Math.abs(b - into)))[0] ?? out;
 	const direction = y2 >= y1 ? 1 : -1;
@@ -673,6 +692,42 @@ export function attachSubagentTurns(
 	});
 }
 
+function fitBarLabelText(roomPx: number, fullLabel: string | null, fallbackLabel?: string | null): string | null {
+	if (!fullLabel || roomPx < 36) return null;
+	const charPx = 5.9;
+	const padPx = 10;
+	if (fullLabel.length * charPx + padPx <= roomPx) return fullLabel;
+	if (fallbackLabel && fallbackLabel !== fullLabel && fallbackLabel.length * charPx + padPx <= roomPx) {
+		return fallbackLabel;
+	}
+	if (roomPx >= 64) {
+		const base = fallbackLabel && fallbackLabel.length < fullLabel.length ? fullLabel : fullLabel;
+		const budget = Math.max(4, Math.floor((roomPx - padPx) / charPx));
+		return base.length <= budget ? base : `${base.slice(0, budget - 1)}…`;
+	}
+	return null;
+}
+
+function formatAxisTickLabel(elapsedSec: number, tickStepSec: number): string {
+	if (elapsedSec === 0) return "+0 s";
+	if (tickStepSec < 0.1) return `+${elapsedSec.toFixed(2)} s`;
+	if (tickStepSec < 1) return `+${elapsedSec.toFixed(2).replace(/0$/, "")} s`;
+	if (elapsedSec < 120 || (tickStepSec < 60 && elapsedSec < 600)) return `+${Math.round(elapsedSec)} s`;
+	if (elapsedSec < 3600) {
+		const mins = Math.floor(elapsedSec / 60);
+		const secs = Math.round(elapsedSec - mins * 60);
+		return secs === 0 ? `+${mins}m` : `+${mins}m ${secs}s`;
+	}
+	if (elapsedSec < 86_400) {
+		const hrs = Math.floor(elapsedSec / 3600);
+		const mins = Math.round((elapsedSec % 3600) / 60);
+		return mins === 0 ? `+${hrs}h` : `+${hrs}h ${mins}m`;
+	}
+	const days = Math.floor(elapsedSec / 86_400);
+	const hrs = Math.round((elapsedSec % 86_400) / 3600);
+	return hrs === 0 ? `+${days}d` : `+${days}d ${hrs}h`;
+}
+
 /**
  * Computes the complete SVG waterfall layout for one `TimingTurn` (including any spawned `subagents` lanes).
  * At `zoom === 1` (`Fit`), `width` equals `Math.max(240, Math.floor(containerWidth))` so the chart auto-fits
@@ -690,17 +745,19 @@ export function computeTurnChartLayout(
 ): TurnChartLayout | null {
 	const zoom = normalizeTimingZoom(options.zoom);
 	const baseWidth = Math.max(240, Math.floor(options.containerWidth || 420));
-	const targetWidth = Math.max(240, Math.round(baseWidth * zoom));
+	const targetWidth = Math.min(TIMING_MAX_SVG_WIDTH, Math.max(240, Math.round(baseWidth * zoom)));
 	const subRuns = turn.subagents ?? [];
 	const subLive = subRuns.some((s) => s.turn.status === "running");
 	const live = turn.status === "running" || subLive;
 	const now = options.nowSec;
 
-	const baseT0 = turn.start ?? turn.received;
+	const rawStart = turn.start !== null && turn.start > 0 ? turn.start : null;
+	const rawReceived = turn.received !== null && turn.received > 0 ? turn.received : null;
+	const baseT0 = rawStart ?? rawReceived;
 	if (baseT0 === null || !Number.isFinite(baseT0)) return null;
 	const subStarts = subRuns
 		.map((s) => s.turn.start ?? s.turn.received)
-		.filter((v): v is number => v !== null && Number.isFinite(v) && v >= baseT0 - 2);
+		.filter((v): v is number => v !== null && Number.isFinite(v) && v > 0 && v >= baseT0 - 2);
 	const t0 = subStarts.length > 0 ? Math.min(baseT0, ...subStarts) : baseT0;
 
 	const subEnds = subRuns.map((s) =>
@@ -744,7 +801,7 @@ export function computeTurnChartLayout(
 	}, 0);
 
 	const activeSec = Math.max(0.02, tEnd - t0 - collapsedSec);
-	const pxPerSec = Math.max(0.05, (usablePx - totalBandPx) / activeSec);
+	const pxPerSec = Math.max(1e-9, (usablePx - totalBandPx) / activeSec);
 
 	const shift = (t: number): number => {
 		let delta = 0;
@@ -770,9 +827,12 @@ export function computeTurnChartLayout(
 		w: bandWidths[i]!,
 	}));
 
-	const width = Math.max(
-		targetWidth,
-		Math.ceil(Math.max(X(tEnd) + rightPadPx - 1e-6, ...bands.map((b) => b.x + b.w + 8 - 1e-6))),
+	const width = Math.min(
+		TIMING_MAX_SVG_WIDTH,
+		Math.max(
+			targetWidth,
+			Math.ceil(Math.max(X(tEnd) + rightPadPx - 1e-6, ...bands.map((b) => b.x + b.w + 8 - 1e-6))),
+		),
 	);
 
 	type ConcreteRowSeed =
@@ -793,12 +853,37 @@ export function computeTurnChartLayout(
 
 	const allSeeds: ConcreteRowSeed[] = [];
 	const emittedSubKeys = new Set<string>();
+	const subsByParentTool = new Map<string, TimingSubagentRun[]>();
+	for (const sub of subRuns) {
+		if (sub.parentToolKey !== null) {
+			const bucket = subsByParentTool.get(sub.parentToolKey) ?? [];
+			bucket.push(sub);
+			subsByParentTool.set(sub.parentToolKey, bucket);
+		}
+	}
+
+	const groupToolsByCall = (calls: readonly TimingModelCall[], tools: readonly TimingToolCall[]) => {
+		const validCallIndices = new Set(calls.map((c) => c.index));
+		const byCall = new Map<number, TimingToolCall[]>();
+		const orphans: TimingToolCall[] = [];
+		for (const tool of tools) {
+			if (tool.call !== null && validCallIndices.has(tool.call)) {
+				const bucket = byCall.get(tool.call) ?? [];
+				bucket.push(tool);
+				byCall.set(tool.call, bucket);
+			} else {
+				orphans.push(tool);
+			}
+		}
+		return { byCall, orphans };
+	};
 
 	const pushSubagentRun = (sub: TimingSubagentRun) => {
 		if (emittedSubKeys.has(sub.key)) return;
 		emittedSubKeys.add(sub.key);
 		allSeeds.push({ kind: "subagent", subagent: sub });
 		const st = sub.turn;
+		const { byCall, orphans } = groupToolsByCall(st.calls, st.tools);
 		const pushSubTool = (tool: TimingToolCall) => {
 			allSeeds.push({ kind: "tool", tool, subagent: sub });
 			for (const nested of tool.nested) {
@@ -807,15 +892,9 @@ export function computeTurnChartLayout(
 		};
 		for (const call of st.calls) {
 			allSeeds.push({ kind: "call", call, subagent: sub });
-			for (const tool of st.tools) {
-				if (tool.call === call.index) pushSubTool(tool);
-			}
+			for (const tool of byCall.get(call.index) ?? []) pushSubTool(tool);
 		}
-		for (const tool of st.tools) {
-			if (tool.call === null || !st.calls.some((c) => c.index === tool.call)) {
-				pushSubTool(tool);
-			}
-		}
+		for (const tool of orphans) pushSubTool(tool);
 		for (const compact of st.compactions) {
 			allSeeds.push({ kind: "compact", compact, subagent: sub });
 		}
@@ -826,22 +905,17 @@ export function computeTurnChartLayout(
 		for (const nested of tool.nested) {
 			allSeeds.push({ kind: "nested", parentTool: tool, nested });
 		}
-		for (const sub of subRuns) {
-			if (sub.parentToolKey === tool.key) pushSubagentRun(sub);
+		for (const sub of subsByParentTool.get(tool.key) ?? []) {
+			pushSubagentRun(sub);
 		}
 	};
 
+	const rootGrouped = groupToolsByCall(turn.calls, turn.tools);
 	for (const call of turn.calls) {
 		allSeeds.push({ kind: "call", call });
-		for (const tool of turn.tools) {
-			if (tool.call === call.index) pushToolAndNested(tool);
-		}
+		for (const tool of rootGrouped.byCall.get(call.index) ?? []) pushToolAndNested(tool);
 	}
-	for (const tool of turn.tools) {
-		if (tool.call === null || !turn.calls.some((c) => c.index === tool.call)) {
-			pushToolAndNested(tool);
-		}
-	}
+	for (const tool of rootGrouped.orphans) pushToolAndNested(tool);
 	for (const sub of subRuns) {
 		if (!emittedSubKeys.has(sub.key)) pushSubagentRun(sub);
 	}
@@ -885,25 +959,26 @@ export function computeTurnChartLayout(
 
 	const height = TIMING_HEADER_HEIGHT + seeds.length * TIMING_ROW_HEIGHT;
 
-	const spanSec = tEnd - t0;
-	const tickSteps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
-	const tickStep = tickSteps.find((s) => s * pxPerSec >= 56) ?? 3600;
+	const spanSec = Math.max(0.02, tEnd - t0);
+	const tickSteps = [
+		0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800, 86400,
+	];
+	const minStepByPixels = 56 / pxPerSec;
+	const minStepByCount = spanSec / (TIMING_MAX_CHART_TICKS - 1);
+	const neededStep = Math.max(minStepByPixels, minStepByCount);
+	const tickStep = tickSteps.find((s) => s >= neededStep) ?? Math.max(86_400, Math.ceil(neededStep / 86_400) * 86_400);
 	const ticks: ChartTick[] = [];
 	let lastTickX = -Infinity;
-	for (let elapsed = 0; elapsed <= spanSec + tickStep * 0.25; elapsed += tickStep) {
+	for (
+		let elapsed = 0;
+		elapsed <= spanSec + tickStep * 0.25 && ticks.length < TIMING_MAX_CHART_TICKS;
+		elapsed += tickStep
+	) {
 		const tx = X(t0 + elapsed);
 		if (tx > width - 36) break;
 		if (tx - lastTickX < 46) continue;
 		lastTickX = tx;
-		const formatted =
-			elapsed === 0
-				? "+0 s"
-				: tickStep < 0.1
-					? `+${elapsed.toFixed(2)} s`
-					: tickStep < 1
-						? `+${elapsed.toFixed(2).replace(/0$/, "")} s`
-						: `+${Math.round(elapsed)} s`;
-		ticks.push({ x: r2(tx), label: formatted });
+		ticks.push({ x: r2(tx), label: formatAxisTickLabel(elapsed, tickStep) });
 	}
 
 	const rowParts: [number, number][][] = seeds.map(() => []);
@@ -1048,7 +1123,7 @@ export function computeTurnChartLayout(
 				label: `@${sub.name}`,
 				sublabel: summarySub,
 				durationText: sLive ? "running" : formatDurationSec(sEnd - sStart),
-				barLabel: `@${sub.name}`,
+				barLabel: fitBarLabelText(placement.room, `@${sub.name}`),
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
@@ -1086,7 +1161,7 @@ export function computeTurnChartLayout(
 				sublabel:
 					c.index === 1 && (seed.subagent ? seed.subagent.turn.kind : turn.kind) === "prompt" ? "prompt" : null,
 				durationText: c.end !== null ? formatDurationSec(c.end - c.start) : c.live || ownerLive ? "running" : "—",
-				barLabel: c.model,
+				barLabel: fitBarLabelText(placement.room, c.model),
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
@@ -1109,6 +1184,7 @@ export function computeTurnChartLayout(
 			const display = formatToolDisplay(t.name);
 			const argHint = t.argsSummary ?? summarizeToolArgs(t.name, t.argsPreview, 56);
 			const placement = bestBarLabelPlacement(idx);
+			const candidateFull = argHint ? `${display.label} · ${argHint}` : display.label;
 			return {
 				id: `${scope}:tool-${t.key}`,
 				kind: "tool",
@@ -1117,7 +1193,7 @@ export function computeTurnChartLayout(
 				argHint: argHint ?? null,
 				sublabel: t.modelUsage?.model ?? null,
 				durationText: t.end !== null ? formatDurationSec(t.end - t.start) : ownerLive ? "running" : "—",
-				barLabel: argHint ? `${display.label} · ${argHint}` : display.label,
+				barLabel: fitBarLabelText(placement.room, candidateFull, display.label),
 				barFallbackLabel: display.label,
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
@@ -1138,6 +1214,7 @@ export function computeTurnChartLayout(
 			const display = formatToolDisplay(n.name);
 			const argHint = n.argsSummary ?? summarizeToolArgs(n.name, n.argsPreview, 48);
 			const placement = bestBarLabelPlacement(idx);
+			const candidateFull = argHint ? `${display.label} · ${argHint}` : display.label;
 			return {
 				id: `${scope}:nested-${n.key}`,
 				kind: "nested",
@@ -1147,7 +1224,7 @@ export function computeTurnChartLayout(
 				sublabel: n.modelUsage?.model ?? null,
 				durationText:
 					n.end !== null ? formatDurationSec(n.end - n.start) : n.status === "running" ? "running" : "—",
-				barLabel: argHint ? `${display.label} · ${argHint}` : display.label,
+				barLabel: fitBarLabelText(placement.room, candidateFull, display.label),
 				barFallbackLabel: display.label,
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
@@ -1179,7 +1256,7 @@ export function computeTurnChartLayout(
 				label: "Compaction",
 				sublabel: c.trigger,
 				durationText: c.end !== null ? (c.measured ? formatDurationSec(c.end - c.start) : "recorded") : "running",
-				barLabel: segments.length > 0 ? "compaction" : null,
+				barLabel: segments.length > 0 ? fitBarLabelText(placement.room, "compaction") : null,
 				barLabelX: placement.x,
 				barLabelRoom: placement.room,
 				segments,
@@ -1225,13 +1302,16 @@ export function computeTurnChartLayout(
 		tools: readonly TimingToolCall[],
 		sub?: TimingSubagentRun,
 	) => {
+		const callsByIndex = new Map<number, TimingModelCall>();
+		for (const c of calls) callsByIndex.set(c.index, c);
+
 		for (const tool of tools) {
 			const tIdx = toolRowIdx.get(scopeToolKey(scope, tool.key));
 			if (tIdx === undefined || rowParts[tIdx]!.length === 0) continue;
 
 			if (tool.call !== null && tool.requested !== null) {
 				const cIdx = callRowIdx.get(scopeCallKey(scope, tool.call));
-				const callObj = calls.find((c) => c.index === tool.call);
+				const callObj = callsByIndex.get(tool.call);
 				if (
 					cIdx !== undefined &&
 					callObj !== undefined &&
@@ -1264,7 +1344,7 @@ export function computeTurnChartLayout(
 
 			if (tool.returnsTo !== null && tool.end !== null) {
 				const nextIdx = callRowIdx.get(scopeCallKey(scope, tool.returnsTo));
-				const nextCall = calls.find((c) => c.index === tool.returnsTo);
+				const nextCall = callsByIndex.get(tool.returnsTo);
 				if (
 					nextIdx !== undefined &&
 					nextCall !== undefined &&
@@ -1297,12 +1377,13 @@ export function computeTurnChartLayout(
 		}
 	};
 
+	const rootToolsByKey = new Map(turn.tools.map((tl) => [tl.key, tl]));
 	emitScopeArrows("root", turn.calls, turn.tools);
 	for (const sub of subRuns) {
 		if (sub.parentToolKey !== null) {
 			const pIdx = toolRowIdx.get(scopeToolKey("root", sub.parentToolKey));
 			const sIdx = subRowIdx.get(sub.key);
-			const parentTool = turn.tools.find((tl) => tl.key === sub.parentToolKey);
+			const parentTool = rootToolsByKey.get(sub.parentToolKey);
 			if (
 				pIdx !== undefined &&
 				sIdx !== undefined &&
@@ -1575,6 +1656,10 @@ function buildNestedCallsForTool(
 	});
 }
 
+function validTimestampSec(ms: number | null | undefined): number | null {
+	return typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? ms / 1000 : null;
+}
+
 /**
  * Converts committed Durable entries + live `RecordedTimingState` + optional `LiveTimingSnapshot`
  * into chronologically ordered `TimingTurn[]` (oldest first).
@@ -1607,8 +1692,9 @@ export function buildTimingTurns(options: {
 
 	for (const entry of entries) {
 		if (entry.kind === COMPACTION_ENTRY_KIND) {
-			const atMs = entry.messages[0]?.timestamp ?? null;
-			const atSec = atMs !== null ? atMs / 1000 : null;
+			const rawMs = entry.messages[0]?.timestamp ?? null;
+			const atMs = rawMs !== null && rawMs > 0 ? rawMs : null;
+			const atSec = validTimestampSec(atMs);
 			const matchedObs =
 				atMs !== null
 					? [...recorded.compactions]
@@ -1629,7 +1715,7 @@ export function buildTimingTurns(options: {
 					entry: entry.id,
 					kind: "compact",
 					prompt: null,
-					received: matchedObs ? matchedObs.startMs / 1000 : atSec,
+					received: matchedObs ? validTimestampSec(matchedObs.startMs) : atSec,
 				});
 				turns.push(target);
 			}
@@ -1637,7 +1723,7 @@ export function buildTimingTurns(options: {
 			if (atSec !== null) {
 				target.compactions.push({
 					key: `compact-${entry.id}`,
-					start: matchedObs ? matchedObs.startMs / 1000 : atSec,
+					start: matchedObs ? (validTimestampSec(matchedObs.startMs) ?? atSec) : atSec,
 					end: atSec,
 					measured: matchedObs !== undefined,
 					trigger: matchedObs?.trigger ?? null,
@@ -1648,14 +1734,14 @@ export function buildTimingTurns(options: {
 		}
 
 		if (entry.kind === RESET_ENTRY_KIND) {
-			const atMs = entry.messages[0]?.timestamp ?? null;
-			const turn = ensureCurrentTurn(entry.id, atMs !== null ? atMs / 1000 : null);
+			const atSec = validTimestampSec(entry.messages[0]?.timestamp);
+			const turn = ensureCurrentTurn(entry.id, atSec);
 			turn.activities.push({
 				key: `reset-${entry.id}`,
 				kind: "reset",
 				label: "Context reset",
 				detail: "Started a fresh model context window",
-				at: atMs !== null ? atMs / 1000 : null,
+				at: atSec,
 				durationMs: null,
 			});
 		}
@@ -1664,20 +1750,36 @@ export function buildTimingTurns(options: {
 			const msg = entry.messages[mIdx]!;
 			if (msg.role === "user") {
 				if (entry.kind === RESET_ENTRY_KIND) continue;
+				const msgAtSec = validTimestampSec(msg.timestamp);
+				// Only `pi.user` submissions start a new turn; synthetic plugin context entries
+				// (such as `rcarmo.plan.context` with `timestamp: 0`) stay inside the active turn.
+				if (entry.kind !== USER_ENTRY_KIND) {
+					const turn = ensureCurrentTurn(entry.id, msgAtSec);
+					turn.activities.push({
+						key: `entry-${entry.id}-${mIdx}`,
+						kind: "entry",
+						label: `Context updated · ${entry.kind}`,
+						detail: truncateClean(msg.text, 120) || null,
+						at: msgAtSec,
+						durationMs: null,
+					});
+					continue;
+				}
 				const turn = makeMutableTurn({
 					id: `turn-${entry.id}-${mIdx}`,
 					entry: entry.id,
 					kind: "prompt",
 					prompt: formatPromptExcerpt(msg.text),
 					senderConversation: extractSenderConversation(msg.text),
-					received: msg.timestamp / 1000,
+					received: msgAtSec,
 				});
 				turns.push(turn);
 				continue;
 			}
 
 			if (msg.role === "system") {
-				const turn = ensureCurrentTurn(entry.id, msg.timestamp / 1000);
+				const msgAtSec = validTimestampSec(msg.timestamp);
+				const turn = ensureCurrentTurn(entry.id, msgAtSec);
 				const parts: string[] = [];
 				if (msg.sectionsChanged.length > 0) parts.push(`${msg.sectionsChanged.length} section(s)`);
 				if (msg.toolsAdded.length > 0) parts.push(`+${msg.toolsAdded.length} tool(s)`);
@@ -1695,7 +1797,7 @@ export function buildTimingTurns(options: {
 							]
 								.filter(Boolean)
 								.join(" · ") || null,
-						at: msg.timestamp / 1000,
+						at: msgAtSec,
 						durationMs: null,
 					});
 				}
@@ -2015,20 +2117,29 @@ export function buildTimingTurns(options: {
 			return { ...t, returnsTo, waits };
 		});
 
-		const startCandidates: number[] = [];
-		if (turn.received !== null) startCandidates.push(turn.received);
-		for (const c of turn.calls) startCandidates.push(c.start);
-		for (const t of finalizedTools) startCandidates.push(t.start);
-		for (const c of turn.compactions) startCandidates.push(c.start);
+		const stepStartCandidates: number[] = [];
+		for (const c of turn.calls) if (c.start > 0) stepStartCandidates.push(c.start);
+		for (const t of finalizedTools) if (t.start > 0) stepStartCandidates.push(t.start);
+		for (const c of turn.compactions) if (c.start > 0) stepStartCandidates.push(c.start);
 		for (const a of turn.activities) {
-			if (a.at !== null) startCandidates.push(a.at - (a.durationMs ?? 0) / 1000);
+			if (a.at !== null && a.at > 0) stepStartCandidates.push(a.at - (a.durationMs ?? 0) / 1000);
+		}
+		const earliestStepStart = stepStartCandidates.length > 0 ? Math.min(...stepStartCandidates) : null;
+
+		const startCandidates = [...stepStartCandidates];
+		if (
+			turn.received !== null &&
+			turn.received > 0 &&
+			(earliestStepStart === null || earliestStepStart - turn.received <= 86_400 * 7)
+		) {
+			startCandidates.push(turn.received);
 		}
 
 		const endCandidates: number[] = [];
-		for (const c of turn.calls) if (c.end !== null) endCandidates.push(c.end);
-		for (const t of finalizedTools) if (t.end !== null) endCandidates.push(t.end);
-		for (const c of turn.compactions) if (c.end !== null) endCandidates.push(c.end);
-		for (const a of turn.activities) if (a.at !== null) endCandidates.push(a.at);
+		for (const c of turn.calls) if (c.end !== null && c.end > 0) endCandidates.push(c.end);
+		for (const t of finalizedTools) if (t.end !== null && t.end > 0) endCandidates.push(t.end);
+		for (const c of turn.compactions) if (c.end !== null && c.end > 0) endCandidates.push(c.end);
+		for (const a of turn.activities) if (a.at !== null && a.at > 0) endCandidates.push(a.at);
 
 		const start = startCandidates.length > 0 ? Math.min(...startCandidates) : null;
 		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : start;
