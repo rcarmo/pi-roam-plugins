@@ -18,6 +18,9 @@ export const messages = editorPlugin.messages({
 		vimModeDescription: "Use modal Vim navigation and :w to save inside code editor buffers.",
 		whitespaceLabel: "Show whitespace markers",
 		whitespaceDescription: "Render subtle dots and arrows for spaces, tabs, and trailing whitespace.",
+		livePreviewLabel: "Markdown live preview",
+		livePreviewDescription:
+			"Render headings, emphasis, links, task checkboxes, callouts, and code blocks inline while editing Markdown, revealing raw syntax on the active line.",
 		lineWrapLabel: "Soft-wrap long lines",
 		lineWrapDescription:
 			"Wrap lines horizontally to the pane width across Edit and Source instead of scrolling sideways.",
@@ -29,8 +32,10 @@ export const messages = editorPlugin.messages({
 		saveButton: "Save",
 		revertButton: "Revert",
 		searchButton: "Find",
-		previewToggleLabel: "Preview",
-		previewToggleTitle: "Toggle rendered Markdown preview",
+		liveToggleLabel: "Live",
+		liveToggleTitle: "Toggle cursor-aware Markdown live preview in editor",
+		previewToggleLabel: "View",
+		previewToggleTitle: "Toggle rendered Markdown view",
 		frontmatterLabel: "Frontmatter",
 		wrapToggleLabel: "Wrap",
 		wrapToggleTitle: "Toggle soft line wrapping",

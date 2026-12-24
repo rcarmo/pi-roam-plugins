@@ -25,10 +25,13 @@ import { editorPlugin } from "./plugin.ts";
 
 export {
 	type FrontmatterEntry,
+	type FrontmatterTokenRole,
+	type FrontmatterTokenSpan,
 	isMarkdownLanguage,
 	normalizeEditorLanguage,
 	type ParsedFrontmatter,
 	parseMarkdownFrontmatter,
+	tokenizeFrontmatterSpans,
 } from "./frontmatter.ts";
 export { messages } from "./messages.ts";
 export {
@@ -148,7 +151,7 @@ export const EDITOR_FILE_EXTENSIONS: readonly string[] = [
 export const EditorTabSizeSchema = oneOf(2, 4, 8);
 export type EditorTabSize = Static<typeof EditorTabSizeSchema>;
 
-export const EditorFontSizeSchema = oneOf(12, 13, 14, 16, 18);
+export const EditorFontSizeSchema = oneOf(12, 13, 14, 15, 16, 18);
 export type EditorFontSize = Static<typeof EditorFontSizeSchema>;
 
 export const EditorProseFontSchema = oneOf("sans", "serif");
@@ -168,11 +171,18 @@ export const EditorVimPreference = editorPlugin.preference<boolean>("vim-mode", 
 	default: false,
 });
 
-/** Personal preference setting the consistent font size (px) across View, Edit, and Source. */
+/** Personal preference enabling PiClaw-style cursor-aware Markdown Live Preview in Edit mode (on by default). */
+export const EditorLivePreviewPreference = editorPlugin.preference<boolean>("live-preview", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Personal preference setting the consistent font size (px) across View, Edit, and Source (`16px` = `1rem` native default). */
 export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
-	version: 2,
+	version: 3,
 	schema: EditorFontSizeSchema,
-	default: 14,
+	default: 16,
 });
 
 /** Personal preference choosing sans-serif (default) or serif for rendered Markdown prose. */

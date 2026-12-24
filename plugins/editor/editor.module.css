@@ -261,63 +261,6 @@
 	margin-inline: 2px;
 }
 
-/* Obsidian-style frontmatter properties in Preview: Elanor horizontal lines, bold headers, zero box! */
-.frontmatterProperties {
-	display: flex;
-	flex-direction: column;
-	margin-block-end: 1.5em;
-}
-
-.frontmatterRows {
-	display: flex;
-	flex-direction: column;
-	margin: 0;
-}
-
-.frontmatterRow {
-	display: grid;
-	grid-template-columns: minmax(7.5rem, max-content) minmax(0, 1fr);
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-large);
-	padding-block: 6px;
-}
-
-.frontmatterRow + .frontmatterRow {
-	border-block-start: var(--semantic-dimension-border-width-default) solid
-		color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent);
-}
-
-.frontmatterKey {
-	margin: 0;
-	color: var(--semantic-color-text-primary);
-	font-weight: 650;
-	line-height: 1.45;
-}
-
-.frontmatterValue {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font-variant-numeric: tabular-nums;
-	line-height: 1.45;
-	min-inline-size: 0;
-	overflow-wrap: anywhere;
-}
-
-.frontmatterList {
-	display: inline-flex;
-	flex-wrap: wrap;
-	gap: 4px 10px;
-}
-
-.frontmatterTag {
-	color: var(--semantic-color-text-secondary);
-}
-
-.frontmatterTag + .frontmatterTag::before {
-	content: "· ";
-	color: var(--semantic-color-border-primary);
-}
-
 .conflictBanner {
 	display: flex;
 	flex-wrap: wrap;
@@ -345,7 +288,6 @@
 	min-inline-size: 0;
 }
 
-/* Rendered Markdown preview pane */
 .previewScroller {
 	flex: 1 1 0;
 	min-block-size: 0;
@@ -354,6 +296,12 @@
 	padding-inline: var(--semantic-dimension-space-padding-large);
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+.captionedImageWrap {
+	display: inline-flex;
+	flex-direction: column;
+	max-inline-size: 100%;
 }
 
 .empty {

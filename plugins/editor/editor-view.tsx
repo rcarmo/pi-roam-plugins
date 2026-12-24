@@ -1,9 +1,15 @@
 // Interactive CodeMirror 6 + Shiki / Markdown file editor (`FileViewers` `Edit` + `~side/rcarmo.editor.pane`),
-// with debounced workspace file typeahead, Obsidian-style horizontal-line frontmatter across View & Edit,
-// sans-serif/serif rendered Markdown preview, and inline Wrap (default on), Vim, and Preview toolbar toggles.
+// with debounced workspace file typeahead, PiClaw-style cursor-aware Live Preview, YAML syntax-highlighted
+// frontmatter in Edit mode, prettified bold-field-name frontmatter in View mode, and inline Live / View / Wrap / Vim toggles.
 
-import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button, Separator } from "@earendil-works/elanor-react";
+import { githubTags } from "@earendil-works/elanor-markdown/core";
+import {
+	Markdown,
+	type MarkdownComponents,
+	type MarkdownImageProps,
+	markdownComponents,
+} from "@earendil-works/elanor-markdown/react";
+import { Button } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	lastName,
@@ -37,6 +43,7 @@ import {
 	type EditorFileSnapshot,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
+	EditorLivePreviewPreference,
 	EditorProseFontPreference,
 	EditorService,
 	type EditorSpot,
@@ -61,8 +68,27 @@ import { messages } from "./messages.ts";
 const CURRENT = ["current"] as const;
 const EMPTY_READ = [] as const;
 
+const DefaultMarkdownImage = markdownComponents.image;
+
+function CaptionedMarkdownImage(props: MarkdownImageProps) {
+	if (props.inLink || !props.title) {
+		return <DefaultMarkdownImage {...props} />;
+	}
+	return (
+		<span className={styles.captionedImageWrap} data-editor-figure="">
+			<DefaultMarkdownImage {...props} />
+			<span data-editor-caption="">{props.title}</span>
+		</span>
+	);
+}
+
+const EDITOR_MARKDOWN_COMPONENTS: Partial<MarkdownComponents> = {
+	image: CaptionedMarkdownImage,
+};
+
 export interface ResolvedEditorPrefs {
 	readonly vimMode: boolean;
+	readonly livePreview: boolean;
 	readonly fontSize: (typeof EditorFontSizePreference)["default"];
 	readonly proseFont: (typeof EditorProseFontPreference)["default"];
 	readonly tabSize: (typeof EditorTabSizePreference)["default"];
@@ -70,11 +96,13 @@ export interface ResolvedEditorPrefs {
 	readonly lineWrap: boolean;
 	readonly toggleVim: () => void;
 	readonly toggleWrap: () => void;
+	readonly toggleLivePreview: () => void;
 }
 
 export function useEditorPreferences(): ResolvedEditorPrefs {
 	const [vimPref, setVimPref] = usePreference(EditorVimPreference);
 	const [wrapPref, setWrapPref] = usePreference(EditorLineWrapPreference);
+	const [livePref, setLivePref] = usePreference(EditorLivePreviewPreference);
 	const fontHold = useHeld(MyPreferences, { key: EditorFontSizePreference.name }, CURRENT);
 	const proseHold = useHeld(MyPreferences, { key: EditorProseFontPreference.name }, CURRENT);
 	const tabHold = useHeld(MyPreferences, { key: EditorTabSizePreference.name }, CURRENT);
@@ -89,8 +117,13 @@ export function useEditorPreferences(): ResolvedEditorPrefs {
 		void toggleAction.run((ctx) => setWrapPref(!wrapPref, ctx));
 	}, [setWrapPref, toggleAction, wrapPref]);
 
+	const toggleLivePreview = useCallback(() => {
+		void toggleAction.run((ctx) => setLivePref(!livePref, ctx));
+	}, [livePref, setLivePref, toggleAction]);
+
 	return {
 		vimMode: vimPref,
+		livePreview: livePref,
 		lineWrap: wrapPref,
 		fontSize:
 			fontHold.kind === "ready"
@@ -110,6 +143,7 @@ export function useEditorPreferences(): ResolvedEditorPrefs {
 				: EditorWhitespacePreference.default,
 		toggleVim,
 		toggleWrap,
+		toggleLivePreview,
 	};
 }
 
@@ -127,24 +161,23 @@ interface RemoteConflictState {
 }
 
 /**
- * Obsidian-style frontmatter properties rendered with Elanor `<Separator />` horizontal lines
- * and bold property headers (no box, no card fill).
+ * Prettified Obsidian-style frontmatter rendered in View mode:
+ * Elanor horizontal lines and bold field names (no box).
  */
 export function FrontmatterProperties({ frontmatter }: { readonly frontmatter: ParsedFrontmatter }) {
 	if (frontmatter.entries.length === 0) return null;
 
 	return (
-		<div className={styles.frontmatterProperties} data-editor-frontmatter={frontmatter.format}>
-			<Separator orientation="horizontal" />
-			<dl className={styles.frontmatterRows} data-editor-frontmatter-fields="">
+		<div data-editor-frontmatter={frontmatter.format}>
+			<dl data-editor-frontmatter-fields="">
 				{frontmatter.entries.map((entry) => (
-					<div className={styles.frontmatterRow} key={entry.key}>
-						<dt className={styles.frontmatterKey}>{entry.key}</dt>
-						<dd className={styles.frontmatterValue}>
+					<div data-editor-frontmatter-row="" key={entry.key}>
+						<dt data-editor-frontmatter-key="">{entry.key}</dt>
+						<dd data-editor-frontmatter-value="">
 							{Array.isArray(entry.value) ? (
-								<span className={styles.frontmatterList}>
+								<span data-editor-frontmatter-list="">
 									{entry.value.map((item) => (
-										<span className={styles.frontmatterTag} key={item}>
+										<span data-editor-frontmatter-tag="" key={item}>
 											{item}
 										</span>
 									))}
@@ -156,7 +189,6 @@ export function FrontmatterProperties({ frontmatter }: { readonly frontmatter: P
 					</div>
 				))}
 			</dl>
-			<Separator orientation="horizontal" />
 		</div>
 	);
 }
@@ -390,6 +422,18 @@ export function EditorFileViewer({
 						</div>
 
 						<div className={styles.headTools}>
+							{isMd && !markdownPreview ? (
+								<button
+									aria-pressed={prefs.livePreview}
+									className={styles.modeToggle}
+									data-editor-toggle-live=""
+									onClick={prefs.toggleLivePreview}
+									title={t("liveToggleTitle")}
+									type="button"
+								>
+									{t("liveToggleLabel")}
+								</button>
+							) : null}
 							{isMd ? (
 								<button
 									aria-pressed={markdownPreview}
@@ -494,7 +538,11 @@ export function EditorFileViewer({
 								{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
 									<FrontmatterProperties frontmatter={parsedFrontmatter} />
 								) : null}
-								<Markdown text={parsedFrontmatter ? parsedFrontmatter.body : draft} />
+								<Markdown
+									allowedTags={githubTags}
+									components={EDITOR_MARKDOWN_COMPONENTS}
+									text={parsedFrontmatter ? parsedFrontmatter.body : draft}
+								/>
 							</div>
 						</div>
 					) : (
@@ -507,12 +555,14 @@ export function EditorFileViewer({
 							label={file.name}
 							language={language}
 							lineWrap={prefs.lineWrap}
+							livePreview={prefs.livePreview}
 							onChange={(next) => {
 								setDraft(next);
 								if (justSaved) setJustSaved(false);
 							}}
 							onCursorChange={setCursor}
 							onSaveShortcut={() => void saveBuffer(false)}
+							proseFont={prefs.proseFont}
 							showWhitespace={prefs.showWhitespace}
 							tabSize={prefs.tabSize}
 							valueRevision={docEpoch}

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+- Restored crisp caret rendering in CodeMirror across WebKit and Blink by setting `-webkit-user-select: text; user-select: text` inside `ShadowRoot`, using the native browser caret (`caret-color: var(--semantic-color-text-primary)`) in standard mode, styling `.cm-cursor` for Vim mode, and keeping `.cm-line` block padding/margins zeroed so caret measurement never drifts.
+- Aligned font sizes (`EditorFontSizePreference` v3, `default: 16` = `1rem`) consistently across **View**, **Edit**, and **Source** (`pi.files.text`) without clobbering `.cm-line` heading specificity, while keeping `Source` soft-wrapped by default.
+- Added cursor-aware **Markdown Live Preview** (`Live` toolbar toggle, on by default for Markdown files): inline headings with section fold chevrons, bold/italic/strikethrough, inline code pills, clickable links, interactive task checkboxes (`[ ]` / `[x]`), blockquotes & GitHub/Obsidian callouts (`[!note]`, `[!tip]`, `[!warning]`, `[!caution]`), horizontal rules, and fenced code headers — revealing raw Markdown syntax on the active cursor line.
+- Separated frontmatter rendering cleanly by mode: **prettified with bold field names** and Elanor horizontal lines in Rendered View (both `rcarmo.editor` View and `pi.files.markdown`), and **YAML/TOML syntax-highlighted** in both Edit view (`.cm-md-fm-yaml-line` + token spans) and `pi.files.text` Source view (`CSS.highlights` `::highlight(rcarmo-fm-*)`).
+- Standardized vertical padding and caption styling across figures, drawings, Pele/Mermaid diagrams, and captioned images (`1.4em` symmetrical block rhythm, `0.75em` SVG breathing room, and unified secondary captions).
+
 ## [0.3.1] - 2026-12-24
 
 - Unified font sizes (`--editor-font-size`, default `14px`) across **View** (`[data-files-markdown]` and `rcarmo.editor` Preview), **Edit** (CodeMirror), and **Source** (`pi.files.text`), and enabled soft line wrapping by default on **Source** as well.
