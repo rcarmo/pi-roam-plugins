@@ -281,14 +281,19 @@ export async function resolveOwnerAccounts(
 	return accounts;
 }
 
+async function sessionModels(server: ServerContext, session: SessionId) {
+	const models = await server.get(SessionModels, { workspace: session, agents: "own" });
+	await until(models.complete, Boolean, withAbortSignal(AbortSignal.timeout(3000), server));
+	return models;
+}
+
 export async function resolveSessionAccounts(
 	server: ServerContext,
 	session: SessionId,
 	filter?: ProviderId,
 ): Promise<ResolvedSubscriptionAccount[]> {
 	try {
-		const models = await server.get(SessionModels, { workspace: session, agents: "own" });
-		await until(models.complete, Boolean, withAbortSignal(AbortSignal.timeout(3000), server));
+		const models = await sessionModels(server, session);
 		const listed = await valueOnce(models.listed, server);
 		const accounts: ResolvedSubscriptionAccount[] = [];
 		for (const { provider, name } of listed.rows) {
@@ -342,11 +347,22 @@ export default defineFacet((host, self) => {
 			});
 
 			return {
-				list: async ({ refresh, providerId }, callCtx) => ({
-					accounts: await service(providerId, refresh === true, () =>
-						runtime.value.host.root((server) => resolveSessionAccounts(server, session, providerId), callCtx),
-					),
-				}),
+				list: async ({ refresh, providerId }, callCtx) => {
+					const { host } = runtime.value;
+					const accounts = await service(providerId, refresh === true, () =>
+						host.root((server) => resolveSessionAccounts(server, session, providerId), callCtx),
+					);
+					if (accounts.length === 0) return { accounts };
+					// Use can be revoked while a slower provider is polling. Check all rows, including cached
+					// and status-only ones, against a fresh permission snapshot without resolving secrets again.
+					return host
+						.root(async (server) => {
+							const models = await sessionModels(server, session);
+							const allowed = new Set(models.providers.value);
+							return { accounts: accounts.filter((account) => allowed.has(account.providerId)) };
+						}, callCtx)
+						.catch(() => ({ accounts: [] }));
+				},
 			};
 		},
 		{

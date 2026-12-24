@@ -223,13 +223,7 @@ it("retains key-based adapters and resolves the singleton Radius account only wi
 	);
 });
 
-it("binds the worker reader to its authenticated session and filters before metadata, credentials and usage", async (t) => {
-	const { server, calls, grants } = providers();
-	let requests = 0;
-	t.mock.method(globalThis, "fetch", async () => {
-		requests++;
-		return Response.json({ plan_type: "pro" });
-	});
+function workerReader(server: Ctx<PiRoamPrincipal>) {
 	type Reader = {
 		list: (
 			args: { refresh: boolean; providerId?: ProviderId },
@@ -264,6 +258,17 @@ it("binds the worker reader to its authenticated session and filters before meta
 		return async (providerId?: ProviderId) =>
 			(await service.list({ refresh: true, ...(providerId ? { providerId } : {}) }, BACKGROUND_CONTEXT)).accounts;
 	}
+	return reader;
+}
+
+it("binds the worker reader to its authenticated session and filters before metadata, credentials and usage", async (t) => {
+	const { server, calls, grants } = providers();
+	let requests = 0;
+	t.mock.method(globalThis, "fetch", async () => {
+		requests++;
+		return Response.json({ plan_type: "pro" });
+	});
+	const reader = workerReader(server);
 	const one = reader(work),
 		two = reader(home);
 	assert.deepEqual(await one(codex), []);
@@ -287,4 +292,29 @@ it("binds the worker reader to its authenticated session and filters before meta
 	assert.deepEqual(await two(), []);
 	assert.deepEqual(calls, ["scope:home:own"]);
 	assert.equal(requests, 1);
+});
+
+it("drops a ready status row when its Use grant is revoked during another provider's fetch", async (t) => {
+	const { server, grants, calls } = providers();
+	grants.set(work, [direct, codex]);
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	t.mock.method(globalThis, "fetch", async () => {
+		started.resolve();
+		await release.promise;
+		return Response.json({ plan_type: "pro" });
+	});
+	const pending = workerReader(server)(work)();
+	await started.promise;
+	grants.set(work, [codex]);
+	release.resolve();
+	assert.deepEqual(
+		(await pending).map((a) => a.providerId),
+		[codex],
+	);
+	// Initial read and Codex's credential recheck only; final scope checking cannot open the vault.
+	assert.deepEqual(
+		calls.filter((c) => c.startsWith("vault:")),
+		["vault:codex", "vault:codex"],
+	);
 });
