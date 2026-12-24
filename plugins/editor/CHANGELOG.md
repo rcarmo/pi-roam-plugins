@@ -4,6 +4,8 @@
 
 - Added `rcarmo__editor__close` so session agents can close open Editor side-panes (all open tabs or tabs matching an optional `path`).
 
+- Keep inline Markdown code and link colours inside lists and quotes.
+
 ## [0.5.0] - 2026-12-24
 
 - Added relative workspace link and image resolution across Editor **View**, cursor-aware **Live** preview, and a new **Rich Markdown** (`rcarmo.editor.markdown`, `.md`/`.mdx`) `FileViewers` entry: resolves `./SPEC.md`, `../src/app.ts#L42` line jumps, `#heading` smooth-scrolling, directory links to **Files**, and `Mod+Click` kept tabs, while loading relative SVG/PNG/JPEG/WebP/GIF/AVIF images via RBAC-checked `Blob` URLs (`placeReachNow` + `reachablePath` with `noFollow`) revoked cleanly on unmount.
