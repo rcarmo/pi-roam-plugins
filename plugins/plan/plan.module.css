@@ -1,6 +1,6 @@
-/* Theme-native styles for the `rcarmo.plan` session Plan checklist side-pane (`~side/rcarmo.plan.pane`).
- * Derives every surface, ink, progress fill, and status glyph colour from `--semantic-color-*` tokens
- * in perceptual `oklch` space — zero hardcoded `#hex` or `rgb(...)` values. */
+/* Theme-native Pi Roam UX styles for `rcarmo.plan` (`~side/rcarmo.plan.pane`).
+ * Follows Pi Roam's `markdown-documents` flat reading measure, top sticky action bar, and full-bleed
+ * borderless Markdown source editor — zero item card bubbles, zero hardcoded `#hex` or `rgb(...)`. */
 
 .pane {
 	display: flex;
@@ -13,40 +13,22 @@
 	font: var(--semantic-typography-ui-primary);
 }
 
-.header {
+.topBar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 8px 12px;
-	padding: 8px 12px;
+	gap: var(--semantic-dimension-space-gap-small, 8px);
+	padding: 8px 14px;
 	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 }
 
-.titleGroup {
+.metaCluster {
 	display: flex;
-	align-items: baseline;
-	gap: 8px;
+	align-items: center;
+	gap: 10px;
 	min-inline-size: 0;
-}
-
-.title {
-	margin: 0;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: 600;
-	color: var(--semantic-color-text-primary);
-}
-
-.revisionBadge {
-	padding: 1px 6px;
-	border-radius: 999px;
-	background: var(--semantic-color-background-surface);
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
-	font-size: 0.7rem;
-	color: var(--semantic-color-text-secondary);
-	font-variant-numeric: tabular-nums;
 }
 
 .progress {
@@ -59,13 +41,13 @@
 .progressTrack {
 	position: relative;
 	display: inline-block;
-	inline-size: 88px;
-	block-size: 7px;
+	inline-size: 76px;
+	block-size: 5px;
 	border-radius: 999px;
 	overflow: hidden;
 	background: color-mix(
 		in oklch,
-		var(--semantic-color-border-primary, GrayText) 45%,
+		var(--semantic-color-border-primary, GrayText) 42%,
 		var(--semantic-color-background-surface, Canvas)
 	);
 }
@@ -85,8 +67,35 @@
 	white-space: nowrap;
 }
 
+.statusInline {
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.74rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.statusInlineWarning {
+	color: var(--semantic-color-text-warning);
+}
+
+.statusInlineError {
+	color: var(--semantic-color-text-negative);
+}
+
+.statusInlineOk {
+	color: var(--semantic-color-text-positive);
+}
+
+.barActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+}
+
 .conflictBanner {
-	margin: 10px 12px 0;
+	margin: 10px 16px 0;
 	padding: 7px 10px;
 	border-radius: var(--semantic-dimension-radius-small, 6px);
 	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-warning);
@@ -94,7 +103,7 @@
 		--semantic-color-background-fill-secondary-warning,
 		color-mix(
 			in oklch,
-			var(--semantic-color-text-warning, AccentColor) 16%,
+			var(--semantic-color-text-warning, AccentColor) 14%,
 			var(--semantic-color-background-surface, Canvas)
 		)
 	);
@@ -108,19 +117,34 @@
 	display: flex;
 	flex-direction: column;
 	overflow: auto;
-	padding: 12px;
-	gap: 10px;
+	padding: var(--semantic-dimension-space-padding-medium, 14px) 16px;
+	gap: var(--semantic-dimension-space-gap-medium, 12px);
+}
+
+.bodyEditing {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+.readingMeasure {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium, 12px);
+	max-inline-size: var(--semantic-dimension-size-max-width-text, 44rem);
+	inline-size: 100%;
 }
 
 .explanation {
 	margin: 0;
-	padding: 7px 10px;
-	border-inline-start: 3px solid var(--semantic-color-background-fill-primary, AccentColor);
-	border-radius: 0 var(--semantic-dimension-radius-small, 6px) var(--semantic-dimension-radius-small, 6px) 0;
-	background: var(--semantic-color-background-surface);
+	padding-inline-start: var(--semantic-dimension-space-padding-small, 10px);
+	border-inline-start: var(--semantic-dimension-border-width-medium, 2px) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
-	font-size: 0.8rem;
-	line-height: 1.45;
+	font: var(--semantic-typography-ui-secondary);
+	line-height: 1.5;
 	white-space: pre-wrap;
 }
 
@@ -130,47 +154,36 @@
 	padding: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
 }
 
 .empty {
 	margin: 0;
-	padding: 14px 12px;
-	border: var(--semantic-dimension-border-width-default, 1px) dashed var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	padding-block: var(--semantic-dimension-space-padding-medium, 14px);
 	color: var(--semantic-color-text-secondary);
-	font-size: 0.8rem;
-	text-align: center;
+	font: var(--semantic-typography-ui-secondary);
 }
 
+/* Flat Pi Roam checklist rows — no bubbles, no card borders. */
 .item {
 	display: flex;
 	align-items: flex-start;
-	gap: 9px;
-	padding: 7px 10px;
-	border-radius: var(--semantic-dimension-radius-medium, 8px);
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
-	transition:
-		background-color 120ms ease,
-		border-color 120ms ease;
+	gap: 10px;
+	padding-block: 7px;
+	padding-inline: 4px;
+	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
+}
+
+.item:last-child {
+	border-block-end: none;
 }
 
 .itemInProgress {
-	border-color: color-mix(
-		in oklch,
-		var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor)) 62%,
-		var(--semantic-color-border-secondary, GrayText)
-	);
-	background: color-mix(
-		in oklch,
-		var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor)) 10%,
-		var(--semantic-color-background-surface, Canvas)
-	);
+	color: var(--semantic-color-text-primary);
 }
 
 .itemCompleted {
-	opacity: 0.82;
+	opacity: 0.78;
 }
 
 .statusBtn {
@@ -178,12 +191,12 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: 20px;
-	block-size: 20px;
-	margin-block-start: 1px;
+	inline-size: 22px;
+	block-size: 22px;
+	margin-block-start: -1px;
 	padding: 0;
 	border: none;
-	border-radius: 5px;
+	border-radius: var(--semantic-dimension-radius-small, 5px);
 	background: transparent;
 	cursor: pointer;
 }
@@ -192,8 +205,17 @@
 	cursor: default;
 }
 
-.statusBtn:hover:not(:disabled) {
-	background: var(--semantic-color-background-fill-secondary);
+@media (hover: hover) {
+	.statusBtn:hover:not(:disabled) {
+		background: var(
+			--semantic-color-background-fill-ghost-neutral-hover,
+			var(--semantic-color-background-fill-secondary)
+		);
+	}
+}
+
+.statusBtn:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring, 2px) solid var(--semantic-color-focus-ring, AccentColor);
 }
 
 .statusBtn svg {
@@ -216,10 +238,16 @@
 .stepText {
 	flex: 1;
 	min-inline-size: 0;
-	font-size: 0.84rem;
+	font: var(--semantic-typography-ui-primary);
 	line-height: 1.45;
 	color: var(--semantic-color-text-primary);
 	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.itemInProgress .stepText {
+	font-weight: 550;
 }
 
 .stepTextCompleted {
@@ -227,61 +255,38 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* Full-pane edge-to-edge Markdown source editor */
 .editor {
 	flex: 1;
 	inline-size: 100%;
-	min-block-size: 180px;
-	resize: vertical;
-	padding: 10px 12px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-medium, 8px);
-	background: var(--semantic-color-background-surface);
+	block-size: 100%;
+	min-block-size: 0;
+	resize: none;
+	margin: 0;
+	padding: 14px 16px 24px;
+	border: none;
+	border-radius: 0;
+	outline: none;
+	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
-	font-size: 0.8rem;
-	line-height: 1.5;
+	font-size: 0.84rem;
+	line-height: 1.62;
+	tab-size: 2;
+	overflow: auto;
 }
 
-.editor:focus-visible {
-	outline: 2px solid var(--semantic-color-focus-ring, AccentColor);
-	outline-offset: -1px;
-}
-
-.toolbar {
+.editorHintBar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
-	padding: 8px 12px;
-	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-canvas);
-}
-
-.spacer {
-	flex: 1;
-}
-
-.footer {
-	display: flex;
-	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	padding: 5px 12px;
+	padding: 5px 16px;
 	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-surface);
-	font-size: 0.73rem;
 	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.72rem;
 	font-variant-numeric: tabular-nums;
-}
-
-.footerWarning {
-	color: var(--semantic-color-text-warning);
-}
-
-.footerError {
-	color: var(--semantic-color-text-negative);
-}
-
-.footerOk {
-	color: var(--semantic-color-text-positive);
 }

@@ -1,5 +1,5 @@
-// SQLite WAL persistence for `rcarmo.telemetry` (outbound Carbon spool and 7-day deduplication ledger).
-// Retains 7 days of deduplication state and up to 7 days / 10 MiB of queued Carbon batches, with covering indexes and
+// SQLite WAL persistence for `rcarmo.telemetry` (outbound Carbon spool and 30-day deduplication ledger).
+// Retains 30 days of deduplication state and up to 30 days / 10 MiB of queued Carbon batches, with covering indexes and
 // `auto_vacuum = INCREMENTAL` + WAL checkpoint page reclamation so the database never grows unboundedly on disk.
 
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
@@ -12,13 +12,13 @@ import {
 	counterDelta,
 	DAY_MS,
 	metricPoints,
+	RETENTION_DAYS,
 	type TelemetryConfig,
 	type TelemetryUsage,
 	type TokenUsage,
-	WEEKLY_WINDOW_DAYS,
 } from "./contract.ts";
 
-export const RETENTION_DAYS = WEEKLY_WINDOW_DAYS;
+export { RETENTION_DAYS };
 export const MAX_TELEMETRY_SPOOL_BYTES = 10 * 1024 * 1024;
 export const MAX_TELEMETRY_SPOOL_AGE_MS = RETENTION_DAYS * DAY_MS;
 export const MAX_DEDUP_AGE_MS = RETENTION_DAYS * DAY_MS;
@@ -262,6 +262,10 @@ export class TokenTelemetryStore {
 				"INSERT INTO pending VALUES (?, ?, ?) ON CONFLICT(provider, model) DO UPDATE SET usage = excluded.usage",
 			)
 			.run(provider, model, JSON.stringify(combined));
+	}
+
+	addDelta(provider: string, model: string, usage: TokenUsage): void {
+		this.#addPending(provider, model, usage);
 	}
 
 	event(record: TelemetryUsage, now = Date.now()): void {

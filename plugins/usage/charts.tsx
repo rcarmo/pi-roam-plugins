@@ -1,47 +1,58 @@
-// Theme-native 7-day SVG charts, per-instance small multiples, and exact breakdown tables for `rcarmo.telemetry`.
-// Derives all series and caching colours from Pi Roam's active `--semantic-color-*` theme variables and extrapolates
-// additional series via perceptual `color-mix(in oklch, ...)` chords — zero hardcoded hex colours.
+// Theme-native 7-day / 30-day SVG charts, per-instance small multiples, breakdown tables,
+// and prompt-cache re-bill diagnostics for `rcarmo.usage`.
+// Uses provider-family hue slots + stepped OKLCH luminance (`l`) per model so multiple models
+// from the same provider remain effortlessly distinguishable without leaving the active theme palette.
 
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useId, useMemo, useState } from "react";
-import type { TelemetryWeekly, WeeklyDayBucket, WeeklyInstanceSummary, WeeklyModelSeries } from "./contract.ts";
+import type {
+	CacheRebillEvent,
+	UsageDayBucket,
+	UsageInstanceSummary,
+	UsageModelSeries,
+	UsageReport,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
-import styles from "./telemetry.module.css";
+import styles from "./usage.module.css";
 
 const THEME_SEEDS = [
-	"var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, rgb(47 129 247)))",
-	"var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, rgb(45 164 78)))",
-	"var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, rgb(210 153 34)))",
-	"var(--semantic-color-background-fill-data-viz-500, var(--semantic-color-text-code-keyword, rgb(148 113 245)))",
-	"var(--semantic-color-background-fill-data-viz-600, var(--semantic-color-text-code-type, rgb(57 197 207)))",
-	"var(--semantic-color-background-fill-data-viz-400, var(--semantic-color-text-negative, rgb(229 83 75)))",
-	"var(--semantic-color-text-code-function, var(--semantic-color-text-information, rgb(32 166 179)))",
-	"var(--semantic-color-text-code-number, var(--semantic-color-background-fill-data-viz-300, rgb(224 122 95)))",
+	"var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor))",
+	"var(--semantic-color-background-fill-data-viz-200, var(--semantic-color-text-positive, AccentColor))",
+	"var(--semantic-color-background-fill-data-viz-300, var(--semantic-color-text-warning, AccentColor))",
+	"var(--semantic-color-background-fill-data-viz-500, var(--semantic-color-text-code-keyword, AccentColor))",
+	"var(--semantic-color-background-fill-data-viz-600, var(--semantic-color-text-code-type, AccentColor))",
+	"var(--semantic-color-background-fill-data-viz-400, var(--semantic-color-text-negative, AccentColor))",
+	"var(--semantic-color-text-code-function, var(--semantic-color-text-information, AccentColor))",
+	"var(--semantic-color-text-code-number, var(--semantic-color-background-fill-data-viz-300, AccentColor))",
 ] as const;
 
 const THEME_SEED_COUNT = THEME_SEEDS.length;
-const THEME_SURFACE = "var(--semantic-color-background-surface, rgb(24 28 32))";
-const THEME_INK = "var(--semantic-color-text-primary, rgb(230 237 243))";
+const THEME_SURFACE = "var(--semantic-color-background-surface, Canvas)";
 
-/** Preferred theme seed slot (0..7) for common model stems so recurring models keep familiar relative roles. */
-const PREFERRED_MODEL_SLOT: Readonly<Record<string, number>> = {
-	"gpt-6-2-sol": 0,
-	"gpt-6-1-sol": 6,
-	"gpt-5-6-sol": 0,
-	"gpt-5-6-sol-fast": 0,
-	"gemini-4-carbon": 1,
-	"gpt-6-3-astra": 2,
-	"gpt-6-astra": 2,
-	"mai-code-2": 3,
-	"gpt-6-1-terra": 4,
-	"gpt-5-6-terra": 4,
-	"claude-opus-5-5": 5,
-	"claude-opus-4-6": 5,
-	"claude-sonnet-4-6": 5,
-	"deepseek-v4-1-flash": 6,
-	"kimi-k3-1-pro": 7,
-	"gpt-5-4": 2,
-	"gpt-5-4-mini": 4,
+/** Canonical provider family -> preferred theme hue slot (`0..7`). */
+const PREFERRED_PROVIDER_SLOT: Readonly<Record<string, number>> = {
+	openai: 0,
+	openai_codex: 0,
+	"openai-codex": 0,
+	azure_openai: 0,
+	"azure-openai": 0,
+	fauxpenai: 0,
+	google: 1,
+	gemini: 1,
+	vertex: 1,
+	noogle: 1,
+	xai: 2,
+	grok: 2,
+	mistral: 3,
+	deepseek: 3,
+	openrouter: 4,
+	radius: 4,
+	compatible: 4,
+	anthropic: 5,
+	anthropickle: 5,
+	cohere: 6,
+	kimi: 7,
+	qwen: 7,
 };
 
 export const CACHE_COLORS = {
@@ -54,6 +65,12 @@ const intFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 });
 const compactAxisFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const usdFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+const shortDateTimeFmt = new Intl.DateTimeFormat(undefined, {
+	month: "short",
+	day: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+});
 
 export function fmtCompact(n: number, axis = false): string {
 	if (!Number.isFinite(n) || n === 0) return "0";
@@ -84,9 +101,7 @@ export function niceScale(maxValue: number, targetSteps = 4): { max: number; ste
 	const step = Math.max(1, Math.round(niceNorm * mag));
 	const max = Math.ceil(safeMax / step) * step;
 	const ticks: number[] = [];
-	for (let v = 0; v <= max + step * 0.1; v += step) {
-		ticks.push(v);
-	}
+	for (let v = 0; v <= max + step * 0.1; v += step) ticks.push(v);
 	return { max, step, ticks };
 }
 
@@ -98,71 +113,133 @@ function hashString(input: string): number {
 	return hash;
 }
 
-/**
- * Extrapolates an unlimited sequence of theme-coherent CSS colours from `--telemetry-seed-0..7`,
- * `--semantic-color-text-primary`, and `--semantic-color-background-surface` in perceptual `oklch` space.
- */
-export function extrapolateThemeColor(slot: number): string {
-	const base = ((slot % THEME_SEED_COUNT) + THEME_SEED_COUNT) % THEME_SEED_COUNT;
-	const ring = Math.floor(Math.max(0, slot) / THEME_SEED_COUNT);
-	const seed = THEME_SEEDS[base]!;
-
-	if (ring === 0) {
-		return `color-mix(in oklch, ${seed} 85%, ${THEME_SURFACE})`;
+export function normalizeProviderFamily(provider: string): string {
+	const clean = provider
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9_-]+/g, "_");
+	if (clean.startsWith("openai") || clean.includes("codex") || clean.includes("fauxpenai")) return "openai";
+	if (clean.startsWith("anthropic") || clean.includes("anthropickle")) return "anthropic";
+	if (clean.startsWith("google") || clean.includes("gemini") || clean.includes("vertex") || clean.includes("noogle")) {
+		return "google";
 	}
-	// Extrapolate extra series by rotating hue in perceptual OKLCH while preserving the theme's own
-	// lightness & chroma, and stepping surface/ink blend so monochrome themes (chroma = 0) stay distinct too.
-	const hueShift = Math.round((ring * 137.5 + base * 17) % 360);
-	const rotated = `oklch(from ${seed} l c calc(h + ${hueShift}))`;
-	const anchor = ring % 2 === 1 ? THEME_SURFACE : THEME_INK;
-	const keep = ring === 1 ? 84 : Math.max(66, 82 - ring * 4);
-	return `color-mix(in oklch, ${rotated} ${keep}%, ${anchor})`;
+	return clean || "unknown";
 }
 
-/** Assigns a unique, deterministic theme-extrapolated CSS colour to every `(provider, model)` route. */
-export function assignRouteColors(series: readonly WeeklyModelSeries[]): ReadonlyMap<string, string> {
-	const claimedSlots = new Set<number>();
-	const result = new Map<string, string>();
+/**
+ * Computes a theme-native OKLCH colour for `providerSlot` and `modelRank` (`0 .. modelCount - 1`).
+ * Same-provider models share the provider's base hue while stepping monotonically across a wide
+ * perceptual OKLCH lightness ladder (`l` from `0.38` to `0.82`) so sibling models never blend together.
+ */
+export function providerModelColor(providerSlot: number, modelRank: number, modelCount: number): string {
+	const base = ((providerSlot % THEME_SEED_COUNT) + THEME_SEED_COUNT) % THEME_SEED_COUNT;
+	const providerRing = Math.floor(Math.max(0, providerSlot) / THEME_SEED_COUNT);
+	const rawSeed = THEME_SEEDS[base]!;
+	const hueSeed =
+		providerRing === 0
+			? rawSeed
+			: `oklch(from ${rawSeed} l c calc(h + ${Math.round((providerRing * 137.5 + base * 19) % 360)}))`;
+
+	if (modelCount <= 1) {
+		return `color-mix(in oklch, ${hueSeed} 84%, ${THEME_SURFACE})`;
+	}
+
+	let targetL: number;
+	if (modelCount === 2) {
+		targetL = modelRank === 0 ? 0.44 : 0.76;
+	} else if (modelCount === 3) {
+		targetL = [0.39, 0.59, 0.79][modelRank] ?? 0.59;
+	} else {
+		const minL = 0.35;
+		const maxL = 0.83;
+		targetL = Number((minL + (modelRank / (modelCount - 1)) * (maxL - minL)).toFixed(3));
+	}
+
+	// Gently taper chroma at very bright luminance steps to stay inside sRGB without hue drift.
+	const chromaFactor = targetL > 0.72 ? 0.84 : targetL < 0.42 ? 0.94 : 1;
+	const chromaExpr = chromaFactor === 1 ? "c" : `calc(c * ${chromaFactor})`;
+	return `oklch(from ${hueSeed} ${targetL} ${chromaExpr} h)`;
+}
+
+/**
+ * Assigns deterministic provider-hue + model-luminance OKLCH colours to all `(provider, model)` routes,
+ * and returns a provider-grouped ordering so sibling models stack contiguously by luminance.
+ */
+export function assignRouteColors(series: readonly UsageModelSeries[]): {
+	readonly colors: ReadonlyMap<string, string>;
+	readonly orderedSeries: readonly UsageModelSeries[];
+} {
+	const groups = new Map<string, UsageModelSeries[]>();
+	const groupTotals = new Map<string, number>();
 
 	for (const item of series) {
-		const routeKey = `${item.provider}/${item.model}`;
-		const modelStem = item.model.toLowerCase().replace(/[_.]/g, "-");
-		const preferred = PREFERRED_MODEL_SLOT[modelStem];
-		const startBase = preferred ?? hashString(routeKey) % THEME_SEED_COUNT;
-
-		let chosenSlot = startBase;
-		// First try unclaimed primary seeds if no explicit model preference collided, else extrapolate outward by ring.
-		if (claimedSlots.has(chosenSlot)) {
-			let foundFreePrimary = -1;
-			if (preferred === undefined) {
-				for (let offset = 1; offset < THEME_SEED_COUNT; offset++) {
-					const candidate = (startBase + offset) % THEME_SEED_COUNT;
-					if (!claimedSlots.has(candidate)) {
-						foundFreePrimary = candidate;
-						break;
-					}
-				}
-			}
-			if (foundFreePrimary !== -1) {
-				chosenSlot = foundFreePrimary;
-			} else {
-				let ring = 1;
-				while (claimedSlots.has(startBase + ring * THEME_SEED_COUNT)) {
-					ring += 1;
-				}
-				chosenSlot = startBase + ring * THEME_SEED_COUNT;
-			}
-		}
-
-		claimedSlots.add(chosenSlot);
-		result.set(routeKey, extrapolateThemeColor(chosenSlot));
+		const family = normalizeProviderFamily(item.provider);
+		const list = groups.get(family) ?? [];
+		list.push(item);
+		groups.set(family, list);
+		groupTotals.set(family, (groupTotals.get(family) ?? 0) + item.total);
 	}
 
-	return result;
+	// Sort providers by total volume descending; claim distinct hue slots.
+	const sortedFamilies = [...groups.keys()].sort(
+		(a, b) => (groupTotals.get(b) ?? 0) - (groupTotals.get(a) ?? 0) || a.localeCompare(b),
+	);
+
+	const claimedSlots = new Set<number>();
+	const familySlot = new Map<string, number>();
+
+	for (const family of sortedFamilies) {
+		const preferred = PREFERRED_PROVIDER_SLOT[family];
+		const start = preferred ?? hashString(family) % THEME_SEED_COUNT;
+		let chosen = start;
+		if (claimedSlots.has(chosen)) {
+			let foundPrimary = -1;
+			for (let offset = 1; offset < THEME_SEED_COUNT; offset++) {
+				const candidate = (start + offset) % THEME_SEED_COUNT;
+				if (!claimedSlots.has(candidate)) {
+					foundPrimary = candidate;
+					break;
+				}
+			}
+			if (foundPrimary !== -1) {
+				chosen = foundPrimary;
+			} else {
+				let ring = 1;
+				while (claimedSlots.has(start + ring * THEME_SEED_COUNT)) ring += 1;
+				chosen = start + ring * THEME_SEED_COUNT;
+			}
+		}
+		claimedSlots.add(chosen);
+		familySlot.set(family, chosen);
+	}
+
+	const colors = new Map<string, string>();
+	const orderedSeries: UsageModelSeries[] = [];
+
+	for (const family of sortedFamilies) {
+		const slot = familySlot.get(family) ?? 0;
+		const models = [...(groups.get(family) ?? [])].sort(
+			(a, b) => b.total - a.total || a.model.localeCompare(b.model),
+		);
+		models.forEach((item, rank) => {
+			const routeKey = `${item.provider}/${item.model}`;
+			colors.set(routeKey, providerModelColor(slot, rank, models.length));
+			orderedSeries.push(item);
+		});
+	}
+
+	return { colors, orderedSeries };
 }
 
-function dayShortLabel(day: WeeklyDayBucket, dayOnly = false): string {
+function dayShortLabel(day: UsageDayBucket, dayOnly = false): string {
 	return `${dayOnly ? day.day.slice(8) : day.day.slice(5)}${day.partial ? "*" : ""}`;
+}
+
+function shouldShowDayLabel(idx: number, totalDays: number): boolean {
+	if (totalDays <= 10) return true;
+	if (idx === totalDays - 1) return true;
+	const step = Math.ceil(totalDays / 6);
+	return idx % step === 0 && totalDays - 1 - idx >= 2;
 }
 
 function InstanceMiniTokenPanel({
@@ -172,8 +249,8 @@ function InstanceMiniTokenPanel({
 	colors,
 	hoveredRoute,
 }: {
-	readonly instance: WeeklyInstanceSummary;
-	readonly days: readonly WeeklyDayBucket[];
+	readonly instance: UsageInstanceSummary;
+	readonly days: readonly UsageDayBucket[];
 	readonly miniMax: number;
 	readonly colors: ReadonlyMap<string, string>;
 	readonly hoveredRoute: string | null;
@@ -187,10 +264,10 @@ function InstanceMiniTokenPanel({
 	const plotH = 74;
 	const bottom = top + plotH;
 	const stride = plotW / days.length;
-	const barW = Math.round(stride * 0.6);
+	const barW = Math.max(2, Math.round(stride * 0.62));
 
 	return (
-		<div className={styles.miniPanel} data-telemetry-instance-panel={instance.id}>
+		<div className={styles.miniPanel} data-usage-instance-panel={instance.id}>
 			<div className={styles.miniHeader}>
 				<span className={styles.miniName} title={instance.id}>
 					{instance.id}
@@ -200,7 +277,7 @@ function InstanceMiniTokenPanel({
 				</span>
 			</div>
 			<svg
-				aria-label={`${instance.id} 7-day tokens`}
+				aria-label={`${instance.id} ${days.length}-day tokens`}
 				className={styles.miniSvg}
 				role="img"
 				viewBox={`0 0 ${w} ${h}`}
@@ -247,10 +324,10 @@ function InstanceMiniTokenPanel({
 									const dimmed = hoveredRoute !== null && hoveredRoute !== r.routeKey;
 									return (
 										<rect
-											fill={colors.get(r.routeKey) ?? extrapolateThemeColor(0)}
 											height={Math.max(1, yBot - yTop)}
 											key={r.routeKey}
 											opacity={dimmed ? 0.25 : 1}
+											style={{ fill: colors.get(r.routeKey) ?? providerModelColor(0, 0, 1) }}
 											width={barW}
 											x={barX}
 											y={yTop}
@@ -259,14 +336,16 @@ function InstanceMiniTokenPanel({
 										</rect>
 									);
 								})
-							) : (
+							) : days.length <= 10 ? (
 								<text className={styles.miniGapMarker} textAnchor="middle" x={cx} y={top + plotH * 0.62}>
 									?
 								</text>
-							)}
-							<text className={styles.miniAxisLabel} textAnchor="middle" x={cx} y={bottom + 14}>
-								{dayShortLabel(day, true)}
-							</text>
+							) : null}
+							{shouldShowDayLabel(dIdx, days.length) ? (
+								<text className={styles.miniAxisLabel} textAnchor="middle" x={cx} y={bottom + 14}>
+									{dayShortLabel(day, days.length <= 10)}
+								</text>
+							) : null}
 						</g>
 					);
 				})}
@@ -275,111 +354,19 @@ function InstanceMiniTokenPanel({
 	);
 }
 
-function InstanceMiniCachePanel({
-	instance,
-	days,
-}: {
-	readonly instance: WeeklyInstanceSummary;
-	readonly days: readonly WeeklyDayBucket[];
-}) {
-	const w = 224;
-	const h = 100;
-	const left = 32;
-	const right = 8;
-	const top = 10;
-	const plotW = w - left - right;
-	const plotH = 66;
-	const bottom = top + plotH;
-	const stride = plotW / days.length;
-
-	let path = "";
-	let prev = -2;
-	days.forEach((_d, idx) => {
-		const rate = instance.dailyHitRate[idx];
-		if (rate === null || rate === undefined) return;
-		const cx = left + idx * stride + stride / 2;
-		const cy = bottom - (Math.max(0, Math.min(100, rate)) / 100) * plotH;
-		path += `${prev === idx - 1 ? "L" : "M"}${cx.toFixed(1)} ${cy.toFixed(1)} `;
-		prev = idx;
-	});
-
-	return (
-		<div className={styles.miniPanel} data-telemetry-cache-panel={instance.id}>
-			<div className={styles.miniHeader}>
-				<span className={styles.miniName} title={instance.id}>
-					{instance.id}
-				</span>
-				<span className={styles.miniValue}>{fmtPct(instance.hitRatePercent)}</span>
-			</div>
-			<div className={styles.miniSub}>
-				{fmtCompact(instance.cacheRead)} cached / {fmtCompact(instance.promptTokens)} prompt
-			</div>
-			<svg
-				aria-label={`${instance.id} 7-day cache hit rate`}
-				className={styles.miniSvg}
-				role="img"
-				viewBox={`0 0 ${w} ${h}`}
-			>
-				{[0, 50, 100].map((pct) => {
-					const y = bottom - (pct / 100) * plotH;
-					return (
-						<g key={pct}>
-							<line
-								className={pct === 0 ? styles.axisLine : styles.gridLine}
-								x1={left - 2}
-								x2={left + plotW}
-								y1={y}
-								y2={y}
-							/>
-							{pct !== 50 ? (
-								<text className={styles.miniAxisLabel} textAnchor="end" x={left - 4} y={y + 3}>
-									{pct}%
-								</text>
-							) : null}
-						</g>
-					);
-				})}
-				{path ? <path className={styles.rateLine} d={path.trim()} /> : null}
-				{days.map((day, idx) => {
-					const cx = left + idx * stride + stride / 2;
-					const observed = instance.observedDays[idx] ?? false;
-					const rate = instance.dailyHitRate[idx] ?? null;
-					const cy = rate === null ? null : bottom - (Math.max(0, Math.min(100, rate)) / 100) * plotH;
-					return (
-						<g key={day.day}>
-							{cy !== null ? (
-								<circle className={styles.ratePoint} cx={cx} cy={cy} r={2.6}>
-									<title>{`${instance.id} · ${day.day}: ${fmtPct(rate)}`}</title>
-								</circle>
-							) : !observed ? (
-								<text className={styles.miniGapMarker} textAnchor="middle" x={cx} y={top + plotH * 0.62}>
-									?
-								</text>
-							) : null}
-							<text className={styles.miniAxisLabel} textAnchor="middle" x={cx} y={bottom + 14}>
-								{dayShortLabel(day, true)}
-							</text>
-						</g>
-					);
-				})}
-			</svg>
-		</div>
-	);
-}
-
-export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly }) {
+export function UsageTokenChart({ report }: { readonly report: UsageReport }) {
 	const { t } = useMessages(messages);
 	const titleId = useId();
 	const descId = useId();
 	const [hoveredRoute, setHoveredRoute] = useState<string | null>(null);
 
-	const colors = useMemo(() => assignRouteColors(weekly.series), [weekly.series]);
-	const maxDailyTokens = useMemo(() => Math.max(0, ...weekly.days.map((d) => d.total)), [weekly.days]);
+	const { colors, orderedSeries } = useMemo(() => assignRouteColors(report.series), [report.series]);
+	const maxDailyTokens = useMemo(() => Math.max(0, ...report.days.map((d) => d.total)), [report.days]);
 	const yScale = useMemo(() => niceScale(maxDailyTokens, 4), [maxDailyTokens]);
 	const miniScale = useMemo(() => {
-		const maxInstDay = Math.max(0, ...weekly.instances.flatMap((inst) => inst.dailyTokens));
+		const maxInstDay = Math.max(0, ...report.instances.flatMap((inst) => inst.dailyTokens));
 		return niceScale(maxInstDay, 3);
-	}, [weekly.instances]);
+	}, [report.instances]);
 
 	const width = 480;
 	const height = 200;
@@ -389,33 +376,33 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 	const plotW = width - left - right;
 	const plotH = 142;
 	const bottom = top + plotH;
-	const stride = plotW / weekly.days.length;
-	const barW = Math.round(stride * 0.58);
+	const stride = plotW / report.days.length;
+	const barW = Math.max(3, Math.round(stride * (report.days.length > 10 ? 0.72 : 0.58)));
 
-	const showInstancePanels = weekly.scope === "all" && weekly.instances.length > 0;
+	const showInstancePanels = report.scope === "all" && report.instances.length > 0;
+	const showBarTopTotals = report.days.length <= 10;
 
 	return (
-		<section className={styles.chartCard} data-telemetry-chart="tokens">
+		<section className={styles.chartCard} data-usage-chart="tokens">
 			<header className={styles.chartHeader}>
 				<div className={styles.chartTitleRow}>
-					<h3 className={styles.chartTitle}>{t("tokensChartTitle")}</h3>
+					<h3 className={styles.chartTitle}>{t("tokenChartTitle")}</h3>
 					<span className={styles.chartWindow}>
-						{weekly.startDate} – {weekly.endDate} · UTC
+						{report.startDate} – {report.endDate} · UTC ({report.windowDays}d)
 					</span>
 				</div>
 				<div className={styles.kpiRow}>
 					<span
 						className={styles.kpiPrimary}
-						data-telemetry-total-tokens=""
-						title={`${fmtInt(weekly.totals.total)} tokens`}
+						data-usage-total-tokens=""
+						title={`${fmtInt(report.totals.total)} tokens`}
 					>
-						{fmtCompact(weekly.totals.total)} tokens
+						{fmtCompact(report.totals.total)} tokens
 					</span>
 					<span className={styles.kpiSecondary}>
-						{weekly.instances.length} {weekly.instances.length === 1 ? "instance" : "instances"} ·{" "}
-						{weekly.series.length} {weekly.series.length === 1 ? "route" : "routes"} ·{" "}
-						{fmtCompact(weekly.totals.batches, true)} batches
-						{weekly.totals.cost > 0 ? ` · ${fmtUsd(weekly.totals.cost)}` : ""}
+						{orderedSeries.length} {orderedSeries.length === 1 ? "model" : "models"} ·{" "}
+						{fmtCompact(report.totals.batches, true)} batches
+						{report.totals.cost > 0 ? ` · ${fmtUsd(report.totals.cost)}` : ""}
 					</span>
 				</div>
 			</header>
@@ -427,9 +414,9 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 				role="img"
 				viewBox={`0 0 ${width} ${height}`}
 			>
-				<title id={titleId}>{`${t("tokensChartTitle")} (${weekly.startDate} to ${weekly.endDate} UTC)`}</title>
+				<title id={titleId}>{`${t("tokenChartTitle")} (${report.startDate} to ${report.endDate} UTC)`}</title>
 				<desc id={descId}>
-					{`${fmtInt(weekly.totals.total)} exported tokens across ${weekly.instances.length} instances and ${weekly.series.length} provider/model routes. Days without exported batches are marked unknown with a question mark.`}
+					{`${fmtInt(report.totals.total)} tokens across ${orderedSeries.length} provider/model routes.`}
 				</desc>
 
 				{yScale.ticks.map((tick) => {
@@ -450,7 +437,7 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 					);
 				})}
 
-				{weekly.days.map((day, dayIdx) => {
+				{report.days.map((day, dayIdx) => {
 					const colX = left + dayIdx * stride;
 					const barX = colX + (stride - barW) / 2;
 					const centerX = colX + stride / 2;
@@ -464,7 +451,7 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 
 							{day.observed ? (
 								<>
-									{weekly.series.map((route) => {
+									{orderedSeries.map((route) => {
 										const routeKey = `${route.provider}/${route.model}`;
 										const value = route.dailyTokens[dayIdx] ?? 0;
 										if (value <= 0) return null;
@@ -477,19 +464,20 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 										return (
 											<rect
 												className={styles.barSegment}
-												fill={colors.get(routeKey) ?? extrapolateThemeColor(0)}
+												data-usage-segment={routeKey}
 												height={h}
 												key={routeKey}
 												opacity={dimmed ? 0.25 : 1}
+												style={{ fill: colors.get(routeKey) ?? providerModelColor(0, 0, 1) }}
 												width={barW}
 												x={barX}
 												y={yTop}
 											>
-												<title>{`${day.day} · ${route.provider} / ${route.model}: ${fmtInt(value)} tokens`}</title>
+												<title>{`${day.day} · ${route.provider}/${route.model}: ${fmtInt(value)} tokens`}</title>
 											</rect>
 										);
 									})}
-									{accTokens > 0 ? (
+									{showBarTopTotals && accTokens > 0 ? (
 										<text
 											className={styles.barTopLabel}
 											textAnchor="middle"
@@ -500,40 +488,44 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 										</text>
 									) : null}
 								</>
-							) : (
+							) : report.days.length <= 10 ? (
 								<text className={styles.gapMarker} textAnchor="middle" x={centerX} y={top + plotH * 0.58}>
 									?
 								</text>
-							)}
+							) : null}
 
-							<line className={styles.tickLine} x1={centerX} x2={centerX} y1={bottom} y2={bottom + 4} />
-							<text className={styles.axisLabel} textAnchor="middle" x={centerX} y={bottom + 17}>
-								{dayShortLabel(day)}
-							</text>
+							{shouldShowDayLabel(dayIdx, report.days.length) ? (
+								<>
+									<line className={styles.tickLine} x1={centerX} x2={centerX} y1={bottom} y2={bottom + 4} />
+									<text className={styles.axisLabel} textAnchor="middle" x={centerX} y={bottom + 17}>
+										{dayShortLabel(day)}
+									</text>
+								</>
+							) : null}
 						</g>
 					);
 				})}
 			</svg>
 
-			{weekly.series.length === 0 ? (
-				<p className={styles.emptyNote} data-telemetry-empty="">
-					{t("noBatchesYet")}
+			{orderedSeries.length === 0 ? (
+				<p className={styles.emptyNote} data-usage-empty="">
+					{t("emptyWindow")}
 				</p>
 			) : (
 				<>
 					<div className={styles.swatchGrid}>
-						{weekly.series.slice(0, 12).map((route) => {
+						{orderedSeries.slice(0, 14).map((route) => {
 							const routeKey = `${route.provider}/${route.model}`;
 							return (
 								<button
 									className={styles.swatchBtn}
-									data-telemetry-swatch={routeKey}
+									data-usage-swatch={routeKey}
 									key={routeKey}
 									onBlur={() => setHoveredRoute(null)}
 									onFocus={() => setHoveredRoute(routeKey)}
 									onMouseEnter={() => setHoveredRoute(routeKey)}
 									onMouseLeave={() => setHoveredRoute(null)}
-									title={`${route.provider} / ${route.model}: ${fmtInt(route.total)} tokens`}
+									title={`${route.provider}/${route.model}: ${fmtInt(route.total)} tokens`}
 									type="button"
 								>
 									<span
@@ -541,9 +533,7 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 										className={styles.swatch}
 										style={{ backgroundColor: colors.get(routeKey) }}
 									/>
-									<span className={styles.swatchText}>
-										{route.provider}/{route.model}
-									</span>
+									<span className={styles.swatchText}>{routeKey}</span>
 									<strong className={styles.legendValue}>{fmtCompact(route.total, true)}</strong>
 								</button>
 							);
@@ -553,16 +543,16 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 					{showInstancePanels ? (
 						<div className={styles.subSection}>
 							<div className={styles.subSectionHeader}>
-								<span className={styles.subSectionTitle}>{t("perInstanceTokensHeading")}</span>
+								<span className={styles.subSectionTitle}>{t("instancesSubtitle")}</span>
 								<span className={styles.subSectionMeta}>
 									Shared scale: 0–{fmtCompact(miniScale.max, true)}/day
 								</span>
 							</div>
-							<div className={styles.miniGrid} data-telemetry-instance-grid="tokens">
-								{weekly.instances.map((inst) => (
+							<div className={styles.miniGrid} data-usage-instance-grid="tokens">
+								{report.instances.map((inst) => (
 									<InstanceMiniTokenPanel
 										colors={colors}
-										days={weekly.days}
+										days={report.days}
 										hoveredRoute={hoveredRoute}
 										instance={inst}
 										key={inst.id}
@@ -573,38 +563,40 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 						</div>
 					) : null}
 
-					<details className={styles.detailsFold} open={weekly.series.length <= 8}>
+					<details className={styles.detailsFold} open={orderedSeries.length <= 10}>
 						<summary className={styles.detailsSummary}>
-							{t("routeBreakdownSummary")} ({weekly.series.length})
+							{t("colModel")} ({orderedSeries.length})
 						</summary>
 						<div className={styles.tableWrap}>
-							<table className={styles.dataTable} data-telemetry-tokens-table="">
+							<table className={styles.dataTable} data-usage-tokens-table="">
 								<thead>
 									<tr>
-										<th scope="col">Provider / Model</th>
+										<th scope="col">{t("colModel")}</th>
 										<th className={styles.numCol} scope="col">
-											Input
+											{t("colInput")}
 										</th>
 										<th className={styles.numCol} scope="col">
-											Output
+											{t("colCacheRead")}
 										</th>
 										<th className={styles.numCol} scope="col">
-											Cached
+											{t("colOutput")}
 										</th>
 										<th className={styles.numCol} scope="col">
-											Total
+											{t("colTotal")}
 										</th>
 										<th className={styles.numCol} scope="col">
-											Share
+											{t("colHitRate")}
+										</th>
+										<th className={styles.numCol} scope="col">
+											{t("colCost")}
 										</th>
 									</tr>
 								</thead>
 								<tbody>
-									{weekly.series.map((route) => {
+									{orderedSeries.map((route) => {
 										const routeKey = `${route.provider}/${route.model}`;
-										const share = weekly.totals.total > 0 ? (100 * route.total) / weekly.totals.total : 0;
 										return (
-											<tr className={styles.tableRow} data-telemetry-route={routeKey} key={routeKey}>
+											<tr className={styles.tableRow} data-usage-route={routeKey} key={routeKey}>
 												<td className={styles.routeCell}>
 													<button
 														className={styles.routeBtn}
@@ -627,16 +619,17 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 												<td className={styles.numCol} title={fmtInt(route.input)}>
 													{fmtCompact(route.input, true)}
 												</td>
-												<td className={styles.numCol} title={fmtInt(route.output)}>
-													{fmtCompact(route.output, true)}
-												</td>
 												<td className={styles.numCol} title={fmtInt(route.cacheRead)}>
 													{fmtCompact(route.cacheRead, true)}
+												</td>
+												<td className={styles.numCol} title={fmtInt(route.output)}>
+													{fmtCompact(route.output, true)}
 												</td>
 												<td className={`${styles.numCol} ${styles.numStrong}`} title={fmtInt(route.total)}>
 													{fmtCompact(route.total, true)}
 												</td>
-												<td className={styles.numCol}>{share.toFixed(1)}%</td>
+												<td className={styles.numCol}>{fmtPct(route.hitRatePercent)}</td>
+												<td className={styles.numCol}>{fmtUsd(route.cost)}</td>
 											</tr>
 										);
 									})}
@@ -650,12 +643,12 @@ export function WeeklyTokenChart({ weekly }: { readonly weekly: TelemetryWeekly 
 	);
 }
 
-export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekly }) {
+export function UsageCachingChart({ report }: { readonly report: UsageReport }) {
 	const { t } = useMessages(messages);
 	const titleId = useId();
 	const descId = useId();
 
-	const maxPrompt = useMemo(() => Math.max(0, ...weekly.days.map((d) => d.promptTokens)), [weekly.days]);
+	const maxPrompt = useMemo(() => Math.max(0, ...report.days.map((d) => d.promptTokens)), [report.days]);
 	const yScale = useMemo(() => niceScale(maxPrompt, 3), [maxPrompt]);
 
 	const width = 480;
@@ -669,12 +662,12 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 	const rateTop = 168;
 	const ratePlotH = 56;
 	const rateBottom = rateTop + ratePlotH;
-	const stride = plotW / weekly.days.length;
-	const barW = Math.round(stride * 0.58);
+	const stride = plotW / report.days.length;
+	const barW = Math.max(3, Math.round(stride * (report.days.length > 10 ? 0.72 : 0.58)));
 
 	let ratePath = "";
 	let prevConnected = -2;
-	weekly.days.forEach((day, idx) => {
+	report.days.forEach((day, idx) => {
 		if (!day.observed || day.hitRatePercent === null) return;
 		const cx = left + idx * stride + stride / 2;
 		const cy = rateBottom - (Math.max(0, Math.min(100, day.hitRatePercent)) / 100) * ratePlotH;
@@ -682,31 +675,32 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 		prevConnected = idx;
 	});
 
-	const hasIncompleteCacheReporting =
-		weekly.totals.batches > 0 && weekly.totals.cacheReportedBatches < weekly.totals.batches;
-	const showInstancePanels = weekly.scope === "all" && weekly.instances.length > 0;
-
 	const promptCategories = [
-		{ key: "cacheRead", label: "Cache reads", color: CACHE_COLORS.cacheRead, value: weekly.totals.cacheRead },
-		{ key: "cacheWrite", label: "Cache writes", color: CACHE_COLORS.cacheWrite, value: weekly.totals.cacheWrite },
-		{ key: "input", label: "Uncached input", color: CACHE_COLORS.uncachedInput, value: weekly.totals.input },
+		{ key: "cacheRead", label: t("cacheReadLabel"), color: CACHE_COLORS.cacheRead, value: report.totals.cacheRead },
+		{
+			key: "cacheWrite",
+			label: t("cacheWriteLabel"),
+			color: CACHE_COLORS.cacheWrite,
+			value: report.totals.cacheWrite,
+		},
+		{ key: "input", label: t("uncachedInputLabel"), color: CACHE_COLORS.uncachedInput, value: report.totals.input },
 	] as const;
 
 	return (
-		<section className={styles.chartCard} data-telemetry-chart="caching">
+		<section className={styles.chartCard} data-usage-chart="caching">
 			<header className={styles.chartHeader}>
 				<div className={styles.chartTitleRow}>
-					<h3 className={styles.chartTitle}>{t("cachingChartTitle")}</h3>
+					<h3 className={styles.chartTitle}>{t("cacheChartTitle")}</h3>
 					<span className={styles.chartWindow}>
-						{weekly.startDate} – {weekly.endDate} · UTC
+						{report.startDate} – {report.endDate} · UTC ({report.windowDays}d)
 					</span>
 				</div>
 				<div className={styles.kpiRow}>
-					<span className={styles.kpiPrimary} data-telemetry-hit-rate="">
-						{fmtPct(weekly.totals.hitRatePercent)} hit rate
+					<span className={styles.kpiPrimary} data-usage-hit-rate="">
+						{fmtPct(report.totals.hitRatePercent)} hit rate
 					</span>
 					<span className={styles.kpiSecondary}>
-						{fmtCompact(weekly.totals.cacheRead)} cached / {fmtCompact(weekly.totals.promptTokens)} prompt
+						{fmtCompact(report.totals.cacheRead)} cached / {fmtCompact(report.totals.promptTokens)} prompt
 					</span>
 				</div>
 			</header>
@@ -718,10 +712,8 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 				role="img"
 				viewBox={`0 0 ${width} ${height}`}
 			>
-				<title id={titleId}>{`${t("cachingChartTitle")} (${weekly.startDate} to ${weekly.endDate} UTC)`}</title>
-				<desc id={descId}>
-					{`${fmtPct(weekly.totals.hitRatePercent)} weekly prompt-cache hit rate (${fmtInt(weekly.totals.cacheRead)} cache reads out of ${fmtInt(weekly.totals.promptTokens)} prompt tokens). Unobserved days are marked unknown.`}
-				</desc>
+				<title id={titleId}>{`${t("cacheChartTitle")} (${report.startDate} to ${report.endDate} UTC)`}</title>
+				<desc id={descId}>{`${fmtPct(report.totals.hitRatePercent)} prompt-cache hit rate.`}</desc>
 
 				{yScale.ticks.map((tick) => {
 					const y = barBottom - (tick / yScale.max) * barPlotH;
@@ -741,14 +733,19 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 					);
 				})}
 
-				{weekly.days.map((day, idx) => {
+				{report.days.map((day, idx) => {
 					const colX = left + idx * stride;
 					const barX = colX + (stride - barW) / 2;
 					const centerX = colX + stride / 2;
 					const segments = [
-						{ key: "cacheRead", label: "Cache reads", color: CACHE_COLORS.cacheRead, val: day.cacheRead },
-						{ key: "cacheWrite", label: "Cache writes", color: CACHE_COLORS.cacheWrite, val: day.cacheWrite },
-						{ key: "input", label: "Uncached input", color: CACHE_COLORS.uncachedInput, val: day.input },
+						{ key: "cacheRead", label: t("cacheReadLabel"), color: CACHE_COLORS.cacheRead, val: day.cacheRead },
+						{
+							key: "cacheWrite",
+							label: t("cacheWriteLabel"),
+							color: CACHE_COLORS.cacheWrite,
+							val: day.cacheWrite,
+						},
+						{ key: "input", label: t("uncachedInputLabel"), color: CACHE_COLORS.uncachedInput, val: day.input },
 					];
 					let acc = 0;
 
@@ -778,9 +775,9 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 										return (
 											<rect
 												className={styles.barSegment}
-												fill={seg.color}
 												height={Math.max(1, yBot - yTop)}
 												key={seg.key}
+												style={{ fill: seg.color }}
 												width={barW}
 												x={barX}
 												y={yTop}
@@ -789,7 +786,7 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 											</rect>
 										);
 									})}
-									{day.hitRatePercent !== null ? (
+									{report.days.length <= 10 && day.hitRatePercent !== null ? (
 										<text
 											className={styles.barTopLabel}
 											textAnchor="middle"
@@ -800,17 +797,17 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 										</text>
 									) : null}
 								</>
-							) : (
+							) : report.days.length <= 10 ? (
 								<text className={styles.gapMarker} textAnchor="middle" x={centerX} y={barTop + barPlotH * 0.58}>
 									?
 								</text>
-							)}
+							) : null}
 						</g>
 					);
 				})}
 
 				<text className={styles.stripTitle} x={left} y={rateTop - 10}>
-					Daily hit rate (0–100% · gaps = no exported batches)
+					Daily hit rate (0–100%)
 				</text>
 
 				{[0, 50, 100].map((pct) => {
@@ -833,7 +830,7 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 
 				{ratePath ? <path className={styles.rateLine} d={ratePath.trim()} /> : null}
 
-				{weekly.days.map((day, idx) => {
+				{report.days.map((day, idx) => {
 					const centerX = left + idx * stride + stride / 2;
 					const rateY =
 						day.observed && day.hitRatePercent !== null
@@ -842,16 +839,31 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 					return (
 						<g key={`x-${day.day}`}>
 							{rateY !== null ? (
-								<circle className={styles.ratePoint} cx={centerX} cy={rateY} r={3.2}>
+								<circle
+									className={styles.ratePoint}
+									cx={centerX}
+									cy={rateY}
+									r={report.days.length > 10 ? 2.4 : 3.2}
+								>
 									<title>
 										{`${day.day}: ${fmtPct(day.hitRatePercent)} (${fmtInt(day.cacheRead)} / ${fmtInt(day.promptTokens)} prompt tokens)`}
 									</title>
 								</circle>
 							) : null}
-							<line className={styles.tickLine} x1={centerX} x2={centerX} y1={rateBottom} y2={rateBottom + 4} />
-							<text className={styles.axisLabel} textAnchor="middle" x={centerX} y={rateBottom + 17}>
-								{dayShortLabel(day)}
-							</text>
+							{shouldShowDayLabel(idx, report.days.length) ? (
+								<>
+									<line
+										className={styles.tickLine}
+										x1={centerX}
+										x2={centerX}
+										y1={rateBottom}
+										y2={rateBottom + 4}
+									/>
+									<text className={styles.axisLabel} textAnchor="middle" x={centerX} y={rateBottom + 17}>
+										{dayShortLabel(day)}
+									</text>
+								</>
+							) : null}
 						</g>
 					);
 				})}
@@ -868,72 +880,68 @@ export function WeeklyCachingChart({ weekly }: { readonly weekly: TelemetryWeekl
 					</span>
 				))}
 			</div>
+		</section>
+	);
+}
 
-			{hasIncompleteCacheReporting ? <p className={styles.warnNote}>{t("underreportedCacheWarning")}</p> : null}
+export function CacheRebillDiagnosticsCard({ rebills }: { readonly rebills: readonly CacheRebillEvent[] }) {
+	const { t } = useMessages(messages);
 
-			{showInstancePanels ? (
-				<div className={styles.subSection}>
-					<div className={styles.subSectionHeader}>
-						<span className={styles.subSectionTitle}>{t("perInstanceCachingHeading")}</span>
-						<span className={styles.subSectionMeta}>Shared 0–100% scale</span>
-					</div>
-					<div className={styles.miniGrid} data-telemetry-instance-grid="caching">
-						{weekly.instances.map((inst) => (
-							<InstanceMiniCachePanel days={weekly.days} instance={inst} key={inst.id} />
-						))}
-					</div>
+	return (
+		<section className={styles.chartCard} data-usage-chart="rebills">
+			<header className={styles.chartHeader}>
+				<div className={styles.chartTitleRow}>
+					<h3 className={styles.chartTitle}>{t("rebillTitle")}</h3>
+					<span className={styles.chartWindow}>
+						{rebills.length} {rebills.length === 1 ? "event" : "events"}
+					</span>
 				</div>
-			) : null}
+			</header>
 
-			<details className={styles.detailsFold}>
-				<summary className={styles.detailsSummary}>{t("dailyBreakdownSummary")}</summary>
+			{rebills.length === 0 ? (
+				<p className={styles.emptyNote} data-usage-rebills-empty="">
+					{t("rebillNone")}
+				</p>
+			) : (
 				<div className={styles.tableWrap}>
-					<table className={styles.dataTable} data-telemetry-caching-table="">
+					<table className={styles.dataTable} data-usage-rebills-table="">
 						<thead>
 							<tr>
-								<th scope="col">UTC day</th>
+								<th scope="col">{t("rebillColWhen")}</th>
+								<th scope="col">{t("rebillColModel")}</th>
 								<th className={styles.numCol} scope="col">
-									Prompt
+									{t("rebillColPrevPrompt")}
 								</th>
 								<th className={styles.numCol} scope="col">
-									Cache read
+									{t("rebillColRebilled")}
 								</th>
 								<th className={styles.numCol} scope="col">
-									Cache write
-								</th>
-								<th className={styles.numCol} scope="col">
-									Uncached
-								</th>
-								<th className={styles.numCol} scope="col">
-									Hit %
+									{t("rebillColExtraCost")}
 								</th>
 							</tr>
 						</thead>
 						<tbody>
-							{weekly.days.map((day) => (
-								<tr className={styles.tableRow} key={day.day}>
-									<td>{dayShortLabel(day)}</td>
-									<td className={styles.numCol} title={day.observed ? fmtInt(day.promptTokens) : "No batches"}>
-										{day.observed ? fmtCompact(day.promptTokens, true) : "—"}
+							{rebills.slice(0, 15).map((ev) => (
+								<tr className={styles.tableRow} data-usage-rebill-row={ev.id} key={ev.id}>
+									<td>{shortDateTimeFmt.format(new Date(ev.timestamp))}</td>
+									<td>
+										<span className={styles.providerName}>{ev.provider}</span>
+										<span className={styles.routeSlash}>/</span>
+										<span className={styles.modelName}>{ev.model}</span>
 									</td>
-									<td className={styles.numCol} title={day.observed ? fmtInt(day.cacheRead) : "No batches"}>
-										{day.observed ? fmtCompact(day.cacheRead, true) : "—"}
+									<td className={styles.numCol}>{fmtCompact(ev.prevPromptTokens, true)}</td>
+									<td className={`${styles.numCol} ${styles.rebillWarn}`}>
+										{fmtCompact(ev.reBilledTokens, true)}
 									</td>
-									<td className={styles.numCol} title={day.observed ? fmtInt(day.cacheWrite) : "No batches"}>
-										{day.observed ? fmtCompact(day.cacheWrite, true) : "—"}
-									</td>
-									<td className={styles.numCol} title={day.observed ? fmtInt(day.input) : "No batches"}>
-										{day.observed ? fmtCompact(day.input, true) : "—"}
-									</td>
-									<td className={`${styles.numCol} ${styles.numStrong}`}>
-										{day.observed ? fmtPct(day.hitRatePercent) : "—"}
+									<td className={styles.numCol}>
+										{ev.estimatedExtraCost > 0 ? fmtUsd(ev.estimatedExtraCost) : "—"}
 									</td>
 								</tr>
 							))}
 						</tbody>
 					</table>
 				</div>
-			</details>
+			)}
 		</section>
 	);
 }

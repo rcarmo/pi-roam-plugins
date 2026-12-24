@@ -28,17 +28,19 @@ import {
 	parseVictoriaMetricsExport,
 	queryWeeklyFromBackend,
 } from "../query.ts";
-import { providerSlugFromKind, sendCarbon, TokenTelemetryService } from "../service.ts";
+import { sendCarbon, TokenTelemetryService } from "../service.ts";
 import {
 	MAX_DEDUP_AGE_MS,
 	MAX_PROVIDER_CACHE_ROWS,
 	MAX_SOURCE_ROWS,
 	MAX_TELEMETRY_SPOOL_AGE_MS,
 	MAX_TELEMETRY_SPOOL_BYTES,
+	RETENTION_DAYS,
 	TokenTelemetryStore,
 } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const USAGE_ROOT = fileURLToPath(new URL("../../usage/", import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -146,11 +148,11 @@ const SAMPLE_USAGE: TokenUsage = {
 
 it("validates configuration boundaries (including queryPort default 8086) and normalises Graphite path segments", () => {
 	assert.equal(DEFAULT_QUERY_PORT, 8086);
+	assert.equal(RETENTION_DAYS, 30);
+	assert.equal(MAX_TELEMETRY_SPOOL_AGE_MS, 30 * DAY_MS);
+	assert.equal(MAX_DEDUP_AGE_MS, 30 * DAY_MS);
 	assert.equal(graphiteSegment(" GPT-5.4 / mini "), "gpt-5_4_mini");
 	assert.equal(graphiteRoot(" Homelab.PiRoam "), "homelab.piroam");
-	assert.equal(providerSlugFromKind("pi.providers.github-copilot"), "github-copilot");
-	assert.equal(providerSlugFromKind("pi.radius.models"), "radius");
-	assert.equal(providerSlugFromKind("pi.providers.compatible", "Llama.cpp LAN"), "llama_cpp_lan");
 
 	const parsed = parseTelemetryConfig(VALID_CONFIG);
 	assert.equal(parsed.prefix, "piroam");
@@ -416,30 +418,16 @@ it("runs SQLite in WAL mode, enforces 7-day retention + LRU caps, upgrades confi
 	assert.equal(allRes.totals.total, 200);
 	assert.equal(allRes.instances.length, 2);
 
-	const epoch = await service.epoch();
-	await service.ingestWorkerReport(
-		"session-1",
+	const thirtyDayRes = await service.queryWeekly("instance", 30);
+	assert.equal(thirtyDayRes.days.length, 30);
+
+	await service.recordUsageDeltas([
 		{
-			epoch,
-			baseline: [
-				{
-					id: "1:models:p/gpt-5.4",
-					providerRef: "p",
-					model: "gpt-5.4",
-					usage: { input: 100, output: 50, total: 150 },
-				},
-			],
-			current: [
-				{
-					id: "1:models:p/gpt-5.4",
-					providerRef: "p",
-					model: "gpt-5.4",
-					usage: { input: 140, output: 70, total: 210 },
-				},
-			],
+			provider: "github-copilot",
+			model: "gpt-5.4",
+			delta: { input: 40, output: 20, total: 60 },
 		},
-		async () => "github-copilot",
-	);
+	]);
 
 	// Changing `queryPort` is permitted while exports are queued, whereas changing `prefix` is refused.
 	await service.configure({
@@ -468,53 +456,24 @@ it("runs SQLite in WAL mode, enforces 7-day retention + LRU caps, upgrades confi
 	await waitForCondition(() => carbon.payloads.length === 1);
 	assert.ok(carbon.payloads[0]!.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 60 "));
 
-	// Advance past 7-day deduplication TTL and verify waking session re-baselines without backfill.
-	clock += MAX_DEDUP_AGE_MS + 60_000;
-	await service.flush(false);
-	await service.ingestWorkerReport(
-		"session-1",
-		{
-			epoch,
-			baseline: [
-				{
-					id: "1:models:p/gpt-5.4",
-					providerRef: "p",
-					model: "gpt-5.4",
-					usage: { input: 140, output: 70, total: 210 },
-				},
-			],
-			current: [
-				{
-					id: "1:models:p/gpt-5.4",
-					providerRef: "p",
-					model: "gpt-5.4",
-					usage: { input: 150, output: 75, total: 225 },
-				},
-			],
-		},
-		async () => "github-copilot",
-	);
-	clock += 15 * 60_000;
-	assert.equal(await service.flush(false), 1);
-	await waitForCondition(() => carbon.payloads.length === 2);
-	assert.ok(carbon.payloads[1]!.includes("piroam.msr1.usage.github-copilot.gpt-5_4.tokens.total 15 "));
-
 	await sendCarbon("127.0.0.1", carbon.port, "");
 });
 
-it("loads via testPlugin and exports real session worker turns end-to-end without backfilling prior turns", async () => {
+it("loads alongside rcarmo.usage and exports real session worker turns end-to-end without backfilling prior turns", async () => {
 	const isolated = await tempDir("telemetry-isolated-");
-	await cp(ROOT, join(isolated, "telemetry"), { recursive: true });
-	const pluginDir = join(isolated, "telemetry");
+	const telemetryDir = join(isolated, "telemetry");
+	const usageDir = join(isolated, "usage");
+	await cp(ROOT, telemetryDir, { recursive: true });
+	await cp(USAGE_ROOT, usageDir, { recursive: true });
 
-	const checkServer = await testPlugin(pluginDir, { kind: "server" }, context);
+	const checkServer = await testPlugin(telemetryDir, { kind: "server" }, context);
 	await checkServer.close(context);
 
 	const carbon = await startCarbonReceiver();
 	const vm = await startMockVictoriaMetrics("", "");
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER] }, context);
+	const server = await testServer({ plugins: [usageDir, telemetryDir, TEST_MODEL_PROVIDER] }, context);
 	cleanups.push(() => server.close(context));
-	const harness = await testHarness(server, { plugins: [pluginDir] }, context);
+	const harness = await testHarness(server, { plugins: [usageDir] }, context);
 	cleanups.push(() => harness.close(context));
 
 	harness.respond([fauxAssistantMessage("Pre-enablement reply")]);

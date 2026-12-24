@@ -177,13 +177,15 @@ export function aggregateWeeklyTuples(
 	tuples: readonly RawTuple[],
 	options: {
 		readonly now: number;
+		readonly windowDays?: number;
 		readonly scope: TelemetryQueryScope;
 		readonly backend: TelemetryBackend;
 		readonly queryEndpoint: string;
 		readonly targetLabel: string;
 	},
 ): TelemetryWeekly {
-	const base = emptyWeeklyReport(options);
+	const windowDays = options.windowDays ?? WEEKLY_WINDOW_DAYS;
+	const base = emptyWeeklyReport({ ...options, windowDays });
 	const dayKeys = base.days.map((d) => d.day);
 	const dayIndex = new Map(dayKeys.map((d, idx) => [d, idx]));
 	const days: WeeklyDayBucket[] = base.days.map((d) => ({ ...d }));
@@ -294,7 +296,7 @@ export function aggregateWeeklyTuples(
 				total: 0,
 				promptTokens: 0,
 				cost: 0,
-				dailyTokens: Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0),
+				dailyTokens: Array.from({ length: windowDays }, () => 0),
 			};
 			byRoute.set(routeKey, route);
 		}
@@ -324,10 +326,10 @@ export function aggregateWeeklyTuples(
 				total: 0,
 				promptTokens: 0,
 				cost: 0,
-				observedDays: Array.from({ length: WEEKLY_WINDOW_DAYS }, () => false),
-				dailyTokens: Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0),
-				dailyCacheRead: Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0),
-				dailyPrompt: Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0),
+				observedDays: Array.from({ length: windowDays }, () => false),
+				dailyTokens: Array.from({ length: windowDays }, () => 0),
+				dailyCacheRead: Array.from({ length: windowDays }, () => 0),
+				dailyPrompt: Array.from({ length: windowDays }, () => 0),
 				routes: new Map(),
 			};
 			byInstance.set(instId, inst);
@@ -346,7 +348,7 @@ export function aggregateWeeklyTuples(
 		inst.dailyPrompt[dIdx] = (inst.dailyPrompt[dIdx] ?? 0) + promptTokens;
 		let instRouteDaily = inst.routes.get(routeKey);
 		if (!instRouteDaily) {
-			instRouteDaily = Array.from({ length: WEEKLY_WINDOW_DAYS }, () => 0);
+			instRouteDaily = Array.from({ length: windowDays }, () => 0);
 			inst.routes.set(routeKey, instRouteDaily);
 		}
 		instRouteDaily[dIdx] = (instRouteDaily[dIdx] ?? 0) + total;
@@ -511,12 +513,13 @@ export async function probeQueryBackend(
 	);
 }
 
-/** Queries 7 UTC days of raw token & prompt-cache observations from VictoriaMetrics or Graphite Web. */
+/** Queries `windowDays` UTC days of raw token & prompt-cache observations from VictoriaMetrics or Graphite Web. */
 export async function queryWeeklyFromBackend(
 	config: Pick<TelemetryConfig, "host" | "queryPort" | "prefix" | "instance">,
 	scope: TelemetryQueryScope,
 	now = Date.now(),
 	fetchImpl: FetchLike = fetch,
+	windowDays = WEEKLY_WINDOW_DAYS,
 ): Promise<TelemetryWeekly> {
 	const prefix = graphiteRoot(config.prefix);
 	const instance = graphiteSegment(config.instance);
@@ -525,6 +528,7 @@ export async function queryWeeklyFromBackend(
 	if (!config.host.trim()) {
 		return emptyWeeklyReport({
 			now,
+			windowDays,
 			scope,
 			backend: "unconfigured",
 			queryEndpoint: null,
@@ -533,7 +537,7 @@ export async function queryWeeklyFromBackend(
 	}
 
 	const origin = buildQueryOrigin(config.host, config.queryPort);
-	const days = utcWeekDays(now);
+	const days = utcWeekDays(now, windowDays);
 	const startSec = Math.floor(Date.parse(`${days[0]!}T00:00:00Z`) / 1000);
 	const endSec = Math.max(startSec + 60, Math.floor(now / 1000) + 1);
 
@@ -564,6 +568,7 @@ export async function queryWeeklyFromBackend(
 		const tuples = parseVictoriaMetricsExport(text, startSec * 1000, endSec * 1000);
 		return aggregateWeeklyTuples(tuples, {
 			now,
+			windowDays,
 			scope,
 			backend: "victoriametrics",
 			queryEndpoint: origin,
@@ -575,6 +580,7 @@ export async function queryWeeklyFromBackend(
 		const tuples = await queryGraphiteFallback(origin, prefix, instance, scope, startSec, endSec, fetchImpl);
 		return aggregateWeeklyTuples(tuples, {
 			now,
+			windowDays,
 			scope,
 			backend: "graphite",
 			queryEndpoint: origin,

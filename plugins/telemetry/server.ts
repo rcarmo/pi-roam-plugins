@@ -1,32 +1,26 @@
-// Server facet for `rcarmo.telemetry`: serves the owner-only `TelemetryAdmin` configuration, VictoriaMetrics/Graphite
-// weekly query, and status contract, plus the worker-only `SessionTelemetryFeed` collector.
+// Server facet for `rcarmo.telemetry`: serves the owner-only `TelemetryAdmin` configuration/status
+// contract and contributes the Graphite / VictoriaMetrics remote exporter into `rcarmo.usage.exporters`.
 
-import {
-	allow,
-	BACKGROUND_CONTEXT,
-	constant,
-	contribute,
-	defineFacet,
-	deny,
-	type Host,
-	type PiRoamPrincipal,
-	type ThingId,
-} from "@earendil-works/pi-roam/v1";
-import { admitOwner, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
-import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { contribute, defineFacet, plugin, type TableItem } from "@earendil-works/pi-roam/v1";
+import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import type { UsageExporter } from "../usage/contract.server.ts";
 import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
 	DEFAULT_METRIC_PREFIX,
 	DEFAULT_QUERY_PORT,
-	graphiteSegment,
 	TelemetryAdmin,
-	TelemetryPanePreference,
 	type TelemetryStatus,
+	WEEKLY_WINDOW_DAYS,
 } from "./contract.ts";
-import { SessionTelemetryFeed, type WorkerCounter } from "./own.ts";
 import { telemetryPlugin } from "./plugin.ts";
-import { providerSlugFromKind, TokenTelemetryService } from "./service.ts";
+import { TokenTelemetryService } from "./service.ts";
+
+// Bound by Chord registry name `"rcarmo.usage.exporters"` (v1) for loose coupling with `rcarmo.usage`.
+const UsageExporters = plugin("rcarmo.usage").registry<
+	readonly UsageExporter[],
+	ReadonlyMap<string, TableItem<UsageExporter>>
+>("exporters", { version: 1 });
 
 const INITIAL_STATUS: TelemetryStatus = {
 	config: {
@@ -47,65 +41,90 @@ const INITIAL_STATUS: TelemetryStatus = {
 	droppedBatches: 0,
 };
 
-async function resolveProviderForCounter(serverHost: Host<PiRoamPrincipal>, counter: WorkerCounter): Promise<string> {
-	if (counter.providerRef === "unattributed") return "unattributed";
-	const fromWorker = providerSlugFromKind(counter.providerKind, counter.providerName);
-	if (fromWorker) return fromWorker;
-
-	const resolved = await serverHost
-		.root(async (rootCtx) => {
-			try {
-				const things = await rootCtx.get(Things, {});
-				const thing = counter.providerRef as ThingId;
-				const kind = await things.kindOf({ thing }, rootCtx);
-				if (!kind) return undefined;
-				const name =
-					kind === "pi.providers.compatible" || kind.endsWith(".faux")
-						? ((await things.nameOf({ thing }, rootCtx)) ?? undefined)
-						: undefined;
-				return providerSlugFromKind(kind, name ?? counter.providerName);
-			} catch {
-				return undefined;
-			}
-		}, BACKGROUND_CONTEXT)
-		.catch(() => undefined);
-
-	return resolved ?? graphiteSegment(counter.providerRef);
-}
-
-export default defineFacet((host, self) => {
-	self.contribute(Preferences, [TelemetryPanePreference]);
-
+export default defineFacet((host) => {
 	let activeService: TokenTelemetryService | undefined;
 	const statusCell = {
 		current: INITIAL_STATUS,
-		enabled: false,
-		epoch: 0,
 		listeners: new Set<() => void>(),
 	};
 
 	const refreshWatchables = async () => {
 		if (!activeService) return;
-		const [status, epoch] = await Promise.all([activeService.status(), activeService.epoch()]);
+		const status = await activeService.status();
 		statusCell.current = status;
-		statusCell.enabled = status.config.enabled;
-		statusCell.epoch = epoch;
 		for (const notify of statusCell.listeners) notify();
 	};
 
 	contribute(host, telemetryPlugin.id("service"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		self.open(
-			async () => {
+
+		const ensureService = (): TokenTelemetryService => {
+			if (!activeService) {
 				const { dataDir, machine } = runtime.value;
-				const service = new TokenTelemetryService({
+				activeService = new TokenTelemetryService({
 					dataDir,
 					defaultInstance: machine.hostname,
 					onChange: () => {
 						void refreshWatchables().catch(() => {});
 					},
 				});
-				activeService = service;
+			}
+			return activeService;
+		};
+
+		const exporter: UsageExporter = {
+			id: "rcarmo.telemetry",
+			status: async () => {
+				const st = await ensureService().status();
+				const hostStr = st.config.host.trim();
+				return {
+					configured: Boolean(hostStr),
+					label: hostStr ? `${hostStr}:${st.config.queryPort}` : "Host not configured",
+				};
+			},
+			subscribe: (listener) => {
+				statusCell.listeners.add(listener);
+				return () => {
+					statusCell.listeners.delete(listener);
+				};
+			},
+			recordDeltas: async (records) => {
+				await ensureService().recordUsageDeltas(records);
+			},
+			queryRemote: async ({ scope, windowDays }) => {
+				const svc = ensureService();
+				const cfg = await svc.config();
+				if (!cfg.host.trim()) return null;
+				const weekly = await svc.queryWeekly(scope, windowDays);
+				if (weekly.backend === "unconfigured") return null;
+				const backendTitle = weekly.backend === "victoriametrics" ? "VictoriaMetrics" : "Graphite";
+				return {
+					scope,
+					windowDays,
+					source: weekly.backend,
+					remoteAvailable: true,
+					remoteConfigured: true,
+					remoteLabel: `${backendTitle} · ${cfg.host}:${cfg.queryPort}`,
+					targetLabel: weekly.targetLabel,
+					startDate: weekly.startDate,
+					endDate: weekly.endDate,
+					generatedAt: weekly.generatedAt,
+					observedFirst: weekly.observedFirst,
+					observedLast: weekly.observedLast,
+					days: weekly.days,
+					series: weekly.series,
+					instances: weekly.instances,
+					totals: weekly.totals,
+					cacheRebills: [],
+				};
+			},
+		};
+
+		self.contribute(UsageExporters, [exporter]);
+
+		self.open(
+			async () => {
+				const service = ensureService();
 				await service.start();
 				await refreshWatchables();
 				return service;
@@ -123,6 +142,7 @@ export default defineFacet((host, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const statusWatchable = self.writable(statusCell.current);
 			const onUpdate = () => statusWatchable.set(statusCell.current);
+
 			self.onLive(async (ctx) => {
 				statusCell.listeners.add(onUpdate);
 				statusWatchable.set(statusCell.current);
@@ -176,57 +196,10 @@ export default defineFacet((host, self) => {
 					await refreshWatchables();
 					return status;
 				},
-				queryWeekly: async ({ scope }) => requireService().queryWeekly(scope),
+				queryWeekly: async ({ scope, windowDays }) =>
+					requireService().queryWeekly(scope, windowDays ?? WEEKLY_WINDOW_DAYS),
 			};
 		},
 		{ admit: admitOwner },
-	);
-
-	host.serve(
-		SessionTelemetryFeed,
-		(_params, _principal, { session }, self) => {
-			const runtime = self.registry(ServerRuntime);
-			const enabledWatchable = self.writable(statusCell.enabled);
-			const epochWatchable = self.writable(statusCell.epoch);
-			const onUpdate = () => {
-				enabledWatchable.set(statusCell.enabled);
-				epochWatchable.set(statusCell.epoch);
-			};
-			self.onLive(async (ctx) => {
-				statusCell.listeners.add(onUpdate);
-				onUpdate();
-				try {
-					await new Promise<void>((resolve) => {
-						if (ctx.abortSignal?.aborted) {
-							resolve();
-							return;
-						}
-						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
-					});
-				} finally {
-					statusCell.listeners.delete(onUpdate);
-				}
-			});
-
-			return {
-				enabled: self.derive([enabledWatchable], ([value]) => value),
-				epoch: self.derive([epochWatchable], ([value]) => value),
-				report: async (args) => {
-					if (!activeService) return null;
-					await activeService.ingestWorkerReport(session, args, (counter) =>
-						resolveProviderForCounter(runtime.value.host, counter),
-					);
-					return null;
-				},
-			};
-		},
-		{
-			admit: (_params, principal) =>
-				constant(
-					principal.kind === "worker"
-						? allow({ session: principal.session })
-						: deny("telemetry: session workers only"),
-				),
-		},
 	);
 });
