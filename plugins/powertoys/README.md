@@ -1,6 +1,6 @@
 # PowerToys
 
-Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, native `Cmd+K` / `Ctrl+K` dock and Timing pane commands, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
 
 ## System resource meters
 
@@ -10,7 +10,7 @@ When **Show system resource meters in sidebar** is enabled, PowerToys mounts a f
 
 ## Timing waterfall pane
 
-Open **Timing** from a session's `+` menu (or run **Open timing pane** in `Cmd+K` / `Ctrl+K`) to inspect every turn's provider requests, tool calls, nested Code Mode calls, and spawned subagent runs on a horizontal waterfall. Each turn chart auto-fits to the pane width (`Fit`) by default with its own `1.5×–16×` zoom control, and colours follow the active Pi Roam theme.
+Open **Timing** from a session's `+` menu (or run **Open timing pane** / **Close timing pane** in `Cmd+K` / `Ctrl+K`) to inspect every turn's provider requests, tool calls (with scrubbed, truncated argument previews inline, inside wide bars, and in hover tooltips), nested Code Mode calls, and spawned subagent runs on a horizontal waterfall. Tall turns pin their turn header and time-axis ruler while scrolling vertically, elide long middle step sequences behind clickable horizontal sawtooth break bands that expand in 20-row chunks, and auto-fit horizontally (`Fit`) with per-chart `1.5×–16×` zoom controls. Agents can open or close **Timing** panes via `rcarmo__powertoys__timing__open` and `rcarmo__powertoys__timing__close`, and owners can toggle sidebar meters directly from `Cmd+K` (**Show/Hide system resource meters** and **Show/Hide subscriptions sidebar dock**).
 
 [![Timing waterfall pane showing two recorded turns with per-chart horizontal auto-fit, time-to-first-token and streaming splits across Chat Geppetto, Clawed Haiku, and Gem-in-Eye, an inline @scout subagent run, nested Code Mode calls, a failed bash check, and orthogonal dependency arrows.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-timing.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-timing.png)
 

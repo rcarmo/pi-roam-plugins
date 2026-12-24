@@ -224,7 +224,7 @@ it("reports unreadable diagrams without mounting an iframe", async () => {
 		await waitFor(() =>
 			assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Machine access denied/),
 		);
-		assert.equal(document.querySelector("iframe"), null);
+		assert.ok(document.querySelector("iframe") === null);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(ctx);
@@ -249,7 +249,7 @@ it("keeps Source for ordinary SVG and previews only through an inert image", asy
 		assert.equal(fetch.mock.callCount(), 1);
 		assert.equal(blob.mock.callCount(), 1);
 		assert.equal(document.querySelector("[data-holds]")?.getAttribute("data-holds"), "text");
-		assert.equal(document.querySelector("iframe, svg script"), null);
+		assert.ok(document.querySelector("iframe, svg script") === null);
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(ctx);

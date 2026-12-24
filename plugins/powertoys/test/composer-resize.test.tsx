@@ -98,6 +98,8 @@ const SAMPLE_TIMING_PAGE: TimingPage = {
 					end: 104,
 					success: true,
 					argumentBytes: 48,
+					argsSummary: "plugins/powertoys/timing.ts:200",
+					argsPreview: '{"path":"plugins/powertoys/timing.ts","offset":200}',
 					resultChars: 1280,
 					resultImages: 0,
 					modelUsage: null,
@@ -304,7 +306,10 @@ function StandaloneTimingPane() {
 
 let page: PageStandIns | undefined;
 
-async function mountPowertoysPage(options?: { readonly renderTimingPane?: boolean }) {
+async function mountPowertoysPage(options?: {
+	readonly renderTimingPane?: boolean;
+	readonly customTimingPage?: TimingPage;
+}) {
 	localStorage.removeItem(COMPOSER_HEIGHT_STORAGE_KEY);
 	delete document.documentElement.dataset.powertoysHideInvite;
 	document.title = "Pi";
@@ -343,10 +348,13 @@ async function mountPowertoysPage(options?: { readonly renderTimingPane?: boolea
 										SessionTiming,
 										(_params, _principal, _admitted, self) => {
 											const w = self.writable(1);
+											const closeW = self.writable(0);
 											const pulse = self.derive([w], ([n]) => n);
+											const timingCloseSeq = self.derive([closeW], ([n]) => n);
 											return {
 												pulse: () => pulse,
-												timing: async () => SAMPLE_TIMING_PAGE,
+												timingCloseSeq: () => timingCloseSeq,
+												timing: async () => options?.customTimingPage ?? SAMPLE_TIMING_PAGE,
 											};
 										},
 										{
@@ -541,6 +549,89 @@ it("renders the Timing waterfall pane with per-chart zoom, inline subagent work,
 		assert.ok(tip !== null);
 		assert.match(tip.textContent ?? "", /Time to first token/);
 		assert.match(tip.textContent ?? "", /Streaming/);
+	});
+
+	// Verify sticky axis overlay + inline tool argument hint + tool tooltip codePreview.
+	assert.ok(document.querySelector("[data-timing-sticky-axis]") !== null);
+	assert.ok(document.querySelector("[data-timing-axis-svg]") !== null);
+	const argHints = [...document.querySelectorAll("[data-timing-arg-hint]")].map((el) => el.textContent ?? "");
+	assert.ok(argHints.some((txt) => txt.includes("plugins/powertoys/timing.ts:200")));
+
+	const firstToolRow = document.querySelector<HTMLElement>('[data-timing-row="tool"]')!;
+	firstToolRow.focus();
+	await waitFor(() => {
+		const tip = document.querySelector("[data-timing-tooltip]");
+		assert.ok(tip !== null);
+		assert.match(tip.textContent ?? "", /plugins\/powertoys\/timing\.ts/);
+	});
+
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("elides middle rows behind a clickable horizontal sawtooth zigzag band and expands in chunks when clicked", async () => {
+	const manyTools = Array.from({ length: 50 }, (_, idx) => ({
+		key: `bulk-t-${idx + 1}`,
+		name: "bash",
+		server: null,
+		call: 1,
+		returnsTo: 2,
+		requested: 100.5,
+		start: 100.6 + idx * 0.2,
+		end: 100.75 + idx * 0.2,
+		success: true,
+		argumentBytes: 42,
+		argsSummary: `echo step-${idx + 1}`,
+		argsPreview: `echo step-${idx + 1}`,
+		resultChars: 12,
+		resultImages: 0,
+		modelUsage: null,
+		waits: [],
+		nested: [],
+		nestedComplete: true,
+	}));
+
+	const bigPage: TimingPage = {
+		more: false,
+		firstEntry: 1,
+		live: false,
+		turns: [
+			{
+				...SAMPLE_TIMING_PAGE.turns[1]!,
+				id: "turn-big",
+				number: 1,
+				start: 100,
+				end: 112,
+				calls: SAMPLE_TIMING_PAGE.turns[0]!.calls,
+				tools: manyTools,
+			},
+		],
+	};
+
+	const activePage = await mountPowertoysPage({ renderTimingPane: true, customTimingPage: bigPage });
+
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-timing-elision]") !== null);
+	});
+
+	// Total concrete seeds = 2 calls + 50 tools = 52 rows. Initial budget keeps 10 head + 10 tail (2 calls + 18 tools) + 1 elision = 32 elided.
+	const elisionBand1 = document.querySelector<SVGGElement>("[data-timing-elision]")!;
+	assert.match(elisionBand1.getAttribute("aria-label") ?? "", /32 middle steps elided.*click to show 20 more/);
+	assert.equal(document.querySelectorAll('[data-timing-row="tool"]').length, 18);
+
+	// First click on the horizontal zigzag band expands +20 rows (leaving 12 elided, 38 tools visible).
+	fireEvent.click(elisionBand1);
+	await waitFor(() => {
+		const band2 = document.querySelector<SVGGElement>("[data-timing-elision]");
+		assert.ok(band2 !== null);
+		assert.match(band2.getAttribute("aria-label") ?? "", /12 middle steps elided.*click to show all 12/);
+		assert.equal(document.querySelectorAll('[data-timing-row="tool"]').length, 38);
+	});
+
+	// Second click reveals the remaining 12 hidden steps and removes the elision break.
+	fireEvent.click(document.querySelector<SVGGElement>("[data-timing-elision]")!);
+	await waitFor(() => {
+		assert.equal(document.querySelector("[data-timing-elision]") === null, true);
+		assert.equal(document.querySelectorAll('[data-timing-row="tool"]').length, 50);
 	});
 
 	assert.deepEqual(activePage.errors, []);

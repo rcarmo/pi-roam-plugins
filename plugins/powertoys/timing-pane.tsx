@@ -17,9 +17,11 @@ import {
 	usePopup,
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type SVGProps, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { TimingPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
 	SessionTiming,
@@ -37,19 +39,23 @@ import styles from "./timing.module.css";
 import {
 	type ChartBarRole,
 	type ChartDependencyArrow,
+	type ChartRowLayout,
 	computeTurnChartLayout,
 	formatDurationSec,
 	formatTimingZoom,
 	formatToolDisplay,
+	horizontalSawtoothBandPath,
 	normalizeTimingZoom,
+	sawtoothBandPath,
 	stepTimingZoom,
+	TIMING_ELISION_EXPAND_STEP,
 	TIMING_HEADER_HEIGHT,
 	TIMING_ROW_HEIGHT,
 	TIMING_ZOOMS,
 	type WaitBand,
 } from "./timing.ts";
 
-const PULSE_READ = ["pulse"] as const;
+const PULSE_READ = ["pulse", "timingCloseSeq"] as const;
 const AGENT_CONVERSATIONS_READ = ["main", "conversations"] as const;
 const INITIAL_ENTRIES_LIMIT = 120;
 const EARLIER_ENTRIES_LIMIT = 120;
@@ -199,6 +205,11 @@ type TooltipTarget =
 	| { readonly kind: "arrow"; readonly arrow: ChartDependencyArrow; readonly t0: number }
 	| { readonly kind: "band"; readonly band: WaitBand }
 	| {
+			readonly kind: "elision";
+			readonly row: Extract<ChartRowLayout, { readonly kind: "elision" }>;
+			readonly t0: number;
+	  }
+	| {
 			readonly kind: "compact";
 			readonly compact: TimingCompaction;
 			readonly t0: number;
@@ -228,7 +239,27 @@ function TimingSessionHost({
 	readonly route: ViewRoute<ConversationKey | undefined>;
 }) {
 	const { t } = useMessages(messages);
+	const tabs = useSessionTabs();
 	const hold = useHeld(SessionTiming, { session }, PULSE_READ);
+	const closeSeq = hold.kind === "ready" ? hold.held.data.timingCloseSeq : undefined;
+	const closeBaselineRef = useRef<number | undefined>(undefined);
+
+	useEffect(() => {
+		if (closeSeq === undefined) return;
+		if (closeBaselineRef.current === undefined) {
+			closeBaselineRef.current = closeSeq;
+			return;
+		}
+		if (closeSeq > closeBaselineRef.current) {
+			closeBaselineRef.current = closeSeq;
+			const prefix = `side:${TimingPane.part}`;
+			const ids =
+				tabs?.views
+					.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
+					.map((v) => v.pane) ?? [];
+			if (ids.length > 0) tabs?.close(ids);
+		}
+	}, [closeSeq, tabs]);
 
 	if (hold.kind === "loading") {
 		return (
@@ -308,6 +339,8 @@ export function TimingWaterfallView({
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
+	const [expandedByTurn, setExpandedByTurn] = useState<Readonly<Record<string, number>>>({});
+	const [atBottom, setAtBottom] = useState(true);
 	const [nowSec, setNowSec] = useState(() => Date.now() / 1000);
 	const [paneWidth, setPaneWidth] = useState(640);
 	const [activeTip, setActiveTip] = useState<ActiveTooltip | null>(null);
@@ -469,6 +502,38 @@ export function TimingWaterfallView({
 		});
 	}, []);
 
+	const expandTurnElision = useCallback((turnId: string, delta: number) => {
+		setExpandedByTurn((prev) => {
+			const cur = prev[turnId] ?? 0;
+			const next = !Number.isFinite(delta) ? 100_000 : cur + Math.max(1, delta);
+			return { ...prev, [turnId]: next };
+		});
+	}, []);
+
+	const allCollapsed = turns.length > 0 && turns.every((tr) => collapsedIds.has(tr.id));
+	const toggleAllCollapsed = useCallback(() => {
+		setCollapsedIds((prev) => {
+			if (turns.length > 0 && turns.every((tr) => prev.has(tr.id))) {
+				return new Set();
+			}
+			return new Set(turns.map((tr) => tr.id));
+		});
+	}, [turns]);
+
+	const handlePaneScroll = useCallback(() => {
+		setActiveTip(null);
+		const el = scrollRef.current;
+		if (!el) return;
+		setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 56);
+	}, []);
+
+	const jumpToLatest = useCallback(() => {
+		const el = scrollRef.current;
+		if (!el) return;
+		el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+		setAtBottom(true);
+	}, []);
+
 	const hasAnySubagents = totalSubagents > 0 || (latestPage?.conversations?.some((c) => !c.main) ?? false);
 
 	return (
@@ -485,6 +550,12 @@ export function TimingWaterfallView({
 				</div>
 
 				<div className={styles.controls}>
+					{turns.length > 1 ? (
+						<Button data-timing-toggle-all="" density="compact" hierarchy="tertiary" onClick={toggleAllCollapsed}>
+							{allCollapsed ? t("timingExpandAll") : t("timingCollapseAll")}
+						</Button>
+					) : null}
+
 					<ConversationSelector
 						onPick={onPickConversation}
 						reported={latestPage?.conversations}
@@ -505,7 +576,7 @@ export function TimingWaterfallView({
 				</div>
 			</header>
 
-			<div className={styles.scroll} onScroll={() => setActiveTip(null)} ref={scrollRef}>
+			<div className={styles.scroll} onScroll={handlePaneScroll} ref={scrollRef}>
 				{loadError ? <ErrorLine text={loadError} /> : null}
 
 				{latestPage === null && !loadError ? <p className={styles.centerNote}>{t("timingLoading")}</p> : null}
@@ -580,7 +651,9 @@ export function TimingWaterfallView({
 								<TurnWaterfallCard
 									chartViewportWidth={chartViewportWidth}
 									collapsed={collapsedIds.has(turn.id)}
+									expandedRows={expandedByTurn[turn.id] ?? 0}
 									nowSec={nowSec}
+									onExpandElision={(delta) => expandTurnElision(turn.id, delta)}
 									onHideTip={() => setActiveTip(null)}
 									onPickSubagent={(subKey) => onPickConversation(subKey as ConversationKey)}
 									onShowTip={setActiveTip}
@@ -593,6 +666,19 @@ export function TimingWaterfallView({
 						);
 					})}
 				</div>
+
+				{!atBottom && turns.length > 1 ? (
+					<div className={styles.jumpLatestWrap}>
+						<button
+							className={styles.jumpLatestBtn}
+							data-timing-jump-latest=""
+							onClick={jumpToLatest}
+							type="button"
+						>
+							{t("timingJumpLatest")}
+						</button>
+					</div>
+				) : null}
 			</div>
 
 			<footer className={styles.legend} data-timing-legend="">
@@ -733,27 +819,15 @@ function statusDisplay(status: TimingTurn["status"]): string {
 	}
 }
 
-function sawtoothBandPath(x: number, w: number, y0: number, y1: number): string {
-	const step = 8;
-	const amp = 3.5;
-	let left = `M${x},${y0}`;
-	let right = "";
-	for (let y = y0, j = 0; y < y1; y += step, j++) {
-		left += `L${x + (j % 2 ? amp : 0)},${Math.min(y1, y + step)}`;
-	}
-	for (let y = y1, j = 0; y > y0; y -= step, j++) {
-		right += `L${x + w - (j % 2 ? amp : 0)},${Math.max(y0, y - step)}`;
-	}
-	return `${left}L${x + w},${y1}${right}Z`;
-}
-
 function TurnWaterfallCard({
 	turn,
 	collapsed,
+	expandedRows,
 	chartViewportWidth,
 	zoom,
 	nowSec,
 	onToggle,
+	onExpandElision,
 	onZoomChange,
 	onPickSubagent,
 	onShowTip,
@@ -761,10 +835,12 @@ function TurnWaterfallCard({
 }: {
 	readonly turn: TimingTurn;
 	readonly collapsed: boolean;
+	readonly expandedRows: number;
 	readonly chartViewportWidth: number;
 	readonly zoom: number;
 	readonly nowSec: number;
 	readonly onToggle: () => void;
+	readonly onExpandElision: (delta: number) => void;
 	readonly onZoomChange: (next: number) => void;
 	readonly onPickSubagent: (conversation: string) => void;
 	readonly onShowTip: (tip: ActiveTooltip) => void;
@@ -773,11 +849,24 @@ function TurnWaterfallCard({
 	const { t } = useMessages(messages);
 	const markerId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 	const svgRef = useRef<SVGSVGElement | null>(null);
+	const axisScrollRef = useRef<HTMLDivElement | null>(null);
 
 	const layout = useMemo(
-		() => computeTurnChartLayout(turn, { containerWidth: chartViewportWidth, zoom, nowSec }),
-		[chartViewportWidth, nowSec, turn, zoom],
+		() =>
+			computeTurnChartLayout(turn, {
+				containerWidth: chartViewportWidth,
+				zoom,
+				nowSec,
+				expandedRows,
+			}),
+		[chartViewportWidth, expandedRows, nowSec, turn, zoom],
 	);
+
+	const handleChartScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+		if (axisScrollRef.current) {
+			axisScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+		}
+	}, []);
 
 	const handleChartWheel = useCallback(
 		(e: React.WheelEvent) => {
@@ -841,6 +930,8 @@ function TurnWaterfallCard({
 					t0: layout.t0,
 					...(row.subagent ? { subagent: row.subagent } : {}),
 				});
+			} else if (row.kind === "elision") {
+				map.set(`row:${row.id}`, { kind: "elision", row, t0: layout.t0 });
 			} else if (row.kind === "compact") {
 				map.set(`row:${row.id}`, {
 					kind: "compact",
@@ -870,19 +961,45 @@ function TurnWaterfallCard({
 		[onHideTip, onShowTip, tipRegistry],
 	);
 
+	useEffect(() => {
+		const svg = svgRef.current;
+		if (!svg || collapsed) return;
+		const onClick = (e: MouseEvent) => {
+			const el = (e.target as Element | null)?.closest?.("[data-timing-elision]");
+			if (!el) return;
+			onExpandElision(e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP);
+		};
+		svg.addEventListener("click", onClick);
+		return () => svg.removeEventListener("click", onClick);
+	}, [collapsed, onExpandElision]);
+
 	useLayoutEffect(() => {
 		const svg = svgRef.current;
 		if (!svg || collapsed || !layout) return;
-		for (const el of svg.querySelectorAll<SVGTextElement>("text[data-bar-room]")) {
-			const room = Number(el.dataset.barRoom ?? 0);
-			let textWidth = (el.textContent?.length ?? 0) * 6.1;
+		const measureText = (el: SVGTextElement, candidate: string): number => {
+			el.textContent = candidate;
+			let textWidth = candidate.length * 6.1;
 			try {
 				const measured = el.getComputedTextLength();
 				if (Number.isFinite(measured) && measured > 0) textWidth = measured;
 			} catch {
 				// Fallback to character estimate in non-layout environments.
 			}
-			el.style.display = textWidth + 8 > room ? "none" : "";
+			return textWidth;
+		};
+
+		for (const el of svg.querySelectorAll<SVGTextElement>("text[data-bar-room]")) {
+			const room = Number(el.dataset.barRoom ?? 0);
+			const fullLabel = el.dataset.barFull ?? el.textContent ?? "";
+			const fallbackLabel = el.dataset.barFallback ?? "";
+			if (measureText(el, fullLabel) + 8 <= room) {
+				el.style.display = "";
+			} else if (fallbackLabel && fallbackLabel !== fullLabel && measureText(el, fallbackLabel) + 8 <= room) {
+				el.style.display = "";
+			} else {
+				el.textContent = fullLabel;
+				el.style.display = "none";
+			}
 		}
 	}, [collapsed, layout]);
 
@@ -998,11 +1115,69 @@ function TurnWaterfallCard({
 				<p className={styles.turnNote}>No timing timestamps were recorded for this turn.</p>
 			) : (
 				<div className={styles.turnBody}>
-					<div className={styles.labels}>
+					<div className={styles.stickyAxisOverlay} data-timing-sticky-axis="">
 						<div className={styles.labelHeader}>Elapsed from {formatClock(layout.t0)}</div>
+						<div className={styles.axisRulerWrap} ref={axisScrollRef}>
+							<svg
+								aria-hidden="true"
+								className={styles.svg}
+								data-timing-axis-svg=""
+								height={TIMING_HEADER_HEIGHT}
+								viewBox={`0 0 ${layout.width} ${TIMING_HEADER_HEIGHT}`}
+								width={layout.width}
+							>
+								{layout.ticks.map((tick) => (
+									<g key={`sticky-${tick.label}`}>
+										<line
+											className={styles.gridLine}
+											x1={tick.x}
+											x2={tick.x}
+											y1={0}
+											y2={TIMING_HEADER_HEIGHT}
+										/>
+										<text className={styles.tickText} x={tick.x + 3} y={15}>
+											{tick.label}
+										</text>
+									</g>
+								))}
+							</svg>
+						</div>
+					</div>
+
+					<div className={styles.labels}>
+						<div aria-hidden="true" className={styles.labelHeaderSpacer} />
 						{layout.rows.map((row) => {
 							const tipTarget = tipRegistry.get(`row:${row.id}`);
+							if (row.kind === "elision") {
+								return (
+									<button
+										className={`${styles.labelRow} ${styles.elisionLabelRow}`}
+										data-timing-elision-row=""
+										data-timing-row="elision"
+										key={row.id}
+										onBlur={onHideTip}
+										onClick={(e) =>
+											onExpandElision(e.shiftKey ? Number.POSITIVE_INFINITY : TIMING_ELISION_EXPAND_STEP)
+										}
+										onFocus={(e) => {
+											if (!tipTarget) return;
+											const r = e.currentTarget.getBoundingClientRect();
+											onShowTip({ target: tipTarget, x: r.left, y: r.bottom });
+										}}
+										onPointerMove={(e) => {
+											if (tipTarget) onShowTip({ target: tipTarget, x: e.clientX, y: e.clientY });
+										}}
+										type="button"
+									>
+										<span className={styles.elisionLabelText}>{row.label}</span>
+										{row.sublabel ? <span className={styles.elisionPill}>{row.sublabel}</span> : null}
+										<span className={styles.rowDur}>{row.durationText}</span>
+									</button>
+								);
+							}
+
 							const inSub = "subagent" in row && row.subagent !== undefined && row.kind !== "subagent";
+							const argHint = row.kind === "tool" || row.kind === "nested" ? row.argHint : null;
 
 							const nameClass =
 								row.kind === "subagent"
@@ -1021,6 +1196,8 @@ function TurnWaterfallCard({
 								row.kind === "nested" ||
 								row.kind === "subagent" ||
 								(inSub && (row.kind === "call" || row.kind === "tool"));
+
+							const rowTitle = argHint ? `${row.label} — ${argHint}` : row.label;
 
 							return (
 								<button
@@ -1045,7 +1222,10 @@ function TurnWaterfallCard({
 									}}
 									type="button"
 								>
-									<span className={nameClass} title={row.label}>
+									<span
+										className={argHint ? `${nameClass} ${styles.rowNameWithArgs}` : nameClass}
+										title={rowTitle}
+									>
 										{showNestedGlyph ? (
 											<span aria-hidden="true" className={styles.nestedGlyph}>
 												↳
@@ -1053,6 +1233,11 @@ function TurnWaterfallCard({
 										) : null}
 										{row.label}
 									</span>
+									{argHint ? (
+										<span className={styles.rowArgHint} data-timing-arg-hint="" title={argHint}>
+											{argHint}
+										</span>
+									) : null}
 									{row.sublabel ? <span className={styles.rowSub}>{row.sublabel}</span> : null}
 									<span className={styles.rowDur}>{row.durationText}</span>
 								</button>
@@ -1063,6 +1248,7 @@ function TurnWaterfallCard({
 					<div
 						className={zoom === 1 ? `${styles.chartWrap} ${styles.chartWrapFit}` : styles.chartWrap}
 						data-timing-chart-wrap=""
+						onScroll={handleChartScroll}
 						onWheel={handleChartWheel}
 					>
 						<svg
@@ -1143,8 +1329,33 @@ function TurnWaterfallCard({
 							<g data-timing-bars="">
 								{layout.rows.map((row) => {
 									const midY = row.y + TIMING_ROW_HEIGHT / 2;
+									if (row.kind === "elision") {
+										const bandY = row.y + 3;
+										const bandH = TIMING_ROW_HEIGHT - 6;
+										return (
+											<g
+												aria-label={row.barLabel}
+												className={styles.elisionBandGroup}
+												data-timing-bar="elision"
+												data-timing-elision=""
+												data-tip-key={`row:${row.id}`}
+												key={`bar-${row.id}`}
+											>
+												<path
+													className={styles.elisionBandPath}
+													d={horizontalSawtoothBandPath(0, layout.width, bandY, bandH)}
+												/>
+												<text className={styles.bandText} x={layout.width / 2} y={midY + 3.5}>
+													{row.barLabel}
+												</text>
+											</g>
+										);
+									}
+
 									const barY = row.y + 5;
 									const barH = TIMING_ROW_HEIGHT - 10;
+									const fallbackLbl =
+										row.kind === "tool" || row.kind === "nested" ? row.barFallbackLabel : null;
 
 									return (
 										<g
@@ -1188,6 +1399,8 @@ function TurnWaterfallCard({
 											{"barLabel" in row && row.barLabel && row.barLabelRoom >= 36 ? (
 												<text
 													className={styles.inBarLabel}
+													data-bar-fallback={fallbackLbl ?? undefined}
+													data-bar-full={row.barLabel}
 													data-bar-room={row.barLabelRoom}
 													x={row.barLabelX}
 													y={row.y + 17}
@@ -1485,6 +1698,7 @@ function renderTooltipData(target: TooltipTarget): {
 						: null,
 				],
 			],
+			codePreview: tl.argsPreview ?? null,
 		};
 	}
 
@@ -1574,6 +1788,25 @@ function renderTooltipData(target: TooltipTarget): {
 				band.wait === null
 					? "Wait duration unknown."
 					: `${formatDurationSec(band.wait)} unioned wait collapsed on axis.`,
+		};
+	}
+
+	if (target.kind === "elision") {
+		const { row, t0 } = target;
+		return {
+			title: `${row.hiddenCount} middle steps elided`,
+			rows: [
+				["Model calls", row.hiddenCalls > 0 ? String(row.hiddenCalls) : null],
+				["Tool / nested calls", row.hiddenTools > 0 ? String(row.hiddenTools) : null],
+				["Subagent lanes", row.hiddenSubagents > 0 ? String(row.hiddenSubagents) : null],
+				["Span start", atWithOffset(row.spanStart, t0)],
+				["Span end", atWithOffset(row.spanEnd, t0)],
+				[
+					"Elided span",
+					row.spanStart !== null && row.spanEnd !== null ? formatDurationSec(row.spanEnd - row.spanStart) : null,
+				],
+			],
+			footNote: `Click to reveal ${row.expandStep} more steps (Shift-click to reveal all ${row.hiddenCount}).`,
 		};
 	}
 

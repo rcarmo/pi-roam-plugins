@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0] - 2026-12-24
+
+- Enhanced the **Timing** waterfall pane with scrubbed, truncated tool-call argument previews (in sidebar rows, wide bars, and hover tooltips), sticky turn headers and time-axis rulers for vertical scrolling on tall turns (`Collapse all` / `Expand all` + `↓ Latest turn`), and clickable horizontal sawtooth middle-elision break bands that cap large turns at 24 rows and expand hidden steps in 20-row chunks.
+- Added `rcarmo__powertoys__timing__close` so agents can close open Timing panes programmatically, plus native `Cmd+K` / `Ctrl+K` commands (**Close timing pane**, **Show/Hide system resource meters**, and **Show/Hide subscriptions sidebar dock**).
+
 ## [0.4.2] - 2026-12-24
 
 - Replaced PSI-only `I/O` sampling with layered, zero-hardcoding storage and process I/O discovery (`dev_t` + sysfs partition/mapper/RAID DAG walk, `/sys/fs/btrfs`, `/proc/swaps` swap exclusion, cgroup v2 `io.stat`, `/proc/<pid>/io`, and `getrusage` block ops) so the sidebar `I/O` sparkline tracks live read/write throughput (`B/s–G/s`) and queue busy `%` even when `/proc/pressure/io` is `0%` or disabled, while expanding Linux PSI reporting to `10s / 60s / 5m` + burst stall windows across CPU, memory, and I/O.

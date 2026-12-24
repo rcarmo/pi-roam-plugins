@@ -78,9 +78,11 @@ import {
 	attachSubagentTurns,
 	buildTimingTurns,
 	emptyRecordedTimingState,
+	formatToolArgsPreview,
 	type LiveTimingSnapshot,
 	type RawStepEntry,
 	type RawStepMessage,
+	summarizeToolArgs,
 } from "./timing.ts";
 
 const MAX_RECORDED_MODELS = 240;
@@ -88,7 +90,7 @@ const MAX_RECORDED_TOOLS = 400;
 const MAX_RECORDED_PARENTS = 180;
 const MAX_RECORDED_COMPACTIONS = 60;
 const MAX_RECORDED_WAITS = 100;
-const ARGS_PREVIEW_LIMIT = 180;
+const ARGS_PREVIEW_LIMIT = 220;
 const FLUSH_DEBOUNCE_MS = 300;
 const PULSE_THROTTLE_MS = 220;
 
@@ -104,10 +106,6 @@ export const PowertoysTimingDoc = defineDoc<RecordedTimingState>({
 
 function utf8Bytes(text: string): number {
 	return new TextEncoder().encode(text).byteLength;
-}
-
-function cutText(text: string, max: number): string {
-	return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 function toTimingUsage(usage: Usage): TimingTokenUsage {
@@ -179,7 +177,9 @@ class TimingCollector {
 	readonly #openParkWaits = new Map<string, RecordedWaitObservation>();
 	readonly #flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	readonly #pulseListeners = new Set<() => void>();
+	readonly #timingCloseListeners = new Set<(seq: number) => void>();
 	#pulseTimer: ReturnType<typeof setTimeout> | undefined;
+	#timingCloseSeq = 0;
 
 	noteConversation(convId: ConversationId): void {
 		this.#knownConvIds.add(convId);
@@ -194,6 +194,23 @@ class TimingCollector {
 		return () => {
 			this.#pulseListeners.delete(fn);
 		};
+	}
+
+	timingCloseSeq(): number {
+		return this.#timingCloseSeq;
+	}
+
+	subscribeTimingClose(fn: (seq: number) => void): () => void {
+		this.#timingCloseListeners.add(fn);
+		return () => {
+			this.#timingCloseListeners.delete(fn);
+		};
+	}
+
+	bumpTimingClose(): number {
+		this.#timingCloseSeq += 1;
+		for (const fn of this.#timingCloseListeners) fn(this.#timingCloseSeq);
+		return this.#timingCloseSeq;
 	}
 
 	bumpPulse(): void {
@@ -287,11 +304,7 @@ class TimingCollector {
 		const state = this.#ensure(convKey);
 		let argsPreview: string | undefined;
 		if (params.args !== undefined) {
-			try {
-				argsPreview = cutText(JSON.stringify(params.args), ARGS_PREVIEW_LIMIT);
-			} catch {
-				argsPreview = undefined;
-			}
+			argsPreview = formatToolArgsPreview(params.args, ARGS_PREVIEW_LIMIT) ?? undefined;
 		}
 		const obs: RecordedToolObservation = {
 			callId: params.callId,
@@ -451,6 +464,15 @@ class TimingCollector {
 		return mergeTimingStates(base, mem);
 	}
 
+	cancelPendingTimers(): void {
+		for (const timer of this.#flushTimers.values()) clearTimeout(timer);
+		this.#flushTimers.clear();
+		if (this.#pulseTimer !== undefined) {
+			clearTimeout(this.#pulseTimer);
+			this.#pulseTimer = undefined;
+		}
+	}
+
 	#scheduleFlush(convId: ConversationId, open: OpenHarness | undefined): void {
 		const convKey = String(convId);
 		if (!open || open.closing || this.#flushTimers.has(convKey)) return;
@@ -458,19 +480,23 @@ class TimingCollector {
 			this.#flushTimers.delete(convKey);
 			const mem = this.#byConv.get(convKey);
 			if (!mem || open.closing) return;
-			void open.durable
-				.commit(async (tx) => {
-					const doc = await tx.doc(PowertoysTimingDoc, convId);
-					const merged = mergeTimingStates(doc, mem);
-					doc.models = merged.models;
-					doc.tools = merged.tools;
-					doc.nestedByParent = merged.nestedByParent;
-					doc.compactions = merged.compactions;
-					doc.waits = merged.waits;
-				}, BACKGROUND_CONTEXT)
-				.catch((err: unknown) => {
-					if (!open.closing) reportError("powertoys: saving timing observations", err, BACKGROUND_CONTEXT);
-				});
+			try {
+				void open.durable
+					.commit(async (tx) => {
+						const doc = await tx.doc(PowertoysTimingDoc, convId);
+						const merged = mergeTimingStates(doc, mem);
+						doc.models = merged.models;
+						doc.tools = merged.tools;
+						doc.nestedByParent = merged.nestedByParent;
+						doc.compactions = merged.compactions;
+						doc.waits = merged.waits;
+					}, BACKGROUND_CONTEXT)
+					.catch((err: unknown) => {
+						if (!open.closing) reportError("powertoys: saving timing observations", err, BACKGROUND_CONTEXT);
+					});
+			} catch {
+				// Harness closed between timer wakeup and durable getter access.
+			}
 		}, FLUSH_DEBOUNCE_MS);
 		timer.unref?.();
 		this.#flushTimers.set(convKey, timer);
@@ -542,11 +568,24 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 		case "assistant": {
 			let textChars = 0;
 			let thinkingChars = 0;
-			const calls: { id: string; name: string; argBytes: number }[] = [];
+			const calls: {
+				id: string;
+				name: string;
+				argBytes: number;
+				argsSummary: string | null;
+				argsPreview: string | null;
+			}[] = [];
 			for (const part of message.content) {
 				if (part.type === "text") textChars += part.text.length;
 				else if (part.type === "thinking") thinkingChars += part.thinking.length;
-				else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+				else
+					calls.push({
+						id: part.id,
+						name: part.name,
+						argBytes: utf8Bytes(JSON.stringify(part.arguments)),
+						argsSummary: summarizeToolArgs(part.name, part.arguments),
+						argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
+					});
 			}
 			return {
 				role: "assistant",
@@ -597,7 +636,7 @@ function stepMessageOf(message: Message, providerLabels: ReadonlyMap<string, str
 function readNestedCalls(recorded: NestedToolCalls) {
 	return recorded.calls.map((c) => ({
 		name: c.name,
-		args: c.arguments === undefined ? null : cutText(JSON.stringify(c.arguments), ARGS_PREVIEW_LIMIT),
+		args: c.arguments === undefined ? null : formatToolArgsPreview(c.arguments, ARGS_PREVIEW_LIMIT),
 		status: c.status,
 		durationMs: c.durationMs ?? null,
 		error: c.error ?? null,
@@ -617,7 +656,7 @@ function readCodemodeCalls(message: ToolResultMessage) {
 	const listed = (message.details as { calls?: readonly CodemodeCallRecord[] } | undefined)?.calls ?? [];
 	return listed.map((c) => ({
 		name: c.name,
-		args: c.args ? cutText(c.args, ARGS_PREVIEW_LIMIT) : null,
+		args: c.args ? formatToolArgsPreview(c.args, ARGS_PREVIEW_LIMIT) : null,
 		status: (c.status === "ok" || c.status === "error" ? c.status : "unfinished") as "ok" | "error" | "unfinished",
 		durationMs: c.durationMs ?? null,
 		error: c.error ?? null,
@@ -642,11 +681,24 @@ function liveSnapshotOf(
 	if (partialMsg) {
 		let textChars = 0;
 		let thinkingChars = 0;
-		const calls: { id: string; name: string; argBytes: number }[] = [];
+		const calls: {
+			id: string;
+			name: string;
+			argBytes: number;
+			argsSummary: string | null;
+			argsPreview: string | null;
+		}[] = [];
 		for (const part of partialMsg.content) {
 			if (part.type === "text") textChars += part.text.length;
 			else if (part.type === "thinking") thinkingChars += part.thinking.length;
-			else calls.push({ id: part.id, name: part.name, argBytes: utf8Bytes(JSON.stringify(part.arguments)) });
+			else
+				calls.push({
+					id: part.id,
+					name: part.name,
+					argBytes: utf8Bytes(JSON.stringify(part.arguments)),
+					argsSummary: summarizeToolArgs(part.name, part.arguments),
+					argsPreview: formatToolArgsPreview(part.arguments, ARGS_PREVIEW_LIMIT),
+				});
 		}
 		partial = {
 			timestamp: partialMsg.timestamp,
@@ -688,7 +740,7 @@ function liveSnapshotOf(
 			parentCallId: n.parentCallId,
 			name: n.name,
 			status: n.status,
-			argsPreview: cutText(JSON.stringify(n.arguments), ARGS_PREVIEW_LIMIT),
+			argsPreview: formatToolArgsPreview(n.arguments, ARGS_PREVIEW_LIMIT),
 			durationMs: n.summary?.durationMs ?? null,
 			isError: n.summary?.isError ?? false,
 			error: n.summary?.error ?? null,
@@ -826,14 +878,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			},
 		});
 
+		const timingCloseTool = defineTool({
+			name: "rcarmo__powertoys__timing__close",
+			description: "Close any open Timing waterfall side-pane in this session.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ closed: lit(true) }),
+			replay: "safe",
+			execute: async () => {
+				collector.bumpTimingClose();
+				return answered({ closed: true as const });
+			},
+		});
+
 		const extension = defineExtension({
 			name: powertoysPlugin.id("timing-hooks"),
 			namespace: {
 				name: "rcarmo__powertoys",
 				description:
-					"PowerToys diagnostics: read live host CPU/RAM/storage/I/O/RSS/GPU metrics, inspect session turn timing waterfalls, and open the Timing pane.",
+					"PowerToys diagnostics: read live host CPU/RAM/storage/I/O/RSS/GPU metrics, inspect session turn timing waterfalls, and open or close the Timing pane.",
 			},
-			tools: [systemMetricsTool, timingReadTool, timingOpenTool],
+			tools: [systemMetricsTool, timingReadTool, timingOpenTool, timingCloseTool],
 			hooks: [
 				hook(GenerationTask, {
 					beforeRequest(request, api) {
@@ -952,6 +1016,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 				});
 			} finally {
+				collector.cancelPendingTimers();
 				commitObs?.detach();
 				await watch.stop();
 			}
@@ -966,14 +1031,18 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			const held = self.registry(HeldThings);
 			const settings = self.registry(SessionSettings);
 			const pulseCell = self.writable(0);
+			const timingCloseCell = self.writable(collector.timingCloseSeq());
 
 			self.on(settings, () => collector.bumpPulse());
 
 			self.onLive(async (ctx) => {
 				let seq = 0;
-				const unsub = collector.subscribePulse(() => {
+				const unsubPulse = collector.subscribePulse(() => {
 					seq += 1;
 					pulseCell.set(seq);
+				});
+				const unsubTimingClose = collector.subscribeTimingClose((nextSeq) => {
+					timingCloseCell.set(nextSeq);
 				});
 				try {
 					await new Promise<void>((resolve) => {
@@ -984,7 +1053,8 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						ctx.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
 					});
 				} finally {
-					unsub();
+					unsubPulse();
+					unsubTimingClose();
 				}
 			});
 
@@ -1004,6 +1074,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 			return {
 				pulse: () => self.derive([pulseCell], ([n]) => n),
+				timingCloseSeq: () => self.derive([timingCloseCell], ([n]) => n),
 				timing: async ({ conversation, before, limit }, ctx): Promise<TimingPage> => {
 					const { open, conv, convId } = await openConversation(conversation, ctx);
 					const providerLabels = buildProviderLabelMap(held.value);

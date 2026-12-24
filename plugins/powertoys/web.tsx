@@ -1,6 +1,6 @@
-// Web facet for `rcarmo.powertoys`: mounts the compose-box thumb dragger, solo Invite-chip filter,
-// contextual browser-title follower, and splittable Timing waterfall pane (`SessionParts`),
-// and exposes `Your preferences -> PowerToys`.
+// Web facet for `rcarmo.powertoys`: mounts compose-box thumb dragger, solo Invite-chip filter,
+// contextual browser-title follower, System sidebar meters, native Cmd+K dock/pane commands,
+// and Timing waterfall pane (`SessionParts`), and exposes `Your preferences -> PowerToys`.
 
 import "./powertoys.css";
 import { Stack } from "@earendil-works/elanor-react";
@@ -9,10 +9,12 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
+	CloseIcon,
 	type Command,
 	Components,
 	command,
 	componentOf,
+	DockToRightIcon,
 	ErrorLine,
 	pageHold,
 	RowList,
@@ -27,7 +29,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
-import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
+import { SessionHere, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -61,6 +63,7 @@ export { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 const CURRENT = ["current"] as const;
 const SESSION_FIELDS = ["info", "activity"] as const;
 const NO_MARKS = {} as const;
+const SUBSCRIPTIONS_RAIL_PREF_KEY = "rcarmo.subscriptions.rail-panel";
 
 export const OpenPowertoysCommand: Command = {
 	id: powertoysPlugin.id("open-settings"),
@@ -74,8 +77,48 @@ export const OpenTimingCommand: Command = {
 	icon: TimingWaterfallIcon,
 };
 
-function TimingSessionCommands({ open }: SideCommandsProps<ConversationKey | undefined>) {
-	useCommand(OpenTimingCommand, () => open(undefined));
+export const CloseTimingCommand: Command = {
+	id: powertoysPlugin.id("close-timing"),
+	title: messages.message("commandCloseTiming"),
+	icon: CloseIcon,
+};
+
+export const ShowSystemMetersCommand: Command = {
+	id: powertoysPlugin.id("show-system-meters"),
+	title: messages.message("commandShowSystemMeters"),
+	icon: PowertoysIcon,
+};
+
+export const HideSystemMetersCommand: Command = {
+	id: powertoysPlugin.id("hide-system-meters"),
+	title: messages.message("commandHideSystemMeters"),
+	icon: PowertoysIcon,
+};
+
+export const ShowSubscriptionsDockCommand: Command = {
+	id: powertoysPlugin.id("show-subscriptions-dock"),
+	title: messages.message("commandShowSubscriptionsDock"),
+	icon: DockToRightIcon,
+};
+
+export const HideSubscriptionsDockCommand: Command = {
+	id: powertoysPlugin.id("hide-subscriptions-dock"),
+	title: messages.message("commandHideSubscriptionsDock"),
+	icon: DockToRightIcon,
+};
+
+function TimingSessionCommands({
+	open,
+	inMenu,
+}: SideCommandsProps<ConversationKey | undefined> & { readonly inMenu: boolean }) {
+	const tabs = useSessionTabs();
+	const prefix = `side:${TimingPane.part}`;
+	const openIds =
+		tabs?.views
+			.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
+			.map((v) => v.pane) ?? [];
+	useCommand(OpenTimingCommand, inMenu ? () => open(undefined) : undefined);
+	useCommand(CloseTimingCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 	return null;
 }
 
@@ -88,28 +131,39 @@ function makeTimingSidePart(inMenu: boolean): SessionPart {
 		route: timingPaneRoute,
 		keepMounted: true,
 		opens: inMenu ? "menu" : "open",
-		...(inMenu ? { commands: TimingSessionCommands } : {}),
+		commands: (props) => <TimingSessionCommands {...props} inMenu={inMenu} />,
 	});
 }
 
-const TIMING_MENU_PARTS: readonly SessionPart[] = [makeTimingSidePart(true)];
-const TIMING_HIDDEN_PARTS: readonly SessionPart[] = [makeTimingSidePart(false)];
-
 export default defineFacet((host, self) => {
-	let setTimingMenuVisible: ((inMenu: boolean) => void) | undefined;
+	let setTimingMenuVisibility: ((inMenu: boolean) => void) | undefined;
 	contribute(host, powertoysPlugin.id("session-parts"), (contribSelf) => {
-		const partsCell = contribSelf.writable<readonly SessionPart[]>(TIMING_MENU_PARTS);
-		setTimingMenuVisible = (inMenu) => partsCell.set(inMenu ? TIMING_MENU_PARTS : TIMING_HIDDEN_PARTS);
+		let curTiming = true;
+		const partsCell = contribSelf.writable<readonly SessionPart[]>([makeTimingSidePart(true)]);
+		setTimingMenuVisibility = (inMenu) => {
+			if (curTiming === inMenu) return;
+			curTiming = inMenu;
+			partsCell.set([makeTimingSidePart(inMenu)]);
+		};
 		contribSelf.contribute(SessionParts, partsCell);
 	});
 
-	const PowertoysPageHold = () => <PowertoysHold onTimingMenuChange={(inMenu) => setTimingMenuVisible?.(inMenu)} />;
+	const PowertoysPageHold = () => <PowertoysHold onTimingMenuChange={(inMenu) => setTimingMenuVisibility?.(inMenu)} />;
 
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [componentOf(SessionHere, PowertoysSessionHere, { replaces: true })]);
 	pageHold(self, PowertoysPageHold);
-	command(self, OpenPowertoysCommand);
-	command(self, OpenTimingCommand);
+	for (const each of [
+		OpenPowertoysCommand,
+		OpenTimingCommand,
+		CloseTimingCommand,
+		ShowSystemMetersCommand,
+		HideSystemMetersCommand,
+		ShowSubscriptionsDockCommand,
+		HideSubscriptionsDockCommand,
+	]) {
+		command(self, each);
+	}
 	preferenceSection(self, {
 		name: "powertoys",
 		title: messages.message("sectionTitle"),
@@ -120,11 +174,15 @@ export default defineFacet((host, self) => {
 
 export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuChange?: (inMenu: boolean) => void }) {
 	const me = useMe();
+	const signedIn = me?.kind === "person";
+	const isOwner = me?.kind === "person" && me.owner;
+
 	const timingPaneHold = useHeld(MyPreferences, { key: TimingPanePreference.name }, CURRENT);
 	const systemMetersHold = useHeld(MyPreferences, { key: SystemMetersPreference.name }, CURRENT);
 	const resizeHold = useHeld(MyPreferences, { key: ComposerResizePreference.name }, CURRENT);
 	const hideInviteHold = useHeld(MyPreferences, { key: HideInvitePreference.name }, CURRENT);
 	const focusTitleHold = useHeld(MyPreferences, { key: FocusTitlePreference.name }, CURRENT);
+	const subRailHold = useHeld(MyPreferences, isOwner ? { key: SUBSCRIPTIONS_RAIL_PREF_KEY } : undefined, CURRENT);
 
 	const timingPaneEnabled =
 		timingPaneHold.kind === "ready"
@@ -146,6 +204,24 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		focusTitleHold.kind === "ready"
 			? readPreferenceValue(FocusTitlePreference, focusTitleHold.held.data.current)
 			: FocusTitlePreference.default;
+
+	const metersReady = isOwner && systemMetersHold.kind === "ready";
+	const metersAction = useAction(systemMetersHold.kind === "ready" ? systemMetersHold.held : undefined);
+	const setMeters = (next: boolean) =>
+		metersReady
+			? () => metersAction.run((ctx) => systemMetersHold.held.plain.set({ version: 1, value: next }, ctx))
+			: undefined;
+
+	const subscriptionsDeclared = isOwner && subRailHold.kind === "ready" && subRailHold.held.data.current.version === 1;
+	const subscriptionsRailEnabled =
+		subscriptionsDeclared && typeof subRailHold.held.data.current.value === "boolean"
+			? subRailHold.held.data.current.value
+			: true;
+	const subAction = useAction(subRailHold.kind === "ready" ? subRailHold.held : undefined);
+	const setSubscriptionsDock = (next: boolean) =>
+		subscriptionsDeclared
+			? () => subAction.run((ctx) => subRailHold.held.plain.set({ version: 1, value: next }, ctx))
+			: undefined;
 
 	const { t } = useMessages(messages);
 	const label = t("handleLabel");
@@ -169,9 +245,11 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		};
 	}, [hideInviteEnabled]);
 
-	const signedIn = me?.kind === "person";
-	const isOwner = me?.kind === "person" && me.owner;
 	useCommand(OpenPowertoysCommand, signedIn ? () => openModalRoute(MeModalRoute, ["powertoys"]) : undefined);
+	useCommand(ShowSystemMetersCommand, !systemMetersEnabled ? setMeters(true) : undefined);
+	useCommand(HideSystemMetersCommand, systemMetersEnabled ? setMeters(false) : undefined);
+	useCommand(ShowSubscriptionsDockCommand, !subscriptionsRailEnabled ? setSubscriptionsDock(true) : undefined);
+	useCommand(HideSubscriptionsDockCommand, subscriptionsRailEnabled ? setSubscriptionsDock(false) : undefined);
 
 	return (
 		<>
@@ -316,11 +394,20 @@ function PowertoysPreferenceSection() {
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
 	const [hideInviteEnabled, setHideInviteEnabled] = usePreference(HideInvitePreference);
 	const [focusTitleEnabled, setFocusTitleEnabled] = usePreference(FocusTitlePreference);
+
 	const timingPaneAction = useAction();
 	const systemMetersAction = useAction();
 	const resizeAction = useAction();
 	const hideInviteAction = useAction();
 	const focusTitleAction = useAction();
+
+	const activeError =
+		timingPaneAction.error ??
+		systemMetersAction.error ??
+		resizeAction.error ??
+		hideInviteAction.error ??
+		focusTitleAction.error;
+
 	return (
 		<Stack
 			data-powertoys-settings=""
@@ -370,15 +457,7 @@ function PowertoysPreferenceSection() {
 					onChange={(next) => void focusTitleAction.run((ctx) => setFocusTitleEnabled(next, ctx))}
 				/>
 			</RowList>
-			<ErrorLine
-				text={
-					timingPaneAction.error ??
-					systemMetersAction.error ??
-					resizeAction.error ??
-					hideInviteAction.error ??
-					focusTitleAction.error
-				}
-			/>
+			<ErrorLine text={activeError} />
 		</Stack>
 	);
 }
