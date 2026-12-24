@@ -170,7 +170,7 @@
     },
     "plugins/themes": {
       "name": "@rcarmo/pi-roam-plugin-themes",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
