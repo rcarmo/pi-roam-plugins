@@ -126,6 +126,10 @@ export default defineFacet((host, self) => {
 				revision: svcSelf.derive([revCell], ([r]) => r),
 				settings: async (_args, callCtx) => readSettingsWithWorkspace(callCtx),
 				configure: async (patch, callCtx) => {
+					// Persons are admitted by admitOwner; workers can read settings and check their own offers.
+					if (callCtx.principal?.kind !== "person") {
+						throw forbidden("rcarmo.goals: only the machine owner can change Goals defaults");
+					}
 					ensureConfig(runtime.value.dataDir);
 					if (patch.defaultModel !== undefined) {
 						if (patch.defaultModel !== null) {
@@ -140,6 +144,9 @@ export default defineFacet((host, self) => {
 					return readSettingsWithWorkspace(callCtx);
 				},
 				validateSessionModel: async ({ session, model }, callCtx) => {
+					if (callCtx.principal?.kind === "worker" && callCtx.principal.session !== session) {
+						throw forbidden("rcarmo.goals: a worker can only check models for its own session");
+					}
 					await assertModelOfferedToWorkspace(runtime.value.host, session, "own", model, callCtx);
 					return { ok: true };
 				},

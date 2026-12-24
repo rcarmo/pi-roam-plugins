@@ -19,9 +19,11 @@ import {
 	testHarness,
 	testModelProvider,
 	testServer,
+	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { formatGoalModelLabel, GoalsService, SessionGoal } from "../contract.ts";
+import { admitGoalContinuation, selectContinuationModel } from "../worker.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const faux = ids.model("faux-1");
@@ -69,7 +71,49 @@ it("formats a goal model using both provider and model IDs, with a model ID fall
 	assert.equal(formatGoalModelLabel(choice, undefined), faux);
 });
 
-it("validates and persists Goals defaults, rejects non-owners, and applies the goal override before the default", async (test) => {
+it("rechecks the goal override, global default, current model, and configured session model in order", async () => {
+	const provider = ids.thing("account", ModelProvider);
+	const choice = (id: string): ModelChoice => ({ provider, model: ids.model(id), thinking: "off" });
+	const override = choice("override");
+	const global = choice("global");
+	const current = choice("current");
+	const conversationChoice = choice("conversation in settings");
+	const session = choice("session");
+	const checked: string[] = [];
+	const eligible = new Set([override.model, global.model, current.model, session.model]);
+	const select = () =>
+		selectContinuationModel({
+			override,
+			readDefault: async () => global,
+			current: async () => current,
+			sessionModels: () => [conversationChoice, session],
+			isOffered: async (model) => {
+				checked.push(model.model);
+				return eligible.has(model.model);
+			},
+		});
+	assert.deepEqual(await select(), { kind: "change", choice: override });
+	assert.deepEqual(checked.splice(0), [override.model]);
+	eligible.delete(override.model);
+	assert.deepEqual(await select(), { kind: "change", choice: global });
+	assert.deepEqual(checked.splice(0), [override.model, global.model]);
+	eligible.delete(global.model);
+	assert.deepEqual(await select(), { kind: "current" });
+	assert.deepEqual(checked.splice(0), [override.model, global.model, current.model]);
+	eligible.delete(current.model);
+	assert.deepEqual(await select(), { kind: "change", choice: session });
+	assert.deepEqual(checked.splice(0), [
+		override.model,
+		global.model,
+		current.model,
+		conversationChoice.model,
+		session.model,
+	]);
+	eligible.delete(session.model);
+	assert.deepEqual(await select(), { kind: "unavailable" });
+});
+
+it("keeps Goals defaults owner-only, applies a valid override, and skips a revoked override at dispatch", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "goals-model-"));
 	const pluginDir = join(isolated, "goals");
 	try {
@@ -86,6 +130,12 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 			);
 			const defaultModel = { provider, model: faux, thinking: "off" } satisfies ModelChoice;
 			const badModel = { ...defaultModel, model: ids.model("unoffered") };
+			const revokedProvider = await testModelProvider(
+				server,
+				{ workspace: pi, by, script: ["Response from the revoked override"] },
+				context,
+			);
+			const revokedOverride = { ...defaultModel, provider: revokedProvider };
 			const configPath = join(server.dataDir, "rcarmo.goals.json");
 			await admin.root(async (call) => {
 				const service = await call.get(GoalsService, {});
@@ -107,6 +157,17 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 					/owner/i,
 				);
 
+				await harness.host.root(async (call) => {
+					const service = await call.get(GoalsService, {});
+					assert.deepEqual(await service.settings({}, call), { defaultModel });
+					await assert.rejects(service.configure({ defaultModel: null }, call), /only the machine owner/);
+					await assert.rejects(
+						service.validateSessionModel({ session: ids.session("another-session"), model: defaultModel }, call),
+						/only check models for its own session/,
+					);
+				}, context);
+				assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), { defaultModel });
+
 				let override: ModelChoice | undefined;
 				let continuation: { model: string; input: string } | undefined;
 				harness.respond([
@@ -121,7 +182,8 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 							try {
 								await tools.rcarmo__goals__goal__set({ objective: "Reject me", modelOverride: ${JSON.stringify({ ...override, model: badModel.model })} });
 							} catch (error) { rejected = String(error).includes("not offered"); }
-							const goal = await tools.rcarmo__goals__goal__set({ objective: "Check the override", maxTurns: 2, modelOverride: ${JSON.stringify(override)} });
+							await tools.rcarmo__goals__goal__set({ objective: "Set the override", modelOverride: ${JSON.stringify(override)}, activate: false });
+							const goal = await tools.rcarmo__goals__goal__set({ objective: "Check the override", maxTurns: 2 });
 							return { globalProvider: settings.defaultModel?.provider, rejected, chosen: goal.modelOverride?.model };
 						`,
 							}),
@@ -155,6 +217,10 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 						/not offered/,
 					);
 					assert.deepEqual((await goal.readGoal({}, call)).modelOverride, override);
+					assert.deepEqual(
+						(await goal.setGoal({ objective: "Keep the override", activate: false }, call)).modelOverride,
+						override,
+					);
 					assert.equal(
 						(await goal.setGoal({ objective: "Clear the override", modelOverride: null, activate: false }, call))
 							.modelOverride,
@@ -162,31 +228,97 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 					);
 				}, context);
 
-				// Verify the settings tool accepts a worker clear and that later reads see it.
+				const open = await harness.harness(context);
+				const conversation = await open.durable.root(context);
+				for (const action of ["pause", "edit"] as const) {
+					const active = await harness.host.root(async (call) => {
+						const goal = await call.get(SessionGoal, { session: harness.session });
+						assert.ok(goal.setGoal);
+						return goal.setGoal({ objective: "Reject stale continuations" }, call);
+					}, context);
+					const entered = Promise.withResolvers<void>();
+					const release = Promise.withResolvers<void>();
+					const dispatch = admitGoalContinuation(open, {
+						convId: conversation.id,
+						session: harness.session,
+						revision: active.revision,
+						linkedPlan: null,
+						requestId: `stale-${action}`,
+						prompt: `Stale continuation after ${action}`,
+						selectModel: async () => {
+							if (action === "pause") {
+								entered.resolve();
+								await release.promise;
+							}
+							return { kind: "change", choice: defaultModel };
+						},
+						prepareModel: async () => {
+							assert.equal(action, "edit", "a paused goal cannot change the conversation model");
+							entered.resolve();
+							await release.promise;
+							return true;
+						},
+					});
+					try {
+						await Promise.race([
+							entered.promise,
+							dispatch.then(() => assert.fail("dispatch did not enter model selection")),
+						]);
+						await harness.host.root(async (call) => {
+							const goal = await call.get(SessionGoal, { session: harness.session });
+							assert.ok(goal.pause && goal.setGoal);
+							if (action === "pause") await goal.pause({}, call);
+							else await goal.setGoal({ objective: "Edited while validating the continuation model" }, call);
+						}, context);
+					} finally {
+						release.resolve();
+						await dispatch;
+					}
+					assert.equal((await conversation.agent(context)).model?.modelId, override.model);
+					assert.doesNotMatch(
+						JSON.stringify((await conversation.context(context)).messages),
+						/Stale continuation after/,
+					);
+				}
+				const last = await readGoal(harness);
+				assert.equal(last.status, "active");
+				const blocked = await admitGoalContinuation(open, {
+					convId: conversation.id,
+					session: harness.session,
+					revision: last.revision,
+					linkedPlan: null,
+					requestId: "no-eligible-model",
+					prompt: "Must not dispatch without a verified model",
+					selectModel: async (_conversation, rejected) => {
+						if (rejected.length === 0) return { kind: "change", choice: defaultModel };
+						assert.deepEqual(rejected, [defaultModel]);
+						return { kind: "unavailable" };
+					},
+					prepareModel: async () => false,
+				});
+				assert.equal(blocked?.status, "blocked");
+				assert.doesNotMatch(JSON.stringify((await conversation.context(context)).messages), /Must not dispatch/);
+				await harness.host.root(async (call) => {
+					const goal = await call.get(SessionGoal, { session: harness.session });
+					assert.ok(goal.reset);
+					const cleared = await goal.reset({}, call);
+					assert.equal(cleared.status, "idle");
+					assert.ok(cleared.revision > last.revision);
+				}, context);
+
+				let ordinaryModel: string | undefined;
 				harness.respond([
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `
-						const configured = await tools.rcarmo__goals__settings__configure({ defaultModel: null });
-						const read = await tools.rcarmo__goals__settings__read({});
-						return { cleared: configured.defaultModel === null && read.defaultModel === null };
-					`,
-						}),
-						{ stopReason: "toolUse" },
-					),
-					fauxAssistantMessage("Defaults cleared."),
+					(_req, _options, _state, model) => {
+						ordinaryModel = model.id;
+						return fauxAssistantMessage("Ordinary chat after the goal");
+					},
 				]);
-				assert.equal((await harness.ask("Clear Goals settings", context)).status, "done");
-				assert.match(harness.results().at(-1)?.text ?? "", /"cleared":true/);
-				assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), { defaultModel: null });
+				assert.equal((await harness.ask("Ordinary chat", context)).status, "done");
+				assert.equal(ordinaryModel, override.model, "Durable's model change persists into ordinary chat");
 			} finally {
 				await harness.close(context);
 			}
 
-			await admin.root(
-				async (call) => (await call.get(GoalsService, {})).configure({ defaultModel }, call),
-				context,
-			);
 			// Load the provider worker facet to dispatch to a real Pi-wide faux provider, not the harness's recording model.
 			const inherited = await testHarness(
 				server,
@@ -197,9 +329,25 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 				await inherited.host.root(async (call) => {
 					const goal = await call.get(SessionGoal, { session: inherited.session });
 					assert.ok(goal.setGoal);
-					assert.equal(
-						(await goal.setGoal({ objective: "Check the default", maxTurns: 2 }, call)).modelOverride,
-						null,
+					assert.deepEqual(
+						(
+							await goal.setGoal(
+								{ objective: "Check the default", maxTurns: 2, modelOverride: revokedOverride },
+								call,
+							)
+						).modelOverride,
+						revokedOverride,
+					);
+				}, context);
+				await (await thingsStore(server.host, context)).setSwitch(
+					{ workspace: inherited.workspace, item: { kind: "thing", thing: revokedProvider }, shown: false },
+					context,
+				);
+				await admin.root(async (call) => {
+					const service = await call.get(GoalsService, {});
+					await assert.rejects(
+						service.validateSessionModel({ session: inherited.session, model: revokedOverride }, call),
+						/not offered/,
 					);
 				}, context);
 				assert.equal((await inherited.ask("Use the default", context)).status, "done");
@@ -207,9 +355,18 @@ it("validates and persists Goals defaults, rejects non-owners, and applies the g
 				const transcript = JSON.stringify((await conversation.context(context)).messages);
 				assert.match(transcript, /Autonomous Goal Continuation.*Check the default/);
 				assert.match(transcript, /Response from the global default/);
+				assert.doesNotMatch(transcript, /Response from the revoked override/);
 			} finally {
 				await inherited.close(context);
 			}
+			await admin.root(async (call) => {
+				const service = await call.get(GoalsService, {});
+				assert.deepEqual(await service.configure({ defaultModel: null }, call), {
+					piWorkspace: pi,
+					defaultModel: null,
+				});
+			}, context);
+			assert.deepEqual(JSON.parse(await readFile(configPath, "utf8")), { defaultModel: null });
 		} finally {
 			await server.close(context);
 		}

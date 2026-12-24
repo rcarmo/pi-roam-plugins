@@ -2,8 +2,8 @@
 
 ## [0.2.0] - 2026-12-24
 
-- Added global **Continuation model defaults** in **Your preferences -> Goals** (`GoalsService`, `rcarmo__goals__settings__read`, and `rcarmo__goals__settings__configure`) and per-goal `modelOverride` selection in the **Goals** side-pane (`rcarmo__goals__goal__set`), using Pi Roam's `RowList` + `ModelPicker` (`variant="rows"`, automatically respecting PowerToys's active-model allowlist) and validating offers against `SessionModels` (`listOffers`).
-- Applied per-goal `modelOverride` (or Preferences `defaultModel`) when dispatching autonomous Goal continuation turns (`configure(tx, ...)` and `AgentKind.setModel`).
+- The owner can set a default continuation model in **Your preferences → Goals**. Set a per-goal override in the **Goals** pane or through `rcarmo__goals__goal__set`. Both pickers respect the PowerToys allowlist when enabled.
+- Goals checks model access before queuing each continuation and skips the dispatch if the goal changed during the check. A model change persists for later chat and updates the session default when applied to the main conversation.
 
 ## [0.1.1] - 2026-12-24
 
