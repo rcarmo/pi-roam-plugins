@@ -1,0 +1,148 @@
+/*
+ * Theme-native Elanor styles for `rcarmo.editor` (`FileViewers` `Edit` + `~side/rcarmo.editor.pane`).
+ * Pure `--semantic-*` tokens and `color-mix(in oklch, ...)` — zero hardcoded `#hex` or `rgb(...)`.
+ */
+
+.view {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 240px;
+	min-inline-size: 0;
+}
+
+.pathBar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block-end: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
+}
+
+.pathInput {
+	flex: 1;
+	min-inline-size: 0;
+	padding: 5px 8px;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+}
+
+.pathInput:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 52%, transparent);
+	background-color: var(--semantic-color-background-canvas);
+}
+
+.metaCluster {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.langBadge,
+.vimBadge {
+	padding: 1px 6px;
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+}
+
+.vimBadge {
+	color: var(--semantic-color-text-positive);
+}
+
+.cursorPos {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 11.5px;
+}
+
+.stateText {
+	color: var(--semantic-color-text-secondary);
+	font-size: 12px;
+}
+
+.stateDirty {
+	color: var(--semantic-color-text-warning);
+}
+
+.stateSaved {
+	color: var(--semantic-color-text-positive);
+}
+
+.headTools {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-inline-start: auto;
+}
+
+.quiet {
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@media (hover: hover) {
+	.quiet:enabled:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.conflictBanner {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small) 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-warning);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background-color: var(--semantic-color-background-fill-secondary-warning);
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.conflictActions {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.cmHost {
+	flex: 1 1 0;
+	min-block-size: 200px;
+	min-inline-size: 0;
+}
+
+.empty {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

@@ -27,6 +27,24 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/editor": {
+      "name": "@rcarmo/pi-roam-plugin-editor",
+      "version": "0.1.0",
+      "dependencies": {
+        "@codemirror/commands": "^6.11.2",
+        "@codemirror/language": "^6.13.1",
+        "@codemirror/search": "^6.6.0",
+        "@codemirror/state": "^6.7.6",
+        "@codemirror/view": "^6.44.3",
+        "@replit/codemirror-vim": "^6.4.0",
+      },
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/goals": {
       "name": "@rcarmo/pi-roam-plugin-goals",
       "version": "0.1.0",
@@ -213,6 +231,8 @@
 
     "@codemirror/lint": ["@codemirror/lint@6.9.8", "", { "dependencies": { "@codemirror/state": "^6.0.0", "@codemirror/view": "^6.42.0", "crelt": "^1.0.5" } }, "sha512-qNvtcE73xUto/D1RvtgSRI4A1Hg8ekxlvtZpjHpdpisLBnhyu82EUEJMEgaxkjuQCA8vqnrylENWKOsEDCOHcw=="],
 
+    "@codemirror/search": ["@codemirror/search@6.7.3", "", { "dependencies": { "@codemirror/state": "^6.0.0", "@codemirror/view": "^6.37.0", "crelt": "^1.0.5" } }, "sha512-pD3bONMUhzkg4+cTpk3mkh3UAveJbZ5fhqPlRhYsP7mgBPEGhyy+8aUvy7Nggsc8MlZMkS1SKGzC7iFGh4YkUw=="],
+
     "@codemirror/state": ["@codemirror/state@6.7.6", "", { "dependencies": { "@marijn/find-cluster-break": "^1.0.0" } }, "sha512-kAz+AncRtKuIknedxT1bq4XwXv4UowhbkHU1myPrtVb/jZtImWuV5BXzv5vK6i3kYACsdiZiQKFQQ5Mq7elW8w=="],
 
     "@codemirror/streamparser": ["@codemirror/streamparser@6.0.0", "", {}, "sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w=="],
@@ -351,6 +371,8 @@
 
     "@rcarmo/pi-roam-plugin-dream": ["@rcarmo/pi-roam-plugin-dream@workspace:plugins/dream"],
 
+    "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
+
     "@rcarmo/pi-roam-plugin-goals": ["@rcarmo/pi-roam-plugin-goals@workspace:plugins/goals"],
 
     "@rcarmo/pi-roam-plugin-notify": ["@rcarmo/pi-roam-plugin-notify@workspace:plugins/notify"],
@@ -370,6 +392,10 @@
     "@rcarmo/pi-roam-plugin-themes": ["@rcarmo/pi-roam-plugin-themes@workspace:plugins/themes"],
 
     "@rcarmo/pi-roam-plugin-usage": ["@rcarmo/pi-roam-plugin-usage@workspace:plugins/usage"],
+
+    "@replit/codemirror-vim": ["@replit/codemirror-vim@6.4.0", "", { "dependencies": { "@replit/codemirror-vim-core": "^0.1.0" }, "peerDependencies": { "@codemirror/commands": "6.x.x", "@codemirror/language": "6.x.x", "@codemirror/search": "6.x.x", "@codemirror/state": "6.x.x", "@codemirror/view": "6.x.x" } }, "sha512-t9UMDNhkmeAkl0uRbiJVotv97bGD6mf4GyJJoEbrjUqa/Pov0s9eL+4AaI0Xto3OGri17i9qwIpT0JbVlVXt8A=="],
+
+    "@replit/codemirror-vim-core": ["@replit/codemirror-vim-core@0.1.0", "", {}, "sha512-1i6EBKpcNfDKvTmTh6N6g9lL6udD5t+uFNh4JCqozRnVlvUGOps7h/QzS2ne4zcvPUjvApKpmcP7Grc3fNbZiQ=="],
 
     "@shikijs/core": ["@shikijs/core@4.4.3", "", { "dependencies": { "@shikijs/primitive": "4.4.3", "@shikijs/types": "4.4.3", "@shikijs/vscode-textmate": "^10.0.2", "@types/hast": "^3.0.5", "hast-util-to-html": "^9.0.5" } }, "sha512-QCR4q2ZO/ILJEuwiBMel4wdcTDb1JGwfjKTxPDF6x8ixOaluPrVqIn06C99AcRPhmYlBR56d/Fb+GN58GzExpg=="],
 

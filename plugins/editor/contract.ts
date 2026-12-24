@@ -1,0 +1,282 @@
+// Shared wire schemas, personal editor preferences, supported extensions,
+// URL spot parser, and `EditorService` server contract for `rcarmo.editor`.
+
+import {
+	bool,
+	checkValue,
+	int,
+	lit,
+	method,
+	num,
+	obj,
+	oneOf,
+	opt,
+	pathSegments,
+	Server,
+	type Static,
+	segmentsPath,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { editorPlugin } from "./plugin.ts";
+
+export { messages } from "./messages.ts";
+
+/** Maximum UTF-8 file size editable in-browser (2 MiB). */
+export const EDITOR_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * File extensions registered in `pi.files` `FileViewers` (`holds: "text"`).
+ * Note: `pi.files` precedes `rcarmo.editor` alphabetically, so `.md` and `.html` keep their rendered
+ * preview first with `Edit` second in the viewer switcher, while code/config files open directly in `Edit`.
+ */
+export const EDITOR_FILE_EXTENSIONS: readonly string[] = [
+	"ts",
+	"tsx",
+	"mts",
+	"cts",
+	"js",
+	"jsx",
+	"mjs",
+	"cjs",
+	"json",
+	"jsonc",
+	"json5",
+	"py",
+	"pyi",
+	"rs",
+	"go",
+	"mod",
+	"sum",
+	"c",
+	"h",
+	"cc",
+	"cpp",
+	"cxx",
+	"hpp",
+	"hh",
+	"cs",
+	"java",
+	"kt",
+	"kts",
+	"swift",
+	"rb",
+	"php",
+	"lua",
+	"zig",
+	"nim",
+	"ex",
+	"exs",
+	"erl",
+	"ml",
+	"mli",
+	"hs",
+	"clj",
+	"scala",
+	"r",
+	"jl",
+	"pl",
+	"pm",
+	"sh",
+	"bash",
+	"zsh",
+	"fish",
+	"ps1",
+	"sql",
+	"graphql",
+	"gql",
+	"proto",
+	"prisma",
+	"yaml",
+	"yml",
+	"toml",
+	"ini",
+	"cfg",
+	"conf",
+	"env",
+	"properties",
+	"dockerfile",
+	"mk",
+	"cmake",
+	"nix",
+	"tf",
+	"hcl",
+	"xml",
+	"plist",
+	"css",
+	"scss",
+	"sass",
+	"less",
+	"html",
+	"htm",
+	"vue",
+	"svelte",
+	"astro",
+	"md",
+	"mdx",
+	"txt",
+	"log",
+	"csv",
+	"tsv",
+	"diff",
+	"patch",
+];
+
+export const EditorTabSizeSchema = oneOf(2, 4, 8);
+export type EditorTabSize = Static<typeof EditorTabSizeSchema>;
+
+export const EditorFontSizeSchema = oneOf(12, 13, 14, 16, 18);
+export type EditorFontSize = Static<typeof EditorFontSizeSchema>;
+
+/** Personal preference toggling whether the standalone Editor pane appears in session `+` menus. */
+export const EditorPanePreference = editorPlugin.preference<boolean>("pane", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Personal preference enabling `@replit/codemirror-vim` modal editing (`:w` to save). */
+export const EditorVimPreference = editorPlugin.preference<boolean>("vim-mode", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+/** Personal preference setting the editor's monospace font size in pixels. */
+export const EditorFontSizePreference = editorPlugin.preference<EditorFontSize>("font-size", {
+	version: 1,
+	schema: EditorFontSizeSchema,
+	default: 13,
+});
+
+/** Personal preference setting indentation / tab width (`2`, `4`, or `8` spaces). */
+export const EditorTabSizePreference = editorPlugin.preference<EditorTabSize>("tab-size", {
+	version: 1,
+	schema: EditorTabSizeSchema,
+	default: 2,
+});
+
+/** Personal preference toggling visible space, tab, and trailing-whitespace markers. */
+export const EditorWhitespacePreference = editorPlugin.preference<boolean>("whitespace", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+/** Personal preference toggling horizontal soft-wrapping of long lines. */
+export const EditorLineWrapPreference = editorPlugin.preference<boolean>("line-wrap", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
+export const EditorFileSnapshotSchema = obj({
+	machine: MachineId,
+	path: str({ min: 1 }),
+	content: str(),
+	size: int({ min: 0 }),
+	mtimeMs: num(),
+	sha256: str({ min: 16, max: 64 }),
+	writable: bool(),
+});
+export type EditorFileSnapshot = Static<typeof EditorFileSnapshotSchema>;
+
+export const SaveFileResultSchema = union([
+	obj({
+		ok: lit(true),
+		path: str(),
+		size: int({ min: 0 }),
+		mtimeMs: num(),
+		sha256: str({ min: 16, max: 64 }),
+	}),
+	obj({
+		ok: lit(false),
+		conflict: lit(true),
+		error: str(),
+		remoteContent: str(),
+		remoteMtimeMs: num(),
+		remoteSha256: str({ min: 16, max: 64 }),
+	}),
+]);
+export type SaveFileResult = Static<typeof SaveFileResultSchema>;
+
+/**
+ * Server remote contract reading and saving workspace files across local and remote SSH `pi-env` machines,
+ * enforcing `placeReachNow` RBAC (`Use` required to write; `Read` receives `writable: false`) and
+ * SHA-256 / `mtimeMs` optimistic concurrency.
+ */
+export const EditorService = editorPlugin.remote("service", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		readFile: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: opt(MachineId),
+				path: str({ min: 1, max: 4096 }),
+			}),
+			EditorFileSnapshotSchema,
+		),
+		saveFile: method(
+			obj({
+				workspace: WorkspaceId,
+				machine: MachineId,
+				path: str({ min: 1, max: 4096 }),
+				content: str({ max: EDITOR_MAX_BYTES }),
+				expectedSha256: str({ min: 16, max: 64 }),
+				expectedMtimeMs: opt(num()),
+				force: opt(bool()),
+			}),
+			SaveFileResultSchema,
+		),
+	},
+});
+
+export interface EditorSpot {
+	readonly machine: MachineId;
+	readonly path: string;
+	readonly line?: number | undefined;
+}
+
+export function encodeShowPartSpot(spot: EditorSpot): string {
+	return `${spot.machine}:${spot.line ?? 0}:${spot.path}`;
+}
+
+/**
+ * Extracts `{ machine, path }` from a Pi Roam browser URL containing `pi.files.file/<machine>/<path…>`
+ * or `rcarmo.editor.pane/<machine>/<path…>` matching `targetPath` (if provided).
+ */
+export function extractMachineFromAddress(address: string, targetPath?: string): MachineId | undefined {
+	const decodedParts = address.split(/[/?#&~]+/).filter((s) => s.length > 0);
+
+	for (let i = 0; i < decodedParts.length - 1; i += 1) {
+		const token = decodedParts[i];
+		if (token !== "pi.files.file" && token !== "rcarmo.editor.pane") continue;
+		const candidateMachine = decodedParts[i + 1];
+		if (!candidateMachine || checkValue(MachineId, candidateMachine) !== undefined) continue;
+		if (!targetPath) return candidateMachine as MachineId;
+
+		// Try matching the path segments following `<machine>` against `targetPath`.
+		const targetSegs = pathSegments(targetPath);
+		if (targetSegs.length > 0) {
+			const slice = decodedParts.slice(i + 2, i + 2 + targetSegs.length).map((s) => {
+				try {
+					return decodeURIComponent(s);
+				} catch {
+					return s;
+				}
+			});
+			const rebuilt = segmentsPath(slice);
+			if (rebuilt === targetPath) {
+				return candidateMachine as MachineId;
+			}
+		}
+		return candidateMachine as MachineId;
+	}
+	return undefined;
+}

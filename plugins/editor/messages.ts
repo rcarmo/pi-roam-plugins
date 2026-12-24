@@ -1,0 +1,40 @@
+// English strings for `rcarmo.editor` (sentence case per Pi Roam `docs/names.md`).
+
+import { editorPlugin } from "./plugin.ts";
+
+export const messages = editorPlugin.messages({
+	en: {
+		sectionTitle: "Editor",
+		sectionLead:
+			"CodeMirror 6 + Shiki code editor integrated into File tabs and the Editor pane, with conflict detection and machine RBAC.",
+		viewerEdit: "Edit",
+		paneTitle: "Editor",
+		commandOpenPane: "Open editor pane",
+		commandOpenSettings: "Open editor settings…",
+		enablePaneLabel: "Enable editor pane",
+		enablePaneDescription:
+			"Show Editor in session + menus and the command palette so extensionless files (Makefile, Dockerfile, .env) can be opened directly.",
+		vimModeLabel: "Enable Vim keybindings",
+		vimModeDescription: "Use modal Vim navigation and :w to save inside code editor buffers.",
+		whitespaceLabel: "Show whitespace markers",
+		whitespaceDescription: "Render subtle dots and arrows for spaces, tabs, and trailing whitespace.",
+		lineWrapLabel: "Soft-wrap long lines",
+		lineWrapDescription: "Wrap lines horizontally to the pane width instead of scrolling sideways.",
+		fontSizeLabel: "Editor font size",
+		tabSizeLabel: "Tab width",
+		saveButton: "Save",
+		revertButton: "Revert",
+		searchButton: "Find",
+		reloadDiskButton: "Reload disk",
+		overwriteButton: "Overwrite remote",
+		openFileButton: "Open",
+		pathPlaceholder: "/path/to/file (or Makefile, Dockerfile…)",
+		statusSaved: "Saved",
+		statusModified: "Modified",
+		statusReadOnly: "Read-only",
+		statusConflict: "File changed on disk while you were editing.",
+		emptyPane: "Enter a file path on the session machine (or open any code file from Files) to start editing.",
+		loading: "Loading file…",
+		unavailable: "Editor is unavailable for this file.",
+	},
+});

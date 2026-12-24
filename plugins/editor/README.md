@@ -1,0 +1,46 @@
+# Editor
+
+Interactive CodeMirror 6 + Shiki in-pane file editor (`rcarmo.editor`) for local and remote SSH `pi-env` machines, with SHA-256 optimistic concurrency, Vim keybindings, and RBAC read-only fallback.
+
+## CodeMirror 6 + host Shiki editor
+
+Open any code, configuration, shell, SQL, or Markdown file from **Files** (or run **Open editor pane** / `rcarmo__editor__open` for extensionless files such as `Makefile` and `Dockerfile`). The editor mounts CodeMirror 6 inside a CSP-clean Shadow Root (`adoptedStyleSheets`) and streams visible viewport lines through Pi Roam's shared Shiki engine (`200+` languages), matching `@earendil-works/elanor-code-themes` and all 56 **Themes** palettes with zero grammar duplication.
+
+[![Editor pane showing a TypeScript file highlighted with Elanor Shiki tokens inside CodeMirror 6, with language and VIM badges, cursor coordinates, Find, Revert, and Save actions, and a concurrent-edit conflict banner.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/editor-pane.png)
+
+## Features
+
+- **`FileViewers` integration + standalone pane:** Contributes **Edit** (`rcarmo.editor.edit`) to `pi.files` (`FileViewers`) across code, config, shell, query, and markup extensions (keeping rendered previews first for `.md` and `.html`), alongside `~side/rcarmo.editor.pane` for extensionless files.
+- **Optimistic concurrency protection:** Verifies live file SHA-256 hashes before every save on local and remote `pi-env` machines. Concurrent agent edits surface a non-destructive conflict banner with **Reload disk** and **Overwrite remote** instead of clobbering disk changes.
+- **Machine RBAC (`Use` vs `Read`):** Checks `placeReachNow` and `reachablePath` on every read and save. Viewers with `Read`-only access get a read-only CodeMirror buffer with line numbers and search (`Mod+F`), while `Use` unlocks editing and `Save` (`Mod+S` / `:w`).
+- **Personal preferences (`Your preferences -> Editor`):** Configure Vim mode (`@replit/codemirror-vim`), font size (`12px–18px`), tab width (`2`, `4`, `8`), visible whitespace markers, and soft line wrapping.
+- **Agent control (`rcarmo__editor__open`):** Allows session agents to open any workspace file at an optional 1-based `line` beside the conversation.
+
+## How the editor pipeline works
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: step
+---
+flowchart LR
+  Files["`**FileViewers & Editor pane**
+Path + line jump`"]
+  CM["`**Shadow-DOM CodeMirror 6**
+Vim · search · compartments`"]
+  Shiki["`**Host Shiki engine**
+useCodeColors (200+ langs)`"]
+  Server["`**EditorService**
+RBAC + SHA-256 guard`"]
+  Files --> CM
+  Shiki --> CM
+  CM --> Server
+```
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.editor
+```
