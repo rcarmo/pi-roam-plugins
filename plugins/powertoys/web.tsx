@@ -4,12 +4,18 @@
 
 import "./powertoys.css";
 import { Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Pi, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	Pi,
+	type SessionId,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
-	CloseIcon,
 	type Command,
 	Components,
 	command,
@@ -29,7 +35,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
-import { SessionHere, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
+import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { markOf } from "@earendil-works/pi-roam/v1/web/sessions";
@@ -44,26 +50,32 @@ import {
 	ComposerResizePreference,
 	FocusTitlePreference,
 	HideInvitePreference,
+	PaneControlsPreference,
+	PowertoysTerminalUpload,
 	SystemMetersPreference,
+	TerminalDropPastePreference,
 	TimingPanePreference,
 } from "./contract.ts";
 import { TimingPane, timingPaneRoute } from "./contract.web.ts";
 import { PowertoysIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { SystemMetersDockController } from "./meters-dock.tsx";
+import { mountPaneControlsController } from "./pane-controls.ts";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
 import { PowertoysSessionHere } from "./session-here.tsx";
-import { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
+import { mountTerminalDropPasteController } from "./terminal-upload.ts";
+import { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
 
 export { SystemMetersDockController, SystemMetersPopoverContent, SystemMetersRailSection } from "./meters-dock.tsx";
-export { TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
+export { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 
 const CURRENT = ["current"] as const;
 const SESSION_FIELDS = ["info", "activity"] as const;
 const NO_MARKS = {} as const;
 const SUBSCRIPTIONS_RAIL_PREF_KEY = "rcarmo.subscriptions.rail-panel";
+const EMPTY_READ = [] as const;
 
 export const OpenPowertoysCommand: Command = {
 	id: powertoysPlugin.id("open-settings"),
@@ -75,12 +87,6 @@ export const OpenTimingCommand: Command = {
 	id: powertoysPlugin.id("open-timing"),
 	title: messages.message("commandOpenTiming"),
 	icon: TimingWaterfallIcon,
-};
-
-export const CloseTimingCommand: Command = {
-	id: powertoysPlugin.id("close-timing"),
-	title: messages.message("commandCloseTiming"),
-	icon: CloseIcon,
 };
 
 export const ShowSystemMetersCommand: Command = {
@@ -111,14 +117,7 @@ function TimingSessionCommands({
 	open,
 	inMenu,
 }: SideCommandsProps<ConversationKey | undefined> & { readonly inMenu: boolean }) {
-	const tabs = useSessionTabs();
-	const prefix = `side:${TimingPane.part}`;
-	const openIds =
-		tabs?.views
-			.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
-			.map((v) => v.pane) ?? [];
 	useCommand(OpenTimingCommand, inMenu ? () => open(undefined) : undefined);
-	useCommand(CloseTimingCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 	return null;
 }
 
@@ -183,6 +182,9 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 	const hideInviteHold = useHeld(MyPreferences, { key: HideInvitePreference.name }, CURRENT);
 	const focusTitleHold = useHeld(MyPreferences, { key: FocusTitlePreference.name }, CURRENT);
 	const subRailHold = useHeld(MyPreferences, isOwner ? { key: SUBSCRIPTIONS_RAIL_PREF_KEY } : undefined, CURRENT);
+	const paneControlsHold = useHeld(MyPreferences, { key: PaneControlsPreference.name }, CURRENT);
+	const termDropHold = useHeld(MyPreferences, { key: TerminalDropPastePreference.name }, CURRENT);
+	const uploadSvcHold = useHeld(PowertoysTerminalUpload, {}, EMPTY_READ);
 
 	const timingPaneEnabled =
 		timingPaneHold.kind === "ready"
@@ -204,6 +206,15 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		focusTitleHold.kind === "ready"
 			? readPreferenceValue(FocusTitlePreference, focusTitleHold.held.data.current)
 			: FocusTitlePreference.default;
+	const paneControlsEnabled =
+		paneControlsHold.kind === "ready"
+			? readPreferenceValue(PaneControlsPreference, paneControlsHold.held.data.current)
+			: PaneControlsPreference.default;
+	const termDropEnabled =
+		termDropHold.kind === "ready"
+			? readPreferenceValue(TerminalDropPastePreference, termDropHold.held.data.current)
+			: TerminalDropPastePreference.default;
+	const uploadClient = uploadSvcHold.kind === "ready" ? uploadSvcHold.held.plain : undefined;
 
 	const metersReady = isOwner && systemMetersHold.kind === "ready";
 	const metersAction = useAction(systemMetersHold.kind === "ready" ? systemMetersHold.held : undefined);
@@ -231,10 +242,54 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		onTimingMenuChange?.(timingPaneEnabled);
 	}, [onTimingMenuChange, timingPaneEnabled]);
 
+	const zoomPaneLabel = t("paneZoomLabel");
+	const restorePaneLabel = t("paneRestoreLabel");
+	const restoreBadgeLabel = t("paneRestoreBadge");
+	const splitRightLabel = t("paneSplitRightLabel");
+	const splitDownLabel = t("paneSplitDownLabel");
+	const moveLeftLabel = t("paneMoveLeftLabel");
+	const moveRightLabel = t("paneMoveRightLabel");
+	const moveUpLabel = t("paneMoveUpLabel");
+	const moveDownLabel = t("paneMoveDownLabel");
+
 	useEffect(() => {
 		if (!resizeEnabled) return;
 		return mountComposerResizeController(document.body, { label, hint });
 	}, [resizeEnabled, label, hint]);
+
+	useEffect(() => {
+		if (!paneControlsEnabled) return;
+		return mountPaneControlsController(document.body, {
+			zoomPane: zoomPaneLabel,
+			restorePane: restorePaneLabel,
+			restoreBadge: restoreBadgeLabel,
+			splitRight: splitRightLabel,
+			splitDown: splitDownLabel,
+			moveLeft: moveLeftLabel,
+			moveRight: moveRightLabel,
+			moveUp: moveUpLabel,
+			moveDown: moveDownLabel,
+		});
+	}, [
+		paneControlsEnabled,
+		zoomPaneLabel,
+		restorePaneLabel,
+		restoreBadgeLabel,
+		splitRightLabel,
+		splitDownLabel,
+		moveLeftLabel,
+		moveRightLabel,
+		moveUpLabel,
+		moveDownLabel,
+	]);
+
+	useEffect(() => {
+		if (!termDropEnabled || !uploadClient) return;
+		return mountTerminalDropPasteController(document.body, {
+			upload: (args) =>
+				uploadClient.uploadFiles({ session: args.session, files: [...args.files] }, BACKGROUND_CONTEXT),
+		});
+	}, [termDropEnabled, uploadClient]);
 
 	useLayoutEffect(() => {
 		const root = document.documentElement;
@@ -394,20 +449,25 @@ function PowertoysPreferenceSection() {
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
 	const [hideInviteEnabled, setHideInviteEnabled] = usePreference(HideInvitePreference);
 	const [focusTitleEnabled, setFocusTitleEnabled] = usePreference(FocusTitlePreference);
+	const [paneControlsEnabled, setPaneControlsEnabled] = usePreference(PaneControlsPreference);
+	const [termDropEnabled, setTermDropEnabled] = usePreference(TerminalDropPastePreference);
 
 	const timingPaneAction = useAction();
 	const systemMetersAction = useAction();
 	const resizeAction = useAction();
 	const hideInviteAction = useAction();
 	const focusTitleAction = useAction();
+	const paneControlsAction = useAction();
+	const termDropAction = useAction();
 
 	const activeError =
 		timingPaneAction.error ??
 		systemMetersAction.error ??
 		resizeAction.error ??
 		hideInviteAction.error ??
-		focusTitleAction.error;
-
+		focusTitleAction.error ??
+		paneControlsAction.error ??
+		termDropAction.error;
 	return (
 		<Stack
 			data-powertoys-settings=""
@@ -455,6 +515,22 @@ function PowertoysPreferenceSection() {
 					disabled={focusTitleAction.pending}
 					label={t("focusTitleLabel")}
 					onChange={(next) => void focusTitleAction.run((ctx) => setFocusTitleEnabled(next, ctx))}
+				/>
+				<CheckRow
+					checked={paneControlsEnabled}
+					data={{ "data-powertoys-pane-controls-checkbox": "" }}
+					description={t("paneControlsDescription")}
+					disabled={paneControlsAction.pending}
+					label={t("paneControlsLabel")}
+					onChange={(next) => void paneControlsAction.run((ctx) => setPaneControlsEnabled(next, ctx))}
+				/>
+				<CheckRow
+					checked={termDropEnabled}
+					data={{ "data-powertoys-terminal-drop-checkbox": "" }}
+					description={t("terminalDropPasteDescription")}
+					disabled={termDropAction.pending}
+					label={t("terminalDropPasteLabel")}
+					onChange={(next) => void termDropAction.run((ctx) => setTermDropEnabled(next, ctx))}
 				/>
 			</RowList>
 			<ErrorLine text={activeError} />

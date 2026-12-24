@@ -11,10 +11,12 @@ import {
 	obj,
 	opt,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { powertoysPlugin } from "./plugin.ts";
 
 export { messages } from "./messages.ts";
@@ -52,6 +54,7 @@ export type {
 	TimingTurnStatus,
 	TimingWaitGate,
 } from "./own.ts";
+export { isShiftModEnter, LAYOUT_COMMANDS, type PaneMoveDirection } from "./pane-controls-math.ts";
 export {
 	COMPOSER_HEIGHT_STORAGE_KEY,
 	COMPOSER_MAX_HEIGHT_CAP,
@@ -61,6 +64,14 @@ export {
 	readStoredComposerHeight,
 	writeStoredComposerHeight,
 } from "./resize.ts";
+export {
+	MAX_TERMINAL_UPLOAD_BYTES,
+	MAX_TERMINAL_UPLOAD_FILES,
+	quoteShellPath,
+	quoteTerminalUploadPaths,
+	sanitizeUploadFilename,
+	type TerminalUploadPayloadFile,
+} from "./terminal-upload.ts";
 export {
 	approvalBands,
 	attachSubagentTurns,
@@ -323,4 +334,46 @@ export const FocusTitlePreference = powertoysPlugin.preference<boolean>("focus-t
 	version: 1,
 	schema: bool(),
 	default: true,
+});
+
+/** Adds 1-click Zoom/Restore, Split right/down, and Move pane controls to desktop pane tab bars (+ Shift+Mod+Enter). */
+export const PaneControlsPreference = powertoysPlugin.preference<boolean>("pane-controls", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+/** Enables drag-and-drop and clipboard image upload into built-in session terminals (`[data-terminal]`). */
+export const TerminalDropPastePreference = powertoysPlugin.preference<boolean>("terminal-drop-paste", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+export const TerminalUploadItemSchema = obj({
+	name: str({ min: 1, max: 255 }),
+	mime: str({ max: 128 }),
+	base64: str({ max: 24 * 1024 * 1024 }),
+});
+
+export const PowertoysTerminalUpload = powertoysPlugin.remote("terminal-upload", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		uploadFiles: method(
+			obj({
+				session: SessionId,
+				machine: opt(MachineId),
+				files: arr(TerminalUploadItemSchema, { min: 1, max: 8 }),
+			}),
+			obj({
+				machine: MachineId,
+				paths: arr(str()),
+				quotedText: str(),
+			}),
+		),
+	},
 });

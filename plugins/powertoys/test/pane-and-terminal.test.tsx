@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import {
+	applyPaneEdit,
+	groupsOf,
+	type PaneId,
+	PaneLayout,
+	type PaneNode,
+	paneTree,
+	splitPane,
+} from "@earendil-works/pi-roam/v1/web/layout";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import { useState } from "react";
+import {
+	ComposerResizePreference,
+	FocusTitlePreference,
+	HideInvitePreference,
+	isShiftModEnter,
+	PaneControlsPreference,
+	PowertoysTerminalUpload,
+	quoteShellPath,
+	quoteTerminalUploadPaths,
+	SystemMetersPreference,
+	sanitizeUploadFilename,
+	TerminalDropPastePreference,
+	TimingPanePreference,
+} from "../contract.ts";
+import { dispatchPasteToTerminalField } from "../terminal-upload.ts";
+import powertoysWeb, { PowertoysHold } from "../web.tsx";
+
+const pi = ids.workspace("pi");
+const testSession = ids.session("pt-panes-demo");
+const testMachine = ids.thing("dev-host", Machine);
+
+const PANE_A = "transcript" as PaneId;
+const PANE_B = "side:files" as PaneId;
+const PANE_C = "side:preview" as PaneId;
+
+function SplitGridHarness() {
+	const [tree, setTree] = useState<PaneNode>(() => {
+		const initial = paneTree([PANE_A, PANE_B, PANE_C]);
+		const withRight = splitPane(initial, PANE_B, initial.paneGroup, "right");
+		const rightGroup = groupsOf(withRight).find((g) => g.paneGroup !== initial.paneGroup);
+		return rightGroup
+			? applyPaneEdit(withRight, { kind: "move", pane: PANE_C, paneGroup: rightGroup.paneGroup, before: null })
+			: withRight;
+	});
+	const [focused, setFocused] = useState<PaneId>(PANE_B);
+
+	return (
+		<div data-coding-session={testSession} style={{ width: "1024px", height: "640px", display: "flex" }}>
+			<PowertoysHold />
+			<div style={{ flex: "1 1 0", display: "flex" }}>
+				<PaneLayout
+					focused={focused}
+					onChange={(edit) => setTree((prev) => applyPaneEdit(prev, edit))}
+					onClose={() => {}}
+					onFocus={(pane) => setFocused(pane)}
+					panes={[
+						{ pane: PANE_A, title: "Chat", closable: false, content: <div>Chat body</div> },
+						{ pane: PANE_B, title: "Files", closable: true, content: <div>Files body</div> },
+						{ pane: PANE_C, title: "Preview", closable: true, content: <div>Preview body</div> },
+					]}
+					tree={tree}
+				/>
+			</div>
+			<div data-terminal="term_1" data-terminal-state="connected">
+				<textarea aria-label="Terminal input" data-test-term-field="" />
+			</div>
+		</div>
+	);
+}
+
+let page: PageStandIns | undefined;
+
+beforeEach(() => {
+	page = undefined;
+});
+
+afterEach(async () => {
+	if (page !== undefined) {
+		await page.close(context);
+		page = undefined;
+	}
+});
+
+it("sanitizes filenames, quotes POSIX and Windows shell paths, and matches Shift+Mod+Enter", () => {
+	assert.equal(sanitizeUploadFilename("../evil/shot 1.png"), ".._evil_shot 1.png");
+	assert.equal(sanitizeUploadFilename("", "webp"), "clipboard.webp");
+	assert.equal(quoteShellPath("/tmp/uploads/simple-file.png", "posix"), "/tmp/uploads/simple-file.png");
+	assert.equal(quoteShellPath("/tmp/my folder/it's.png", "posix"), "'/tmp/my folder/it'\\''s.png'");
+	assert.equal(
+		quoteTerminalUploadPaths(["C:\\Users\\pi\\My Uploads\\a.png", "C:\\plain.png"], "windows"),
+		'"C:\\Users\\pi\\My Uploads\\a.png" C:\\plain.png',
+	);
+
+	assert.equal(isShiftModEnter({ key: "Enter", shiftKey: true, metaKey: true, ctrlKey: false, altKey: false }), true);
+	assert.equal(isShiftModEnter({ key: "Enter", shiftKey: true, metaKey: false, ctrlKey: true, altKey: false }), true);
+	assert.equal(
+		isShiftModEnter({ key: "Enter", shiftKey: false, metaKey: true, ctrlKey: false, altKey: false }),
+		false,
+	);
+});
+
+it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped terminal files as quoted paths", async () => {
+	const uploadedBatches: Array<{ session: string; names: string[] }> = [];
+
+	// Force wide viewport (`>= 48rem`) so `PaneLayout` mounts `PaneSplits` (`data-form="split"`).
+	Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 });
+	window.dispatchEvent(new Event("resize"));
+
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "PT Panes" }],
+			},
+			preferences: [
+				[TimingPanePreference, true],
+				[SystemMetersPreference, false],
+				[ComposerResizePreference, false],
+				[HideInvitePreference, false],
+				[FocusTitlePreference, false],
+				[PaneControlsPreference, true],
+				[TerminalDropPastePreference, true],
+			],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							PowertoysTerminalUpload,
+							() => ({
+								uploadFiles: async ({ session, files }) => {
+									uploadedBatches.push({ session, names: files.map((f) => f.name) });
+									const paths = files.map((f) => `/uploads/${session}/a1b2-${f.name}`);
+									return {
+										machine: testMachine,
+										paths,
+										quotedText: quoteTerminalUploadPaths(paths, "posix"),
+									};
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
+			address: "/",
+		},
+		context,
+	);
+
+	page.render(<SplitGridHarness />);
+
+	// 1. Verify quick Zoom & Split controls appear on desktop pane tab bars and toggle Zoom -> Restore.
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-powertoys-pane-zoom]") !== null, "renders Zoom button on split band");
+		assert.ok(
+			document.querySelector("[data-powertoys-split-right]") !== null,
+			"renders Split right button on 2-tab group",
+		);
+		assert.ok(
+			document.querySelector("[data-powertoys-split-down]") !== null,
+			"renders Split down button on 2-tab group",
+		);
+	});
+
+	const zoomButtons = document.querySelectorAll<HTMLButtonElement>("[data-powertoys-pane-zoom]");
+	const rightGroupZoom = zoomButtons[zoomButtons.length - 1]!;
+	assert.equal(rightGroupZoom.getAttribute("aria-pressed"), "false");
+	fireEvent.click(rightGroupZoom);
+
+	await waitFor(() => {
+		const activeZoom = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-powertoys-pane-zoom]")).find(
+			(btn) => btn.getAttribute("aria-pressed") === "true",
+		);
+		assert.ok(activeZoom !== undefined, "switches button into Restore state when zoomed");
+		assert.match(activeZoom.textContent ?? "", /Restore/);
+	});
+
+	// 2. Verify dropping a file onto `[data-terminal]` uploads and pastes quoted path without Enter.
+	await waitFor(() => {
+		assert.equal(document.documentElement.dataset.powertoysTerminalDrop, "ready");
+	});
+	const termField = document.querySelector<HTMLTextAreaElement>("[data-test-term-field]")!;
+	let pastedIntoPty = "";
+	termField.addEventListener("paste", (ev) => {
+		ev.preventDefault();
+		pastedIntoPty = (ev as ClipboardEvent).clipboardData?.getData("text/plain") ?? "";
+	});
+
+	const termEl = document.querySelector<HTMLElement>("[data-terminal]")!;
+	const fakeFile = new File([new Uint8Array([137, 80, 78, 71])], "my shot.png", { type: "image/png" });
+	fireEvent.drop(termEl, {
+		dataTransfer: {
+			files: [fakeFile],
+			types: ["Files"],
+		},
+	});
+
+	await waitFor(() => {
+		assert.equal(termEl.getAttribute("data-powertoys-upload-error"), null);
+		assert.equal(uploadedBatches.length, 1);
+		assert.deepEqual(uploadedBatches[0]?.names, ["my shot.png"]);
+		assert.equal(pastedIntoPty, `'/uploads/${testSession}/a1b2-my shot.png'`);
+		assert.equal(pastedIntoPty.endsWith("\n"), false, "never appends Enter");
+	});
+
+	// Direct helper verification
+	dispatchPasteToTerminalField(termField, "'/tmp/second file.png'");
+	assert.equal(pastedIntoPty, "'/tmp/second file.png'");
+});
