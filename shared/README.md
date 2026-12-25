@@ -22,6 +22,7 @@ Use this index before adding a component or helper to a plugin. Everything liste
 | Settings rows and inline errors | `RowList`, `CheckRow`, `ValueRow`, `RowNote`, and `ErrorLine` from `@earendil-works/pi-roam/v1/web` | [Editor settings](../plugins/editor/web.tsx) |
 | Themed buttons, layout, and option controls | `Button`, `Stack`, `Dropdown`, and `SegmentedControl` from `@earendil-works/elanor-react` | [Workspace finder](workspace-finder/path-typeahead.tsx), [Viewer settings](../plugins/viewer/web.tsx) |
 | Edit collaborative plain text or Markdown | `TextEditor` with `useCollabText` from `@earendil-works/pi-roam/v1/web` | [Host component source](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/src/api/v1/web/text-editor.ts) |
+| Select All in a read-only pane | Mark the visible content with `data-selectable` and enable `user-select: text` and `-webkit-user-select: text`. The host command acts in the focused pane. Leave inputs, editors, toolbars and hidden content outside the region. | [Viewer text and Markdown](../plugins/viewer/viewer-view.tsx), [Notify log](../plugins/notify/notify-pane.tsx) |
 
 These are host imports. Do not list the host packages as plugin runtime dependencies.
 
