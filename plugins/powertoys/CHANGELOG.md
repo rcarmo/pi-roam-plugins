@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.2] - 2026-12-25
+
+- Use the same sparkline renderer as Proxmox. The sidebar meters keep their 30-sample window and gaps for missed readings.
+
 ## [0.7.1] - 2026-12-25
 
 - Show Open Graph artwork in a larger, uncropped 16:9 frame. Direct images and local files keep their compact thumbnails.

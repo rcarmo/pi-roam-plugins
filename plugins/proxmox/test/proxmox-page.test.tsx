@@ -28,6 +28,7 @@ import {
 	ProxmoxDraft,
 	ProxmoxPanePreference,
 	type ProxmoxWorkflowCall,
+	type ProxmoxWorkflowResult,
 	tryNormalizeProxmoxBaseUrl,
 } from "../contract.ts";
 import { proxmoxPaneRoute } from "../contract.web.ts";
@@ -63,7 +64,7 @@ const SAMPLE_SUMMARY: ProxmoxClusterSummary = {
 	allowDestructive: true,
 	status: {
 		state: "connected",
-		checkedAt: Date.parse("2026-12-24T12:00:00Z"),
+		checkedAt: Date.now() - 600_000,
 		pveVersion: "8.3.2",
 		release: "8.3",
 		clusterName: "homelab",
@@ -206,7 +207,7 @@ afterEach(async () => {
 	}
 });
 
-it("renders live dashboards with guest filtering, timeframe-specific CPU history, and inherited cluster selection", async () => {
+it("filters resource cards independently, charts nodes and one guest, and switches inherited clusters", async () => {
 	const summaryCell = standInValue<ProxmoxClusterSummary>({
 		...SAMPLE_SUMMARY,
 		status: { ...EMPTY_PROXMOX_HEALTH_STATUS, state: "unknown" },
@@ -231,12 +232,16 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 	const weekReading = Promise.withResolvers<void>();
 	const metricCalls: ProxmoxWorkflowCall[] = [];
 	let refuseHistory = false;
+	let refuseOverview = false;
+	const containerCalls: string[] = [];
 	const longNode = `pve-${"remote-site-".repeat(10)}production`;
 	const longCluster = `Lab PVE ${"remote site ".repeat(10)}production`;
 	const [primary, remote] = SAMPLE_OVERVIEW.nodes;
 	assert.ok(primary && remote);
 	let nodes = [primary, { ...remote, node: longNode }, { ...remote, node: "pve-staging" }];
-	const history = () => document.querySelector("[data-proxmox-cpu-history]")?.textContent ?? "";
+	const history = () => document.querySelector('[data-proxmox-node="pve1"]')?.textContent ?? "";
+	const chart = (kind: string, metric: string) =>
+		document.querySelector(`[data-proxmox-${kind}] [data-proxmox-series="${metric}"] svg path`);
 
 	page = await pageStandIns(
 		{
@@ -270,17 +275,18 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 					config: () => configCell.watch(self),
 					overview: async () => {
 						await overviewReading.promise;
+						if (refuseOverview) throw invalid("args", "Cluster unreachable");
 						return thing === cluster
 							? { ...SAMPLE_OVERVIEW, nodes }
 							: { summary: secondSummary, nodes: [], guests: [], storages: [] };
 					},
-					workflow: async (call) => {
+					workflow: async (call): Promise<ProxmoxWorkflowResult> => {
 						assert.equal(thing, cluster);
 						metricCalls.push(call);
 						if (refuseHistory) throw invalid("args", "No RRD access");
 						if (call.timeframe === "week") await weekReading.promise;
 						return {
-							workflow: "metrics.node",
+							workflow: call.workflow,
 							node: call.node,
 							summary: "ok",
 							result: {
@@ -298,7 +304,21 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 										: call.timeframe === "hour" || call.node === longNode
 											? [{ time: 1_700_000_000, cpu: null }]
 											: [
-													{ time: 1_700_000_000, cpu: 0.15 },
+													{
+														time: 1_700_000_000,
+														cpu: 0.15,
+														memused: 3,
+														memtotal: 4,
+														rootused: 2,
+														roottotal: 5,
+														iowait: 0.01,
+														netin: 4096,
+														netout: 256,
+														mem: 4,
+														maxmem: 8,
+														diskread: 10,
+														diskwrite: 12,
+													},
 													{ time: 1_700_001_800, cpu: null },
 													{ time: 1_700_003_600, cpu: 0 },
 													{ time: 1_700_005_400, cpu: 0.45 },
@@ -306,11 +326,20 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 							},
 						};
 					},
-					request: async () => ({
-						mode: "single" as const,
-						ok: true as const,
-						response: { status: 200, method: "GET" as const, path: "/version", body: {} },
-					}),
+					request: async (call) => {
+						assert.equal(call.method, "GET");
+						containerCalls.push(call.path ?? "");
+						return {
+							mode: "single" as const,
+							ok: true as const,
+							response: {
+								status: 200,
+								method: "GET" as const,
+								path: call.path!,
+								body: { data: [{ time: 1_700_000_000, cpu: 0.03, mem: 1, maxmem: 4, diskread: 2048 }] },
+							},
+						};
+					},
 					setConnection: async () => configCell.value,
 					setToken: async () => configCell.value,
 					clearToken: async () => configCell.value,
@@ -343,7 +372,7 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 		return within(grid);
 	};
 	try {
-		await screen.findByRole("heading", { name: /^Guests\s*0$/ });
+		await screen.findByRole("heading", { name: /^Guests\s*…$/ });
 		await screen.findAllByText("Loading Proxmox cluster…");
 		assert.ok(!screen.queryByText("No matching QEMU VMs or LXC containers."));
 		assert.equal(metrics().getByText("Nodes", { selector: "dt" }).nextElementSibling?.textContent, "Loading…");
@@ -358,16 +387,41 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 		assert.match(document.querySelector("[data-proxmox-guests]")?.textContent ?? "", /k3s-worker/);
 		assert.match(document.querySelector("[data-proxmox-guests]")?.textContent ?? "", /dns-cache/);
 		assert.match(document.querySelector("[data-proxmox-storages]")?.textContent ?? "", /local-zfs/);
-		assert.match(history(), /Mean 20% · Highest sample 45%/);
+		assert.match(history(), /CPU20%45%/);
 	});
-	assert.deepEqual(metricCalls.at(-1), {
-		workflow: "metrics.node",
-		node: "pve1",
-		timeframe: "day",
-		cf: "AVERAGE",
-		metric: "cpu",
-	});
-
+	await waitFor(() => assert.deepEqual(metricCalls.map((c) => c.node).sort(), nodes.map((n) => n.node).sort()));
+	assert.ok(
+		metricCalls.every(
+			(c) =>
+				c.workflow === "metrics.node" &&
+				c.timeframe === "day" &&
+				c.cf === "AVERAGE" &&
+				c.metrics?.includes("rootused"),
+		),
+	);
+	for (const series of ["cpu", "ram", "rootDisk", "ioWait", "netIn", "netOut"])
+		assert.ok(chart('node="pve1"', series));
+	assert.match(history(), /Last sample/);
+	assert.ok(screen.getByText(/Stale · updated/));
+	assert.ok(screen.getAllByRole("img", { name: "CPU: mean 20%, peak 45%" }).length >= 1);
+	assert.equal(
+		document.querySelector("[data-proxmox-dashboard-summary] time")?.getAttribute("datetime"),
+		new Date(SAMPLE_SUMMARY.status.checkedAt!).toISOString(),
+	);
+	assert.equal(containerCalls.length, 0);
+	const vm = screen.getByRole("button", { name: "Show details for k3s-worker #117" });
+	vm.focus();
+	await user.keyboard("{Enter}");
+	await waitFor(() => assert.ok(chart('guest="117"', "diskWrite")));
+	assert.equal(metricCalls.at(-1)?.workflow, "metrics.vm");
+	assert.equal(metricCalls.at(-1)?.vmid, 117);
+	assert.equal(vm.getAttribute("aria-expanded"), "true");
+	await user.click(screen.getByRole("button", { name: "Show details for dns-cache #201" }));
+	await waitFor(() => assert.ok(chart('guest="201"', "diskRead")));
+	assert.deepEqual(containerCalls, ["/nodes/pve1/lxc/201/rrddata"]);
+	assert.equal(vm.getAttribute("aria-expanded"), "false");
+	assert.ok(!chart('guest="117"', "cpu"));
+	await user.click(screen.getByRole("button", { name: "Hide details for dns-cache #201" }));
 	const cards = metrics();
 	assert.deepEqual(
 		cards.getAllByRole("term").map(({ textContent }) => textContent),
@@ -390,25 +444,25 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 		assert.equal(guestText.includes("dns-cache"), true);
 	});
 
-	const searchName = "Filter guests by name, VMID, node, or tag…";
+	const searchName = "Filter guests…";
 	const search = screen.getByRole<HTMLInputElement>("searchbox", { name: searchName });
 	assert.ok(search.hasAttribute("data-proxmox-guest-search"));
 	assert.equal(search.maxLength, QUERY_MAX);
 
 	// Searching for a VM in LXC mode yields no matches. Clearing keeps LXC selected.
 	await user.type(search, "k3s");
-	assert.ok(screen.getByRole("heading", { name: /^Guests\s*0$/ }));
+	assert.ok(screen.getByRole("heading", { name: /^Guests\s*0 of 2$/ }));
 	assert.ok(screen.getByText("No matching QEMU VMs or LXC containers."));
 	await user.click(screen.getByRole("button", { name: "Clear guest search" }));
 	assert.equal(search.value, "");
 	assert.ok(document.activeElement === search, "the clear button returns focus to search");
-	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1$/ }));
+	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1 of 2$/ }));
 	assert.ok(screen.getByText("dns-cache"));
 	assert.ok(!screen.queryByText("k3s-worker"), "clearing does not reset LXC");
 
 	await user.click(document.querySelector<HTMLButtonElement>('[data-proxmox-guest-filter="all"]')!);
 	await user.type(search, "k3s");
-	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1$/ }));
+	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1 of 2$/ }));
 	assert.ok(screen.getByText("k3s-worker"));
 	assert.ok(!screen.queryByText("dns-cache"));
 	fireEvent.keyDown(search, { key: "Escape", isComposing: true });
@@ -418,66 +472,70 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 	assert.ok(document.activeElement === search);
 	assert.ok(screen.getByRole("heading", { name: /^Guests\s*2$/ }));
 
-	// Changing the node by keyboard queries that node and keeps the selected timeframe and guest search.
+	// Each query is independent; guest selection and the timeframe survive a refresh.
 	await user.type(search, "117");
-	const nodeName = "Node for CPU history";
-	const nodePicker = screen.getByRole("combobox", { name: nodeName });
-	nodePicker.focus();
-	await page.user.keyboard("{Enter}");
-	await screen.findByRole("option", { name: "pve1", selected: true });
-	await screen.findByRole("option", { name: longNode });
-	await page.user.keyboard("{ArrowDown}{Enter}");
-	await waitFor(() => assert.match(history(), /No CPU samples in this window/));
-	assert.equal(nodePicker.textContent, longNode);
-	assert.equal(metricCalls.at(-1)?.node, longNode);
-	assert.equal(metricCalls.at(-1)?.timeframe, "day");
-	await waitFor(() => assert.ok(document.activeElement === nodePicker, "focus returns to the picker trigger"));
-
-	// Refresh falls back to the first online node when the selected node is gone.
-	nodes = nodes.filter(({ node }) => node !== longNode);
+	const nodeSearch = screen.getByRole<HTMLInputElement>("searchbox", { name: /Filter nodes/ });
+	const storageSearch = screen.getByRole<HTMLInputElement>("searchbox", { name: /Filter storage/ });
+	await user.type(nodeSearch, "STAGING online");
+	assert.equal(document.querySelectorAll("[data-proxmox-node]").length, 1);
+	assert.ok(document.querySelector('[data-proxmox-node="pve-staging"]'));
+	await user.click(screen.getByRole("button", { name: "Collapse Nodes" }));
+	assert.ok(!document.querySelector("[data-proxmox-nodes]"));
+	await user.click(screen.getByRole("button", { name: "Expand Nodes" }));
+	assert.equal(screen.getByRole<HTMLInputElement>("searchbox", { name: /Filter nodes/ }).value, "STAGING online");
+	await user.type(storageSearch, "nfs");
+	assert.ok(screen.getByText("No matching storage pools."));
+	assert.equal(search.value, "117");
+	await user.keyboard("{Escape}");
+	assert.equal(storageSearch.value, "");
+	await user.type(storageSearch, "rootdir pve1");
+	assert.ok(screen.getByText("local-zfs"));
+	await user.click(screen.getByRole("button", { name: "Clear node search" }));
+	assert.ok(document.activeElement === screen.getByRole("searchbox", { name: /Filter nodes/ }));
+	nodes = [primary, ...Array.from({ length: 6 }, (_, i) => ({ ...remote, node: `pve-${i}`, status: "offline" }))];
 	const refresh = screen.getByRole("button", { name: "Refresh" });
-	await page.user.click(refresh);
-	await waitFor(() => assert.match(history(), /Mean 20% · Highest sample 45%/));
-	assert.equal(metricCalls.at(-1)?.node, "pve1");
-	assert.equal(metricCalls.at(-1)?.timeframe, "day");
-	assert.ok(screen.getByRole("combobox", { name: nodeName }) === nodePicker, "refresh keeps the same trigger");
-	await page.user.click(nodePicker);
-	await screen.findByRole("option", { name: "pve1", selected: true });
-	assert.ok(!screen.queryByRole("option", { name: longNode }));
-	await page.user.keyboard("{Escape}");
-	await waitFor(() => assert.ok(document.activeElement === nodePicker, "focus returns to the picker trigger"));
-
+	await user.click(refresh);
+	await user.click(await screen.findByRole("button", { name: "Next page: Nodes" }));
+	assert.ok(document.querySelector('[data-proxmox-node="pve-5"]'));
+	assert.ok(!document.querySelector('[data-proxmox-node="pve1"]'));
 	nodes = [primary, { ...remote, status: "offline" }];
-	await page.user.click(refresh);
-	await waitFor(() => {
-		assert.ok(!screen.queryByRole("combobox", { name: nodeName }));
-		assert.match(history(), /pve1/);
-	});
-
+	await user.click(refresh);
+	await waitFor(() => assert.ok(chart('node="pve1"', "cpu")));
+	assert.ok(!metricCalls.some((c) => c.node === "pve2"));
+	refuseOverview = true;
+	await user.click(refresh);
+	await screen.findByText("Refresh failed");
+	assert.ok(chart('node="pve1"', "cpu"));
+	assert.equal(storageSearch.value, "rootdir pve1");
+	assert.equal(
+		document.querySelector("[data-proxmox-dashboard-summary] time")?.getAttribute("datetime"),
+		new Date(SAMPLE_SUMMARY.status.checkedAt!).toISOString(),
+	);
+	refuseOverview = false;
 	// Week requests a new window, clearing the Day result while the request is in flight.
 	try {
 		await page.user.click(document.querySelector<HTMLButtonElement>('[data-proxmox-tf="week"]')!);
 		await waitFor(() => {
 			assert.equal(metricCalls.at(-1)?.timeframe, "week");
-			assert.match(history(), /Loading CPU history/);
-			assert.doesNotMatch(history(), /Highest sample/);
+			assert.match(history(), /Loading resource history/);
+			assert.ok(!chart('node="pve1"', "cpu"));
 		});
 	} finally {
 		weekReading.resolve();
 	}
-	await waitFor(() => assert.match(history(), /Mean 70% · Highest sample 80%/));
+	await waitFor(() => assert.match(history(), /CPU70%80%/));
 	assert.equal(document.querySelector('[data-proxmox-tf="week"]')?.getAttribute("aria-pressed"), "true");
 	assert.equal(search.value, "117");
-	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1$/ }));
+	assert.ok(screen.getByRole("heading", { name: /^Guests\s*1 of 2$/ }));
 	assert.ok(screen.getByText("k3s-worker"));
 
 	// Missing samples and failed retries are distinct from an idle node (0%).
 	await page.user.click(document.querySelector<HTMLButtonElement>('[data-proxmox-tf="hour"]')!);
-	await waitFor(() => assert.match(history(), /No CPU samples in this window/));
+	await waitFor(() => assert.match(history(), /No resource samples in this window/));
 	assert.equal(metricCalls.at(-1)?.timeframe, "hour");
 	refuseHistory = true;
 	await page.user.click(refresh);
-	await waitFor(() => assert.match(history(), /Could not load CPU history:.*No RRD access/));
+	await waitFor(() => assert.match(history(), /Could not load resource history:.*No RRD access/));
 	assert.match(document.querySelector("[data-proxmox-nodes]")?.textContent ?? "", /pve1/);
 
 	// Switch inherited clusters via the dropdown, then reload the saved timeframe in a fresh dashboard.
@@ -487,12 +545,12 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 	const switcher = await screen.findByRole("combobox", { name: clusterName });
 	await page.user.click(switcher);
 	await page.user.click(await screen.findByRole("option", { name: "Homelab PVE" }));
-	await waitFor(() => assert.match(history(), /No CPU samples in this window/));
+	await waitFor(() => assert.match(history(), /No resource samples in this window/));
 	assert.equal(metricCalls.at(-1)?.timeframe, "hour");
 	await page.user.click(switcher);
 	await screen.findByRole("option", { name: "Homelab PVE", selected: true });
 	await page.user.click(await screen.findByRole("option", { name: longCluster }));
-	await waitFor(() => assert.match(history(), /No online nodes/));
+	await screen.findByText("No cluster nodes reported.");
 	assert.equal(switcher.textContent, longCluster);
 	const dashboard = within(screen.getByRole("region", { name: "Cluster" }));
 	assert.ok(dashboard.getByText(longHost));
@@ -506,7 +564,7 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 		metrics().getByText("QEMU VMs", { selector: "dt" }).nextElementSibling?.firstElementChild?.textContent,
 		"0/0",
 	);
-	assert.ok(!screen.queryByRole("combobox", { name: nodeName }));
+	assert.equal(document.querySelectorAll("[data-proxmox-history]").length, 0);
 	assert.equal((await screen.findByRole<HTMLInputElement>("searchbox", { name: searchName })).value, "");
 	await waitFor(() => assert.ok(document.activeElement === switcher, "new search does not take picker focus"));
 

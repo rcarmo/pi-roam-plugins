@@ -1,13 +1,12 @@
 // React views for `rcarmo.proxmox`:
 // - `ProxmoxClusterMake`: staged secret + pre-make Test Connection form for `rcarmo.proxmox.cluster`.
 // - `ProxmoxClusterStatus` & `ProxmoxClusterSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` token management, and Test Connection.
-// - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and node CPU history.
+// - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and resource history.
 
-import { Button, Field, IconButton, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
-	type Access,
 	CheckRow,
 	ErrorLine,
 	type Held,
@@ -18,7 +17,6 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
-	SearchField,
 	SettingsIcon,
 	type ThingSettingsProps,
 	type ThingViewProps,
@@ -34,7 +32,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
@@ -49,11 +46,7 @@ import {
 	type ProxmoxClusterOverview,
 	type ProxmoxClusterSummary,
 	type ProxmoxConnectionTestResult,
-	ProxmoxDefaultTimeframePreference,
 	ProxmoxDraft,
-	type ProxmoxNodeSummary,
-	type ProxmoxTimeframe,
-	type ProxmoxWorkflowResult,
 	parseProxmoxTokenInput,
 	type SecretHandle,
 	tryNormalizeProxmoxBaseUrl,
@@ -61,51 +54,10 @@ import {
 } from "./contract.ts";
 import { ProxmoxIcon } from "./icon.tsx";
 import styles from "./proxmox.module.css";
+import { Age, Resources } from "./resources.tsx";
 
 export const SUMMARY_READ = ["summary"] as const;
 const EMPTY_READ = [] as const;
-
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-const pctFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const ratioFmt = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-
-function formatBytesCompact(bytes: number | null): string {
-	if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return "–";
-	const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-	let val = bytes;
-	let idx = 0;
-	while (val >= 1024 && idx < units.length - 1) {
-		val /= 1024;
-		idx += 1;
-	}
-	return `${val >= 100 || idx === 0 ? intFmt.format(val) : val.toFixed(1)} ${units[idx]}`;
-}
-
-function formatUptime(seconds: number | null): string {
-	if (seconds === null || seconds <= 0) return "–";
-	const days = Math.floor(seconds / 86_400);
-	const hours = Math.floor((seconds % 86_400) / 3600);
-	const mins = Math.floor((seconds % 3600) / 60);
-	if (days > 0) return `${days}d ${hours}h`;
-	if (hours > 0) return `${hours}h ${mins}m`;
-	return `${Math.max(1, mins)}m`;
-}
-
-function meterLevel(pct: number): "ok" | "warn" | "high" {
-	if (pct >= 88) return "high";
-	if (pct >= 72) return "warn";
-	return "ok";
-}
-
-function UsageBar({ usedRatio }: { readonly usedRatio: number | null }) {
-	if (usedRatio === null || !Number.isFinite(usedRatio)) return null;
-	const pct = Math.max(0, Math.min(100, usedRatio * 100));
-	return (
-		<span aria-hidden="true" className={styles.meterTrack}>
-			<span className={styles.meterFill} data-level={meterLevel(pct)} style={{ width: `${pct.toFixed(1)}%` }} />
-		</span>
-	);
-}
 
 function formatHealthLine(
 	summary: ProxmoxClusterSummary,
@@ -749,140 +701,6 @@ export function ProxmoxClusterSettings({
 
 // ── 3. Live Cluster Dashboard (`ClusterView` & `ProxmoxSidePane`) ────────────
 
-type ClusterUse = Access<typeof ClusterKind.contract, "use">;
-type CpuStats = { readonly mean: number; readonly highest: number };
-
-function summarizeCpu(result: ProxmoxWorkflowResult["result"]): CpuStats | null {
-	if (!result || typeof result !== "object" || !("points" in result) || !Array.isArray(result.points)) {
-		return null;
-	}
-	let sum = 0;
-	let highest = 0;
-	let count = 0;
-	for (const point of result.points) {
-		if (!point || typeof point !== "object" || !("cpu" in point)) continue;
-		const ratio = point.cpu;
-		if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio < 0 || ratio > 1) continue;
-		sum += ratio;
-		highest = Math.max(highest, ratio);
-		count += 1;
-	}
-	return count > 0 ? { mean: sum / count, highest } : null;
-}
-
-function NodeCpuReading({
-	access,
-	node,
-	timeframe,
-}: {
-	readonly access: ClusterUse;
-	readonly node: string;
-	readonly timeframe: ProxmoxTimeframe;
-}) {
-	const { t } = useMessages(messages);
-	const { overlap } = useAction(access);
-	const [reading, setReading] = useState<
-		{ readonly kind: "done"; readonly stats: CpuStats | null } | { readonly kind: "failed"; readonly error: string }
-	>();
-
-	useEffect(() => {
-		let current = true;
-		void overlap((ctx) =>
-			access.workflow({ workflow: "metrics.node", node, timeframe, cf: "AVERAGE", metric: "cpu" }, ctx),
-		).then((res) => {
-			if (current) setReading(res.kind === "done" ? { kind: "done", stats: summarizeCpu(res.value.result) } : res);
-		});
-		return () => {
-			current = false;
-		};
-	}, [access, node, timeframe, overlap]);
-
-	if (reading?.kind === "failed") {
-		return <ErrorLine text={t("cpuHistoryFailed", reading.error)} />;
-	}
-	return (
-		<output className={styles.historyReading}>
-			{reading === undefined
-				? t("cpuHistoryLoading")
-				: reading.stats === null
-					? t("cpuHistoryEmpty")
-					: t("cpuHistoryReading", ratioFmt.format(reading.stats.mean), ratioFmt.format(reading.stats.highest))}
-		</output>
-	);
-}
-
-function NodeCpuHistory({
-	access,
-	nodes,
-	refresh,
-}: {
-	readonly access: ClusterUse;
-	readonly nodes: readonly ProxmoxNodeSummary[];
-	readonly refresh: number;
-}) {
-	const { t } = useMessages(messages);
-	const [prefTimeframe, setPrefTimeframe] = usePreference(ProxmoxDefaultTimeframePreference);
-	const [localTimeframe, setLocalTimeframe] = useState<ProxmoxTimeframe | null>(null);
-	const [selectedNode, setSelectedNode] = useState<string>();
-	const tfAction = useAction();
-	const timeframe = localTimeframe ?? prefTimeframe;
-	const onlineNodes = nodes.filter((node) => node.status === "online");
-	const node = onlineNodes.find((node) => node.node === selectedNode)?.node ?? onlineNodes[0]?.node;
-
-	return (
-		<div className={styles.history} data-proxmox-cpu-history="">
-			<h4 className={styles.sectionHeading}>{t("cpuHistoryHeading")}</h4>
-			{node === undefined ? (
-				<p className={styles.emptyText}>{t("cpuHistoryNoOnlineNodes")}</p>
-			) : (
-				<>
-					<div className={styles.filterRow}>
-						{onlineNodes.length > 1 ? (
-							<TargetPicker
-								items={onlineNodes.map(({ node }) => ({ label: node, value: node }))}
-								label={t("cpuHistoryNodeLabel")}
-								onChange={setSelectedNode}
-								value={node}
-							/>
-						) : (
-							<span className={styles.itemPrimary}>{node}</span>
-						)}
-						<SegmentedControl.Root<ProxmoxTimeframe>
-							aria-label={t("cpuHistoryTimeframeLabel")}
-							data-proxmox-timeframe=""
-							density="compact"
-							disabled={tfAction.pending}
-							onValueChange={([next]) => {
-								if (!next) return;
-								setLocalTimeframe(next);
-								void tfAction.run((ctx) => setPrefTimeframe(next, ctx)).then(() => setLocalTimeframe(null));
-							}}
-							value={[timeframe]}
-						>
-							<SegmentedControl.Item data-proxmox-tf="hour" value="hour">
-								{t("timeframeHour")}
-							</SegmentedControl.Item>
-							<SegmentedControl.Item data-proxmox-tf="day" value="day">
-								{t("timeframeDay")}
-							</SegmentedControl.Item>
-							<SegmentedControl.Item data-proxmox-tf="week" value="week">
-								{t("timeframeWeek")}
-							</SegmentedControl.Item>
-						</SegmentedControl.Root>
-					</div>
-					<ErrorLine text={tfAction.error} />
-					<NodeCpuReading
-						access={access}
-						key={JSON.stringify([node, timeframe, refresh])}
-						node={node}
-						timeframe={timeframe}
-					/>
-				</>
-			)}
-		</div>
-	);
-}
-
 export function ProxmoxClusterDashboard({
 	workspace,
 	thing,
@@ -900,8 +718,6 @@ export function ProxmoxClusterDashboard({
 	const useAccess = held.can.use;
 	const canEdit = held.can.edit !== undefined;
 
-	const [guestTypeFilter, setGuestTypeFilter] = useState<"all" | "qemu" | "lxc">("all");
-	const [guestQuery, setGuestQuery] = useState("");
 	const [overview, setOverview] = useState<ProxmoxClusterOverview | null>(null);
 	const [historyRefresh, setHistoryRefresh] = useState(0);
 	const [busy, setBusy] = useState(false);
@@ -915,6 +731,7 @@ export function ProxmoxClusterDashboard({
 			try {
 				const next = await useAccess.overview({ refresh }, BACKGROUND_CONTEXT);
 				setOverview(next);
+				if (refresh) setHistoryRefresh((r) => r + 1);
 			} catch (err) {
 				setError(err instanceof Error ? err.message : String(err));
 			} finally {
@@ -932,21 +749,6 @@ export function ProxmoxClusterDashboard({
 		}
 	}, [thing, summary.tokenConfigured, loadOverview]);
 
-	const filteredGuests = useMemo(() => {
-		const list = overview?.guests ?? [];
-		const q = guestQuery.trim().toLowerCase();
-		return list.filter((g) => {
-			if (guestTypeFilter !== "all" && g.type !== guestTypeFilter) return false;
-			if (!q) return true;
-			return (
-				String(g.vmid).includes(q) ||
-				g.name.toLowerCase().includes(q) ||
-				g.node.toLowerCase().includes(q) ||
-				(g.tags?.toLowerCase().includes(q) ?? false)
-			);
-		});
-	}, [overview, guestTypeFilter, guestQuery]);
-
 	const activeSummary = overview?.summary ?? summary;
 	const status = activeSummary.status;
 	const statusLabel = t(
@@ -960,7 +762,7 @@ export function ProxmoxClusterDashboard({
 		)[status.state],
 	);
 	// Unchecked and failed summaries carry placeholder zero counts.
-	const hasCounts = status.state === "connected";
+	const hasCounts = !!overview && status.state === "connected";
 	const missingCount = busy ? t("metricLoading") : t("metricUnknown");
 	const version = status.pveVersion ? `v${status.pveVersion}` : t("metricVersionUnknown");
 	const clusterName =
@@ -982,10 +784,11 @@ export function ProxmoxClusterDashboard({
 						<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
 					</span>
 					<span>
-						<span aria-hidden="true" className={styles.dot} data-state={status.state} />
-						{statusLabel}
+						<span aria-hidden="true" className={styles.dot} data-state={error ? "error" : status.state} />
+						{error ? t("refreshFailed") : busy ? t("refreshing") : statusLabel}
 					</span>
-					{activeSummary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
+					{overview && status.checkedAt !== null ? <Age key={status.checkedAt} at={status.checkedAt} /> : null}
+					{summary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
 
 				<div className={styles.headTools}>
@@ -1008,7 +811,6 @@ export function ProxmoxClusterDashboard({
 							disabled={busy || !useAccess || !summary.tokenConfigured}
 							hierarchy="tertiary"
 							onClick={() => {
-								setHistoryRefresh((revision) => revision + 1);
 								void loadOverview(true);
 							}}
 							title={t("refreshButton")}
@@ -1051,169 +853,11 @@ export function ProxmoxClusterDashboard({
 						/>
 					</MetricGrid>
 
-					{/* Nodes */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("nodesHeading")}</span>
-							<span className={styles.mutedBadge}>{overview?.nodes.length ?? 0}</span>
-						</h3>
-						{!overview || overview.nodes.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyNodes")}</p>
-						) : (
-							<ul className={styles.list} data-proxmox-nodes="">
-								{overview.nodes.map((n) => {
-									const memRatio =
-										n.memBytes !== null && n.maxMemBytes && n.maxMemBytes > 0
-											? n.memBytes / n.maxMemBytes
-											: null;
-									return (
-										<li className={styles.itemRow} data-proxmox-node={n.node} key={n.node}>
-											<div className={styles.itemHead}>
-												<span className={styles.itemPrimary}>
-													<span aria-hidden="true" className={styles.dot} data-state={n.status} />
-													<span>{n.node}</span>
-													<span className={styles.mutedBadge}>{n.status}</span>
-												</span>
-												<span className={styles.mutedBadge}>{formatUptime(n.uptimeSeconds)}</span>
-											</div>
-											<div className={styles.itemMeta}>
-												<span>
-													CPU {n.cpuRatio !== null ? `${pctFmt.format(n.cpuRatio * 100)}%` : "–"}
-													{n.maxCpu ? ` (${n.maxCpu}c)` : ""}
-												</span>
-												<UsageBar usedRatio={n.cpuRatio} />
-												<span>
-													RAM {formatBytesCompact(n.memBytes)} / {formatBytesCompact(n.maxMemBytes)}
-												</span>
-												<UsageBar usedRatio={memRatio} />
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-						{overview && useAccess ? (
-							<NodeCpuHistory access={useAccess} nodes={overview.nodes} refresh={historyRefresh} />
-						) : null}
-					</div>
-
-					{/* Guests (QEMU VMs & LXC containers) */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("guestsHeading")}</span>
-							<span className={styles.mutedBadge}>{filteredGuests.length}</span>
-						</h3>
-						<div className={styles.filterRow}>
-							<SegmentedControl.Root<"all" | "qemu" | "lxc">
-								aria-label={t("guestsHeading")}
-								density="compact"
-								onValueChange={([next]) => {
-									if (next) setGuestTypeFilter(next);
-								}}
-								value={[guestTypeFilter]}
-							>
-								<SegmentedControl.Item data-proxmox-guest-filter="all" value="all">
-									{t("filterAll")}
-								</SegmentedControl.Item>
-								<SegmentedControl.Item data-proxmox-guest-filter="qemu" value="qemu">
-									{t("filterQemu")}
-								</SegmentedControl.Item>
-								<SegmentedControl.Item data-proxmox-guest-filter="lxc" value="lxc">
-									{t("filterLxc")}
-								</SegmentedControl.Item>
-							</SegmentedControl.Root>
-							<div className={styles.searchSlot}>
-								<SearchField
-									autoFocus={false}
-									clearLabel={t("clearGuestSearch")}
-									data={{ "data-proxmox-guest-search": "" }}
-									onChange={setGuestQuery}
-									placeholder={t("searchGuestsPlaceholder")}
-									value={guestQuery}
-								/>
-							</div>
-						</div>
-
-						{filteredGuests.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyGuests")}</p>
-						) : (
-							<ul className={styles.list} data-proxmox-guests="">
-								{filteredGuests.map((g) => {
-									const memRatio =
-										g.memBytes !== null && g.maxMemBytes && g.maxMemBytes > 0
-											? g.memBytes / g.maxMemBytes
-											: null;
-									return (
-										<li className={styles.itemRow} data-proxmox-guest={g.vmid} key={`${g.type}-${g.vmid}`}>
-											<div className={styles.itemHead}>
-												<span className={styles.itemPrimary}>
-													<span aria-hidden="true" className={styles.dot} data-state={g.status} />
-													<span>{g.name}</span>
-													<span className={styles.kindPill}>{g.type}</span>
-													<span className={styles.mutedBadge}>#{g.vmid}</span>
-													{g.template ? <span className={styles.kindPill}>template</span> : null}
-												</span>
-												<span className={styles.mutedBadge}>{g.node}</span>
-											</div>
-											<div className={styles.itemMeta}>
-												<span>{g.status}</span>
-												{g.cpuRatio !== null ? <span>· CPU {pctFmt.format(g.cpuRatio * 100)}%</span> : null}
-												{g.maxMemBytes ? (
-													<span>
-														· RAM {formatBytesCompact(g.memBytes)} / {formatBytesCompact(g.maxMemBytes)}
-													</span>
-												) : null}
-												<UsageBar usedRatio={memRatio} />
-												{g.uptimeSeconds ? <span>· up {formatUptime(g.uptimeSeconds)}</span> : null}
-												{g.tags ? <span>· {g.tags}</span> : null}
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</div>
-
-					{/* Storages */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("storagesHeading")}</span>
-							<span className={styles.mutedBadge}>{overview?.storages.length ?? 0}</span>
-						</h3>
-						{!overview || overview.storages.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyStorages")}</p>
-						) : (
-							<ul className={styles.list} data-proxmox-storages="">
-								{overview.storages.map((s) => {
-									const diskRatio =
-										s.diskBytes !== null && s.maxDiskBytes && s.maxDiskBytes > 0
-											? s.diskBytes / s.maxDiskBytes
-											: null;
-									return (
-										<li className={styles.itemRow} data-proxmox-storage={s.id} key={s.id}>
-											<div className={styles.itemHead}>
-												<span className={styles.itemPrimary}>
-													<span aria-hidden="true" className={styles.dot} data-state={s.status} />
-													<span>{s.storage}</span>
-													{s.plugintype ? <span className={styles.kindPill}>{s.plugintype}</span> : null}
-													{s.shared ? <span className={styles.kindPill}>shared</span> : null}
-													<span className={styles.mutedBadge}>{s.status}</span>
-												</span>
-												<span className={styles.mutedBadge}>{s.node ?? "cluster"}</span>
-											</div>
-											<div className={styles.itemMeta}>
-												<span>
-													{formatBytesCompact(s.diskBytes)} / {formatBytesCompact(s.maxDiskBytes)}
-												</span>
-												<UsageBar usedRatio={diskRatio} />
-												{s.content ? <span>· {s.content}</span> : null}
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-					</div>
+					{error && !overview ? (
+						<p className={styles.emptyText}>{t("noInventory")}</p>
+					) : useAccess ? (
+						<Resources overview={overview} busy={busy} access={useAccess} refresh={historyRefresh} />
+					) : null}
 				</div>
 			)}
 		</section>

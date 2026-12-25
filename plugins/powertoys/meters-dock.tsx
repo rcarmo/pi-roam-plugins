@@ -7,6 +7,7 @@ import { Popover, RefreshIcon, useHeld, useMessages, usePopup } from "@earendil-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
+import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	formatBytesCompact,
 	formatDurationCompact,
@@ -255,7 +256,6 @@ export function SystemMetersRailSection({
 }
 
 function MeterSparklineRow({ row }: { readonly row: ResolvedMeterRow }) {
-	const midY = (SPARKLINE_HEIGHT - 1).toFixed(1);
 	return (
 		<div
 			className={styles.row}
@@ -265,32 +265,13 @@ function MeterSparklineRow({ row }: { readonly row: ResolvedMeterRow }) {
 			title={row.subtitle}
 		>
 			<span className={styles.label}>{row.label}</span>
-			<svg
-				aria-hidden="true"
-				className={styles.spark}
-				preserveAspectRatio="none"
-				viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
-			>
-				<line
-					className={styles.sparkBaseline}
-					vectorEffect="non-scaling-stroke"
-					x1={0}
-					x2={SPARKLINE_WIDTH}
-					y1={midY}
-					y2={midY}
-				/>
-				{row.areaPath ? <path className={styles.sparkArea} d={row.areaPath} /> : null}
-				{row.strokePath ? (
-					<path className={styles.sparkLine} d={row.strokePath} vectorEffect="non-scaling-stroke" />
-				) : null}
-				{row.secondaryDashedPath ? (
-					<path
-						className={styles.sparkLineSecondary}
-						d={row.secondaryDashedPath}
-						vectorEffect="non-scaling-stroke"
-					/>
-				) : null}
-			</svg>
+			<Sparkline
+				width={SPARKLINE_WIDTH}
+				height={SPARKLINE_HEIGHT}
+				strokePath={row.strokePath}
+				areaPath={row.areaPath}
+				secondaryDashedPath={row.secondaryDashedPath}
+			/>
 			<span className={styles.value} data-powertoys-meter-value={row.id}>
 				{row.value}
 			</span>
