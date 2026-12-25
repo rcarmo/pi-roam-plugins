@@ -1,10 +1,92 @@
-import { type Access, PageConnection, useAction, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent } from "react";
-import type { Look, MapKind } from "./contract.ts";
+import { callerKeyOf } from "@earendil-works/pi-roam/v1";
+import { type Access, PageConnection, useAction, useEvents, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { Look, MapKind, Point } from "./contract.ts";
 
 export type MapRead = Access<typeof MapKind.contract, "read">;
 
-/** Keep cursor traffic (and the action's pending renders) separate from the map and its editor. */
+/** How often the view publishes its viewport and selection (`look`) at most, matching Canvas. */
+const LOOK_MS = 250;
+/** How often live cursor motion goes out at most (~30 fps, within the server's 60/s budget). */
+const MOTION_MS = 33;
+/** How long another viewer's streamed cursor stays without updates before falling back. */
+const STALE_MS = 10_000;
+
+type HeardCursor = { readonly cursor: Point | null; readonly at: number };
+
+/** Stream live cursor coordinates at ~30 fps via the map's ephemeral `motion` event channel (matching Canvas). */
+export function useLiveCursors(read: MapRead | undefined, myIdentity: string | undefined) {
+	const connection = useRegistry(PageConnection);
+	const motion = useAction(read);
+	const [heard, setHeard] = useState<ReadonlyMap<string, HeardCursor>>(() => new Map());
+
+	useEvents(read?.motion, ({ value }) => {
+		const key = callerKeyOf(value.who);
+		if (key === myIdentity) return;
+		setHeard((now) => {
+			const next = new Map(now);
+			next.set(key, { cursor: value.at, at: Date.now() });
+			return next;
+		});
+	});
+
+	useEffect(() => {
+		const timer = setInterval(() => {
+			setHeard((now) => {
+				const cutoff = Date.now() - STALE_MS;
+				let expired = false;
+				for (const one of now.values()) {
+					if (one.at < cutoff) {
+						expired = true;
+						break;
+					}
+				}
+				if (!expired) return now;
+				const kept = new Map<string, HeardCursor>();
+				for (const [key, one] of now) {
+					if (one.at >= cutoff) kept.set(key, one);
+				}
+				return kept;
+			});
+		}, STALE_MS / 2);
+		return () => clearInterval(timer);
+	}, []);
+
+	const pending = useRef<{ readonly has: boolean; readonly at: Point | null }>({ has: false, at: null });
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const flush = useEffectEvent(() => {
+		timer.current = undefined;
+		if (!pending.current.has) return;
+		const at = pending.current.at;
+		pending.current = { has: false, at: null };
+		if (connection !== "connected" || read === undefined) return;
+		void motion.overlap((ctx) => read.point(at, ctx));
+	});
+
+	useEffect(
+		() => () => {
+			clearTimeout(timer.current);
+		},
+		[],
+	);
+
+	const pointAt = useCallback((at: Point | null) => {
+		pending.current = { has: true, at };
+		if (at === null) {
+			clearTimeout(timer.current);
+			flush();
+			return;
+		}
+		if (timer.current === undefined) {
+			flush();
+			timer.current = setTimeout(flush, MOTION_MS);
+		}
+	}, []);
+
+	return { heard, pointAt };
+}
+
+/** Keep look/viewport heartbeats (and the action's pending renders) separate from the map and its editor. */
 export function Presence({ read, tab, current }: { read: MapRead; tab: string; current: () => Omit<Look, "tab"> }) {
 	const { overlap } = useAction(read);
 	const connection = useRegistry(PageConnection);
@@ -24,16 +106,20 @@ export function Presence({ read, tab, current }: { read: MapRead; tab: string; c
 				if (result.kind === "failed" && previous === key) previous = "";
 			});
 		}
-		// Coalesce movement and view changes. Reconnect starts a fresh lease immediately.
+		// Coalesce viewport and focus changes. Reconnect starts a fresh lease immediately.
 		publish();
-		const timer = setInterval(publish, 100);
+		const timer = setInterval(publish, LOOK_MS);
 		return () => clearInterval(timer);
 	}, [read, tab, overlap, connection]);
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		function onLeave() {
 			void overlap((ctx) => read.leave({ tab }, ctx));
-		},
-		[read, tab, overlap],
-	);
+		}
+		window.addEventListener("pagehide", onLeave);
+		return () => {
+			window.removeEventListener("pagehide", onLeave);
+			onLeave();
+		};
+	}, [read, tab, overlap]);
 	return null;
 }

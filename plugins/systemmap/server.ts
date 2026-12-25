@@ -100,17 +100,20 @@ export default defineFacet((host) => {
 				write: (next, ctx) => store.save({ map: thing, next }, ctx),
 				here: () =>
 					self.derive([live.here, snapshot], ([rows, now]) => rows.filter((row) => row.revision === now.revision)),
+				motion: () => live.motion,
 				look: async (view, ctx) => {
 					validateSelection(await current(ctx), view);
 					return live.look({ ...actor(ctx), view }, ctx);
 				},
 				leave: ({ tab }, ctx) => live.leave({ by: caller, tab }, ctx),
+				point: (at, ctx) => live.move({ who: caller, at }, ctx),
 				guide: async (guide, ctx) => {
 					validateSelection(await current(ctx), {
 						revision: guide.revision,
 						point: guide.point ?? null,
 						focus: guide.focus ?? null,
 						highlights: guide.highlights ?? [],
+						callouts: guide.callouts ?? [],
 					});
 					return live.guide({ ...actor(ctx), guide }, ctx);
 				},

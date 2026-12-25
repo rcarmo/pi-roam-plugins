@@ -2,6 +2,7 @@ import {
 	arr,
 	Caller,
 	callerKeyOf,
+	event,
 	type FacetHost,
 	invalid,
 	method,
@@ -10,7 +11,7 @@ import {
 	str,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Guide, Look, MapId, Viewer } from "./contract.ts";
+import { Guide, Look, MapId, Motion, Viewer } from "./contract.ts";
 import { systemmapPlugin } from "./plugin.ts";
 
 // One relay per map and place. A second link to the same map shares content, never viewers.
@@ -20,13 +21,33 @@ export const Live = systemmapPlugin.local("live", {
 	params: { workspace: WorkspaceId, map: MapId },
 	members: {
 		here: arr(Viewer),
+		motion: event(Motion),
 		look: method(obj({ ...actor, view: Look })),
 		leave: method(obj({ by: Caller, tab: str() })),
+		move: method(Motion),
 		guide: method(obj({ ...actor, guide: Guide })),
 	},
 });
 const GUIDE = "guide";
 const TTL = 30_000;
+const GUIDE_TTL = 300_000;
+/** How many cursor motion events one caller may emit per second on one map (matching Canvas). */
+export const MOTION_PER_SECOND = 60;
+
+function motionBudget(): (value: Motion) => boolean {
+	const spent = new Map<string, { second: number; sent: number }>();
+	return (value) => {
+		// Clearing the cursor always goes through so a departed pointer never lingers on peers.
+		if (value.at === null) return true;
+		const now = Math.floor(Date.now() / 1000);
+		for (const [key, one] of spent) if (one.second !== now) spent.delete(key);
+		const key = callerKeyOf(value.who);
+		const one = spent.get(key) ?? { second: now, sent: 0 };
+		one.sent++;
+		spent.set(key, one);
+		return one.sent <= MOTION_PER_SECOND;
+	};
+}
 
 /** Tab IDs belong to one authenticated caller. A crashed tab loses its lease even if leave never arrives. */
 export class Views {
@@ -51,7 +72,7 @@ export class Views {
 			}
 		return changed;
 	}
-	private put(view: Viewer, now: number) {
+	private put(view: Viewer, now: number, ttl = TTL) {
 		const key = this.key(view.by, view.tab);
 		if (!this.rows.has(key)) {
 			this.expire(now);
@@ -61,11 +82,11 @@ export class Views {
 			)
 				throw invalid("args", "Close another view before opening this map.");
 		}
-		this.rows.set(key, { view, until: now + TTL });
+		this.rows.set(key, { view, until: now + ttl });
 	}
 	look(view: Viewer, now: number) {
 		if (view.tab === GUIDE) throw invalid("args", "Reserved tab.");
-		this.put(view, now);
+		this.put(view, now, TTL);
 	}
 	leave(by: Caller, tab: string) {
 		return this.rows.delete(this.key(by, tab));
@@ -82,14 +103,19 @@ export class Views {
 			point = last?.point ?? null,
 			focus = last?.focus ?? null,
 			highlights = last?.highlights ?? [],
+			callouts = last?.callouts ?? [],
 		} = guide;
-		if (!point && !focus && !highlights.length) {
+		if (!point && !focus && !highlights.length && !callouts.length) {
 			this.leave(by, GUIDE);
 			return;
 		}
 		// The page displays the most recent active guide last.
 		this.leave(by, GUIDE);
-		this.put({ by, name, tab: GUIDE, revision, cursor: null, viewport: null, focus, point, highlights }, now);
+		this.put(
+			{ by, name, tab: GUIDE, revision, cursor: null, viewport: null, focus, point, highlights, callouts },
+			now,
+			GUIDE_TTL,
+		);
 	}
 }
 
@@ -99,6 +125,8 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>) {
 		(_params, self) => {
 			const views = new Views();
 			const here = self.writable<Viewer[]>([]);
+			const motion = self.events<Motion>();
+			const budget = motionBudget();
 			// Coalesce updates from simultaneous viewers. No cursor traffic touches the document.
 			let flush: ReturnType<typeof setTimeout> | undefined;
 			let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -121,6 +149,7 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>) {
 			);
 			return {
 				here: self.derive([here], ([views]) => [...views]),
+				motion,
 				look: async ({ by, name, view }) => {
 					views.look({ ...view, by, name }, Date.now());
 					flush ??= setTimeout(publish, 80);
@@ -130,6 +159,10 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>) {
 					if (views.leave(by, tab)) publish();
 					return null;
 				},
+				move: async (value) => {
+					if (budget(value)) motion.emit(value);
+					return null;
+				},
 				guide: async ({ by, name, guide }) => {
 					views.guide(by, name, guide, Date.now());
 					publish();
@@ -137,6 +170,6 @@ export function serveLive(host: FacetHost<PiRoamPrincipal>) {
 				},
 			};
 		},
-		{ linger: TTL },
+		{ linger: GUIDE_TTL },
 	);
 }

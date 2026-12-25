@@ -30,16 +30,23 @@ it("separates live views by caller, drops stale guides and expires abandoned tab
 		[second],
 	);
 	views.guide(by, "", { revision: 1, point: "worker" }, 0);
-	views.guide(by, "", { revision: 1, highlights: ["api"] }, 100);
+	views.guide(
+		by,
+		"",
+		{ revision: 1, highlights: ["api"], callouts: [{ node: "worker", text: "Queue rising", tone: "warning" }] },
+		100,
+	);
 	assert.equal(views.list()[1]?.point, "worker");
+	assert.equal(views.list()[1]?.callouts?.[0]?.text, "Queue rising");
 	views.guide(by, "", { revision: 2, point: "cache" }, 200);
 	assert.deepEqual(views.list()[1]?.highlights, []);
+	assert.deepEqual(views.list()[1]?.callouts, []);
 	views.expire(30_050);
 	assert.deepEqual(
 		views.list().map((v) => v.point),
 		["cache"],
 	);
-	views.expire(30_201);
+	views.expire(300_201);
 	assert.equal(views.list().length, 0);
 });
 
@@ -65,8 +72,29 @@ it("shares edits, checks revisions at commit and keeps cursors out of persistent
 			assert.deepEqual(await until(withTicks(ref, "read")!.here, () => true, c), []);
 		});
 		await assert.rejects(left.guide({ revision: 1, point: "unknown" }, a!.ctx));
-		await left.guide({ revision: 1, point: "worker", highlights: ["api"] }, a!.ctx);
-		await until(right.here, (rows) => rows.some((row) => row.point === "worker"), b!.ctx);
+		await assert.rejects(left.guide({ revision: 1, callouts: [{ node: "unknown", text: "Nope" }] }, a!.ctx));
+		const seen: { x: number; y: number }[] = [];
+		const sub = await right.motion.on((ev) => {
+			if (ev.value.at) seen.push(ev.value.at);
+		}, b!.ctx);
+		await left.point({ x: 142, y: 88 }, a!.ctx);
+		await new Promise((r) => setTimeout(r, 40));
+		sub.stop();
+		assert.deepEqual(seen, [{ x: 142, y: 88 }]);
+		await left.guide(
+			{
+				revision: 1,
+				point: "worker",
+				highlights: ["api"],
+				callouts: [{ node: "worker", text: "12 jobs queued", tone: "warning" }],
+			},
+			a!.ctx,
+		);
+		await until(
+			right.here,
+			(rows) => rows.some((row) => row.point === "worker" && row.callouts?.[0]?.text === "12 jobs queued"),
+			b!.ctx,
+		);
 		await left.guide({ revision: 1, clear: true }, a!.ctx);
 		await left.leave({ tab: "t1" }, a!.ctx);
 		await until(right.here, (rows) => rows.length === 0, b!.ctx);
@@ -100,11 +128,13 @@ it("viewers can follow and point, but cannot edit or send to an unrelated worksp
 	const map = await host.thingIn(host.pi);
 	await host.role(host.pi, host.pi, { kind: "person", person: reader.person }, "viewer");
 	const granted = await host.granted(reader, host.pi, map);
-	assert.ok(granted.includes("look"));
+	assert.ok(granted.includes("look") && granted.includes("point") && granted.includes("motion"));
 	assert.ok(!granted.includes("write") && !granted.includes("guide"));
 	await host.holding(reader, host.pi, map, async (ref, c) => {
 		const read = withTicks(ref, "read")!;
 		await read.look(look, c);
+		await read.point({ x: 80, y: 90 }, c);
+		await read.point(null, c);
 		await assert.rejects(
 			read.send({ requestId: "review", revision: 1, focus: null, point: null, highlights: [] }, c),
 		);

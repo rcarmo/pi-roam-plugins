@@ -21,11 +21,15 @@ export function checkRevision(current: number, expected: number) {
 
 export function validateSelection(
 	snapshot: Snapshot,
-	selection: Pick<Look, "revision" | "highlights" | "point" | "focus">,
+	selection: Pick<Look, "revision" | "highlights" | "point" | "focus" | "callouts">,
 ) {
 	checkRevision(snapshot.revision, selection.revision);
 	const ids = new Set(cards(snapshot.spec).map((n) => n.id));
-	if ((selection.point !== null && !ids.has(selection.point)) || selection.highlights.some((id) => !ids.has(id)))
+	if (
+		(selection.point !== null && !ids.has(selection.point)) ||
+		selection.highlights.some((id) => !ids.has(id)) ||
+		(selection.callouts ?? []).some((callout) => !ids.has(callout.node))
+	)
 		throw invalid("args", "Selection refers to a card that is not on this map.");
 	try {
 		checkFocus(snapshot.spec, selection.focus);

@@ -8,25 +8,25 @@ Select a card to see its immediate neighbours. Select a path above the diagram t
 
 [![Billing example showing the webhook consumer, database and retry queue in Pi Roam](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-billing.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-billing.png)
 
-Drag the background to pan, scroll to zoom and choose **Fit** to see the whole map. Tab to a card and press Enter or Space to select it. **Export SVG** saves the diagram with the current selection.
+Drag anywhere on the map to pan, scroll to zoom, and double-click the background or choose **Fit** (`0`) to see the whole map. Use `+` and `-` to zoom, or tab to a card and press Enter or Space to select it. **Export SVG** saves the diagram with the current selection.
 
 ## Work with someone else
 
-Use Pi Roam’s **Share** controls to grant access. Select a viewer’s name to follow their selection and viewport. Pan or zoom to take back control. A viewer can inspect the map and follow others. A participant can also edit it. Creating a map requires Editor access to the place.
+Use Pi Roam’s **Share** controls to grant access. Remote cursors stream live as people move across the map. Select a viewer’s name to follow their selection and viewport. Pan or zoom to take back control. A viewer can inspect the map and follow others. A participant can also edit it. Creating a map requires Editor access to the place.
 
-Open **Map spec** to edit the JSON and choose **Save** to publish it. If somebody saves first, the panel keeps your draft. Copy it before choosing **Reload**. Maps accept up to 128 KiB of JSON, 20 zones, 64 cards and 100 connections.
+Open **Map spec** to edit the JSON and choose **Save** (`Cmd/Ctrl+S`) to publish it. If somebody saves first, the panel keeps your draft. Copy it before choosing **Reload**. Maps accept up to 128 KiB of JSON, 20 zones, 64 cards and 100 connections.
 
 ## Work with an agent
 
-Mention a map in a message, or choose **Send to Agent** to send the selection, revision and an optional note. The map must belong to that session and you must have permission to send messages there. For example, select **Resize** in Photo service and ask “Which step is holding up the previews?”
+Mention a map in a message, or choose **Send to Agent** (`Cmd/Ctrl+Enter` to submit) to send the selection, revision and an optional note. The map must belong to that session and you must have permission to send messages there. For example, select **Resize** in Photo service and ask “Which step is holding up the previews?”
 
-[![An agent points to the resize worker and highlights the upload API and object store](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)
+[![An agent points to the resize worker, adds a warning callout and highlights the upload API and object store](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)
 
-The agent can use `make`, `read` and `view` to create a map, inspect the spec and live views, or render SVG with card positions. With edit access it can `change` individual cards or `write` a complete spec. Both require the current revision. `point`, `highlight` and `clear` control the agent’s temporary guidance.
+The agent can use `make`, `read` and `view` to create a map, inspect the spec and live views, or render SVG with card positions. With edit access it can `change` cards, connections, paths, headlines and alerts live, or `write` a complete spec. Both require the current revision. `point`, `highlight`, `annotate` and `clear` control the agent’s temporary pointer, highlights and card callouts.
 
 ## What the map shares
 
-Pi Roam saves the map and its revision. People and agents viewing it in the same workspace can see live cursors, selections and viewports. Guidance expires after 30 seconds. Drafts stay on the device. Only an explicit send or mention puts map context in the conversation.
+Pi Roam saves the map and its revision. People and agents viewing it in the same workspace can see live cursors, selections, callouts and viewports. Agent guidance expires after 5 minutes. Drafts stay on the device. Only an explicit send or mention puts map context in the conversation.
 
 ```mermaid
 ---

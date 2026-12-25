@@ -1,7 +1,10 @@
 .viewport {
 	position: relative;
-	flex: 1;
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 0;
 	overflow: hidden;
+	isolation: isolate;
 	cursor: grab;
 	touch-action: none;
 	background-color: var(--sm-bg);
@@ -14,6 +17,8 @@
 }
 
 .canvasSvg {
+	position: absolute;
+	inset: 0;
 	display: block;
 	width: 100%;
 	height: 100%;
@@ -170,6 +175,7 @@
 	--sm-warn-border: var(--semantic-color-border-warning);
 	--sm-offline: var(--semantic-color-text-negative);
 	display: flex;
+	flex: 1 1 0;
 	flex-direction: column;
 	width: 100%;
 	height: 100%;
@@ -246,19 +252,17 @@
 	overflow-y: hidden;
 	overflow-x: auto;
 	padding-block: var(--semantic-dimension-space-gap-x-small);
+	scroll-padding-inline: var(--semantic-dimension-space-gap-small);
 	white-space: nowrap;
 	scrollbar-width: thin;
 }
 .loopList > * {
 	flex: none;
 }
-.viewport {
-	min-height: 0;
-	isolation: isolate;
-}
 .hud {
 	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 	border-top: 1px solid var(--sm-zone-border);
+	background: var(--semantic-color-background-surface);
 	flex: none;
 }
 .legendPill {
@@ -275,4 +279,84 @@
 	stroke-width: 2;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
+}
+.calloutRing {
+	fill: none;
+	stroke: var(--semantic-color-border-information);
+	stroke-width: 2;
+	stroke-dasharray: 5 3;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}
+.calloutRing[data-tone="warning"] {
+	stroke: var(--semantic-color-border-warning);
+}
+.calloutRing[data-tone="critical"] {
+	stroke: var(--semantic-color-border-negative);
+}
+.calloutRing[data-tone="positive"] {
+	stroke: var(--semantic-color-border-positive);
+}
+.calloutLayer {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+.callout {
+	--callout-accent: var(--semantic-color-border-information);
+	position: absolute;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	max-width: min(17rem, calc(100% - 16px));
+	padding: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
+	border: 1px solid var(--callout-accent);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	line-height: 1.35;
+	box-shadow: 0 2px 8px color-mix(in srgb, var(--semantic-color-text-primary) 12%, transparent);
+	pointer-events: none;
+	overflow-wrap: anywhere;
+}
+.callout[data-tone="warning"] {
+	--callout-accent: var(--semantic-color-border-warning);
+}
+.callout[data-tone="critical"] {
+	--callout-accent: var(--semantic-color-border-negative);
+}
+.callout[data-tone="positive"] {
+	--callout-accent: var(--semantic-color-border-positive);
+}
+.calloutDot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	margin-top: 0.35em;
+	border-radius: 50%;
+	background: var(--callout-accent);
+}
+.calloutLeader {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+.calloutLeaderLine {
+	stroke: var(--semantic-color-border-information);
+	stroke-width: 1.5;
+	stroke-dasharray: 3 2;
+	fill: none;
+}
+.calloutLeaderLine[data-tone="warning"] {
+	stroke: var(--semantic-color-border-warning);
+}
+.calloutLeaderLine[data-tone="critical"] {
+	stroke: var(--semantic-color-border-negative);
+}
+.calloutLeaderLine[data-tone="positive"] {
+	stroke: var(--semantic-color-border-positive);
 }

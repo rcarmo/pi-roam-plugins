@@ -75,11 +75,34 @@ it(
 				await browser.evaluate("document.fonts.ready.then(()=>true)");
 			};
 			const shots = process.env.PI_ROAM_SHOTS;
+			// Verify full-pane filling and automatic resize inside a real Pi Roam session split pane.
+			await page.open(targetPath([pi, workspace], { kind: "workspace", workspace }));
+			await browser.wait(`document.querySelector('[data-pane-group-end] button')`);
+			await browser.click(`[data-pane-group-end] button`);
+			await browser.wait(`document.body.innerText.includes('Photo service')`);
+			await browser.evaluate(
+				`Array.from(document.querySelectorAll('[role="menuitem"], button')).find(e => e.textContent?.includes('Photo service'))?.click()`,
+			);
+			await browser.wait(`document.querySelector('[data-systemmap] [data-node-id="worker"]')`);
+			await browser.evaluate("document.fonts.ready.then(()=>true)");
+			await browser.wait(
+				`(() => { const pane = document.querySelector('[data-systemmap]'); const body = pane?.closest('[data-pane-body]'); const svg = pane?.querySelector('svg[aria-label]'); return Boolean(body && svg && pane.getBoundingClientRect().height >= body.getBoundingClientRect().height - 20 && svg.getBoundingClientRect().height > 400); })()`,
+			);
+			const initialScale = await browser.evaluate<number>(
+				`Number(/scale\\(([^)]+)\\)/.exec(document.querySelector('[data-systemmap] svg[aria-label] g[transform]').getAttribute('transform'))[1])`,
+			);
+			await browser.size({ width: 1000, height: 680, phone: false });
+			await browser.wait(
+				`(() => { const s = Number(/scale\\(([^)]+)\\)/.exec(document.querySelector('[data-systemmap] svg[aria-label] g[transform]').getAttribute('transform'))[1]); return Math.abs(s - ${initialScale}) > 0.05; })()`,
+			);
+			await browser.size({ width: 1660, height: 845, phone: false });
+
 			await show(billing);
 			await browser.wait(`document.querySelector('[data-node-id="workers.webhooks"]')`);
 			await browser.wait(
 				`document.body.innerText.includes('Operations') && document.querySelector('[data-systemmap-send]')`,
 			);
+			assert.equal(await browser.evaluate(`document.querySelector('[data-systemmap-present]') === null`), true);
 			if (shots) await browser.screenshot(join(shots, "systemmap-billing.png"));
 			await browser.colorScheme("dark");
 			await browser.size({ width: 750, height: 950, phone: false });
@@ -123,6 +146,15 @@ it(
 				);
 				await browser.click("[data-systemmap-present]");
 				await browser.wait(`document.querySelector('[data-node-id="cache"][aria-pressed="true"]')`);
+				// Verify high-frequency live cursor updates via `point` move the remote cursor in real time.
+				await browser.wait(`document.querySelector('[data-presence-cursor]')`);
+				const beforeLeft = await browser.evaluate<string>(
+					`document.querySelector('[data-presence-cursor]').style.left`,
+				);
+				await map.point({ x: 310, y: 260 }, c);
+				await browser.wait(
+					`document.querySelector('[data-presence-cursor]')?.style.left !== ${JSON.stringify(beforeLeft)}`,
+				);
 				await browser.click("[data-systemmap-present]");
 				await map.leave({ tab: "remote" }, c);
 			}, ctx);
@@ -130,11 +162,17 @@ it(
 				async (c) => {
 					const map = withTicks(await c.get(MapKind.contract, { workspace, thing: photo }), "edit")!;
 					await map.guide(
-						{ revision: 1, point: "worker", highlights: ["api", "store"], focus: { loop: "generate" } },
+						{
+							revision: 1,
+							point: "worker",
+							highlights: ["api", "store"],
+							callouts: [{ node: "worker", text: "12 previews queued", tone: "warning" }],
+							focus: { loop: "generate" },
+						},
 						c,
 					);
 					await browser.wait(
-						`document.querySelector('[data-presence-cursor]') && document.querySelectorAll('[data-highlight]').length===3 && !document.querySelector('[data-systemmap-present]')`,
+						`document.querySelector('[data-presence-cursor]') && document.querySelector('[data-callout="worker"]')?.textContent?.includes('12 previews queued') && document.querySelectorAll('[data-highlight]').length===3 && !document.querySelector('[data-systemmap-present]')`,
 					);
 					if (shots) await browser.screenshot(join(shots, "systemmap-photos.png"));
 					await browser.click("[data-systemmap-send]");
@@ -146,7 +184,7 @@ it(
 					const editor = 'textarea[aria-label="Map JSON"]';
 					await browser.wait(`document.querySelector('${editor}')`);
 					async function replace(text: string) {
-						await browser.evaluate(`document.querySelector('${editor}').select()`);
+						await browser.evaluate(`(()=>{const e=document.querySelector('${editor}');e.focus();e.select();})()`);
 						await browser.call("Input.insertText", { text });
 					}
 					await replace("{");

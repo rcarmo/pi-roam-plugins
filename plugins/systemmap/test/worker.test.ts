@@ -81,21 +81,38 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 							const view = await tools.rcarmo__systemmap__map__view({map, focus: {node:"worker"}});
 							const worker = view.nodes.find(n => n.id === "worker");
 							await tools.rcarmo__systemmap__map__highlight({map, revision, nodes:["api"], focus:{loop:"generate"}});
+							await tools.rcarmo__systemmap__map__annotate({map, revision, callouts:[{node:"worker", text:"Backlog growing", tone:"warning"}]});
 							const { views } = await tools.rcarmo__systemmap__map__read({map});
 							await tools.rcarmo__systemmap__map__clear({map, revision});
 							const cleared = await tools.rcarmo__systemmap__map__read({map});
 							const saved = await tools.rcarmo__systemmap__map__write({map, revision, spec: {
-								zones:[{id:"agents", title:"Processes", sections:[{nodes:[{id:"queue", title:"Jobs"}]}]}], edges:[]
+								zones:[{id:"agents", title:"Processes", sections:[{nodes:[{id:"queue", title:"Jobs", note:"Old"}]}]}], edges:[]
 							}});
 							const change = changes => tools.rcarmo__systemmap__map__change({map, revision:saved.revision, changes});
-							const patch = {id:"queue", status:"active"};
+							const patch = {id:"queue", status:"active", note:null};
 							const refused = [];
 							try { await change([patch,{id:"missing",title:"No"}]); } catch(e) { refused.push(String(e)); }
 							const updated = await change([patch]);
 							try { await change([patch]); } catch(e) { refused.push(String(e)); }
+							const expanded = await tools.rcarmo__systemmap__map__change({
+								map,
+								revision: updated.revision,
+								headline: "Live queue",
+								alert: { text: "Queue busy", status: "warning", focusNode: "queue" },
+								addNodes: [{ zone: "agents", node: { id: "dlq", title: "Dead letters", status: "warning" } }],
+								addEdges: [{ id: "q-dlq", from: "queue", to: "dlq" }],
+								upsertLoops: [{ id: "retry", label: "Retry path", nodes: ["queue", "dlq"] }],
+							});
+							const pruned = await tools.rcarmo__systemmap__map__change({
+								map,
+								revision: expanded.revision,
+								removeNodes: ["dlq"],
+								alert: null,
+							});
 							const final = await tools.rcarmo__systemmap__map__read({map});
 							return {guide:views.find(v=>v.tab==="guide"), cleared:cleared.views, refused, card:final.spec.zones[0].sections[0].nodes[0],
-								updated: updated.revision === final.revision && final.revision === revision + 2,
+								headline: final.spec.headline, alert: final.spec.alert ?? null, edges: final.spec.edges.length,
+								updated: pruned.revision === final.revision && final.revision === revision + 4,
 								rendered: view.svg.startsWith("<svg") && worker.w > 0 && worker.h > 0 && view.revision === revision};
 						`);
 					},
@@ -106,10 +123,14 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 				const result = JSON.parse(output.slice(output.indexOf("{")));
 				assert.equal(result.updated, true);
 				assert.deepEqual(result.card, { id: "queue", title: "Jobs", status: "active" });
+				assert.equal(result.headline, "Live queue");
+				assert.equal(result.alert, null);
+				assert.equal(result.edges, 0);
 				assert.match(result.refused[0], /missing/);
 				assert.match(result.refused[1], /Map changed/);
 				assert.equal(result.guide.point, "worker");
 				assert.deepEqual(result.guide.highlights, ["api"]);
+				assert.deepEqual(result.guide.callouts, [{ node: "worker", text: "Backlog growing", tone: "warning" }]);
 				assert.deepEqual(result.guide.focus, { loop: "generate" });
 				assert.equal(result.cleared.length, 1);
 				assert.deepEqual(result.cleared[0].cursor, { x: 1, y: 2 });

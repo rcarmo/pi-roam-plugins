@@ -35,6 +35,8 @@ export const messages = systemmapPlugin.messages({
 		stopFollowing: (name: string) => `Stop following ${name}`,
 		pointing: (name: string, card: string) => `${name} points to ${card}`,
 		marked: (name: string, cards: string) => `${name} highlighted ${cards}`,
+		annotated: (name: string, count: number) =>
+			`${name} added ${count === 1 ? "1 callout" : `${formatNumber(count)} callouts`}`,
 		clear: "Clear",
 		summary: (nodes: number, edges: number) =>
 			`${nodes === 1 ? "1 card" : `${formatNumber(nodes)} cards`} · ${edges === 1 ? "1 connection" : `${formatNumber(edges)} connections`}`,

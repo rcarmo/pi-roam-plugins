@@ -39,11 +39,19 @@ export function MapMake({ blocked, prefill, onState }: MakeProps<InputOf<typeof 
 	const { t } = useMessages(messages);
 	const [choice, setChoice] = useState(prefill?.spec ? "custom" : "0");
 	const [source, setSource] = useState(() => format(prefill?.spec ?? PHOTO_MAP_SPEC));
+	const [edited, setEdited] = useState(Boolean(prefill?.spec));
 	useMakeState(onState, () => {
 		const parsed = choice === "custom" ? validate(source) : { spec: SYSTEM_MAP_EXAMPLES[Number(choice)]! };
 		if (parsed.error !== undefined) return { kind: "missing", line: t("invalid", parsed.error) };
 		return { kind: "ready", name: parsed.spec.title ?? "", input: { spec: parsed.spec } };
 	}, [choice, source, t]);
+	function pick(next: string) {
+		if (next === "custom" && !edited && choice !== "custom") {
+			const selected = SYSTEM_MAP_EXAMPLES[Number(choice)];
+			if (selected) setSource(format(selected));
+		}
+		setChoice(next);
+	}
 	return (
 		<div inert={blocked}>
 			<RowList>
@@ -55,13 +63,22 @@ export function MapMake({ blocked, prefill, onState }: MakeProps<InputOf<typeof 
 						{ value: "custom", label: t("custom") },
 					]}
 					value={choice}
-					onPick={setChoice}
+					onPick={pick}
 				/>
 			</RowList>
 			{choice === "custom" ? (
 				<Field.Root>
 					<Field.Label>{t("json")}</Field.Label>
-					<TextArea monospace rows={10} spellCheck={false} value={source} onValueChange={setSource} />
+					<TextArea
+						monospace
+						rows={10}
+						spellCheck={false}
+						value={source}
+						onValueChange={(value) => {
+							setEdited(true);
+							setSource(value);
+						}}
+					/>
 				</Field.Root>
 			) : (
 				<RowNote>{t("sample")}</RowNote>
@@ -136,6 +153,9 @@ export function SpecPanel({
 					if (event.key === "Escape" && !event.nativeEvent.isComposing && !event.defaultPrevented) {
 						event.preventDefault();
 						onClose();
+					} else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+						event.preventDefault();
+						void save();
 					}
 				}}
 			/>

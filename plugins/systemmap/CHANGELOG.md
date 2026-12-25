@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1]
+
+- Fill the full session split pane height and automatically re-fit the map when resizing panes or toggling the JSON editor, while preserving manual zoom and pan.
+- Stream remote viewer cursors live over an ephemeral motion channel matching Pi Roam Canvas, and remove stale self-tab presence chips on navigation.
+- Add live agent callout annotations (`annotate`) anchored to cards and expand `change` so agents can add or remove cards, connections, loops, headlines and alerts live.
+- Allow dragging to pan starting anywhere on the map, double-clicking empty canvas to fit, keyboard zoom/fit (`+`, `-`, `0`, `Escape`), `Cmd/Ctrl+S` in Map JSON, and `Cmd/Ctrl+Enter` in Send to Agent.
+
 ## [0.1.0]
 
 - Create a shared system map from JSON or one of five examples. Trace paths, inspect charts and export the selected view as SVG.

@@ -52,6 +52,12 @@ export function SendToAgent({
 							readOnly={action.pending}
 							value={note}
 							onValueChange={setNote}
+							onKeyDown={(event) => {
+								if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !action.pending) {
+									event.preventDefault();
+									void send();
+								}
+							}}
 						/>
 						<ErrorLine text={action.error} />
 						<Button density="compact" data-systemmap-send-go="" pending={action.pending} onClick={send}>
