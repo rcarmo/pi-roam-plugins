@@ -22,7 +22,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { Machines } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { ModelProvider, type ProviderId, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, callerOfPrincipal, ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
@@ -40,6 +40,7 @@ import {
 	LinkPreviewsPreference,
 	LocalImagesPreference,
 	ModelAllowlistPreference,
+	messages,
 	PaneControlsPreference,
 	PowertoysLinkPreviews,
 	PowertoysModelCatalog,
@@ -53,6 +54,7 @@ import {
 import { previewService } from "./preview-service.ts";
 import { SystemMetricsSampler } from "./system-metrics.ts";
 import { checkUploadSession, saveTerminalUploads } from "./terminal-upload.server.ts";
+import { soleTerminalUploadMachine } from "./terminal-upload.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -61,25 +63,6 @@ async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	} finally {
 		await watched.stop();
 	}
-}
-
-async function resolveDefaultMachineInWorkspace(
-	workspace: WorkspaceId,
-	callCtx: Ctx<PiRoamPrincipal>,
-): Promise<MachineId | undefined> {
-	for (const ws of [workspace, PI_WORKSPACE]) {
-		try {
-			const listRef = await callCtx.get(ThingsList, { workspace: ws, kind: Machine.name, from: "" });
-			const listed = await valueOnce(listRef.list, callCtx);
-			for (const row of listed.rows) {
-				const machineId = idOf(Machine, row);
-				if (machineId) return machineId;
-			}
-		} catch {
-			// Try fallback workspace.
-		}
-	}
-	return undefined;
 }
 
 async function listCallerWorkspaces(callCtx: Ctx<PiRoamPrincipal>): Promise<readonly WorkspaceId[]> {
@@ -225,13 +208,20 @@ export default defineFacet((host, self) => {
 			const keep = svcSelf.registry(MachineConnections);
 
 			return {
-				uploadFiles: async ({ session, machine: explicitMachine, files }, callCtx) => {
+				uploadFiles: async ({ session, machine, files }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.powertoys: authentication required");
 					checkUploadSession(session);
 					const caller = callerOfPrincipal(callCtx.principal);
-					const machine = explicitMachine ?? (await resolveDefaultMachineInWorkspace(session, callCtx));
-					if (!machine) {
-						throw invalid("args", "rcarmo.powertoys: no reachable machine found for this session.");
+					const machines = await callCtx.get(Machines, { workspace: session });
+					try {
+						const listed = await valueOnce(machines.machines, callCtx);
+						if (soleTerminalUploadMachine(listed.rows) !== machine) {
+							throw invalid("args", "Terminal upload needs one unambiguous machine.", {
+								message: messages.message("terminalUploadUnknownTarget"),
+							});
+						}
+					} finally {
+						machines.release();
 					}
 
 					// Require `Use` tick on the machine (`Read`-only "Watching only" viewers cannot upload or type).

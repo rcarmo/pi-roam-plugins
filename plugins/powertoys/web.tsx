@@ -12,6 +12,7 @@ import {
 	type SessionId,
 	Translations,
 } from "@earendil-works/pi-roam/v1";
+import { type MachineId, Machines } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -22,16 +23,20 @@ import {
 	componentOf,
 	DockToRightIcon,
 	ErrorLine,
+	PageConnection,
 	pageHold,
 	RowList,
 	RowNote,
 	useAction,
 	useCommand,
+	useErrorText,
 	useHeld,
+	useHeldEach,
 	useLocate,
 	useMe,
 	useMessages,
 	useNames,
+	useRegistry,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -69,7 +74,11 @@ import { mountPaneControlsController } from "./pane-controls.ts";
 import { powertoysPlugin } from "./plugin.ts";
 import { mountComposerResizeController } from "./resize.ts";
 import { PowertoysSessionHere } from "./session-here.tsx";
-import { mountTerminalDropPasteController } from "./terminal-upload.ts";
+import {
+	mountTerminalDropPasteController,
+	soleTerminalUploadMachine,
+	watchTerminalUploadSessions,
+} from "./terminal-upload.ts";
 import { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
 
@@ -193,7 +202,6 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 	const subRailHold = useHeld(MyPreferences, isOwner ? { key: SUBSCRIPTIONS_RAIL_PREF_KEY } : undefined, CURRENT);
 	const paneControlsHold = useHeld(MyPreferences, { key: PaneControlsPreference.name }, CURRENT);
 	const termDropHold = useHeld(MyPreferences, { key: TerminalDropPastePreference.name }, CURRENT);
-	const uploadSvcHold = useHeld(PowertoysTerminalUpload, {}, EMPTY_READ);
 
 	const timingPaneEnabled =
 		timingPaneHold.kind === "ready"
@@ -223,7 +231,6 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		termDropHold.kind === "ready"
 			? readPreferenceValue(TerminalDropPastePreference, termDropHold.held.data.current)
 			: TerminalDropPastePreference.default;
-	const uploadClient = uploadSvcHold.kind === "ready" ? uploadSvcHold.held.plain : undefined;
 
 	const metersReady = isOwner && systemMetersHold.kind === "ready";
 	const metersAction = useAction(systemMetersHold.kind === "ready" ? systemMetersHold.held : undefined);
@@ -292,14 +299,6 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 		moveDownLabel,
 	]);
 
-	useEffect(() => {
-		if (!termDropEnabled || !uploadClient) return;
-		return mountTerminalDropPasteController(document.body, {
-			upload: (args) =>
-				uploadClient.uploadFiles({ session: args.session, files: [...args.files] }, BACKGROUND_CONTEXT),
-		});
-	}, [termDropEnabled, uploadClient]);
-
 	useLayoutEffect(() => {
 		const root = document.documentElement;
 		if (hideInviteEnabled) root.dataset.powertoysHideInvite = "";
@@ -317,11 +316,68 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 
 	return (
 		<>
+			{termDropEnabled && signedIn ? <TerminalUploadController /> : null}
 			{focusTitleEnabled ? <FocusTitleFollower /> : null}
 			{signedIn ? <LinkPreviews owner={isOwner} /> : null}
 			{isOwner && systemMetersEnabled ? <SystemMetersDockController /> : null}
 		</>
 	);
+}
+
+const MACHINE_ROWS = ["machines"] as const;
+
+function TerminalUploadController() {
+	const { t } = useMessages(messages);
+	const errorText = useErrorText();
+	const upload = useHeld(PowertoysTerminalUpload, {}, EMPTY_READ);
+	const client = upload.kind === "ready" ? upload.held.plain : undefined;
+	const connection = useRegistry(PageConnection);
+	const [sessions, setSessions] = useState<SessionId[]>([]);
+	const machines = useHeldEach(
+		Machines,
+		sessions.map((workspace) => ({ workspace })),
+		MACHINE_ROWS,
+	);
+	const targets = useRef(new Map<SessionId, MachineId>());
+	useLayoutEffect(() => {
+		const next = new Map<SessionId, MachineId>();
+		if (connection === "connected") {
+			for (const [i, session] of sessions.entries()) {
+				const hold = machines[i];
+				const machine = hold?.kind === "ready" && soleTerminalUploadMachine(hold.held.data.machines.rows);
+				if (machine) next.set(session, machine);
+			}
+		}
+		targets.current = next;
+	}, [sessions, machines, connection]);
+	useEffect(() => watchTerminalUploadSessions(document.body, setSessions), []);
+	const unknownTarget = t("terminalUploadUnknownTarget");
+	const inactiveTarget = t("terminalUploadInactiveTarget");
+	const targetChanged = t("terminalUploadTargetChanged");
+	useLayoutEffect(
+		() =>
+			mountTerminalDropPasteController(
+				document.body,
+				{
+					upload: (args) => {
+						if (!client) throw new Error(unknownTarget);
+						return client.uploadFiles(
+							{ session: args.session, machine: args.machine, files: [...args.files] },
+							BACKGROUND_CONTEXT,
+						);
+					},
+				},
+				{
+					machineFor: (session) => (client ? targets.current.get(session) : undefined),
+					unknownTarget,
+					inactiveTarget,
+					targetChanged,
+					errorText,
+				},
+			),
+		[client, errorText, inactiveTarget, targetChanged, unknownTarget],
+	);
+	return null;
 }
 
 function FocusTitleFollower() {
