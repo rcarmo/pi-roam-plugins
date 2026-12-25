@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-12-25
+
+- Expose a labelled progress bar with the completed item count and percentage. An empty plan shows zero progress.
+
 ## [0.1.4] - 2026-12-24
 
 - Added `rcarmo__plan__pane__close` so agents can close the **Plan** pane in the current session.

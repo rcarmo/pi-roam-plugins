@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-25
+
+- Share the endpoint and environment picker with Proxmox. Long environment names no longer push toolbar actions outside narrow panes.
+
 ## [0.1.0] - 2026-12-24
 
 - Add workspace-inheritable Portainer endpoints with vault-backed API keys, a connection test, and separate **Use** and **Edit** permissions. New endpoints verify TLS certificates and are read-only by default.

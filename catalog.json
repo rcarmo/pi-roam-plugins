@@ -49,7 +49,7 @@
       "pluginName": "rcarmo.dream",
       "packageName": "@rcarmo/pi-roam-plugin-dream",
       "title": "Dream",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.",
       "icon": "neurology",
       "iconSvg": "plugins/dream/icon.svg",
@@ -85,7 +85,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.dream"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -192,7 +192,7 @@
       "pluginName": "rcarmo.notify",
       "packageName": "@rcarmo/pi-roam-plugin-notify",
       "title": "Notify",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "description": "Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression.",
       "icon": "bolt",
       "iconSvg": "plugins/notify/icon.svg",
@@ -229,7 +229,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.notify"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -288,7 +288,7 @@
       "pluginName": "rcarmo.plan",
       "packageName": "@rcarmo/pi-roam-plugin-plan",
       "title": "Plan",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.",
       "icon": "view_agenda",
       "iconSvg": "plugins/plan/icon.svg",
@@ -322,7 +322,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.plan"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -334,7 +334,7 @@
       "pluginName": "rcarmo.portainer",
       "packageName": "@rcarmo/pi-roam-plugin-portainer",
       "title": "Portainer",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows.",
       "icon": "layers",
       "iconSvg": "plugins/portainer/icon.svg",
@@ -369,7 +369,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.portainer"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -433,7 +433,7 @@
       "pluginName": "rcarmo.proxmox",
       "packageName": "@rcarmo/pi-roam-plugin-proxmox",
       "title": "Proxmox",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows.",
       "icon": "computer",
       "iconSvg": "plugins/proxmox/icon.svg",
@@ -468,7 +468,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.proxmox"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

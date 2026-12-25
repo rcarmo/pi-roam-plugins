@@ -35,10 +35,18 @@ For plugin READMEs, changelogs and Mermaid diagrams, follow [the plugin docs ski
 
 ## Reusable components
 
-- Before adding a UI control or cross-plugin helper, check the [reusable component index](shared/README.md) and Pi Roam's public API. Reuse an existing implementation when it fits.
+For every new or changed UI, check Pi Roam's public API, the [reusable component index](shared/README.md) and similar controls in other plugins before writing code. Choose by behaviour, not appearance, in this order:
+
+1. **Use host controls directly.** Prefer Pi Roam's `SearchField` for list filters, `PickRow` for settings choices, `TitleRow` for pane headings, and `ConfirmPopover` (row action) or `ConfirmSheet` (standalone action) for destructive actions. Use Elanor's `Button`, `IconButton`, `Field` and `SegmentedControl` for standard controls. Use Pi Roam's overlay wrappers and semantic theme tokens. Do not build catalog wrappers that merely rename host controls.
+2. **Reuse catalog components.** If the host lacks the behaviour, use an existing shared component. When two plugins need the same behaviour, extract the smallest common part with its styles and migrate both consumers together. Matching CSS alone does not justify an abstraction.
+3. **Keep specialised behaviour local.** A terminal's find bar needs different keyboard and focus handling from a list filter. Consolidate repetition within one plugin first. If a custom control is necessary, explain which requirement the existing controls cannot meet in the change description.
+
+When implementing or reviewing a change:
+
 - Keep source shared by catalog plugins under `shared/`. Use `WorkspacePathFinder` for searchable workspace path inputs; see the [adoption guide](shared/workspace-finder/README.md). Editor and Viewer keep their own open handlers and do not depend on each other.
 - Keep shared code separate by facet. The consuming plugin still owns its permissions, navigation, and actions. Do not import a sibling plugin's private modules to reuse a component.
-- When adding a shared component, update the index with its entry point, consumers, and an adoption guide. Test it through its consuming plugins. When staging one plugin, preserve the catalog's `plugins/` and `shared/` layout.
+- When adding a shared component, update the index with its entry point, consumers, and an adoption guide. Test it through each consuming plugin independently. When staging one plugin, preserve the catalog's `plugins/` and `shared/` layout.
+- Check translated accessible names, keyboard navigation, focus return, pending and refused actions, and read-only states where applicable. Verify narrow and wide layouts in light and dark modes. Remove obsolete markup and styles, and test the resulting behaviour rather than the host control's internal DOM.
 
 ## Development & Validation Commands
 
