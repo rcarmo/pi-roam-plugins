@@ -54,6 +54,10 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 				`);
 				const { map, views } = JSON.parse(made.slice(made.indexOf("{")));
 				assert.equal(views[0]?.point, "worker", made);
+				const proposal = await script(
+					`return await tools.rcarmo__systemmap__map__script({map:${JSON.stringify(map)},revision:1,name:"queue",seconds:60,code:'return [{node:"worker",append:[api.depth]}]'})`,
+				);
+				assert.match(proposal, /"name":"queue"/);
 				const principal = await owner(server, context);
 				const output = await server.host.root(
 					async (ctx) => {

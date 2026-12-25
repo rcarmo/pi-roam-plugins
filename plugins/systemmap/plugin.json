@@ -5,6 +5,6 @@
 	"title": "System Map",
 	"description": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
 	"icon": "lan",
-	"requires": ["pi.harness"],
+	"requires": ["pi.harness", "pi.secrets", "pi.environments", "pi.sessions", "pi.files"],
 	"default": "off"
 }

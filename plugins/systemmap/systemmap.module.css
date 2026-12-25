@@ -119,3 +119,29 @@
 		border-block-start: 1px solid var(--semantic-color-border-secondary);
 	}
 }
+.scripts .actions {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+.fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	flex: 1;
+	min-block-size: 0;
+}
+.fields > * {
+	flex: none;
+}
+.fields input,
+.fields textarea {
+	box-sizing: border-box;
+	inline-size: 100%;
+}
+@container (width < 50rem) {
+	.panel.scripts {
+		flex-basis: 60%;
+	}
+}

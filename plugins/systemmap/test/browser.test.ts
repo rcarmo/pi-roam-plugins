@@ -127,6 +127,31 @@ it(
 					await sleep(100);
 				}
 			}
+			await browser.click('button[aria-label="Chart scripts"]');
+			await browser.wait(`document.querySelector('[data-feed-name]')`);
+			await browser.type("[data-feed-name]", "queue");
+			await browser.type("[data-feed-code]", 'return [{node:"worker",append:[3]}]');
+			await browser.wait(`document.querySelector('[data-feed-save]:enabled')`);
+			await browser.click("[data-feed-save]");
+			await browser.wait(`document.querySelector('[data-feed-test]')`);
+			await browser.click("[data-feed-test]");
+			await browser.wait(`document.querySelector('[data-feed-preview]')?.innerText.includes('worker')`);
+			if (shots) await browser.screenshot(join(shots, "systemmap-feed.png"));
+			for (const [width, height] of [
+				[390, 775],
+				[1440, 900],
+			] as const) {
+				await browser.colorScheme(width === 390 ? "dark" : "light");
+				await browser.size({ width, height, phone: width === 390 });
+				await browser.wait(
+					`(()=>{const e=document.querySelector('[data-feed-preview]');const p=e?.closest('aside');return p&&p.scrollWidth<=p.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight})()`,
+				);
+				if (shots) await browser.screenshot(join(shots, `feed-${width}.png`));
+			}
+			await browser.colorScheme("dark");
+			await browser.size({ width: 750, height: 950, phone: false });
+			await browser.click('[aria-label="Close panel"]');
+			await browser.wait(`document.activeElement?.getAttribute('aria-label')==='Chart scripts'`);
 			await browser.click('[data-node-id="api"]');
 			await browser.wait(`document.querySelector('[data-node-id="api"][aria-pressed="true"]')`);
 			const reviewer = await person(server, { name: "Reviewer", in: [workspace], role: "viewer" }, ctx);

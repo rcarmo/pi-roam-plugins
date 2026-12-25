@@ -619,7 +619,11 @@
         "web"
       ],
       "requires": [
-        "pi.harness"
+        "pi.environments",
+        "pi.files",
+        "pi.harness",
+        "pi.secrets",
+        "pi.sessions"
       ],
       "tags": [
         "collaboration",
