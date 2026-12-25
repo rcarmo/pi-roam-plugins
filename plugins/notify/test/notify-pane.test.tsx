@@ -181,7 +181,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		assert.equal(link.getAttribute("href"), `https://example.invalid/${path}`);
 		assert.equal(link.getAttribute("target"), "_blank");
 	}
-	assert.equal(body.querySelector("img"), null);
+	assert.ok(body.querySelector("img") === null);
 	assert.equal(body.querySelector("pre code")?.textContent, code);
 
 	const copyButton = markdown.getByRole("button", { name: "Copy" });
@@ -190,7 +190,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	copyButton.focus();
 	await page.user.keyboard("{Enter}");
 	assert.equal(await navigator.clipboard.readText(), code);
-	assert.equal(document.activeElement, copyButton);
+	assert.ok(document.activeElement === copyButton, "Expected focus on the active control");
 
 	// A selection that includes a formula uses Elanor's copy handler on the Markdown root.
 	const formulaParagraph = paragraphs.find((paragraph) => paragraph.textContent?.startsWith("Distance:"));
@@ -214,14 +214,14 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	await waitFor(() => {
 		const plain = paneRoot.querySelector<HTMLElement>('[data-notify-body="plain"]');
 		assert.equal(plain?.textContent, message);
-		assert.equal(paneRoot.querySelector('[data-notify-body="markdown"]'), null);
+		assert.ok(paneRoot.querySelector('[data-notify-body="markdown"]') === null);
 	});
 
 	await page.user.click(pane.getByRole("button", { name: "Markdown" }));
 	await waitFor(() => {
 		const rendered = paneRoot.querySelector<HTMLElement>('[data-notify-body="markdown"]')!;
 		within(rendered).getByRole("heading", { level: 4, name: "Build report" });
-		assert.equal(paneRoot.querySelector('[data-notify-body="plain"]'), null);
+		assert.ok(paneRoot.querySelector('[data-notify-body="plain"]') === null);
 	});
 
 	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.

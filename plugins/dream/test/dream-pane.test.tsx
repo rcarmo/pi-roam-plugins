@@ -217,16 +217,16 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	await waitFor(() => {
 		const plain = paneRoot.querySelector<HTMLElement>('[data-dream-body="plain"]');
 		assert.equal(plain?.textContent, resultText("failover"));
-		assert.equal(paneRoot.querySelector('[data-dream-body="markdown"]'), null);
+		assert.ok(paneRoot.querySelector('[data-dream-body="markdown"]') === null);
 		assert.equal(plainButton.getAttribute("aria-pressed"), "true");
 	});
-	assert.equal(document.activeElement, plainButton);
+	assert.ok(document.activeElement === plainButton, "Expected focus on the active control");
 
 	await page.user.click(pane.getByRole("button", { name: "Markdown" }));
 	await waitFor(() => {
 		const rendered = paneRoot.querySelector<HTMLElement>('[data-dream-body="markdown"]')!;
 		within(rendered).getByRole("heading", { level: 4, name: "Raft Quorum" });
-		assert.equal(paneRoot.querySelector('[data-dream-body="plain"]'), null);
+		assert.ok(paneRoot.querySelector('[data-dream-body="plain"]') === null);
 	});
 
 	assert.deepEqual(page.errors, []);
