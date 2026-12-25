@@ -302,8 +302,20 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 									markdown: "# Platform Memo\\n\\nApproved **budget** for Q1."
 								});
 								let defaultRefusals = 0;
-								try { await tools.rcarmo__office__doc__write_xlsx({path: "reports/budget.xlsx", markdown: "| A | B |\\n| --- | --- |\\n| 1 | 2 |"}); } catch (e) { if (String(e).includes("already exists")) defaultRefusals++; }
-								try { await tools.rcarmo__office__doc__write_docx({path: "reports/memo.docx", markdown: "replacement"}); } catch (e) { if (String(e).includes("already exists")) defaultRefusals++; }
+								const replacement = { path: "reports/memo.docx", markdown: "Updated memo" };
+								try {
+									await tools.rcarmo__office__doc__write_xlsx({
+										path: "reports/budget.xlsx",
+										markdown: "| A | B |\\n| --- | --- |\\n| 1 | 2 |"
+									});
+								} catch (error) {
+									if (String(error).includes("already exists")) defaultRefusals++;
+								}
+								try {
+									await tools.rcarmo__office__doc__write_docx(replacement);
+								} catch (error) {
+									if (String(error).includes("already exists")) defaultRefusals++;
+								}
 								let overwriteRefused = false;
 								try {
 									await tools.rcarmo__office__doc__write_docx({
@@ -316,6 +328,8 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 								}
 								const readSheet = await tools.rcarmo__office__doc__read({ path: "reports/budget.xlsx" });
 								const readMemo = await tools.rcarmo__office__doc__read({ path: "reports/memo.docx" });
+								await tools.rcarmo__office__doc__write_docx({ ...replacement, overwrite: true });
+								const updated = await tools.rcarmo__office__doc__read({ path: replacement.path });
 								const opened = await tools.rcarmo__office__doc__open({
 									path: xlsx.path,
 									machine: "${explicitMachine}"
@@ -323,7 +337,7 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 								const closed = await tools.rcarmo__office__doc__close({
 									path: xlsx.path
 								});
-								return { xlsx, docx, defaultRefusals, overwriteRefused, readSheet, readMemo, opened, closed };
+								return { xlsx, docx, defaultRefusals, overwriteRefused, readSheet, readMemo, updated, opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
@@ -339,6 +353,7 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 			const lastMsg = JSON.parse(toolPayload) as { content?: { text?: string }[] };
 			const scriptJson = JSON.parse(lastMsg.content?.[1]?.text ?? "{}") as {
 				xlsx: { path: string };
+				updated: { markdown: string };
 				defaultRefusals: number;
 				overwriteRefused: boolean;
 				readSheet: { markdown: string; sheetNames: string[] };
@@ -347,6 +362,7 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 				closed: { closed: boolean };
 			};
 			assert.equal(scriptJson.defaultRefusals, 2);
+			assert.match(scriptJson.updated.markdown, /Updated memo/);
 			assert.equal(scriptJson.overwriteRefused, true);
 			assert.deepEqual(scriptJson.readSheet.sheetNames, ["Q1 Budget"]);
 			assert.match(scriptJson.readSheet.markdown, /4200/);
