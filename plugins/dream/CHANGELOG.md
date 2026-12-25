@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.6] - 2026-12-25
+
+- Use Select All in the Dream pane to copy search results with citations, or the run history when there are no results. Loading and search failures no longer look like empty results.
+
 ## [0.2.5] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

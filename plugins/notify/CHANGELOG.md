@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.7] - 2026-12-25
+
+- Use Select All in the Notify pane to copy delivery messages and their metadata. The empty log message appears only after a successful read.
+
 ## [0.4.6] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-12-25
+
+- Select All in text and Markdown previews copies the current file content without copying controls or neighbouring panes. Loading a directory no longer shows an empty-directory message before the listing arrives.
+
 ## [0.1.4] - 2026-12-25
 
 - Use shared tab matching when closing Viewer panes from an agent request. A targeted request still matches by Viewer slot.
