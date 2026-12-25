@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { strToU8, zipSync } from "fflate";
+import { readPackage } from "../archive.ts";
 import { encodeOfficeShowSpot } from "../contract.ts";
 import { officePaneRoute } from "../contract.web.ts";
 import {
@@ -33,6 +34,17 @@ import { generateDocxBytes, generateXlsxBytes, readOfficeDocument } from "../off
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+
+it("checks the package budget before rendering or extracting properties", () => {
+	const bytes = zipSync({ "docProps/core.xml": strToU8("metadata"), "word/document.xml": strToU8("body") });
+	assert.deepEqual(Object.keys(readPackage(bytes, "metadata")), ["docProps/core.xml"]);
+	assert.deepEqual(Object.keys(readPackage(bytes, "check")), []);
+	const many = zipSync(Object.fromEntries(Array.from({ length: 4097 }, (_, i) => [`part${i}`, new Uint8Array()])), {
+		level: 0,
+	});
+	for (const mode of ["all", "check", "metadata"] as const)
+		assert.throws(() => readPackage(many, mode), /4096 entries/);
+});
 
 function buildSyntheticPptx(): Uint8Array {
 	const slide1 = `<?xml version="1.0" encoding="UTF-8"?>
@@ -289,6 +301,9 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 									title: "Platform Memo",
 									markdown: "# Platform Memo\\n\\nApproved **budget** for Q1."
 								});
+								let defaultRefusals = 0;
+								try { await tools.rcarmo__office__doc__write_xlsx({path: "reports/budget.xlsx", markdown: "| A | B |\\n| --- | --- |\\n| 1 | 2 |"}); } catch (e) { if (String(e).includes("already exists")) defaultRefusals++; }
+								try { await tools.rcarmo__office__doc__write_docx({path: "reports/memo.docx", markdown: "replacement"}); } catch (e) { if (String(e).includes("already exists")) defaultRefusals++; }
 								let overwriteRefused = false;
 								try {
 									await tools.rcarmo__office__doc__write_docx({
@@ -308,7 +323,7 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 								const closed = await tools.rcarmo__office__doc__close({
 									path: xlsx.path
 								});
-								return { xlsx, docx, overwriteRefused, readSheet, readMemo, opened, closed };
+								return { xlsx, docx, defaultRefusals, overwriteRefused, readSheet, readMemo, opened, closed };
 							`,
 						}),
 						{ stopReason: "toolUse" },
@@ -324,12 +339,14 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 			const lastMsg = JSON.parse(toolPayload) as { content?: { text?: string }[] };
 			const scriptJson = JSON.parse(lastMsg.content?.[1]?.text ?? "{}") as {
 				xlsx: { path: string };
+				defaultRefusals: number;
 				overwriteRefused: boolean;
 				readSheet: { markdown: string; sheetNames: string[] };
 				readMemo: { markdown: string; metadata?: { title?: string } };
 				opened: { opened: boolean };
 				closed: { closed: boolean };
 			};
+			assert.equal(scriptJson.defaultRefusals, 2);
 			assert.equal(scriptJson.overwriteRefused, true);
 			assert.deepEqual(scriptJson.readSheet.sheetNames, ["Q1 Budget"]);
 			assert.match(scriptJson.readSheet.markdown, /4200/);
