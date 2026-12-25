@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-25
+
+- Show a high-contrast guide and sample marker as soon as the pointer enters a chart. Missing buckets show the guide without a marker.
+
 ## [0.2.0] - 2026-12-25
 
 - Filter nodes, guests and storage independently in the session pane and cluster page. Collapse sections or page through matching cards.

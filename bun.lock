@@ -148,7 +148,7 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
