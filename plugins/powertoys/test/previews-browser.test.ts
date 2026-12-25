@@ -148,12 +148,12 @@ it(
 					await browser.wait(`${loaded} && ${remote}.length===2`);
 					const sizes = await browser.evaluate<{ cover: number[]; fit: string; compact: number[][] }>(`(() => {
  const images = [...document.querySelectorAll('${group} img')];
- const hero = images.find(img => img.naturalWidth === 1200);
+ const hero = images.find(img => img.naturalWidth === 240);
  const others = images.filter(img => img !== hero);
  return {cover:[hero.naturalWidth, hero.naturalHeight, hero.offsetWidth, hero.offsetHeight], fit:getComputedStyle(hero).objectFit, compact:others.map(img=>[img.offsetWidth,img.offsetHeight])};
  })()`);
 					const [naturalWidth, naturalHeight, width, height] = sizes.cover;
-					assert.deepEqual([naturalWidth, naturalHeight, sizes.fit], [1200, 630, "contain"]);
+					assert.deepEqual([naturalWidth, naturalHeight, sizes.fit], [240, 126, "scale-down"]);
 					assert.deepEqual([width, height], [240, 126], `cover size at viewport ${viewport.width}`);
 					assert.deepEqual(sizes.compact, [
 						[96, 64],
@@ -164,7 +164,7 @@ it(
 			}
 			// Check that a narrow split can reduce the card rather than overflowing or clipping it.
 			const narrow = await browser.evaluate<{ width: number; height: number; fit: string }>(`(() => {
- const img = [...${remote}].find(img => img.naturalWidth === 1200);
+ const img = [...${remote}].find(img => img.naturalWidth === 240);
  const wrapper = img.closest('${group}');
  wrapper.style.maxInlineSize = '160px';
  const size = {width:img.offsetWidth,height:img.offsetHeight,fit:getComputedStyle(img).objectFit};
@@ -173,7 +173,7 @@ it(
  })()`);
 			assert.ok(narrow.width > 0 && narrow.width <= 160);
 			assert.ok(Math.abs(narrow.height - (narrow.width * 630) / 1200) <= 1);
-			assert.equal(narrow.fit, "contain");
+			assert.equal(narrow.fit, "scale-down");
 			await toggle(LinkPreviewsPreference, false);
 			await browser.wait(`${remote}.length===0 && ${loaded}`);
 			await toggle(LocalImagesPreference, false);

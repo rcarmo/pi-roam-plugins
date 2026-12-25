@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import type { IncomingMessage } from "node:http";
+import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 import { it } from "node:test";
+import { crc32, deflateSync } from "node:zlib";
+import { imageSize } from "image-size";
 import { fetchPreviewPayload, isPublicAddress, readBody } from "../preview-fetch.ts";
 import { loadPreview, metadata, previewService } from "../preview-service.ts";
+import { createPreviewThumbnailer } from "../preview-thumbnail.ts";
 import { previewUrl } from "../preview-url.ts";
 
 const day = 86_400_000;
@@ -13,6 +17,48 @@ const png = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
 	"base64",
 );
+const makeThumbnail = createPreviewThumbnailer(() =>
+	createRequire(import.meta.url).resolve("@earendil-works/pi-images/pi-images.wasm"),
+);
+function fixture(width: number, height: number, alpha = false) {
+	// A deterministic RGBA source, in a valid PNG stream with no compression.
+	function chunk(name: string, value: Buffer) {
+		const data = Buffer.concat([Buffer.from(name), value]);
+		const size = Buffer.alloc(4);
+		const checksum = Buffer.alloc(4);
+		size.writeUInt32BE(value.length);
+		checksum.writeUInt32BE(crc32(data));
+		return Buffer.concat([size, data, checksum]);
+	}
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width);
+	header.writeUInt32BE(height, 4);
+	header[8] = 8;
+	header[9] = 6;
+	const rowBytes = 1 + 4 * width;
+	const pixels = Buffer.alloc(rowBytes * height);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) {
+			const start = y * rowBytes + 1 + x * 4;
+			pixels[start] = x % 251;
+			pixels[start + 1] = y % 251;
+			pixels[start + 2] = (x + y) % 251;
+			pixels[start + 3] = alpha && y < height / 2 ? 0 : 255;
+		}
+	return Buffer.concat([
+		Buffer.from("89504e470d0a1a0a", "hex"),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(pixels, { level: 0 })),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
+}
+
+function decodeImage(src: string | null | undefined) {
+	assert.ok(typeof src === "string" && src.startsWith("data:image/"));
+	const bytes = Buffer.from(src.split(",")[1], "base64");
+	return { bytes, ...imageSize(bytes) };
+}
+
 it("accepts standard public URLs only and drops fragments and likely credentials", () => {
 	for (const raw of [
 		"file:///tmp/test",
@@ -123,23 +169,50 @@ it("bounds streamed responses, rejects encoded and oversized images and never fo
 });
 it("reads only head metadata, normalises text and applies the same checks to OG and direct images", async () => {
 	const url = new URL(`${origin}no-extension`);
-	const direct = await loadPreview(url, signal, async () => ({ url, bytes: png, mime: "image/png" }));
-	assert.equal(direct?.image, `data:image/png;base64,${png.toString("base64")}`);
+	const bytes = fixture(480, 252);
+	const source = { url, mime: "image/png", bytes };
+	const direct = await loadPreview(url, signal, async () => source, makeThumbnail);
+	const small = decodeImage(direct?.image);
+	assert.deepEqual([small.width, small.height], [96, 50]);
+	assert.ok(small.bytes.length < bytes.length / 10);
 	const html = `<head><base href="https://other.org/"><title>Fallback</title><meta content="One &amp; two" property="og:title"><meta name="description" content="a  b"><meta property="og:image" content="/raster"></head><body><meta property="og:description" content="wrong">`;
 	assert.deepEqual(metadata(html), { title: "One & two", description: "a b", image: "/raster" });
-	const preview = await loadPreview(url, signal, async (target, _ctx, imageOnly) =>
-		imageOnly
-			? { url: target, mime: "image/png", bytes: target.href === `${origin}raster` ? png : Buffer.alloc(0) }
-			: { url, mime: "text/html", bytes: Buffer.from(html) },
+	const preview = await loadPreview(
+		url,
+		signal,
+		async (target, _ctx, imageOnly) =>
+			imageOnly
+				? { url: target, mime: "image/png", bytes: target.href === `${origin}raster` ? bytes : Buffer.alloc(0) }
+				: { url, mime: "text/html", bytes: Buffer.from(html) },
+		makeThumbnail,
 	);
-	assert.equal(preview?.image, direct?.image);
+	const fit = decodeImage(preview?.image);
+	assert.deepEqual([fit.width, fit.height], [240, 126]);
+	assert.ok(fit.bytes.length < bytes.length / 10);
 	assert.equal(preview?.cover, true);
 	assert.equal(direct?.cover, undefined);
 	const oversized = Buffer.from(png);
 	oversized.writeUInt32BE(30000, 16);
 	for (const bytes of [oversized, Buffer.from("<svg></svg>"), Buffer.concat([png, Buffer.from("acTL")])])
-		assert.equal(await loadPreview(url, signal, async () => ({ url, bytes, mime: "image/png" })), null);
-	assert.equal(await loadPreview(url, signal, async () => ({ url, bytes: png, mime: "image/jpeg" })), null);
+		assert.equal(
+			await loadPreview(url, signal, async () => ({ url, bytes, mime: "image/png" }), makeThumbnail),
+			null,
+		);
+	assert.equal(
+		await loadPreview(url, signal, async () => ({ url, bytes: png, mime: "image/jpeg" }), makeThumbnail),
+		null,
+	);
+});
+it("retains transparency, does not upscale small images, and omits malformed and aborted images", async () => {
+	const url = new URL(origin);
+	const source = fixture(20, 40, true);
+	const transparent = decodeImage(await makeThumbnail({ url, mime: "image/png", bytes: source }, true, signal));
+	assert.deepEqual(
+		[transparent.type, transparent.width, transparent.height, transparent.bytes[25]],
+		["png", 20, 40, 6],
+	);
+	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source.subarray(0, 40) }, true, signal), null);
+	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source }, true, AbortSignal.abort()), null);
 });
 it("coalesces reads per person and enforces LRU, positive/negative TTL and byte limits", async () => {
 	let time = 0,

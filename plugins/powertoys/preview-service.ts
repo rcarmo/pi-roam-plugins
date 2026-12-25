@@ -1,7 +1,7 @@
 import { Parser } from "htmlparser2";
 import type { LinkPreview } from "./contract.ts";
-import { fetchPreviewPayload, type Payload } from "./preview-fetch.ts";
-import { rasterMime } from "./preview-raster.ts";
+import { fetchPreviewPayload } from "./preview-fetch.ts";
+import { makePreviewThumbnail } from "./preview-thumbnail.ts";
 import { previewUrl } from "./preview-url.ts";
 
 function clean(value: string, max: number) {
@@ -42,19 +42,16 @@ export function metadata(html: string) {
 	};
 }
 
-function raster({ mime, bytes }: Payload) {
-	return rasterMime(bytes) === mime ? `data:${mime};base64,${bytes.toString("base64")}` : null;
-}
-
 export async function loadPreview(
 	url: URL,
 	signal: AbortSignal,
 	fetchPayload = fetchPreviewPayload,
+	thumbnail = makePreviewThumbnail,
 ): Promise<LinkPreview | null> {
 	const page = await fetchPayload(url, signal);
 	if (!page) return null;
 	if (page.mime !== "text/html") {
-		const image = raster(page);
+		const image = await thumbnail(page, false, signal);
 		const title = clean(page.url.pathname.split("/").pop() ?? "", 160);
 		return image ? { title, description: "", image } : null;
 	}
@@ -63,7 +60,7 @@ export async function loadPreview(
 	let image: string | null = null;
 	if (target && (page.url.protocol === "http:" || target.protocol === "https:")) {
 		const payload = await fetchPayload(target, signal, true).catch(() => undefined);
-		if (payload) image = raster(payload);
+		if (payload) image = await thumbnail(payload, true, signal);
 	}
 	if (image) return { title, description, image, cover: true };
 	return title || description ? { title, description, image: null } : null;

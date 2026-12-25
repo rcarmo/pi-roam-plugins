@@ -9,6 +9,7 @@ export async function stagePowertoys(root: string) {
 	const plugin = await stagePlugin(root, "powertoys");
 	// Chord resolves runtime dependencies only from the staged catalogue.
 	for (const name of [
+		"@earendil-works/pi-images",
 		"ipaddr.js",
 		"image-size",
 		"htmlparser2",

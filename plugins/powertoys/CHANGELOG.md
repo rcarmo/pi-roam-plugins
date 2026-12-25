@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.3] - 2026-12-25
+
+- Use Pi Roam’s `pi-images` codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.
+
 ## [0.7.2] - 2026-12-25
 
 - Cap Open Graph artwork at 240 × 126 pixels to match the proportions of a standard 1200 × 630 Open Graph image, keeping the whole image visible. It shrinks further in narrow panes.

@@ -7,7 +7,7 @@ export const rasterTypes = new Map([
 	["image/png", "png"],
 	["image/webp", "webp"],
 ]);
-export function rasterMime(bytes: Uint8Array) {
+export function rasterInfo(bytes: Uint8Array) {
 	const header = String.fromCharCode(...bytes.subarray(0, 12));
 	const mime = header.startsWith("\x89PNG\r\n\x1a\n")
 		? "image/png"
@@ -18,11 +18,11 @@ export function rasterMime(bytes: Uint8Array) {
 				: undefined;
 	if (!mime) return;
 	try {
-		const { type, width, height } = imageSize(bytes);
+		const { type, width, height, orientation } = imageSize(bytes);
 		if (
 			type !== rasterTypes.get(mime) ||
-			!width ||
-			!height ||
+			width <= 0 ||
+			height <= 0 ||
 			width > 8192 ||
 			height > 8192 ||
 			width * height > 12_000_000
@@ -39,8 +39,12 @@ export function rasterMime(bytes: Uint8Array) {
 					return;
 			}
 		}
-		return mime;
+		return { mime, orientation };
 	} catch {
 		return;
 	}
+}
+
+export function rasterMime(bytes: Uint8Array) {
+	return rasterInfo(bytes)?.mime;
 }
