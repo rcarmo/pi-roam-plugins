@@ -325,10 +325,11 @@ const LinkPreviewSchema = obj({
 	title: str({ max: 160 }),
 	description: str({ max: 240 }),
 	image: union([str({ max: 700000 }), nul()]),
+	cover: opt(lit(true)),
 });
 export type LinkPreview = Static<typeof LinkPreviewSchema>;
 export const PowertoysLinkPreviews = powertoysPlugin.remote("link-previews-service", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

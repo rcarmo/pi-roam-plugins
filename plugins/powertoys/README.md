@@ -4,18 +4,18 @@ Open **Your preferences → PowerToys** to choose timeline previews, filter the 
 
 ## Timeline previews
 
-The two checkboxes are independent and off by default. Both use 96 × 64 pixel thumbnails. The original link or file remains available if a preview fails.
+The two checkboxes are independent and off by default. Image files use compact 96 × 64 pixel thumbnails. The original link or file remains available if a preview fails.
 
-- **Preview remote links in the timeline** (owners only) shows up to three public links per visible message or completed answer. Web pages can supply an Open Graph title, description and image. Direct image links and Markdown images use this same setting, even when the URL has no file extension.
+- **Preview remote links in the timeline** (owners only) shows up to three public links per visible message or completed answer. Web pages can supply an Open Graph title, description and image. Direct image links and Markdown images use this same setting, even when the URL has no file extension. Web page artwork spans the card in a 16:9 frame without cropping.
 - **Preview local images in the timeline** shows thumbnails for image files attached to messages and image paths that Pi recognises in completed answers. Select a thumbnail to open the original file. PowerToys uses your Files permissions and keeps these reads on your Pi. It also makes Pi’s existing timeline image grids compact without changing the full-size viewer.
 
 Remote previews contact sites automatically, including sites linked by other people or an agent. The site sees the requested URL and your Pi server’s IP address. Leave remote previews off if a URL might contain private information. The server sends no cookies, credentials or referrer. It checks public DNS addresses again for each redirect and image request and connects only on standard HTTP and HTTPS ports.
 
-The server keeps remote previews in memory, separately by person, for up to six hours. Failed lookups expire after five minutes. The cache holds at most 128 entries or 12 MiB across all users, whichever limit comes first. PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB remotely or 5 MiB through Files.
+The server caches metadata and image bytes together in memory, separately by person. It deletes successful previews after six hours and failed lookups after five minutes, even if the URL is not opened again. The cache holds at most 128 entries or 12 MiB across all users, whichever limit comes first. PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB remotely or 5 MiB through Files.
 
 ## Active model allowlist
 
-In **Your preferences → PowerToys**, search **Available models** and move models to **Allowed models**. Select several models to move them together, or double-click a model to move it. You can save up to 512 models.
+In **Your preferences → PowerToys**, search **Available models** and move models to **Allowed models**. Use **Select visible** to select all results of the current search, then move them with a single arrow. Double-click a model to move it immediately. You can save up to 512 models.
 
 With **Filter model picker with active model allowlist** checked and **Allowed models** populated, the session and New Session pickers show only matching models. Existing sessions and subagents keep their selected model. If the current workspace offers no match, choose **Show all workspace models** to bypass the filter for that opening. Clear **Allowed models** or uncheck the filter to show every offered model again.
 

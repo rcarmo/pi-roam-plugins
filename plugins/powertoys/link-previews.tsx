@@ -245,12 +245,20 @@ function ActivePreviews({ remote, local }: { remote: boolean; local: boolean }) 
 
 export function LinkCard({ url, preview }: { url: string; preview: LinkPreview }) {
 	const host = new URL(url).hostname;
+	const hasImage = preview.image !== null && /^data:image\/(png|jpeg|webp);base64,/.test(preview.image);
+	const cover = hasImage && preview.cover;
 	return (
-		<a className={styles.card} href={url} rel="noopener noreferrer" target="_blank" referrerPolicy="no-referrer">
-			{preview.image && /^data:image\/(png|jpeg|webp);base64,/.test(preview.image) ? (
+		<a
+			className={cover ? `${styles.card} ${styles.coverCard}` : styles.card}
+			href={url}
+			rel="noopener noreferrer"
+			target="_blank"
+			referrerPolicy="no-referrer"
+		>
+			{hasImage ? (
 				<img
-					className={styles.thumbnail}
-					src={preview.image}
+					className={cover ? styles.coverImage : styles.thumbnail}
+					src={preview.image ?? undefined}
 					alt=""
 					decoding="async"
 					onError={(e) => {

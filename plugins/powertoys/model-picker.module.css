@@ -319,9 +319,8 @@
 	padding-block: var(--semantic-dimension-space-padding-small);
 }
 
-.transferBtn {
-	min-inline-size: 2.25rem;
-	font-variant-numeric: tabular-nums;
+:dir(rtl) .transferControls svg {
+	transform: scaleX(-1);
 }
 
 @media (width <= 42rem) {
@@ -332,6 +331,11 @@
 	.transferControls {
 		flex-direction: row;
 		padding-block: 2px;
+	}
+
+	.transferControls svg,
+	:dir(rtl) .transferControls svg {
+		transform: rotate(90deg);
 	}
 
 	.inlineList,

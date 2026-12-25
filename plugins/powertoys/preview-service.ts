@@ -65,7 +65,8 @@ export async function loadPreview(
 		const payload = await fetchPayload(target, signal, true).catch(() => undefined);
 		if (payload) image = raster(payload);
 	}
-	return title || description || image ? { title, description, image } : null;
+	if (image) return { title, description, image, cover: true };
+	return title || description ? { title, description, image: null } : null;
 }
 
 type Entry = { value: LinkPreview | null; expires: number; size: number };
@@ -75,10 +76,23 @@ export function previewService(load = loadPreview, now = Date.now, maxEntries = 
 	const cache = new Map<string, Entry>();
 	const pending = new Map<string, Promise<LinkPreview | null>>();
 	let bytes = 0;
+	let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 	const starts: number[] = [];
 	function remove(key: string) {
 		bytes -= cache.get(key)?.size ?? 0;
 		cache.delete(key);
+	}
+	// Expire the metadata and its image together, even if no one requests the URL again.
+	function expire() {
+		clearTimeout(expiryTimer);
+		expiryTimer = undefined;
+		const current = now();
+		let earliest = Infinity;
+		for (const [key, entry] of cache) {
+			if (entry.expires <= current) remove(key);
+			else earliest = Math.min(earliest, entry.expires);
+		}
+		if (earliest !== Infinity) expiryTimer = setTimeout(expire, earliest - current).unref();
 	}
 	return async (person: string, raw: string): Promise<LinkPreview | null> => {
 		const url = previewUrl(raw);
@@ -106,6 +120,7 @@ export function previewService(load = loadPreview, now = Date.now, maxEntries = 
 					cache.set(key, { value, size, expires: now() + (value ? 6 * HOUR : 300000) });
 					bytes += size;
 					while (cache.size > maxEntries || bytes > maxBytes) remove(cache.keys().next().value!);
+					expire();
 				}
 				return value;
 			})
