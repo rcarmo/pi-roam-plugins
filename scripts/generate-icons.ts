@@ -303,6 +303,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("webterm"),
 	},
 	{
+		slug: "systemmap",
+		title: "System Map",
+		pluginName: "rcarmo.systemmap",
+		issueNumber: null,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "lan",
+		subtitle: "Paths & Feedback Loops",
+		summary: "Trace connections on shared system maps with live cursors, highlights and agent tools.",
+		...itemPaths("systemmap"),
+	},
+	{
 		slug: "proxmox",
 		title: "Proxmox",
 		pluginName: "rcarmo.proxmox",
@@ -430,6 +442,7 @@ interface CellSpec {
 }
 
 interface IconGeometrySpec {
+	componentName?: string;
 	wire: readonly string[];
 	groups: readonly CellSpec[];
 	polygons?: readonly (readonly [string, CellColor])[];
@@ -925,6 +938,21 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			},
 		],
 	},
+	systemmap: {
+		componentName: "SystemMapIcon",
+		wire: [
+			`<path d="M16 26V21Q16 16 21 16H22.5M41.5 16H43Q48 16 48 21V26"/>`,
+			`<path d="M22 32H26M38 32H42"/>`,
+			`<path d="M16 38V43Q16 48 21 48H22.5M41.5 48H43Q48 48 48 43V38"/>`,
+		],
+		groups: [
+			{ originX: 25.5, originY: 13, cellSize: 6, cells: [[0, 0, "blue"], [0, 1, "blue"]] },
+			{ originX: 13, originY: 29, cellSize: 6, cells: [[0, 0, "cyan"]] },
+			{ originX: 29, originY: 29, cellSize: 6, cells: [[0, 0, "coral"]] },
+			{ originX: 45, originY: 29, cellSize: 6, cells: [[0, 0, "cyan"]] },
+			{ originX: 25.5, originY: 45, cellSize: 6, cells: [[0, 0, "blue"], [0, 1, "blue"]] },
+		],
+	},
 	proxmox: {
 		wire: [
 			`<rect x="14" y="14" width="36" height="14" rx="3"/>`,
@@ -1181,7 +1209,10 @@ function svgElementToJsx(xml: string, indent: string): string {
  * `width`/`height` overrideable, `aria-hidden` unless labeled) and binding to Pi Roam’s
  * native `--semantic-color-*` light/dark tokens as well as catalog `--pmw-*` variables.
  */
-export function renderPluginIconTsx(slug: string, componentName: string): string {
+export function renderPluginIconTsx(
+	slug: string,
+	componentName = ICON_SPECS[slug]?.componentName ?? `${slug[0]!.toUpperCase()}${slug.slice(1)}Icon`,
+): string {
 	const spec = ICON_SPECS[slug] ?? ICON_SPECS[DEFAULT_ICON_SLUG];
 	if (!spec) throw new Error(`Unknown icon slug: ${slug}`);
 	const wireLines = spec.wire.map((w) => svgElementToJsx(w, "\t\t\t\t")).join("\n");
@@ -1369,8 +1400,7 @@ if (import.meta.main) {
 				existsSync(join(pluginsDir, entry.name, "web.tsx")) ||
 				existsSync(join(pluginsDir, entry.name, "web.ts"));
 			if (hasWebFacet) {
-				const compName = `${entry.name[0]!.toUpperCase()}${entry.name.slice(1)}Icon`;
-				writeFileSync(tsxPath, renderPluginIconTsx(entry.name, compName), "utf8");
+				writeFileSync(tsxPath, renderPluginIconTsx(entry.name), "utf8");
 			}
 		}
 	}

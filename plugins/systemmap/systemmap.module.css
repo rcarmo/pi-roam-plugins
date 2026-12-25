@@ -1,0 +1,110 @@
+.pane,
+.body,
+.panel,
+.actions,
+.peers,
+.footer,
+.send {
+	display: flex;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+.pane,
+.panel,
+.send {
+	flex-direction: column;
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+}
+.pane {
+	container-type: inline-size;
+	block-size: 100%;
+	inline-size: 100%;
+	background: var(--semantic-color-background-canvas);
+}
+.body {
+	flex: 1;
+}
+.actions,
+.footer,
+.peers {
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.actions {
+	margin-inline-start: auto;
+	max-inline-size: 100%;
+}
+.peers {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow-x: auto;
+	scrollbar-width: thin;
+}
+.peers > * {
+	flex: none;
+}
+.footer {
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+.summary {
+	flex: 1;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+.summary,
+.problem,
+.send {
+	-webkit-user-select: text;
+	user-select: text;
+}
+.panel,
+.send {
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-gap-small);
+}
+.panel {
+	overflow: auto;
+	flex: 0 0 38%;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+}
+.panel .actions {
+	margin: 0;
+}
+.panel textarea {
+	inline-size: 100%;
+	flex: 1;
+	min-block-size: 3lh;
+	resize: none;
+}
+.problem,
+.send {
+	overflow-wrap: anywhere;
+	overflow: auto;
+}
+.problem {
+	max-block-size: 4lh;
+}
+.send {
+	inline-size: min(22rem, calc(100vw - 2 * var(--semantic-dimension-space-gap-large)));
+	max-block-size: min(75dvh, var(--available-height, 75dvh));
+}
+.send > button {
+	align-self: flex-end;
+}
+@container (width < 50rem) {
+	.body {
+		flex-direction: column;
+	}
+	.panel {
+		flex-basis: 45%;
+		border-inline: 0;
+		border-block-start: 1px solid var(--semantic-color-border-secondary);
+	}
+}

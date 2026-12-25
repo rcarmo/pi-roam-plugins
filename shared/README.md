@@ -7,6 +7,8 @@ Use this index before adding a component or helper to a plugin. Everything liste
 | Component | Use it for | Entry point | Consumers |
 | --- | --- | --- | --- |
 | [Workspace file finder](workspace-finder/README.md) | A path input with fuzzy matches, highlights, keyboard completion, and direct file or folder opens. | Web: [`WorkspacePathFinder`](workspace-finder/path-typeahead.tsx). Server: [`WorkspaceSearchPool`](workspace-finder/file-search.ts). Wire schemas: [`schema.ts`](workspace-finder/schema.ts). | [Editor](../plugins/editor/), [Viewer](../plugins/viewer/) |
+| [Presence cursor](presence-cursor/README.md) | Show a person or agent pointing at content with an Elanor sender colour. | Web: [`PresenceCursor`](presence-cursor/presence-cursor.tsx) | [System Map](../plugins/systemmap/) via [the map renderer](system-map/system-map.tsx) |
+| [System Map](system-map/README.md) | Multi-column topology and causal-loop maps with inline sparklines, orthogonal rounded connectors, and interactive loop or node slicing. | Web: [`SystemMap`](system-map/system-map.tsx). Pure SVG: [`renderSystemMapSvg`](system-map/svg.ts). Layout: [`layoutSystemMap`](system-map/layout.ts). Schemas: [`schema.ts`](system-map/schema.ts). | [System Map](../plugins/systemmap/) and [System Map widget](system-map/widget.tsx) |
 
 ## Provided by Pi Roam
 

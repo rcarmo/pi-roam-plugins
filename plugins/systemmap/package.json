@@ -1,0 +1,30 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-systemmap",
+	"version": "0.1.0",
+	"description": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/systemmap/",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"collaboration",
+			"diagrams",
+			"systemmap",
+			"topology"
+		]
+	}
+}

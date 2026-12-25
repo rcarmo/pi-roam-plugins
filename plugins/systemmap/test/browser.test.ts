@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { BACKGROUND_CONTEXT as ctx, sessionOf, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	openPage,
+	owner,
+	person,
+	TEST_MODEL_PROVIDER,
+	targetPath,
+	testModelProvider,
+} from "@earendil-works/pi-roam/v1/testing";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { EDGE_BILLING_PIPELINE_SPEC, PHOTO_MAP_SPEC } from "../../../shared/system-map/examples.ts";
+import { MapKind } from "../contract.ts";
+
+it(
+	"renders a shared map, follows a remote view, handles agent guidance and protects a concurrent draft",
+	{ skip: BROWSER_SKIP, timeout: 105_000 },
+	async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "systemmap-page-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		await stagePlugin(root, "systemmap");
+		const page = await openPage(
+			{ plugins: [root, TEST_MODEL_PROVIDER], as: owner, viewport: { ...DESKTOP, width: 1660, height: 845 } },
+			ctx,
+		);
+		const { server, browser, as } = page;
+		try {
+			const pi = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
+			const provider = await testModelProvider(server, { workspace: pi, by: as }, ctx);
+			const { workspace, photo, billing } = await server.host.root(async (c) => {
+				const things = await c.get(Things, {});
+				const by = { kind: "person" as const, person: as.person };
+				const { workspace } = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: pi,
+						name: "Operations",
+						by,
+						input: {
+							shared: true,
+							location: null,
+							model: { provider, model: ids.model("faux-1"), thinking: "off" },
+						},
+					},
+					c,
+				);
+				const photo = await makeThing(
+					things,
+					MapKind,
+					{ workspace, name: "Photo service", by, input: { spec: PHOTO_MAP_SPEC } },
+					c,
+				);
+				const billing = await makeThing(
+					things,
+					MapKind,
+					{ workspace, name: "Billing", by, input: { spec: EDGE_BILLING_PIPELINE_SPEC } },
+					c,
+				);
+				return { workspace, photo: photo.thing, billing: billing.thing };
+			}, ctx);
+			const show = async (thing: typeof billing) => {
+				await page.open(targetPath([pi, workspace], { kind: "thing", workspace, thing }));
+				await browser.wait(`document.querySelector('[data-systemmap] [data-node-id]')`);
+				await browser.evaluate("document.fonts.ready.then(()=>true)");
+			};
+			const shots = process.env.PI_ROAM_SHOTS;
+			await show(billing);
+			await browser.wait(`document.querySelector('[data-node-id="workers.webhooks"]')`);
+			await browser.wait(
+				`document.body.innerText.includes('Operations') && document.querySelector('[data-systemmap-send]')`,
+			);
+			if (shots) await browser.screenshot(join(shots, "systemmap-billing.png"));
+			await browser.colorScheme("dark");
+			await browser.size({ width: 750, height: 950, phone: false });
+			await show(photo);
+			await browser.call("Browser.setDownloadBehavior", {
+				behavior: "allow",
+				browserContextId: browser.context,
+				downloadPath: server.home,
+			});
+			await browser.click('[aria-label="Export SVG"]');
+			const file = join(server.home, "system-map.svg");
+			for (let attempt = 0; attempt < 80; attempt++) {
+				try {
+					const svg = await readFile(file, "utf8");
+					assert.match(svg, /^<svg\b/);
+					assert.match(svg, /Resize worker/);
+					break;
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT" || attempt === 79) throw error;
+					await sleep(100);
+				}
+			}
+			await browser.click('[data-node-id="api"]');
+			await browser.wait(`document.querySelector('[data-node-id="api"][aria-pressed="true"]')`);
+			const reviewer = await person(server, { name: "Reviewer", in: [workspace], role: "viewer" }, ctx);
+			const peer = await server.client(reviewer, ctx);
+			await peer.root(async (c) => {
+				const map = withTicks(await c.get(MapKind.contract, { workspace, thing: photo }), "read")!;
+				await until(map.here, (rows) => rows.some((row) => row.focus?.node === "api" && row.viewport), c);
+				await map.look(
+					{
+						tab: "remote",
+						revision: 1,
+						focus: { node: "cache" },
+						point: null,
+						highlights: [],
+						cursor: { x: 130, y: 125 },
+						viewport: { x: 0, y: 0, w: 500, h: 550 },
+					},
+					c,
+				);
+				await browser.click("[data-systemmap-present]");
+				await browser.wait(`document.querySelector('[data-node-id="cache"][aria-pressed="true"]')`);
+				await browser.click("[data-systemmap-present]");
+				await map.leave({ tab: "remote" }, c);
+			}, ctx);
+			await server.host.root(
+				async (c) => {
+					const map = withTicks(await c.get(MapKind.contract, { workspace, thing: photo }), "edit")!;
+					await map.guide(
+						{ revision: 1, point: "worker", highlights: ["api", "store"], focus: { loop: "generate" } },
+						c,
+					);
+					await browser.wait(
+						`document.querySelector('[data-presence-cursor]') && document.querySelectorAll('[data-highlight]').length===3 && !document.querySelector('[data-systemmap-present]')`,
+					);
+					if (shots) await browser.screenshot(join(shots, "systemmap-photos.png"));
+					await browser.click("[data-systemmap-send]");
+					await browser.wait(`document.querySelector('[aria-label="Note for the agent"]')`);
+					await browser.type('[aria-label="Note for the agent"]', "Trace this path");
+					await browser.click("[data-systemmap-send-go]");
+					await browser.wait(`!document.querySelector('[data-systemmap-send-go]')`);
+					await browser.click('[aria-label="Map spec"]');
+					const editor = 'textarea[aria-label="Map JSON"]';
+					await browser.wait(`document.querySelector('${editor}')`);
+					async function replace(text: string) {
+						await browser.evaluate(`document.querySelector('${editor}').select()`);
+						await browser.call("Input.insertText", { text });
+					}
+					await replace("{");
+					await browser.wait(`document.querySelector('${editor}').getAttribute('aria-invalid')==='true'`);
+					await replace(JSON.stringify({ ...PHOTO_MAP_SPEC, headline: "Saved edit" }));
+					await browser.click("[data-systemmap-save]:enabled");
+					await browser.wait(`document.querySelector('[data-systemmap]').innerText.includes('Saved edit')`);
+					await replace(JSON.stringify({ ...PHOTO_MAP_SPEC, title: "My draft" }));
+					await browser.wait(`document.querySelector('[data-systemmap-save]:enabled')`);
+					await map.write({ revision: 2, spec: { ...PHOTO_MAP_SPEC, title: "Changed" } }, c);
+					await browser.wait(`document.querySelector('[data-systemmap-save]:disabled')`);
+					assert.ok(
+						await browser.evaluate(
+							`document.querySelector('textarea[aria-label="Map JSON"]').value.includes('My draft')`,
+						),
+					);
+				},
+				ctx,
+				{ principal: { kind: "worker", session: sessionOf(workspace) } },
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(ctx);
+		}
+	},
+);

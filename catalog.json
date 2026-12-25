@@ -603,6 +603,44 @@
       "contributors": []
     },
     {
+      "slug": "systemmap",
+      "pluginName": "rcarmo.systemmap",
+      "packageName": "@rcarmo/pi-roam-plugin-systemmap",
+      "title": "System Map",
+      "version": "0.1.0",
+      "description": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
+      "icon": "lan",
+      "iconSvg": "plugins/systemmap/icon.svg",
+      "default": "off",
+      "path": "plugins/systemmap",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.harness"
+      ],
+      "tags": [
+        "collaboration",
+        "diagrams",
+        "systemmap",
+        "topology"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/systemmap/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.systemmap"
+      },
+      "updatedAt": "2026-12-25",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "telemetry",
       "pluginName": "rcarmo.telemetry",
       "packageName": "@rcarmo/pi-roam-plugin-telemetry",

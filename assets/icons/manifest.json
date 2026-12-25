@@ -285,6 +285,20 @@
       "darkAssetPath": "assets/icons/dark/webterm.svg"
     },
     {
+      "slug": "systemmap",
+      "title": "System Map",
+      "pluginName": "rcarmo.systemmap",
+      "issueNumber": null,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "lan",
+      "subtitle": "Paths & Feedback Loops",
+      "summary": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
+      "assetPath": "assets/icons/systemmap.svg",
+      "lightAssetPath": "assets/icons/light/systemmap.svg",
+      "darkAssetPath": "assets/icons/dark/systemmap.svg"
+    },
+    {
       "slug": "proxmox",
       "title": "Proxmox",
       "pluginName": "rcarmo.proxmox",
