@@ -46,6 +46,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import {
 	EndpointKind,
 	EndpointView,
@@ -104,10 +105,7 @@ export function PortainerPaneCloseWatcher({ session }: { readonly session: Sessi
 		const last = handledCloseByArea.get(tabs.area);
 		if (last?.id === value.id && last.at === at) return;
 		handledCloseByArea.set(tabs.area, { id: value.id, at });
-		const prefix = `side:${PortainerPane.part}`;
-		const ids = tabs.views
-			.filter(({ pane, closable }) => closable && (pane === prefix || pane.startsWith(`${prefix}/`)))
-			.map(({ pane }) => pane);
+		const ids = closableSidePaneIds(tabs.views, PortainerPane.part);
 		if (ids.length > 0) tabs.close(ids);
 	});
 	return null;
