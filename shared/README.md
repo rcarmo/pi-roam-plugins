@@ -12,6 +12,7 @@ Use this index before adding a component or helper to a plugin. Everything liste
 | [Compact Markdown](compact-markdown/README.md) | Read-only Markdown excerpts and log records in narrow panes, with compact headings, image links, and copy support. | Web: [`CompactMarkdown`](compact-markdown/compact-markdown.tsx). | [Dream](../plugins/dream/), [Notify](../plugins/notify/) |
 | [Target picker](target-picker/README.md) | Choose a view target or option in a compact dropdown. The plugin owns access, selection, and fallback. | Web: [`TargetPicker`](target-picker/target-picker.tsx). | [Portainer](../plugins/portainer/), [Proxmox](../plugins/proxmox/), [Viewer](../plugins/viewer/), [Draw.io](../plugins/drawio/) |
 | [Metric grid](metric-grid/README.md) | Present labelled dashboard readings and optional detail in a responsive definition list. | Web: [`MetricGrid` and `MetricCell`](metric-grid/metric-grid.tsx). | [Portainer](../plugins/portainer/), [Proxmox](../plugins/proxmox/) |
+| [Sidebar dock slots](rail-slot/README.md) | Mount ordered, independently owned slots above the Coding rail footer. | Web: [`useRailSlots`](rail-slot/rail-slot.ts). | [Subscriptions](../plugins/subscriptions/), [PowerToys](../plugins/powertoys/) |
 
 ## Provided by Pi Roam
 
