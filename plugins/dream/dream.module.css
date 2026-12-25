@@ -100,53 +100,23 @@
 
 .fieldGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.fieldLabel {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+.codeInput {
+	font-family: var(--semantic-font-family-code);
 }
 
 .searchForm {
+	align-items: center;
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-border-width-focus-halo);
 }
 
-.input {
-	box-sizing: border-box;
+.searchInput {
 	flex: 1;
-	inline-size: 100%;
-	min-inline-size: 0;
-	padding: 6px 8px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-}
-
-.input:focus-visible,
-.textarea:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-}
-
-.textarea {
-	box-sizing: border-box;
-	inline-size: 100%;
-	min-block-size: 68px;
-	padding: 6px 8px;
-	resize: vertical;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	line-height: 1.4;
 }
 
 .rowActions {

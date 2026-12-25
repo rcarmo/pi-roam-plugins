@@ -1,11 +1,12 @@
 // Read-only `DreamSidePane` FTS5 recall & run viewer (`~side/rcarmo.dream.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `DreamSettingsPanel` rendered exclusively inside `Your preferences -> Dream` (`?modal=pi.chrome.me/dream`).
 
-import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, Search, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
+	CloseIcon,
 	ErrorLine,
 	type Held,
 	NotAvailable,
@@ -22,7 +23,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import {
 	DEFAULT_DREAM_PROMPT,
@@ -114,10 +115,14 @@ export function DreamViewerPanel({
 		formatPick !== undefined && (!formatPick.saved || formatAction.pending) ? formatPick.value : prefFormat;
 
 	const [status, setStatus] = useState<DreamStatus | null>(null);
+	const queryInput = useRef<HTMLInputElement>(null);
 	const [query, setQuery] = useState("");
 	const [results, setResults] = useState<readonly DreamChunkCitation[] | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
+	const [searching, setSearching] = useState(false);
+	const [searchError, setSearchError] = useState<string | undefined>(undefined);
+	const canClear = query !== "" || results !== null || searchError !== undefined;
 
 	const selectFormat = (next: DreamLogFormat) => {
 		const pick = { value: next, saved: false };
@@ -147,21 +152,31 @@ export function DreamViewerPanel({
 		void loadStatus();
 	}, [loadStatus, revision]);
 
-	const handleSearch = async (e: FormEvent) => {
+	const clearSearch = () => {
+		if (searching) return;
+		setQuery("");
+		setResults(null);
+		setSearchError(undefined);
+		queryInput.current?.focus();
+	};
+
+	const handleSearch = async (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
-		if (!query.trim()) {
+		if (busy || searching) return;
+		const searchQuery = query.trim();
+		setSearchError(undefined);
+		if (!searchQuery) {
 			setResults(null);
 			return;
 		}
-		setBusy(true);
-		setError(undefined);
+		setSearching(true);
 		try {
-			const res = await client.queryNotes({ query: query.trim(), limit: 12 }, BACKGROUND_CONTEXT);
+			const res = await client.queryNotes({ query: searchQuery, limit: 12 }, BACKGROUND_CONTEXT);
 			setResults(res.results);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			setSearchError(err instanceof Error ? err.message : String(err));
 		} finally {
-			setBusy(false);
+			setSearching(false);
 		}
 	};
 
@@ -205,7 +220,7 @@ export function DreamViewerPanel({
 						<IconButton
 							aria-label={t("refreshButton")}
 							density="compact"
-							disabled={busy}
+							disabled={busy || searching}
 							hierarchy="tertiary"
 							onClick={() => void loadStatus()}
 							title={t("refreshButton")}
@@ -216,19 +231,43 @@ export function DreamViewerPanel({
 				</div>
 			</header>
 
-			<ErrorLine text={error} />
+			<ErrorLine text={searchError ?? error} />
 
 			<div className={styles.scrollBody}>
 				<form className={styles.searchForm} onSubmit={(e) => void handleSearch(e)}>
-					<input
-						className={styles.input}
+					<Search
+						aria-label={t("searchLabel")}
 						data-dream-search-input=""
-						onChange={(e) => setQuery(e.target.value)}
+						density="compact"
+						endAdornment={
+							canClear ? (
+								<IconButton
+									aria-label={t("clearSearchButton")}
+									density="compact"
+									disabled={searching}
+									hierarchy="tertiary"
+									onClick={clearSearch}
+									title={t("clearSearchButton")}
+									type="button"
+								>
+									<CloseIcon />
+								</IconButton>
+							) : undefined
+						}
+						onKeyDown={(e) => {
+							if (e.key !== "Escape" || !canClear || e.nativeEvent.isComposing) return;
+							e.preventDefault();
+							e.stopPropagation();
+							clearSearch();
+						}}
+						onValueChange={setQuery}
 						placeholder={t("searchPlaceholder")}
+						ref={queryInput}
+						rootClassName={styles.searchInput}
 						value={query}
 					/>
 					<span data-dream-search-submit="" style={{ display: "contents" }}>
-						<Button density="compact" disabled={busy} hierarchy="secondary" type="submit">
+						<Button density="compact" disabled={busy} hierarchy="secondary" pending={searching} type="submit">
 							{t("searchButton")}
 						</Button>
 					</span>
@@ -555,21 +594,19 @@ export function DreamConnectedSettings({
 								variant="rows"
 							/>
 						</RowList>
-						<label className={styles.fieldLabel}>
-							<span>{t("synthesizerPromptLabel")}</span>
-							<textarea
-								className={styles.textarea}
+						<Field.Root disabled={busy}>
+							<Field.Label>{t("synthesizerPromptLabel")}</Field.Label>
+							<TextArea
 								data-dream-input="dream-prompt"
-								disabled={busy}
 								maxLength={4000}
-								onChange={(e) => {
-									setDreamPrompt(e.target.value);
+								onValueChange={(next) => {
+									setDreamPrompt(next);
 									setPromptEdited(true);
 								}}
 								rows={3}
 								value={dreamPrompt}
 							/>
-						</label>
+						</Field.Root>
 						{promptDiffersFromDefault || promptDirty ? (
 							<div className={styles.rowActions}>
 								{promptDiffersFromDefault ? (
@@ -619,33 +656,31 @@ export function DreamConnectedSettings({
 							/>
 						</RowList>
 						<div className={styles.fieldGrid}>
-							<label className={styles.fieldLabel}>
-								<span>{t("notesDirLabel")}</span>
-								<input
-									className={styles.input}
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("notesDirLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
 									data-dream-input="notes-dir"
-									disabled={busy}
-									onChange={(e) => {
-										setNotesDir(e.target.value);
+									onValueChange={(next) => {
+										setNotesDir(next);
 										setStorageEdited(true);
 									}}
 									value={notesDir}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>{t("autoCronLabel")}</span>
-								<input
-									className={styles.input}
+							</Field.Root>
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("autoCronLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
 									data-dream-input="auto-cron"
-									disabled={busy}
-									onChange={(e) => {
-										setAutoCron(e.target.value);
+									onValueChange={(next) => {
+										setAutoCron(next);
 										setStorageEdited(true);
 									}}
 									placeholder="0 3 * * *"
 									value={autoCron}
 								/>
-							</label>
+							</Field.Root>
 						</div>
 						{storageDirty ? (
 							<div className={styles.rowActions}>
