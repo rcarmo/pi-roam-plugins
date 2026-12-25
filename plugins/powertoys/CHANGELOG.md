@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1] - 2026-12-25
+
+- Show Open Graph artwork in a larger, uncropped 16:9 frame. Direct images and local files keep their compact thumbnails.
+- Keep successful previews and thumbnails for up to 30 days and purge them automatically, even if no one requests the URL again.
+- Keep one transfer arrow per direction in the model allowlist. Use **Select visible** to move a batch.
+
 ## [0.7.0] - 2026-12-25
 
 - Add independent, opt-in timeline previews for remote links and local images. Both use 96 × 64 pixel thumbnails.

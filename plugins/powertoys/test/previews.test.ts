@@ -6,6 +6,7 @@ import { fetchPreviewPayload, isPublicAddress, readBody } from "../preview-fetch
 import { loadPreview, metadata, previewService } from "../preview-service.ts";
 import { previewUrl } from "../preview-url.ts";
 
+const day = 86_400_000;
 const origin = "https://www.example.org/";
 const signal = new AbortController().signal;
 const png = Buffer.from(
@@ -132,6 +133,8 @@ it("reads only head metadata, normalises text and applies the same checks to OG 
 			: { url, mime: "text/html", bytes: Buffer.from(html) },
 	);
 	assert.equal(preview?.image, direct?.image);
+	assert.equal(preview?.cover, true);
+	assert.equal(direct?.cover, undefined);
 	const oversized = Buffer.from(png);
 	oversized.writeUInt32BE(30000, 16);
 	for (const bytes of [oversized, Buffer.from("<svg></svg>"), Buffer.concat([png, Buffer.from("acTL")])])
@@ -160,7 +163,10 @@ it("coalesces reads per person and enforces LRU, positive/negative TTL and byte 
 	await get("bad");
 	await get("a");
 	assert.equal(calls, 4);
-	time = 21600000;
+	time = 29 * day;
+	await get("a");
+	assert.equal(calls, 4, "reuse a preview from weeks ago");
+	time = 30 * day;
 	await get("a");
 	assert.equal(calls, 5);
 	const tiny = previewService(load, () => time, 128, 5);
@@ -168,6 +174,28 @@ it("coalesces reads per person and enforces LRU, positive/negative TTL and byte 
 	await tiny("owner", origin);
 	assert.equal(calls, 7);
 });
+it("purges cached thumbnails and negative entries at expiry without a read", async (test) => {
+	test.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+	let calls = 0;
+	const read = previewService(async (url) => {
+		calls++;
+		return url.pathname === "/bad" ? null : { title: "Image", image: "data:image/png;base64,abc", description: "" };
+	});
+	await read("owner", origin);
+	await read("owner", `${origin}bad`);
+	test.mock.timers.tick(300_000);
+	// Put the wall clock back; a check on read alone would keep returning the old cached entry.
+	test.mock.timers.setTime(1);
+	await read("owner", `${origin}bad`);
+	assert.equal(calls, 3);
+	// Cross Node's single-timer max in two steps so the expiry must rearm.
+	test.mock.timers.tick(2_147_483_647);
+	test.mock.timers.tick(30 * day - 2_147_483_647);
+	test.mock.timers.setTime(2);
+	await read("owner", origin);
+	assert.equal(calls, 4);
+});
+
 it("bounds parallel requests and request starts even when the cache is cold", async () => {
 	let time = 0,
 		count = 0;
