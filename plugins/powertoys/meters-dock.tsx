@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1"
 import { Popover, RefreshIcon, useHeld, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
 import {
 	formatBytesCompact,
 	formatDurationCompact,
@@ -25,121 +26,9 @@ import styles from "./meters.module.css";
 
 const EMPTY_READ = [] as const;
 /** Shared bottom-dock ordering: Subscriptions sits at 10; System meters sits at 20 directly underneath it. */
-export const POWERTOYS_METERS_DOCK_ORDER = 20;
+const POWERTOYS_METERS_DOCK_ORDER = 20;
 export const METERS_COLLAPSED_STORAGE_KEY = "rcarmo.powertoys.meters.collapsed";
 const DEFAULT_POLL_MS = 2_000;
-
-interface MetersDockMount {
-	readonly id: string;
-	readonly dockSlot: HTMLElement;
-	readonly collapsedRail: boolean;
-}
-
-let dockSlotSeq = 0;
-const dockSlotIds = new WeakMap<HTMLElement, string>();
-
-function slotKeyOf(el: HTMLElement): string {
-	let id = dockSlotIds.get(el);
-	if (!id) {
-		dockSlotSeq += 1;
-		id = `powertoys-meters-slot-${dockSlotSeq}`;
-		dockSlotIds.set(el, id);
-	}
-	return id;
-}
-
-/** Ensures `[data-rcarmo-rail-dock]` exists immediately before `footEl` and mounts `powertoys-meters` at order 20. */
-export function ensurePowertoysDockSlot(footEl: HTMLElement): HTMLElement | null {
-	const parent = footEl.parentElement;
-	if (!parent) return null;
-	let dock = parent.querySelector<HTMLElement>(":scope > [data-rcarmo-rail-dock]");
-	if (!dock) {
-		dock = document.createElement("div");
-		dock.setAttribute("data-rcarmo-rail-dock", "");
-		parent.insertBefore(dock, footEl);
-	} else if (dock.nextElementSibling !== footEl) {
-		parent.insertBefore(dock, footEl);
-	}
-	let slot = dock.querySelector<HTMLElement>(':scope > [data-rcarmo-rail-slot="powertoys-meters"]');
-	if (!slot) {
-		slot = document.createElement("div");
-		slot.setAttribute("data-rcarmo-rail-slot", "powertoys-meters");
-		slot.style.order = String(POWERTOYS_METERS_DOCK_ORDER);
-		dock.append(slot);
-	}
-	return slot;
-}
-
-function useMetersBottomDockSlots(): readonly MetersDockMount[] {
-	const [mounts, setMounts] = useState<readonly MetersDockMount[]>([]);
-
-	useEffect(() => {
-		const createdSlots = new Set<HTMLElement>();
-
-		const sync = () => {
-			const foots = [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot]")];
-			const next: MetersDockMount[] = [];
-			const seen = new Set<HTMLElement>();
-
-			for (const foot of foots) {
-				const dockSlot = ensurePowertoysDockSlot(foot);
-				if (!dockSlot) continue;
-				createdSlots.add(dockSlot);
-				seen.add(dockSlot);
-				const sidebar = foot.closest<HTMLElement>("[data-coding-sidebar]");
-				const collapsedRail = sidebar?.hasAttribute("data-collapsed") ?? false;
-				next.push({
-					id: slotKeyOf(dockSlot),
-					dockSlot,
-					collapsedRail,
-				});
-			}
-
-			for (const stale of [...createdSlots]) {
-				if (!seen.has(stale) || !stale.isConnected) {
-					const parentDock = stale.parentElement;
-					stale.remove();
-					if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
-						parentDock.remove();
-					}
-					createdSlots.delete(stale);
-				}
-			}
-
-			setMounts((prev) => {
-				if (
-					prev.length === next.length &&
-					prev.every((p, i) => p.dockSlot === next[i]?.dockSlot && p.collapsedRail === next[i]?.collapsedRail)
-				) {
-					return prev;
-				}
-				return next;
-			});
-		};
-
-		sync();
-		const observer = new MutationObserver(sync);
-		observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ["data-collapsed", "data-coding-rail-foot"],
-		});
-
-		return () => {
-			observer.disconnect();
-			for (const slot of createdSlots) {
-				const parentDock = slot.parentElement;
-				slot.remove();
-				if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
-					parentDock.remove();
-				}
-			}
-		};
-	}, []);
-
-	return mounts;
-}
 
 function readStoredCollapsed(): boolean {
 	try {
@@ -174,8 +63,8 @@ function DisclosureChevron({ open }: { readonly open: boolean }) {
 }
 
 export function SystemMetersDockController() {
-	const mounts = useMetersBottomDockSlots();
-	const activeMounts = mounts.filter((m) => !m.collapsedRail);
+	const mounts = useRailSlots("powertoys-meters", POWERTOYS_METERS_DOCK_ORDER);
+	const activeMounts = mounts.filter((m) => !m.collapsed);
 	const hold = useHeld(PowertoysSystemMetrics, activeMounts.length > 0 ? {} : undefined, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
 	const clientRef = useRef(client);
@@ -264,8 +153,8 @@ export function SystemMetersDockController() {
 						onToggleCollapsed={toggleCollapsed}
 						snapshot={snapshot}
 					/>,
-					mount.dockSlot,
-					mount.id,
+					mount.slot,
+					String(mount.id),
 				),
 			)}
 		</>

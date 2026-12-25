@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type KindName } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, type KindName } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
+import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
@@ -67,7 +69,11 @@ let page: PageStandIns | undefined;
 let servedAccounts: SubscriptionAccount[] = [];
 let listCalls = 0;
 
-async function startPage(accounts: SubscriptionAccount[], address = "/?modal=pi.chrome.me/subscriptions") {
+async function startPage(
+	accounts: SubscriptionAccount[],
+	address = "/?modal=pi.chrome.me/subscriptions",
+	viewport?: PageStandInsOptions["viewport"],
+) {
 	servedAccounts = accounts;
 	listCalls = 0;
 	page = await pageStandIns(
@@ -81,6 +87,19 @@ async function startPage(accounts: SubscriptionAccount[], address = "/?modal=pi.
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+						host.serve(
+							ControlPlugins,
+							() => {
+								throw new Error("Plugin management is outside this fixture");
+							},
+							{ admit: () => constant(deny("Plugin management is outside this fixture")) },
+						);
 						host.serve(
 							Subscriptions,
 							() => ({
@@ -113,6 +132,7 @@ async function startPage(accounts: SubscriptionAccount[], address = "/?modal=pi.
 			],
 			facets: [{ name: "rcarmo.subscriptions", facet: subscriptionsWeb }],
 			address,
+			viewport,
 		},
 		context,
 	);
@@ -211,6 +231,12 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 		);
 	});
 
+	await activePage.user.keyboard("{Escape}");
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-subscriptions-popover]") === null);
+		assert.ok(document.activeElement === footGaugeBtn, "Escape returns focus to the quota gauge");
+	});
+
 	// Collapse the desktop sidebar and verify the permanent gauge beside Inbox remains visible
 	const collapseBtn = document.querySelector<HTMLElement>("[data-coding-rail-collapse]");
 	assert.ok(collapseBtn !== null, "finds sidebar collapse trigger");
@@ -223,6 +249,9 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 		);
 		const compact = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-subscriptions-foot-gauge]");
 		assert.ok(compact !== null, "keeps permanent footer gauge visible when sidebar is collapsed");
+		assert.ok(compact === footGaugeBtn, "collapse preserves the gauge node");
+		assert.ok(dock.querySelector('[data-rcarmo-rail-slot="subscriptions"]') === slot);
+		assert.ok(document.activeElement === collapseBtn, "collapse keeps focus on its host control");
 		assert.equal(compact.dataset.subscriptionsFootGauge, copilotId, "tracks active chat provider when collapsed");
 	});
 
@@ -243,6 +272,46 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	});
 
 	fakeComposer.remove();
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("docks in the phone drawer and keeps its portal targets when the host drawer is closed and reopened", async () => {
+	const activePage = await startPage([COPILOT_ACCOUNT], "/", PHONE);
+	const openRail = await waitFor(() => {
+		const trigger = document.querySelector<HTMLElement>("[data-coding-rail-open]");
+		assert.ok(trigger);
+		return trigger;
+	});
+	await activePage.user.click(openRail);
+
+	const { slot, gauge } = await waitFor(() => {
+		const drawer = document.querySelector<HTMLElement>("[data-coding-drawer]");
+		assert.ok(drawer);
+		assert.equal(drawer.querySelectorAll("[data-rcarmo-rail-dock]").length, 1);
+		const foot = drawer.querySelector("[data-coding-rail-foot]");
+		const dock = drawer.querySelector("[data-rcarmo-rail-dock]");
+		const slot = dock?.querySelector('[data-rcarmo-rail-slot="subscriptions"]');
+		const gauge = foot?.querySelector("[data-subscriptions-foot-gauge]");
+		assert.ok(foot && dock && slot && gauge);
+		assert.ok(dock.nextElementSibling === foot);
+		assert.ok(slot.querySelector("[data-subscriptions-rail]"));
+		assert.ok(gauge.parentElement?.nextElementSibling === foot.querySelector("[data-coding-inbox-entry]"));
+		return { slot, gauge };
+	});
+
+	activePage.back();
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-coding-drawer]") === null);
+		assert.ok(document.querySelector("[data-coding-drawer-kept]")?.contains(slot));
+	});
+	await activePage.user.click(openRail);
+	await waitFor(() => {
+		const drawer = document.querySelector("[data-coding-drawer]");
+		assert.ok(drawer);
+		assert.ok(drawer.contains(slot));
+		assert.ok(drawer.contains(gauge));
+		assert.ok(drawer.querySelector("[data-subscriptions-foot-gauge]") === gauge);
+	});
 	assert.deepEqual(activePage.errors, []);
 });
 

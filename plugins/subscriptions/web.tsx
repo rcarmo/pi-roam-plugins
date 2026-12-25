@@ -47,8 +47,19 @@ import {
 	type SidePartProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type CSSProperties,
+	Fragment,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
+import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
 import {
 	estimatedTimeToHitLimitSeconds,
 	RailPanelPreference,
@@ -598,160 +609,47 @@ function SessionActiveProviderProbe({
 	return null;
 }
 
-interface DockMount {
-	readonly id: string;
-	readonly dockSlot: HTMLElement;
-	readonly footGaugeId: string;
-	readonly footGaugeSlot: HTMLElement | null;
-	readonly collapsed: boolean;
-}
+/** Portals the permanent quota gauge beside Inbox, independently of the collapsible dock panel. */
+function FootGaugeSlot({ footer, children }: { readonly footer: HTMLElement; readonly children: ReactNode }) {
+	const [slot, setSlot] = useState<HTMLSpanElement | null>(null);
 
-let slotIdSeq = 0;
-const slotIds = new WeakMap<HTMLElement, string>();
-
-function slotKeyOf(el: HTMLElement): string {
-	let id = slotIds.get(el);
-	if (!id) {
-		slotIdSeq += 1;
-		id = `subscriptions-slot-${slotIdSeq}`;
-		slotIds.set(el, id);
-	}
-	return id;
-}
-
-/** Ensures a shared `[data-rcarmo-rail-dock]` container exists immediately before `footEl` and mounts an ordered slot. */
-function ensureDockSlot(footEl: HTMLElement, slotName: string, order: number): HTMLElement | null {
-	const parent = footEl.parentElement;
-	if (!parent) return null;
-	let dock = parent.querySelector<HTMLElement>(":scope > [data-rcarmo-rail-dock]");
-	if (!dock) {
-		dock = document.createElement("div");
-		dock.setAttribute("data-rcarmo-rail-dock", "");
-		parent.insertBefore(dock, footEl);
-	} else if (dock.nextElementSibling !== footEl) {
-		parent.insertBefore(dock, footEl);
-	}
-	let slot = dock.querySelector<HTMLElement>(`:scope > [data-rcarmo-rail-slot="${slotName}"]`);
-	if (!slot) {
-		slot = document.createElement("div");
-		slot.setAttribute("data-rcarmo-rail-slot", slotName);
-		slot.style.order = String(order);
-		dock.append(slot);
-	}
-	return slot;
-}
-
-/** Ensures a permanent gauge slot inside `[data-coding-rail-foot]` directly beside `[data-coding-inbox-entry]`. */
-function ensureFootGaugeSlot(footEl: HTMLElement): HTMLElement {
-	const anchor =
-		footEl.querySelector<HTMLElement>(":scope > [data-coding-inbox-entry]") ??
-		footEl.querySelector<HTMLElement>(":scope > [data-coding-things-switch]") ??
-		footEl.querySelector<HTMLElement>(":scope > [data-coding-pi-settings]");
-	let slot = footEl.querySelector<HTMLElement>(":scope > [data-rcarmo-foot-gauge-slot]");
-	if (!slot) {
-		slot = document.createElement("span");
-		slot.setAttribute("data-rcarmo-foot-gauge-slot", "");
-	}
-	if (anchor !== null) {
-		if (slot.nextElementSibling !== anchor) {
-			footEl.insertBefore(slot, anchor);
-		}
-	} else if (slot.parentElement !== footEl) {
-		footEl.append(slot);
-	}
-	return slot;
-}
-
-function useSidebarBottomDockSlots(): readonly DockMount[] {
-	const [mounts, setMounts] = useState<readonly DockMount[]>([]);
-
-	useEffect(() => {
-		const createdDockSlots = new Set<HTMLElement>();
-		const createdFootSlots = new Set<HTMLElement>();
-
+	useLayoutEffect(() => {
+		const target = footer.ownerDocument.createElement("span");
+		target.setAttribute("data-rcarmo-foot-gauge-slot", "");
+		let active = true;
 		const sync = () => {
-			const foots = [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot]")];
-			const next: DockMount[] = [];
-			const seenDock = new Set<HTMLElement>();
-			const seenFoot = new Set<HTMLElement>();
-
-			for (const foot of foots) {
-				const dockSlot = ensureDockSlot(foot, "subscriptions", SUBSCRIPTIONS_DOCK_ORDER);
-				if (!dockSlot) continue;
-				const footGaugeSlot = ensureFootGaugeSlot(foot);
-				createdDockSlots.add(dockSlot);
-				createdFootSlots.add(footGaugeSlot);
-				seenDock.add(dockSlot);
-				seenFoot.add(footGaugeSlot);
-				const sidebar = foot.closest<HTMLElement>("[data-coding-sidebar]");
-				const collapsed = sidebar?.hasAttribute("data-collapsed") ?? false;
-				next.push({
-					id: slotKeyOf(dockSlot),
-					dockSlot,
-					footGaugeId: slotKeyOf(footGaugeSlot),
-					footGaugeSlot,
-					collapsed,
-				});
+			if (!active) return;
+			const anchor =
+				footer.querySelector(":scope > [data-coding-inbox-entry]") ??
+				footer.querySelector(":scope > [data-coding-things-switch]") ??
+				footer.querySelector(":scope > [data-coding-pi-settings]");
+			if (target.parentElement === footer && (anchor === null || target.nextElementSibling === anchor)) return;
+			if (target.parentElement === footer && typeof footer.moveBefore === "function") {
+				footer.moveBefore(target, anchor);
+				return;
 			}
-
-			for (const staleSlot of [...createdDockSlots]) {
-				if (!seenDock.has(staleSlot) || !staleSlot.isConnected) {
-					const parentDock = staleSlot.parentElement;
-					staleSlot.remove();
-					if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
-						parentDock.remove();
-					}
-					createdDockSlots.delete(staleSlot);
-				}
+			const focused = footer.ownerDocument.activeElement;
+			footer.insertBefore(target, anchor);
+			if (
+				focused instanceof HTMLElement &&
+				target.contains(focused) &&
+				footer.ownerDocument.activeElement !== focused
+			) {
+				focused.focus({ preventScroll: true });
 			}
-			for (const staleFoot of [...createdFootSlots]) {
-				if (!seenFoot.has(staleFoot) || !staleFoot.isConnected) {
-					staleFoot.remove();
-					createdFootSlots.delete(staleFoot);
-				}
-			}
-
-			setMounts((prev) => {
-				if (
-					prev.length === next.length &&
-					prev.every(
-						(p, i) =>
-							p.dockSlot === next[i]?.dockSlot &&
-							p.footGaugeSlot === next[i]?.footGaugeSlot &&
-							p.collapsed === next[i]?.collapsed,
-					)
-				) {
-					return prev;
-				}
-				return next;
-			});
 		};
-
 		sync();
+		setSlot(target);
 		const observer = new MutationObserver(sync);
-		observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ["data-collapsed", "data-coding-rail-foot"],
-		});
-
+		observer.observe(footer, { childList: true });
 		return () => {
+			active = false;
 			observer.disconnect();
-			for (const slot of createdDockSlots) {
-				const parentDock = slot.parentElement;
-				slot.remove();
-				if (parentDock?.hasAttribute("data-rcarmo-rail-dock") && parentDock.childElementCount === 0) {
-					parentDock.remove();
-				}
-			}
-			for (const footSlot of createdFootSlots) {
-				footSlot.remove();
-			}
+			target.remove();
 		};
-	}, []);
+	}, [footer]);
 
-	return mounts;
+	return slot?.parentElement === footer ? createPortal(children, slot) : null;
 }
 
 export function selectFeaturedAccount(
@@ -805,7 +703,7 @@ function SubscriptionsBottomDockController({
 		}
 	}, [activeAccountId, state.refreshProvider, effectiveProviderId, domChat.pickerProviderLabel]);
 
-	const mounts = useSidebarBottomDockSlots();
+	const mounts = useRailSlots("subscriptions", SUBSCRIPTIONS_DOCK_ORDER);
 	const openPane = useSessionPaneOpener();
 
 	const orderedAccounts = useMemo(
@@ -825,24 +723,22 @@ function SubscriptionsBottomDockController({
 				/>
 			) : null}
 			{mounts.map((mount) => (
-				<span key={mount.id} style={{ display: "contents" }}>
-					{hasConnectedAccounts && mount.footGaugeSlot !== null
-						? createPortal(
-								<PermanentFootSubscriptionGauge
-									accounts={orderedAccounts}
-									collapsed={mount.collapsed}
-									featured={featured}
-									loading={state.loading}
-									now={state.now}
-									onOpenPane={openPane}
-									onRefresh={state.refresh}
-									onToggleRail={onToggleRail}
-									railShown={railShown}
-								/>,
-								mount.footGaugeSlot,
-								mount.footGaugeId,
-							)
-						: null}
+				<Fragment key={mount.id}>
+					<FootGaugeSlot footer={mount.footer}>
+						{hasConnectedAccounts ? (
+							<PermanentFootSubscriptionGauge
+								accounts={orderedAccounts}
+								collapsed={mount.collapsed}
+								featured={featured}
+								loading={state.loading}
+								now={state.now}
+								onOpenPane={openPane}
+								onRefresh={state.refresh}
+								onToggleRail={onToggleRail}
+								railShown={railShown}
+							/>
+						) : null}
+					</FootGaugeSlot>
 					{hasConnectedAccounts && railShown && !mount.collapsed
 						? createPortal(
 								<div className="subscriptions-root subscriptions-rail-pane" data-subscriptions-rail="">
@@ -854,11 +750,10 @@ function SubscriptionsBottomDockController({
 										state={state}
 									/>
 								</div>,
-								mount.dockSlot,
-								mount.id,
+								mount.slot,
 							)
 						: null}
-				</span>
+				</Fragment>
 			))}
 		</>
 	);
