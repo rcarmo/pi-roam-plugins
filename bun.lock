@@ -22,7 +22,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "saxes": "6.0.0",
         "yauzl": "3.4.0",
@@ -87,7 +87,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "dependencies": {
         "@e965/xlsx": "0.20.3",
         "chart.js": "4.6.4",
@@ -236,7 +236,7 @@
     },
     "plugins/webterm": {
       "name": "@rcarmo/pi-roam-plugin-webterm",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "bidi-js": "^1.0.3",
         "ghostty-web": "github:rcarmo/ghostty-web#4e13ee951fa2415d2c95a934e55384818950156b",

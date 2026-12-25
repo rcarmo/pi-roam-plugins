@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25
+
+- Use standard Retry, Resume here, and New buttons. Keep focus in the terminal pane without activating input when an action removes its button.
+
 ## [0.1.2] - 2026-12-25
 
 - Use a standard settings row to choose the terminal renderer.

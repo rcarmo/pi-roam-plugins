@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-webterm",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export.",
 	"type": "module",
 	"license": "MIT",

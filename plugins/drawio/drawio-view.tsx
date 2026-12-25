@@ -1,8 +1,10 @@
 import "./drawio-view.css";
+import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, lastName } from "@earendil-works/pi-roam/v1";
-import { type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type DiagramSnapshot,
 	type DiagramTarget,
@@ -268,7 +270,8 @@ export function DrawioFrame({
 	const { t } = useMessages(messages);
 	const [src, setSrc] = useState<string>();
 	const [status, setStatus] = useState<ViewState>("loading");
-	const [error, setError] = useState<string>();
+	const [frameFailed, setFrameFailed] = useState(false);
+	const [actionError, setActionError] = useState<string>();
 	const [exportingImage, setExportingImage] = useState(false);
 	const [pages, setPages] = useState<ReturnType<typeof framePages>>();
 	useEffect(() => {
@@ -288,13 +291,13 @@ export function DrawioFrame({
 		let imageId = 0;
 		let imagePending: (ImageRequest & { timer: ReturnType<typeof setTimeout> }) | undefined;
 		let svgSavePending: { id: number; timer: ReturnType<typeof setTimeout>; edits: number } | undefined;
-		const setupTimer = setTimeout(() => setError(t("frameFailed")), 20_000);
+		const setupTimer = setTimeout(() => setFrameFailed(true), 20_000);
 		const send = (message: Record<string, unknown>) => port?.postMessage(JSON.stringify(message));
 		async function commit(content: string, savingAt: number) {
 			if (saving || conflict || closed) return;
 			saving = true;
 			setStatus("saving");
-			setError(undefined);
+			setActionError(undefined);
 			try {
 				const result = await saveRef.current(content, revision);
 				if (closed) return;
@@ -310,7 +313,7 @@ export function DrawioFrame({
 				}
 			} catch (err) {
 				if (closed) return;
-				setError(`${t("saveFailed")} ${errorText(err)}`);
+				setActionError(`${t("saveFailed")} ${errorText(err)}`);
 				setStatus("unsaved");
 				send({ action: "status", modified: true });
 			} finally {
@@ -327,9 +330,9 @@ export function DrawioFrame({
 					setExportingImage(false);
 					try {
 						if (image) downloadImage(path, format, image);
-						else setError(t("exportImageFailed"));
+						else setActionError(t("exportImageFailed"));
 					} catch {
-						setError(t("exportImageFailed"));
+						setActionError(t("exportImageFailed"));
 					}
 					return;
 				}
@@ -347,7 +350,7 @@ export function DrawioFrame({
 				requestImage.current = (format) => {
 					if (imagePending || closed) return;
 					const id = ++imageId;
-					setError(undefined);
+					setActionError(undefined);
 					setExportingImage(true);
 					imagePending = {
 						id,
@@ -355,7 +358,7 @@ export function DrawioFrame({
 						timer: setTimeout(() => {
 							imagePending = undefined;
 							setExportingImage(false);
-							setError(t("exportImageFailed"));
+							setActionError(t("exportImageFailed"));
 						}, IMAGE_EXPORT_TIMEOUT),
 					};
 					send({ action: "drawio-export-image", id, format });
@@ -369,7 +372,8 @@ export function DrawioFrame({
 						if (framePageIndex(index, pageCount) !== undefined) send({ action: "drawio-select-page", index });
 					};
 				}
-				setError(undefined);
+				setFrameFailed(false);
+				setActionError(undefined);
 				setStatus("ready");
 				return;
 			}
@@ -397,14 +401,14 @@ export function DrawioFrame({
 				}
 				const id = ++saveId;
 				setStatus("saving");
-				setError(undefined);
+				setActionError(undefined);
 				svgSavePending = {
 					id,
 					edits,
 					timer: setTimeout(() => {
 						svgSavePending = undefined;
 						setStatus("unsaved");
-						setError(t("exportFailed"));
+						setActionError(t("exportFailed"));
 						send({ action: "status", modified: true });
 					}, 15_000),
 				};
@@ -442,69 +446,72 @@ export function DrawioFrame({
 	}, [snapshot, path, t]);
 	return (
 		<div className="drawio-view" data-drawio-status={status}>
-			{error && (
+			{frameFailed && (
 				<p className="drawio-note" role="alert">
-					{error}
+					{t("frameFailed")}
 				</p>
 			)}
+			{actionError && <ErrorLine text={actionError} />}
 			{status === "conflict" && (
-				<p className="drawio-note" role="alert">
-					{t("conflict")}{" "}
-					<button type="button" onClick={onReload}>
+				<div className="drawio-toolbar">
+					<p className="drawio-note" role="alert">
+						{t("conflict")}
+					</p>
+					<Button density="compact" hierarchy="secondary" onClick={onReload}>
 						{t("reload")}
-					</button>
-				</p>
+					</Button>
+				</div>
 			)}
 			{!snapshot.writable && (
-				<div className="drawio-navigation">
+				<div className="drawio-toolbar">
 					<p className="drawio-note">{t("readOnly")}</p>
 					{pages && (
-						<label>
-							{t("page")}
-							<select
-								value={pages.active}
-								onChange={(event) => selectPage.current?.(Number(event.currentTarget.value))}
-							>
-								{pages.names.map((name, index) => (
-									// biome-ignore lint/suspicious/noArrayIndexKey: The read-only list is fixed for this frame; page names may repeat.
-									<option key={index} value={index}>
-										{name || t("pageNumber", index + 1)}
-									</option>
-								))}
-							</select>
-						</label>
+						<div className="drawio-page-picker">
+							<span aria-hidden="true">{t("page")}</span>
+							<TargetPicker
+								label={t("page")}
+								items={pages.names.map((name, index) => ({
+									value: String(index),
+									label: name || t("pageNumber", index + 1),
+								}))}
+								value={String(pages.active)}
+								onChange={(value) => selectPage.current?.(Number(value))}
+							/>
+						</div>
 					)}
 				</div>
 			)}
-			<div className="drawio-status">
+			<div className="drawio-toolbar drawio-status">
 				{snapshot.writable && (
-					<button
+					<Button
 						className="drawio-save"
-						type="button"
+						density="compact"
 						disabled={status === "loading" || status === "saving" || status === "conflict"}
 						onClick={() => requestSave.current?.()}
 					>
 						{t("save")}
-					</button>
+					</Button>
 				)}
 				{status !== "loading" && (
 					<>
-						<button
+						<Button
 							className="drawio-export-png"
-							type="button"
+							density="compact"
+							hierarchy="secondary"
 							disabled={exportingImage}
 							onClick={() => requestImage.current?.("png")}
 						>
 							{t("exportPng")}
-						</button>
-						<button
+						</Button>
+						<Button
 							className="drawio-export-svg"
-							type="button"
+							density="compact"
+							hierarchy="secondary"
 							disabled={exportingImage}
 							onClick={() => requestImage.current?.("svg")}
 						>
 							{t("exportSvg")}
-						</button>
+						</Button>
 					</>
 				)}
 				<output className="drawio-note">{exportingImage ? t("exportingImage") : null}</output>

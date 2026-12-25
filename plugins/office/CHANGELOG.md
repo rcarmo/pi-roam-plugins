@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-25
+
+- Share find and zoom controls across Office views. Expose spreadsheet and CSV sort direction to assistive technology and support keyboard navigation of sheet tabs.
+
 ## [0.1.3] - 2026-12-24
 
 - Added `rcarmo__office__doc__close` so session agents can close open Office side-panes (all open tabs or tabs matching an optional `path`).
