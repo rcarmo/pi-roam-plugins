@@ -103,6 +103,6 @@ it("does not insert or move focus if the terminal ends or is replaced before the
 		await waitFor(() => assert.equal(root.querySelector('[role="alert"]')?.textContent, labels.targetChanged));
 		assert.equal(field.value, "");
 		assert.equal(replacement.value, "");
-		assert.equal(document.activeElement, otherInput);
+		assert.ok(document.activeElement === otherInput, "upload does not steal focus");
 	}
 });

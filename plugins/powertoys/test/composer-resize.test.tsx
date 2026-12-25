@@ -600,9 +600,8 @@ it("renders the Timing waterfall pane with per-chart zoom, inline subagent work,
 	const argHints = [...document.querySelectorAll("[data-timing-arg-hint]")].map((el) => el.textContent ?? "");
 	assert.ok(argHints.includes("2 arguments"));
 	assert.ok(!document.body.textContent?.includes("plugins/powertoys/timing.ts"));
-	assert.equal(
-		document.querySelector('[title*="plugins/powertoys/timing.ts"], [aria-label*="plugins/powertoys/timing.ts"]'),
-		null,
+	assert.ok(
+		!document.querySelector('[title*="plugins/powertoys/timing.ts"], [aria-label*="plugins/powertoys/timing.ts"]'),
 	);
 
 	const firstToolRow = document.querySelector<HTMLElement>('[data-timing-row="tool"]')!;
