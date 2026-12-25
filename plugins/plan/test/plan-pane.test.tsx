@@ -63,6 +63,8 @@ async function openPlanSource() {
 		assert.ok(shadow && content && view, "mounts the CodeMirror source editor");
 		assert.equal(content.getAttribute("aria-label"), "Plan Markdown");
 		assert.ok(shadow.activeElement === content, "focuses source when Edit opens");
+		assert.ok(document.querySelector("[data-plan-pane] [data-selectable]") === null, "selection stays in the editor");
+		assert.ok(shadow.querySelector("[data-selectable]") === null, "source is not a host selectable region");
 		return { shadow, content, view };
 	});
 }
@@ -199,6 +201,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		assert.equal(document.querySelector('[data-plan-item="0"]')?.getAttribute("data-plan-status"), "completed");
 		assert.equal(document.querySelector('[data-plan-item="1"]')?.getAttribute("data-plan-status"), "in_progress");
 		assert.equal(document.querySelector('[data-plan-item="2"]')?.getAttribute("data-plan-status"), "pending");
+		assert.ok(document.querySelector("[data-plan-pane] [data-selectable]") === null, "do not select item controls");
 	});
 
 	// Complete the in-progress step by keyboard and verify that the live plan updates.
@@ -388,6 +391,7 @@ it("shows determinate progress for an empty read-only plan and updates when all 
 	);
 	await waitFor(() => {
 		assertProgress(2, 2, 100);
+		assert.ok(document.querySelector("[data-plan-pane] [data-selectable]") === null, "read-only still has controls");
 		assert.equal(
 			getByRole<HTMLButtonElement>(document.body, "button", { name: "Completed: Verify progress" }).disabled,
 			true,

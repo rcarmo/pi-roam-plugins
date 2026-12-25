@@ -236,6 +236,12 @@
 	font-weight: 600;
 }
 
+.rcarmo-viewer-markdown,
+.rcarmo-viewer-code {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 .rcarmo-viewer-markdown {
 	flex: 1 1 0;
 	overflow: auto;

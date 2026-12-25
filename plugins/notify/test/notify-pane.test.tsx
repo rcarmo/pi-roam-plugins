@@ -95,7 +95,9 @@ const message = [
 	`\`\`\`text\n${code}\n\`\`\``,
 ].join("\n\n");
 
-async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
+async function openViewer(
+	readStatus: (status: NotifyPublicStatus) => NotifyPublicStatus | Promise<NotifyPublicStatus> = (status) => status,
+): Promise<PageStandIns> {
 	const status: NotifyPublicStatus = {
 		piWorkspace: pi,
 		pushoverConfigured: true,
@@ -151,10 +153,7 @@ async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									status: async () => {
-										onStatus();
-										return status;
-									},
+									status: async () => readStatus(status),
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
 									},
@@ -181,7 +180,10 @@ async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
 
 it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
 	let statusReads = 0;
-	page = await openViewer(() => statusReads++);
+	page = await openViewer((status) => {
+		statusReads++;
+		return status;
+	});
 	const renderViewer = (key = "initial") => {
 		page!.render(
 			<>
@@ -202,6 +204,8 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	});
 
 	const paneRoot = document.querySelector<HTMLElement>('[data-notify-pane="ready"]')!;
+	assert.equal(paneRoot.querySelectorAll("[data-selectable]").length, 1);
+	assert.ok(paneRoot.querySelector("[data-notify-deliveries][data-selectable] [data-notify-body=markdown]"));
 	const pane = within(paneRoot);
 	const body = paneRoot.querySelector<HTMLElement>('[data-notify-body="markdown"]')!;
 	const markdown = within(body);
@@ -257,7 +261,10 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	const savedFormat = () => document.querySelector("[data-saved-format]")?.getAttribute("data-saved-format");
 	const assertPlain = () => {
 		selectors.getByRole("button", { name: "Plaintext", pressed: true });
-		assert.equal(paneRoot.querySelector('[data-notify-body="plain"]')?.textContent, message);
+		assert.equal(
+			paneRoot.querySelector('[data-notify-deliveries][data-selectable] [data-notify-body="plain"]')?.textContent,
+			message,
+		);
 		assert.ok(paneRoot.querySelector('[data-notify-body="markdown"]') === null);
 	};
 	await waitFor(() => assert.equal(savedFormat(), "markdown"));
@@ -330,6 +337,47 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		selectors.getByRole("button", { name: "Plaintext", pressed: true });
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("shows the empty log and setup hint only after loading a status, including after a refusal and retry", async () => {
+	const response = Promise.withResolvers<void>();
+	let statusReads = 0;
+	let refuse = true;
+	page = await openViewer(async (status) => {
+		statusReads++;
+		if (refuse) {
+			await response.promise;
+			throw invalid("args", "Delivery log temporarily unavailable");
+		}
+		return { ...status, pushoverConfigured: false, pushoverHint: null, recentDeliveries: [] };
+	});
+	page.render(<StandaloneNotifyPane />);
+	const root = await page.screen.findByRole("region", { name: "Notify" });
+	const viewer = within(root);
+	const refresh = viewer.getByRole<HTMLButtonElement>("button", { name: "Refresh notifications" });
+	const loading = "Loading notifications…";
+	const emptyLog = "No notifications dispatched yet.";
+	try {
+		await viewer.findByText(loading);
+		assert.ok(refresh.disabled);
+		assert.ok(viewer.queryByText(emptyLog) === null);
+		assert.ok(root.querySelector("[data-selectable]") === null);
+	} finally {
+		response.resolve();
+	}
+	assert.match((await viewer.findByRole("alert")).textContent ?? "", /Delivery log temporarily unavailable/);
+	assert.ok(viewer.queryByText(loading) === null);
+	assert.ok(viewer.queryByText(emptyLog) === null);
+	assert.ok(!refresh.disabled);
+	const readsBeforeRetry = statusReads;
+	refuse = false;
+	await page.user.click(refresh);
+	await viewer.findByText(emptyLog);
+	viewer.getByText("Configure Pushover or an HTTPS webhook in Your preferences → Notify.");
+	assert.ok(viewer.queryByRole("alert") === null);
+	assert.ok(root.querySelector("[data-selectable]") === null);
+	assert.equal(statusReads, readsBeforeRetry + 1);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -863,7 +911,7 @@ it("cancels the clear-log drawer on a phone without changing the log or its noti
 	assert.deepEqual(page.errors, []);
 });
 
-it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePreference", async () => {
+it("displays owner-only refusal in the pane and Preferences and toggles NotifyPanePreference", async () => {
 	page = await pageStandIns(
 		{
 			tree: {
@@ -897,9 +945,16 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 		},
 		context,
 	);
-	page.render(<PreferencesProbe />);
+	page.render(
+		<>
+			<StandaloneNotifyPane />
+			<PreferencesProbe />
+		</>,
+	);
 
 	await waitFor(() => {
+		assert.ok(document.querySelector('[data-notify-pane="unavailable"] [data-things-not-available]'));
+		assert.ok(document.querySelector("[data-notify-pane] [data-selectable]") === null);
 		assert.ok(document.querySelector('[data-notify-settings-panel="unavailable"]') !== null);
 		assert.ok(page!.screen.queryByRole("button", { name: "Clear local log" }) === null);
 		assert.equal(document.querySelectorAll("[data-notify-input]").length, 0);

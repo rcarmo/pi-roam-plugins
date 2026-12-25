@@ -37,7 +37,7 @@
     },
     "plugins/dream": {
       "name": "@rcarmo/pi-roam-plugin-dream",
-      "version": "0.2.5",
+      "version": "0.2.6",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -47,7 +47,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.5.4",
+      "version": "0.5.5",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -77,7 +77,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.4.6",
+      "version": "0.4.7",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -87,7 +87,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "@e965/xlsx": "0.20.3",
         "chart.js": "4.6.4",
@@ -223,7 +223,7 @@
     },
     "plugins/viewer": {
       "name": "@rcarmo/pi-roam-plugin-viewer",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "three": "^0.188.0",
       },

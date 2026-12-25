@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.5] - 2026-12-25
+
+- Select All in the Markdown preview copies the rendered content in that pane. The source editor keeps its own selection shortcuts.
+
 ## [0.5.4] - 2026-12-25
 
 - Use shared tab matching when closing editor panes from an agent request. A file-specific request still matches the exact path in each split area.

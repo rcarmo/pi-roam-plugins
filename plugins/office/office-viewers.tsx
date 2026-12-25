@@ -6,7 +6,7 @@
 // - `csv-grid.ts` for sortable, filterable `.csv` / `.tsv` data grids
 
 import * as XLSX from "@e965/xlsx";
-import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
+import { Button, EmptyState, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { type Context, lastName, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type DownloadLasts, Files } from "@earendil-works/pi-roam/v1/files";
@@ -16,6 +16,7 @@ import {
 	DownloadIcon,
 	ErrorLine,
 	NotAvailable,
+	RowNote,
 	useAction,
 	useHeld,
 	useMessages,
@@ -52,6 +53,11 @@ import { HighlightedOfficeText, OfficeGridHead, OfficeGridLoadMore, useOfficeGri
 
 const MAX_SHEET_COLS = 200;
 const EMPTY_HOLD_READ = [] as const;
+
+function markSelectable(region: HTMLElement | null, hasContent: boolean) {
+	// Files keeps previously opened viewers mounted in hidden wrappers. The pane command looks for a marker, not visibility.
+	region?.toggleAttribute("data-selectable", hasContent && region.closest("[hidden]") === null);
+}
 
 // ── Shared Async Viewer Loader ────────────────────────────────────────────────
 
@@ -178,6 +184,8 @@ const SHADOW_DOCX_BASE_CSS = `
 }
 .office-docx-zoom {
   transform-origin: top center;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .docx-wrapper {
   background: transparent !important;
@@ -429,6 +437,7 @@ export function OfficeDocumentViewer({ file, onStatus }: FileViewerProps) {
 				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
 			</div>
 			<div className={styles.scrollArea}>
+				{/* The pane's light-DOM Select All cannot reach the shadow text. */}
 				<div className={styles.docxShadowHost} data-office-docx-host="" ref={shadowHostRef} />
 			</div>
 		</div>
@@ -604,12 +613,12 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 
 	const sheetGrid =
 		sheetModel.rowCount === 0 ? (
-			<div className={styles.emptyState}>{t("emptySheet")}</div>
+			<OfficeEmpty text={t("emptySheet")} />
 		) : (
 			<div className={styles.scrollArea}>
 				<table className={styles.gridTable}>
 					<OfficeGridHead columns={sheetModel.colLetters} onSort={toggleSortColumn} sort={sortState} />
-					<tbody>
+					<tbody className={styles.gridBody} ref={(region) => markSelectable(region, cappedRows.length > 0)}>
 						{cappedRows.map((rowItem, visualIdx) => {
 							const zeroBasedOffset = rowItem.sourceRowNumber - 1;
 							const absRow = sheetModel.startRow + zeroBasedOffset;
@@ -1048,7 +1057,7 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 			</div>
 
 			{totalSlides === 0 && !canRenderCanvas ? (
-				<div className={styles.emptyState}>{t("emptyPresentation")}</div>
+				<OfficeEmpty text={t("emptyPresentation")} />
 			) : (
 				<div
 					className={`${styles.pptxStage}${zoom > 1 ? ` ${styles.pptxStageZoomed}` : ""}`}
@@ -1063,7 +1072,12 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 								<div className={styles.pptxOutlineHeader}>
 									{t("slidePosition", clampedSlideIndex + 1, totalSlides)}
 								</div>
-								<div className={styles.pptxOutlineBody}>
+								<div
+									className={styles.pptxOutlineBody}
+									ref={(region) =>
+										markSelectable(region, Boolean(loaded.slideTexts[clampedSlideIndex]?.trim()))
+									}
+								>
 									<HighlightedOfficeText
 										query={searchQuery}
 										text={loaded.slideTexts[clampedSlideIndex] ?? ""}
@@ -1155,12 +1169,12 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 			</div>
 
 			{parsed.headers.length === 0 ? (
-				<div className={styles.emptyState}>{t("emptyGrid")}</div>
+				<OfficeEmpty text={t("emptyGrid")} />
 			) : (
 				<div className={styles.scrollArea}>
 					<table className={styles.gridTable}>
 						<OfficeGridHead columns={parsed.headers} onSort={toggleSortColumn} sort={sortState} />
-						<tbody>
+						<tbody className={styles.gridBody} ref={(region) => markSelectable(region, cappedRows.length > 0)}>
 							{cappedRows.map((rowItem, visualIdx) => {
 								const isMarked = targetDataRow === rowItem.sourceRowNumber;
 								const rowCls = [
@@ -1237,7 +1251,12 @@ function SidePaneOpenedFile({
 	}, [filesHold, path]);
 
 	if (filesHold.kind === "unavailable") {
-		return filesHold.why ? <div className={styles.emptyState}>{filesHold.why}</div> : <NotAvailable />;
+		return (
+			<>
+				<NotAvailable />
+				{filesHold.why ? <RowNote>{filesHold.why}</RowNote> : null}
+			</>
+		);
 	}
 	if (filesHold.kind === "failed") {
 		return <ErrorLine text={filesHold.error} />;
@@ -1249,7 +1268,7 @@ function SidePaneOpenedFile({
 	const ext = officeExtensionOf(path);
 	const viewerKind = pickViewerKindForExtension(ext);
 	if (!viewerKind) {
-		return <div className={styles.emptyState}>{t("parseFailed")}</div>;
+		return <ErrorLine text={t("parseFailed")} />;
 	}
 
 	return (
@@ -1260,11 +1279,7 @@ function SidePaneOpenedFile({
 				</span>
 				<span className={styles.badge}>{(ext ?? "").toUpperCase()}</span>
 			</div>
-			{status.kind === "failed" ? (
-				<div className={styles.emptyState} role="alert">
-					{status.text}
-				</div>
-			) : null}
+			<ErrorLine text={status.kind === "failed" ? status.text : undefined} />
 			{viewerKind === "document" ? (
 				<OfficeDocumentViewer file={viewedFile} onStatus={setStatus} />
 			) : viewerKind === "spreadsheet" ? (
@@ -1282,11 +1297,7 @@ export function OfficeSidePane({ session, route }: SidePartProps<OfficeSpot | un
 	const { t } = useMessages(messages);
 	const spot = route.value;
 	if (!spot) {
-		return (
-			<div className={styles.emptyState} data-office-side-empty="">
-				{t("noOpenDocument")}
-			</div>
-		);
+		return <OfficeEmpty pane text={t("noOpenDocument")} />;
 	}
 	return (
 		<SidePaneOpenedFile
@@ -1295,5 +1306,17 @@ export function OfficeSidePane({ session, route }: SidePartProps<OfficeSpot | un
 			path={spot.path}
 			session={session}
 		/>
+	);
+}
+
+function OfficeEmpty({ text, pane }: { readonly text: string; readonly pane?: boolean }) {
+	return (
+		<EmptyState.Root className={styles.emptyState} data-office-side-empty={pane ? "" : undefined}>
+			<EmptyState.Body>
+				<EmptyState.Copy>
+					<EmptyState.Description>{text}</EmptyState.Description>
+				</EmptyState.Copy>
+			</EmptyState.Body>
+		</EmptyState.Root>
 	);
 }

@@ -164,6 +164,9 @@
 	overflow: auto;
 	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-xx-large);
 	padding-inline: var(--semantic-dimension-space-padding-large);
+}
+
+.previewContent {
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -179,11 +182,4 @@
 	text-decoration: underline;
 	text-underline-offset: 2px;
 	cursor: pointer;
-}
-
-.empty {
-	margin: 0;
-	padding: var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
 }

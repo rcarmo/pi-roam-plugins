@@ -260,6 +260,9 @@ it("registers SVG, CAD, and Scene FileViewers, renders SVG dimensions, and toggl
 it("completes files and directories on the slot machine while retaining direct opens and the pinboard", async () => {
 	let fileReady = false;
 	let polls = 0;
+	let refusedText = false;
+	const emptyDirectoryReady = Promise.withResolvers<void>();
+	const plainTextReady = Promise.withResolvers<void>();
 	const inheritedFilter = `${" ".repeat(QUERY_MAX)}.step`;
 	const searches: FindFilesInput[] = [];
 	const opened: Array<{ path: string; machine?: string | undefined; folder?: string | undefined }> = [];
@@ -346,6 +349,17 @@ it("completes files and directories on the slot machine while retaining direct o
 									openCapability: async (args) => {
 										opened.push(args);
 										const svg = args.path.endsWith(".svg");
+										const kind = svg
+											? "svg"
+											: args.path.endsWith(".md")
+												? "markdown"
+												: args.path.endsWith(".txt")
+													? "text"
+													: "directory";
+										if (kind === "text" && !refusedText) {
+											refusedText = true;
+											throw new Error("Fixture text refused.");
+										}
 										return {
 											token: "tok_dir",
 											frameUrl: "/x/rcarmo.viewer/frame/tok_dir/",
@@ -357,7 +371,7 @@ it("completes files and directories on the slot machine while retaining direct o
 												fileReady && args.path !== "generated/future.step"
 													? ("ready" as const)
 													: ("missing" as const),
-											kind: svg ? ("svg" as const) : ("directory" as const),
+											kind,
 											mime: svg ? "image/svg+xml" : "text/html; charset=utf-8",
 											size: 0,
 											mtimeMs: fileReady ? 2000 : 0,
@@ -374,24 +388,40 @@ it("completes files and directories on the slot machine while retaining direct o
 											entryRelPath: "",
 										};
 									},
-									readBytesBase64: async () => ({
-										base64: Buffer.from(svgText).toString("base64"),
-										mime: "image/svg+xml",
-										size: svgText.length,
-										mtimeMs: 2000,
-									}),
-									listDirectory: async (args) => ({
-										machine: testMachine,
-										resolvedPath: args.path,
-										entries: args.path.endsWith("/parts")
-											? []
-											: [
-													{ name: "housing.step", relPath: "housing.step", kind: "file" as const },
-													{ name: "README.md", relPath: "README.md", kind: "file" as const },
-													{ name: "parts", relPath: "parts", kind: "directory" as const },
-												],
-										truncated: false,
-									}),
+									readBytesBase64: async ({ path }) => {
+										const svg = path.endsWith(".svg");
+										const markdown = path.endsWith(".md");
+										if (!svg && !markdown) await plainTextReady.promise;
+										const body = svg
+											? svgText
+											: markdown
+												? "# Markdown preview\n\n**Bold content**"
+												: path.endsWith("empty.txt")
+													? ""
+													: "Plain preview\nSecond line.";
+										return {
+											base64: Buffer.from(body).toString("base64"),
+											mime: svg ? "image/svg+xml" : "text/plain",
+											size: body.length,
+											mtimeMs: 2000,
+										};
+									},
+									listDirectory: async (args) => {
+										const empty = args.path.endsWith("/parts");
+										if (empty) await emptyDirectoryReady.promise;
+										return {
+											machine: testMachine,
+											resolvedPath: args.path,
+											entries: empty
+												? []
+												: [
+														{ name: "housing.step", relPath: "housing.step", kind: "file" as const },
+														{ name: "README.md", relPath: "README.md", kind: "file" as const },
+														{ name: "parts", relPath: "parts", kind: "directory" as const },
+													],
+											truncated: false,
+										};
+									},
 									revokeCapability: async () => ({ revoked: true as const }),
 									bumpReload: async () => ({ revision: 2 }),
 								};
@@ -444,7 +474,13 @@ it("completes files and directories on the slot machine while retaining direct o
 	await page.user.keyboard("{Escape}");
 
 	await page.user.click(page.screen.getByRole("button", { name: "parts/" }));
-	await waitFor(() => assert.equal(opened.at(-1)?.path, "/work/models/parts"));
+	try {
+		await waitFor(() => assert.equal(opened.at(-1)?.path, "/work/models/parts"));
+		assert.ok(!page.screen.queryByText("Directory is empty."), "a pending listing is not an empty directory");
+		assert.ok(!page.screen.queryByText("No directory entries match the filter."));
+	} finally {
+		emptyDirectoryReady.resolve();
+	}
 	await page.screen.findByText("Directory is empty.");
 	const up = page.screen.getByRole("button", { name: "Parent directory" });
 	await page.user.click(up);
@@ -564,11 +600,46 @@ it("completes files and directories on the slot machine while retaining direct o
 			page.log.calls.filter((call) => call.contract === MyPreferences.name),
 			[],
 		);
+		const go = async (path: string) => {
+			const finder = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]")!;
+			await page!.user.click(finder);
+			fireEvent.change(finder, { target: { value: path } });
+			await key("{Escape}{Enter}");
+		};
+		const selectable = () => document.querySelectorAll("[data-viewer-side-pane] [data-selectable]");
+		await go("/work/models/README.md");
+		await page.screen.findByRole("heading", { name: "Markdown preview" });
+		assert.equal(selectable().length, 1);
+		assert.ok(selectable()[0]?.hasAttribute("data-viewer-side-markdown"));
+		assert.match(selectable()[0]?.textContent ?? "", /Bold content/);
+		assert.equal(
+			selectable()[0]?.querySelectorAll("[data-workspace-finder-input], [data-viewer-reload-btn]").length,
+			0,
+		);
+
+		await go("/work/models/notes.txt");
+		await waitFor(() =>
+			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /Fixture text refused/),
+		);
+		assert.equal(selectable().length, 0, "old Markdown is not selectable after a failed navigation");
+		await page.user.click(page.screen.getByRole("button", { name: "Reload" }));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-error-line]").length, 0));
+		assert.equal(selectable().length, 0, "no region is marked while the text read is pending");
+		plainTextReady.resolve();
+		await waitFor(() => {
+			assert.equal(selectable().length, 1);
+			assert.ok(selectable()[0]?.hasAttribute("data-viewer-side-code"));
+			assert.equal(selectable()[0]?.textContent, "Plain preview\nSecond line.");
+		});
+		await go("/work/models/empty.txt");
+		await waitFor(() => assert.equal(document.querySelector("[data-viewer-side-code]")?.textContent, ""));
+		assert.equal(selectable().length, 0, "an empty text file has no selectable content");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		const empty = { machine: testMachine, rootFolder: "/work", items: [], truncated: false };
 		slow.resolve(empty);
 		pendingScope.resolve(empty);
+		plainTextReady.resolve();
 	}
 });
 

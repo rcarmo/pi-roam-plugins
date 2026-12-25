@@ -10,7 +10,7 @@ import {
 	type MarkdownLinkProps,
 	markdownComponents,
 } from "@earendil-works/elanor-markdown/react";
-import { Button } from "@earendil-works/elanor-react";
+import { Button, EmptyState } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	lastName,
@@ -786,7 +786,18 @@ export function EditorFileViewer({
 					{isMd && markdownPreview ? (
 						<div className={styles.previewScroller}>
 							<MarkdownWorkspaceContext.Provider value={mdWorkspaceCtx}>
-								<div data-editor-markdown-preview="" data-editor-prose={prefs.proseFont}>
+								<div
+									className={styles.previewContent}
+									data-editor-markdown-preview=""
+									data-editor-prose={prefs.proseFont}
+									ref={(region) => {
+										// Files can keep this viewer mounted but hidden while another one shows.
+										region?.toggleAttribute(
+											"data-selectable",
+											Boolean(draft.trim()) && region.closest("[hidden]") === null,
+										);
+									}}
+								>
 									{parsedFrontmatter && parsedFrontmatter.entries.length > 0 ? (
 										<FrontmatterProperties frontmatter={parsedFrontmatter} />
 									) : null}
@@ -952,9 +963,13 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 					}}
 				/>
 			) : (
-				<p className={styles.empty} data-editor-empty="">
-					{t("emptyPane")}
-				</p>
+				<EmptyState.Root data-editor-empty="">
+					<EmptyState.Body>
+						<EmptyState.Copy>
+							<EmptyState.Description>{t("emptyPane")}</EmptyState.Description>
+						</EmptyState.Copy>
+					</EmptyState.Body>
+				</EmptyState.Root>
 			)}
 		</section>
 	);

@@ -32,10 +32,12 @@ const EMPTY_PIECE: readonly string[] = [];
 const NOOP = () => {};
 
 function ViewerTestHarness({
+	hidden,
 	path,
 	name,
 	onStatus,
 }: {
+	readonly hidden?: boolean;
 	readonly path: string;
 	readonly name: string;
 	readonly onStatus: (st: ViewerStatus) => void;
@@ -50,7 +52,7 @@ function ViewerTestHarness({
 		>
 			<span data-editor-registered={String(registered)} hidden />
 			<div data-files-shown="rcarmo.editor.edit" style={{ flex: "1 1 0", minBlockSize: 0 }}>
-				<div data-files-viewer-wrapper="">
+				<div data-files-viewer-wrapper="" hidden={hidden}>
 					<EditorFileViewer
 						file={{
 							name,
@@ -708,33 +710,36 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 		},
 		context,
 	);
-	page.render(
-		<>
-			<ViewerTestHarness
-				name="flashforge.md"
-				onStatus={(st) => {
-					status = st;
-				}}
-				path="/workspace/flashforge.md"
-			/>
-			{/* Simulated `pi.files.markdown` container with multi-block YAML list frontmatter */}
-			<div data-files-file="/workspace/flashforge.md">
-				<div data-files-markdown="">
-					<div className="prose">
-						<hr />
-						<p>{"title: The Flashforge Creator 5 Pro\ncreated: 2026-07-07T21:48:00\ntags:"}</p>
-						<ul>
-							<li>3dprinting</li>
-							<li>flashforge</li>
-						</ul>
-						<hr />
-						<h1>Section Heading</h1>
+	const render = (hidden = false) =>
+		page!.render(
+			<>
+				<ViewerTestHarness
+					hidden={hidden}
+					name="flashforge.md"
+					onStatus={(st) => {
+						status = st;
+					}}
+					path="/workspace/flashforge.md"
+				/>
+				{/* Simulated `pi.files.markdown` container with multi-block YAML list frontmatter */}
+				<div data-files-file="/workspace/flashforge.md">
+					<div data-files-markdown="">
+						<div className="prose">
+							<hr />
+							<p>{"title: The Flashforge Creator 5 Pro\ncreated: 2026-07-07T21:48:00\ntags:"}</p>
+							<ul>
+								<li>3dprinting</li>
+								<li>flashforge</li>
+							</ul>
+							<hr />
+							<h1>Section Heading</h1>
+						</div>
 					</div>
 				</div>
-			</div>
-		</>,
-	);
+			</>,
+		);
 
+	render();
 	// 1. In Edit mode (Live Preview ON by default):
 	//    - Frontmatter is Shiki-YAML syntax-highlighted (`.cm-md-fm-yaml-line` + `.cm-shiki-variable` keys + `.cm-shiki-string` values)
 	//    - `pi.files.markdown` ALSO gets prettified Obsidian-style Properties with tag pills!
@@ -751,6 +756,7 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 
 		const host = document.querySelector<HTMLElement>("[data-editor-cm]");
 		assert.ok(host?.shadowRoot !== null && host?.shadowRoot !== undefined);
+		assert.equal(document.querySelectorAll("[data-editor-viewer] [data-selectable]").length, 0);
 		const cmContent = host.shadowRoot.querySelector<HTMLElement>(".cm-content");
 		assert.ok(cmContent !== null);
 		assert.equal(getComputedStyle(cmContent).userSelect, "text", "enables user-select: text so caret renders");
@@ -783,6 +789,9 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 		const preview = document.querySelector("[data-editor-markdown-preview]");
 		assert.ok(preview !== null, "renders Markdown View surface");
 		assert.equal(preview.getAttribute("data-editor-prose"), "sans");
+		assert.ok(preview.hasAttribute("data-selectable"));
+		assert.equal(document.querySelectorAll("[data-editor-viewer] [data-selectable]").length, 1);
+		assert.equal(preview.querySelectorAll("[data-editor-bar], [data-editor-cm]").length, 0);
 
 		const fm = preview.querySelector("[data-editor-frontmatter]");
 		assert.ok(fm !== null, "renders Obsidian-style Properties in View");
@@ -796,6 +805,18 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 		assert.equal(preview.textContent?.includes("  - 3dprinting"), false, "strips raw YAML from prose view");
 	});
 
+	render(true);
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-files-viewer-wrapper][hidden] [data-editor-markdown-preview]"));
+		assert.equal(document.querySelectorAll("[data-editor-viewer] [data-selectable]").length, 0);
+	});
+	render();
+	await waitFor(() =>
+		assert.equal(document.querySelectorAll("[data-editor-markdown-preview][data-selectable]").length, 1),
+	);
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);
+	await waitFor(() => assert.ok(document.querySelector("[data-editor-cm]")));
+	assert.equal(document.querySelectorAll("[data-editor-viewer] [data-selectable]").length, 0);
 	assert.deepEqual(page.errors, []);
 });
 
