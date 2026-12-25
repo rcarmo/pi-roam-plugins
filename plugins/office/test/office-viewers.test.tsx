@@ -210,19 +210,23 @@ it("registers all four FileViewers and renders sortable/filterable CSV/TSV grids
 		},
 		context,
 	);
-	page.render(
-		<div style={{ width: "640px", height: "440px", display: "flex", flexDirection: "column" }}>
-			<RegistryProbe />
-			<OfficeGridViewer
-				file={csvFile}
-				line={3}
-				onStatus={(next) => {
-					status = next;
-				}}
-			/>
-		</div>,
-	);
+	const render = (hidden = false) =>
+		page!.render(
+			<div style={{ width: "640px", height: "440px", display: "flex", flexDirection: "column" }}>
+				<RegistryProbe />
+				<div hidden={hidden}>
+					<OfficeGridViewer
+						file={csvFile}
+						line={3}
+						onStatus={(next) => {
+							status = next;
+						}}
+					/>
+				</div>
+			</div>,
+		);
 
+	render();
 	await waitFor(() => {
 		assert.equal(status.kind, "shown");
 	});
@@ -272,6 +276,13 @@ it("registers all four FileViewers and renders sortable/filterable CSV/TSV grids
 	assert.equal(document.querySelectorAll("tbody mark").length, 0);
 	assert.ok(document.activeElement === searchInput);
 
+	render(true);
+	await waitFor(() => {
+		assert.equal(document.querySelectorAll("[hidden] [data-office-viewer] tbody tr").length, 3);
+		assert.equal(document.querySelectorAll("[data-office-viewer] [data-selectable]").length, 0);
+	});
+	render();
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-office-viewer] [data-selectable] tr").length, 3));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -428,6 +439,7 @@ it("shows the empty CSV state without sortable headers or paging", async () => {
 	await waitFor(() => assert.match(document.body.textContent ?? "", /No tabular rows found/));
 	assert.equal(document.querySelectorAll("table, [aria-sort]").length, 0);
 	assert.doesNotMatch(document.body.textContent ?? "", /Show more rows/);
+	assert.equal(document.querySelectorAll("[data-office-viewer] [data-selectable]").length, 0);
 });
 
 for (const format of ["CSV", "XLSX"] as const) {
@@ -459,7 +471,11 @@ for (const format of ["CSV", "XLSX"] as const) {
 		);
 		page.render(<Grid file={file} onStatus={NOOP} />);
 		const countRows = () => document.querySelectorAll("tbody tr").length;
+		const countCopyRows = () => document.querySelectorAll("tbody[data-selectable] tr").length;
 		await waitFor(() => assert.equal(countRows(), 500));
+		assert.equal(countCopyRows(), 500);
+		assert.equal(document.querySelectorAll("[data-office-viewer] [data-selectable]").length, 1);
+		assert.equal(document.querySelectorAll("[data-selectable] :is(button, input, th)").length, 0);
 		if (format === "XLSX") {
 			assert.ok(getByRole(document.body, "button", { name: "Sort by C" }));
 			assert.equal(document.querySelector("tbody td")?.textContent, "4");
@@ -468,6 +484,7 @@ for (const format of ["CSV", "XLSX"] as const) {
 		load.focus();
 		await page.user.keyboard("{Enter}");
 		assert.equal(countRows(), 620);
+		assert.equal(countCopyRows(), 620);
 
 		const find = getByRole<HTMLInputElement>(document.body, "searchbox", { name: "Filter or search…" });
 		fireEvent.change(find, { target: { value: "keep" } });
@@ -483,8 +500,10 @@ for (const format of ["CSV", "XLSX"] as const) {
 		fireEvent.change(find, { target: { value: longQuery } });
 		assert.equal(find.value, longQuery);
 		assert.equal(countRows(), 0);
+		assert.equal(document.querySelectorAll("[data-office-viewer] [data-selectable]").length, 0);
+		assert.ok(document.querySelector("[data-office-viewer] thead"), "filtered-out rows are not an empty file");
 		await page.user.keyboard("{Escape}");
-		assert.equal(countRows(), 500);
+		assert.equal(countCopyRows(), 500);
 
 		if (format === "XLSX") {
 			await page.user.click(getByRole(document.body, "button", { name: "Show more rows (120)" }));
@@ -582,6 +601,7 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	});
 
 	const shadow = document.querySelector("[data-office-docx-host]")!.shadowRoot!;
+	assert.equal(document.querySelectorAll('[data-office-viewer="document"] [data-selectable]').length, 0);
 	assert.equal(shadow.querySelectorAll("script, iframe, style").length, 0);
 	const evilAnchor = Array.from(shadow.querySelectorAll<HTMLAnchorElement>("a")).find(
 		(a) => a.textContent === "ClickEvil",
@@ -635,6 +655,9 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	assert.ok(prev.disabled && !next.disabled);
 	await page.user.click(next);
 	assert.match(outline?.textContent ?? "", /Slide 2 of 2.*Architecture Diagram/s);
+	const slideText = outline?.querySelector("[data-selectable]")?.textContent ?? "";
+	assert.match(slideText, /Architecture Diagram/);
+	assert.doesNotMatch(slideText, /Slide 2 of 2|Opening/);
 	assert.ok(!prev.disabled && next.disabled);
 	fireEvent.change(number, { target: { value: "-10" } });
 	assert.equal(number.value, "1");
@@ -702,7 +725,8 @@ it("displays refusal state in OfficeSidePane when machine Files access is denied
 	page.render(<DeniedPaneHarness />);
 
 	await waitFor(() => {
-		assert.match(document.body.textContent ?? "", /Machine access withheld|Not available/i);
+		assert.ok(document.querySelector("[data-things-not-available]"));
+		assert.equal(document.querySelectorAll("[data-office-side-file], [data-selectable]").length, 0);
 	});
 
 	assert.deepEqual(page.errors, []);

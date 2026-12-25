@@ -5,6 +5,7 @@
 // - `ViewerSidePane` (`~side/rcarmo.viewer.pane`): live-watching workspace preview pane + filtered directory pinboard.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { EmptyState } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	PI_WORKSPACE,
@@ -13,12 +14,28 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { ErrorLine, SearchField, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ErrorLine,
+	NotAvailable,
+	RowNote,
+	SearchField,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { FilePane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type MouseEvent as ReactMouseEvent,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { BackdropPicker } from "./backdrop-picker.tsx";
 import {
@@ -478,22 +495,24 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 		readonly cap: ViewerCapabilitySnapshot;
 		readonly requestedPath: string;
 		readonly requestedMachine: MachineId | undefined;
+		readonly requestedTree: boolean;
+		readonly text?: string;
+		readonly entries?: readonly ViewerDirectoryEntry[];
 	}>();
 	const cap = opened?.cap;
-	const activeMachine =
-		resolvedTarget?.machine ??
-		(opened?.requestedPath === resolvedTarget?.path && opened?.requestedMachine === resolvedTarget?.machine
-			? cap?.machine
-			: undefined) ??
-		convLoc?.machine;
+	const matchesTarget =
+		opened?.requestedPath === resolvedTarget?.path &&
+		opened?.requestedMachine === resolvedTarget?.machine &&
+		opened?.requestedTree === resolvedTarget?.tree;
+	const activeMachine = resolvedTarget?.machine ?? (matchesTarget ? cap?.machine : undefined) ?? convLoc?.machine;
 	const activeFolder = activeMachine === convLoc?.machine ? convLoc?.folder : undefined;
 	const targetFolder = resolvedTarget?.machine === convLoc?.machine ? convLoc?.folder : undefined;
 	const [errorText, setErrorText] = useState<string>();
 	const [cadMesh, setCadMesh] = useState<ParsedCadMesh>();
 	const [blobUrl, setBlobUrl] = useState<string>();
 	const [dimensions, setDimensions] = useState<string>();
-	const [textBody, setTextBody] = useState<string>();
-	const [dirEntries, setDirEntries] = useState<readonly ViewerDirectoryEntry[]>([]);
+	const textBody = matchesTarget ? opened?.text : undefined;
+	const dirEntries = matchesTarget ? opened?.entries : undefined;
 	const [dirFilter, setDirFilter] = useState(resolvedTarget?.filter ?? "");
 	const [dirTargetMode, setDirTargetMode] = useState<"preview" | "files" | "tab">("preview");
 
@@ -549,13 +568,19 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 					return;
 				}
 				mintedToken = nextCap.token;
-				setOpened({ cap: nextCap, requestedPath: resolvedTarget.path, requestedMachine: resolvedTarget.machine });
+				const next = {
+					cap: nextCap,
+					requestedPath: resolvedTarget.path,
+					requestedMachine: resolvedTarget.machine,
+					requestedTree: resolvedTarget.tree,
+				};
+				const readsText = nextCap.kind === "text" || nextCap.kind === "markdown";
+				// Publish text and directory entries only when the corresponding read has finished.
+				if ((!readsText && nextCap.kind !== "directory") || nextCap.status === "missing") setOpened(next);
 
 				if (nextCap.status === "missing") {
 					setCadMesh(undefined);
 					setBlobUrl(undefined);
-					setTextBody(undefined);
-					setDirEntries([]);
 					return;
 				}
 
@@ -569,7 +594,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 						BACKGROUND_CONTEXT,
 					);
 					if (cancelled) return;
-					setDirEntries(dirRes.entries);
+					setOpened({ ...next, entries: dirRes.entries });
 					setDimensions(`${dirRes.entries.length} ${dirRes.entries.length === 1 ? "item" : "items"}`);
 					return;
 				}
@@ -617,12 +642,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 						const decoded = new TextDecoder().decode(rawBytes);
 						const lineCount = decoded.length === 0 ? 0 : decoded.split("\n").length;
 						setDimensions(`${lineCount} ${lineCount === 1 ? "line" : "lines"}`);
-						setTextBody(decoded);
-						queueMicrotask(() => {
-							if (scrollBoxRef.current && savedScrollTopRef.current > 0) {
-								scrollBoxRef.current.scrollTop = savedScrollTopRef.current;
-							}
-						});
+						setOpened({ ...next, text: decoded });
 					}
 				}
 			} catch (err) {
@@ -650,9 +670,14 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 		serverReloadRev,
 	]);
 
+	useLayoutEffect(() => {
+		if (matchesTarget && opened?.text !== undefined && scrollBoxRef.current)
+			scrollBoxRef.current.scrollTop = savedScrollTopRef.current;
+	}, [matchesTarget, opened]);
+
 	// Poll `statTarget` while `Watch` is enabled to auto-reload modified or newly generated files.
 	useEffect(() => {
-		if (!svc || !watchEnabled || !cap) return;
+		if (!svc || !watchEnabled || !cap || !matchesTarget) return;
 		const timer = setInterval(() => {
 			if (typeof document !== "undefined" && document.hidden) return;
 			void svc
@@ -673,7 +698,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				.catch(() => {});
 		}, prefs.watchIntervalMs);
 		return () => clearInterval(timer);
-	}, [svc, session, watchEnabled, cap, resolvedTarget?.tree, prefs.watchIntervalMs]);
+	}, [svc, session, watchEnabled, cap, matchesTarget, resolvedTarget?.tree, prefs.watchIntervalMs]);
 
 	const navigateToPath = useCallback(
 		(nextPath: string, tree = false, machine = activeMachine) => {
@@ -732,7 +757,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	const filteredDirEntries = useMemo(() => {
 		const q = dirFilter.trim().toLowerCase();
 		if (!q) return dirEntries;
-		return dirEntries.filter((e) => e.relPath.toLowerCase().includes(q));
+		return dirEntries?.filter((e) => e.relPath.toLowerCase().includes(q));
 	}, [dirEntries, dirFilter]);
 
 	const shortBadge = useMemo(() => {
@@ -749,6 +774,16 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	}, [cap, localReload, serverReloadRev]);
 
 	const parentDir = cap ? parentViewerPath(cap.resolvedPath) : null;
+
+	if (serviceHold.kind === "unavailable") {
+		return (
+			<>
+				<NotAvailable />
+				{serviceHold.why ? <RowNote>{serviceHold.why}</RowNote> : null}
+			</>
+		);
+	}
+	if (serviceHold.kind === "failed") return <ErrorLine text={serviceHold.error} />;
 
 	return (
 		<div className="rcarmo-viewer-root" data-viewer-side-pane={session}>
@@ -795,7 +830,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				<button
 					className="rcarmo-viewer-pill-btn"
 					data-viewer-reload-btn=""
-					disabled={!cap}
+					disabled={!cap && !(svc && resolvedTarget?.path && errorText)}
 					onClick={() => setLocalReload((n) => n + 1)}
 					type="button"
 				>
@@ -817,10 +852,16 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 
 			<div className="rcarmo-viewer-body">
 				{!resolvedTarget?.path ? (
-					<div className="rcarmo-viewer-empty" data-viewer-empty="">
-						<strong>{t("emptyHeading")}</strong>
-						<p>{t("emptyDetail")}</p>
-					</div>
+					serviceHold.kind === "ready" ? (
+						<EmptyState.Root className="rcarmo-viewer-empty" data-viewer-empty="">
+							<EmptyState.Body>
+								<EmptyState.Copy>
+									<EmptyState.Title level={2}>{t("emptyHeading")}</EmptyState.Title>
+									<EmptyState.Description>{t("emptyDetail")}</EmptyState.Description>
+								</EmptyState.Copy>
+							</EmptyState.Body>
+						</EmptyState.Root>
+					) : null
 				) : cap?.status === "missing" ? (
 					<div className="rcarmo-viewer-empty" data-viewer-waiting="">
 						<strong>{t("waitingHeading")}</strong>
@@ -861,10 +902,16 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 								<option value="tab">{t("targetNewTab")}</option>
 							</select>
 						</div>
-						{filteredDirEntries.length === 0 ? (
-							<div className="rcarmo-viewer-empty">
-								{t(dirEntries.length === 0 ? "emptyDirectory" : "noFilterMatches")}
-							</div>
+						{!dirEntries || !filteredDirEntries ? null : dirEntries.length === 0 ? (
+							<EmptyState.Root className="rcarmo-viewer-empty">
+								<EmptyState.Body>
+									<EmptyState.Copy>
+										<EmptyState.Description>{t("emptyDirectory")}</EmptyState.Description>
+									</EmptyState.Copy>
+								</EmptyState.Body>
+							</EmptyState.Root>
+						) : filteredDirEntries.length === 0 ? (
+							<div className="rcarmo-viewer-empty">{t("noFilterMatches")}</div>
 						) : (
 							<ul className="rcarmo-viewer-tree-list">
 								{filteredDirEntries.map((entry) => {
@@ -908,6 +955,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				) : cap?.kind === "markdown" && textBody !== undefined ? (
 					<div
 						className="rcarmo-viewer-markdown"
+						data-selectable={textBody.trim() ? "" : undefined}
 						data-viewer-side-markdown=""
 						ref={(el) => {
 							scrollBoxRef.current = el;
@@ -918,6 +966,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				) : cap?.kind === "text" && textBody !== undefined ? (
 					<pre
 						className="rcarmo-viewer-code"
+						data-selectable={textBody ? "" : undefined}
 						data-viewer-side-code=""
 						ref={(el) => {
 							scrollBoxRef.current = el;
