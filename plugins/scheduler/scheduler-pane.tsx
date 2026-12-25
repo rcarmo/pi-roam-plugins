@@ -28,6 +28,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -94,11 +95,7 @@ function SchedulerPaneBody({
 }) {
 	const { t } = useMessages(messages);
 	const tabs = useSessionTabs();
-	const prefix = `side:${SchedulerPane.part}`;
-	const openIds =
-		tabs?.views
-			.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
-			.map((v) => v.pane) ?? [];
+	const openIds = tabs ? closableSidePaneIds(tabs.views, SchedulerPane.part) : [];
 	useCommand(CloseSchedulerPaneCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 
 	const hold = useHeld(SchedulerService, {}, PANE_HOLD_READ);
