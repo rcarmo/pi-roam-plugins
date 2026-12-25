@@ -1,7 +1,7 @@
 // Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -117,20 +117,23 @@ export function NotifyViewerPanel({
 }) {
 	const { t } = useMessages(messages);
 	const [prefFormat, setPrefFormat] = usePreference(NotifyLogFormatPreference);
-	const [localFormat, setLocalFormat] = useState<NotifyLogFormat | null>(null);
+	const [formatPick, setFormatPick] = useState<{ value: NotifyLogFormat; saved: boolean }>();
 	const formatAction = useAction();
-	const format = localFormat ?? prefFormat;
+	// Keep the newest choice visible through overlapping writes, and local to this pane if it was refused.
+	const format =
+		formatPick !== undefined && (!formatPick.saved || formatAction.pending) ? formatPick.value : prefFormat;
 
 	const [status, setStatus] = useState<NotifyPublicStatus | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 
 	const selectFormat = (next: NotifyLogFormat) => {
-		setLocalFormat(next);
+		const pick = { value: next, saved: false };
+		setFormatPick(pick);
 		void formatAction
 			.overlap((ctx) => setPrefFormat(next, ctx))
 			.then((res) => {
-				if (res.kind === "done") setLocalFormat(null);
+				if (res.kind === "done") setFormatPick((latest) => (latest === pick ? { ...pick, saved: true } : latest));
 			});
 	};
 
@@ -166,30 +169,22 @@ export function NotifyViewerPanel({
 				</span>
 
 				<div className={styles.headTools}>
-					<fieldset
+					<SegmentedControl.Root<NotifyLogFormat>
 						aria-label={t("formatSwitchLabel")}
-						className={styles.formatSwitch}
 						data-notify-format-switch=""
+						density="compact"
+						onValueChange={([next]) => {
+							if (next) selectFormat(next);
+						}}
+						value={[format]}
 					>
-						<button
-							aria-pressed={format === "markdown"}
-							className={styles.formatOption}
-							data-notify-format="markdown"
-							onClick={() => selectFormat("markdown")}
-							type="button"
-						>
+						<SegmentedControl.Item data-notify-format="markdown" value="markdown">
 							{t("formatMarkdown")}
-						</button>
-						<button
-							aria-pressed={format === "plain"}
-							className={styles.formatOption}
-							data-notify-format="plain"
-							onClick={() => selectFormat("plain")}
-							type="button"
-						>
+						</SegmentedControl.Item>
+						<SegmentedControl.Item data-notify-format="plain" value="plain">
 							{t("formatPlain")}
-						</button>
-					</fieldset>
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
 
 					<span data-notify-open-settings="" style={{ display: "contents" }}>
 						<IconButton

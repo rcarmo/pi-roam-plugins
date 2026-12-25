@@ -5,7 +5,7 @@
 // - Exposes `Your preferences -> Viewer`.
 
 import "./viewer.css";
-import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, lastName, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { fileTypes } from "@earendil-works/pi-roam/v1/files";
 import {
@@ -13,6 +13,7 @@ import {
 	type Command,
 	command,
 	ErrorLine,
+	PickRow,
 	pageHold,
 	RowList,
 	RowNote,
@@ -34,7 +35,8 @@ import {
 	type SideCommandsProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
+import { useBackdropOptions } from "./backdrop-picker.tsx";
 import {
 	VIEWER_CAD_EXTENSIONS,
 	VIEWER_FILE_TYPES,
@@ -212,16 +214,7 @@ function ViewerPreferenceSection() {
 	const [intervalMs, setIntervalMs] = usePreference(ViewerWatchIntervalPreference);
 	const [backdrop, setBackdrop] = usePreference(ViewerBackdropPreference);
 
-	const backdropItems = useMemo(
-		() =>
-			[
-				{ value: "theme" as const, label: t("backdropTheme") },
-				{ value: "light" as const, label: t("backdropLight") },
-				{ value: "dark" as const, label: t("backdropDark") },
-				{ value: "grid" as const, label: t("backdropGrid") },
-			] as const,
-		[t],
-	);
+	const backdropOptions = useBackdropOptions();
 
 	return (
 		<Stack
@@ -265,39 +258,14 @@ function ViewerPreferenceSection() {
 						</SegmentedControl.Root>
 					}
 				/>
-				<ValueRow
+				<PickRow<ViewerBackdrop>
+					data={{ "data-viewer-backdrop-row": "" }}
 					label={t("prefBackdropLabel")}
-					value={
-						<Dropdown.Root<ViewerBackdrop>
-							disabled={action.pending}
-							items={backdropItems}
-							onValueChange={(next) => {
-								if (next === "theme" || next === "light" || next === "dark" || next === "grid") {
-									void action.run((ctx) => setBackdrop(next, ctx));
-								}
-							}}
-							value={backdrop}
-						>
-							<Dropdown.Trigger aria-label={t("prefBackdropLabel")} density="compact">
-								<Dropdown.Value />
-								<Dropdown.Icon />
-							</Dropdown.Trigger>
-							<Dropdown.Portal>
-								<Dropdown.Positioner sideOffset={4}>
-									<Dropdown.Popup>
-										<Dropdown.List>
-											{backdropItems.map((item) => (
-												<Dropdown.Item key={item.value} value={item.value}>
-													<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-													<Dropdown.ItemIndicator />
-												</Dropdown.Item>
-											))}
-										</Dropdown.List>
-									</Dropdown.Popup>
-								</Dropdown.Positioner>
-							</Dropdown.Portal>
-						</Dropdown.Root>
-					}
+					onPick={(next) => void action.run((ctx) => setBackdrop(next, ctx))}
+					options={backdropOptions}
+					pending={action.pending}
+					presentation="dropdown"
+					value={backdrop}
 				/>
 			</RowList>
 			<ErrorLine text={action.error} />

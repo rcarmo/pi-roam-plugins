@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-25
+
+- Use Pi Roam’s search field for guests. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.
+
 ## [0.1.1] - 2026-12-25
 
 - Share the cluster and CPU history node picker with Portainer. Selection and refresh behaviour are unchanged.

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { EditorView } from "@codemirror/view";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { namedContext, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -10,11 +11,13 @@ import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
 	EditorFontSizePreference,
 	EditorPaneClose,
 	EditorPanePreference,
+	EditorProseFontPreference,
 	EditorService,
 	EditorTabSizePreference,
 	EditorVimPreference,
@@ -486,13 +489,132 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 		assert.equal(status.kind, "shown");
 		assert.equal(document.querySelector("[data-editor-status]")?.getAttribute("data-editor-status"), "readonly");
 		assert.ok(document.querySelector("[data-editor-save]") === null, "hides Save button for Read-only viewer");
-		assert.ok(document.querySelector("[data-editor-settings]") !== null, "renders Editor preferences section");
-		assert.ok(
-			document.querySelector("[data-editor-prose-font-trigger]") !== null,
-			"renders Sans-serif / Serif typeface dropdown in Editor preferences",
-		);
+		const settings = document.querySelector<HTMLElement>("[data-editor-settings]");
+		assert.ok(settings, "renders Editor preferences section");
+		within(settings).getByRole("combobox", { name: "Rendered typeface Sans-serif" });
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+function EditorSettings() {
+	const Section = useRegistry(PreferenceSections)?.find(({ name }) => name === "editor")?.component;
+	return Section === undefined ? null : <Section onPiece={NOOP} piece={EMPTY_PIECE} />;
+}
+
+function openEditorPreferences() {
+	const unexpectedFileOperation = async () => {
+		throw new Error("This test should not make file requests");
+	};
+	return pageStandIns(
+		{
+			builtIns: ["things", "preferences", "transcript", "mentions", "files"],
+			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
+			preferences: [[EditorProseFontPreference, "sans"]],
+			serve: [
+				{
+					serve: (host) =>
+						host.serve(
+							EditorService,
+							() => ({
+								findFiles: unexpectedFileOperation,
+								readFile: unexpectedFileOperation,
+								resolveMarkdownTarget: unexpectedFileOperation,
+								readMarkdownAsset: unexpectedFileOperation,
+								saveFile: unexpectedFileOperation,
+							}),
+							{ admit: () => constant(allow({})) },
+						),
+				},
+			],
+		},
+		context,
+	);
+}
+
+it("selects and persists the rendered typeface without repeating a pending write", async () => {
+	page = await openEditorPreferences();
+	const { screen, user, frames, log } = page;
+	page.render(<EditorSettings />);
+	const writes = () => log.calls.filter(({ contract }) => contract === MyPreferences.name);
+	const trigger = await screen.findByRole("combobox", { name: "Rendered typeface Sans-serif" });
+	trigger.focus();
+	await user.keyboard("{Enter}");
+	const list = within(await screen.findByRole("listbox"));
+	list.getByRole("option", { name: "Sans-serif", selected: true });
+	const serif = list.getByRole("option", { name: "Serif", selected: false });
+	await user.keyboard("{ArrowDown}");
+	await waitFor(() => assert.ok(document.activeElement === serif, "focus moves to Serif"));
+	await user.keyboard("{Escape}");
+	await waitFor(() => {
+		assert.ok(screen.queryByRole("listbox") === null, "picker is closed");
+		assert.ok(document.activeElement === trigger, "focus returns to the picker");
+	});
+	assert.deepEqual(writes(), []);
+
+	frames.gate("");
+	try {
+		await user.keyboard("{Enter}");
+		await screen.findByRole("option", { name: "Sans-serif", selected: true });
+		await user.keyboard("{ArrowDown}{Enter}");
+		await waitFor(() => {
+			assert.equal(frames.held().filter(({ kind }) => kind === "call").length, 1);
+			assert.equal(trigger.getAttribute("aria-readonly"), "true");
+			assert.ok(screen.queryByRole("listbox") === null, "picker is closed");
+			assert.ok(document.activeElement === trigger, "focus returns to the picker");
+		});
+		await user.keyboard("{Enter}{ArrowDown}{Enter}");
+		await waitFor(() => assert.ok(screen.queryByRole("listbox") === null, "picker is closed"));
+		assert.equal(frames.held().filter(({ kind }) => kind === "call").length, 1);
+		assert.deepEqual(writes(), []);
+	} finally {
+		frames.release();
+	}
+
+	assert.ok(
+		(await screen.findByRole("combobox", { name: "Rendered typeface Serif" })) === trigger,
+		"keeps the picker mounted",
+	);
+	assert.ok(document.activeElement === trigger, "focus returns to the picker");
+	assert.deepEqual(
+		writes().map(({ params, args }) => ({ params, args })),
+		[
+			{
+				params: { key: EditorProseFontPreference.name },
+				args: { version: EditorProseFontPreference.version, value: "serif" },
+			},
+		],
+	);
+	await waitFor(() => assert.equal(document.documentElement.dataset.editorProseFont, "serif"));
+	page.render(<EditorSettings key="reopened" />);
+	await waitFor(() =>
+		assert.ok(
+			screen.getByRole("combobox", { name: "Rendered typeface Serif" }) !== trigger,
+			"settings are remounted",
+		),
+	);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps the previous typeface and reports a failed save when preferences are unavailable", async () => {
+	page = await openEditorPreferences();
+	page.behavior.failHolds(MyPreferences, "Preferences unavailable");
+	page.render(<EditorSettings />);
+	const { screen, user } = page;
+	const trigger = await screen.findByRole("combobox", { name: "Rendered typeface Sans-serif" });
+	await user.click(trigger);
+	await user.click(await screen.findByRole("option", { name: "Serif" }));
+	const alert = await screen.findByRole("alert");
+	assert.equal(alert.textContent, "Couldn't save your preference. Try again.");
+	assert.ok(
+		screen.getByRole("combobox", { name: "Rendered typeface Sans-serif" }) === trigger,
+		"keeps the previous choice",
+	);
+	await waitFor(() => assert.ok(document.activeElement === trigger, "focus returns to the picker"));
+	assert.deepEqual(
+		page.log.calls.filter(({ contract }) => contract === MyPreferences.name),
+		[],
+	);
 	assert.deepEqual(page.errors, []);
 });
 

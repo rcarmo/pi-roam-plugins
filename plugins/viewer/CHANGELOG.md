@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25
+
+- Use Pi Roam search for directory entries and a common backdrop picker in both viewer toolbars. The backdrop preference uses a standard settings row.
+
 ## [0.1.2] - 2026-12-24
 
 - Added the same workspace file finder as Editor, with fuzzy matches, highlighted suggestions, and keyboard directory completion on local or SSH machines. **Open** still accepts a typed file, folder, or future output path.

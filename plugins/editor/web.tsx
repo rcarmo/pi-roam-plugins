@@ -6,7 +6,7 @@
 // Source via `CSS.highlights`, and exposes `Your preferences -> Editor`.
 
 import "./editor-host.css";
-import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	contribute,
@@ -24,6 +24,7 @@ import {
 	command,
 	ErrorLine,
 	type Held,
+	PickRow,
 	pageHold,
 	RowList,
 	RowNote,
@@ -603,47 +604,13 @@ function EditorPreferenceSection() {
 					label={t("lineWrapLabel")}
 					onChange={(next) => void action.run((ctx) => setLineWrap(next, ctx))}
 				/>
-				<ValueRow
+				<PickRow<EditorProseFont>
 					label={t("proseFontLabel")}
-					value={
-						<Dropdown.Root<EditorProseFont>
-							disabled={action.pending}
-							items={proseFontItems}
-							onValueChange={(next) => {
-								if (next === "sans" || next === "serif") {
-									void action.run((ctx) => setProseFont(next, ctx));
-								}
-							}}
-							value={proseFont}
-						>
-							<Dropdown.Trigger
-								aria-label={t("proseFontLabel")}
-								data-editor-prose-font-trigger=""
-								density="compact"
-							>
-								<Dropdown.Value />
-								<Dropdown.Icon />
-							</Dropdown.Trigger>
-							<Dropdown.Portal>
-								<Dropdown.Positioner sideOffset={4}>
-									<Dropdown.Popup>
-										<Dropdown.List>
-											{proseFontItems.map((item) => (
-												<Dropdown.Item
-													data-editor-prose-font-item={item.value}
-													key={item.value}
-													value={item.value}
-												>
-													<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-													<Dropdown.ItemIndicator />
-												</Dropdown.Item>
-											))}
-										</Dropdown.List>
-									</Dropdown.Popup>
-								</Dropdown.Positioner>
-							</Dropdown.Portal>
-						</Dropdown.Root>
-					}
+					onPick={(next) => void action.run((ctx) => setProseFont(next, ctx))}
+					options={proseFontItems}
+					pending={action.pending}
+					presentation="dropdown"
+					value={proseFont}
 				/>
 				<ValueRow
 					label={t("fontSizeLabel")}

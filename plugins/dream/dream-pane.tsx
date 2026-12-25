@@ -1,7 +1,7 @@
 // Read-only `DreamSidePane` FTS5 recall & run viewer (`~side/rcarmo.dream.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `DreamSettingsPanel` rendered exclusively inside `Your preferences -> Dream` (`?modal=pi.chrome.me/dream`).
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -107,9 +107,11 @@ export function DreamViewerPanel({
 }) {
 	const { t } = useMessages(messages);
 	const [prefFormat, setPrefFormat] = usePreference(DreamLogFormatPreference);
-	const [localFormat, setLocalFormat] = useState<DreamLogFormat | null>(null);
+	const [formatPick, setFormatPick] = useState<{ value: DreamLogFormat; saved: boolean }>();
 	const formatAction = useAction();
-	const format = localFormat ?? prefFormat;
+	// Keep the newest choice visible through overlapping writes, and local to this pane if it was refused.
+	const format =
+		formatPick !== undefined && (!formatPick.saved || formatAction.pending) ? formatPick.value : prefFormat;
 
 	const [status, setStatus] = useState<DreamStatus | null>(null);
 	const [query, setQuery] = useState("");
@@ -118,11 +120,12 @@ export function DreamViewerPanel({
 	const [error, setError] = useState<string | undefined>(undefined);
 
 	const selectFormat = (next: DreamLogFormat) => {
-		setLocalFormat(next);
+		const pick = { value: next, saved: false };
+		setFormatPick(pick);
 		void formatAction
 			.overlap((ctx) => setPrefFormat(next, ctx))
 			.then((res) => {
-				if (res.kind === "done") setLocalFormat(null);
+				if (res.kind === "done") setFormatPick((latest) => (latest === pick ? { ...pick, saved: true } : latest));
 			});
 	};
 
@@ -170,30 +173,22 @@ export function DreamViewerPanel({
 				</span>
 
 				<div className={styles.headTools}>
-					<fieldset
+					<SegmentedControl.Root<DreamLogFormat>
 						aria-label={t("formatSwitchLabel")}
-						className={styles.formatSwitch}
 						data-dream-format-switch=""
+						density="compact"
+						onValueChange={([next]) => {
+							if (next) selectFormat(next);
+						}}
+						value={[format]}
 					>
-						<button
-							aria-pressed={format === "markdown"}
-							className={styles.formatOption}
-							data-dream-format="markdown"
-							onClick={() => selectFormat("markdown")}
-							type="button"
-						>
+						<SegmentedControl.Item data-dream-format="markdown" value="markdown">
 							{t("formatMarkdown")}
-						</button>
-						<button
-							aria-pressed={format === "plain"}
-							className={styles.formatOption}
-							data-dream-format="plain"
-							onClick={() => selectFormat("plain")}
-							type="button"
-						>
+						</SegmentedControl.Item>
+						<SegmentedControl.Item data-dream-format="plain" value="plain">
 							{t("formatPlain")}
-						</button>
-					</fieldset>
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
 
 					<span data-dream-open-settings="" style={{ display: "contents" }}>
 						<IconButton

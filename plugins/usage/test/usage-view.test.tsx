@@ -1,22 +1,32 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { afterEach, it } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { allow, type Context, constant, BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/pi-roam/v1";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
+import type { ReactNode } from "react";
 import {
 	emptyUsageReport,
 	UsageAdmin,
 	type UsageLiveStatus,
 	UsagePanePreference,
 	type UsageReport,
+	type UsageScope,
+	type UsageWindowDays,
 } from "../contract.ts";
 import usageWeb, { assignRouteColors, UsageSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
+const remoteLabel = "VictoriaMetrics · metrics.local:8086";
+const absent: UsageLiveStatus = { revision: 1, remoteAvailable: false, remoteConfigured: false, remoteLabel: null };
+const configured: UsageLiveStatus = { revision: 1, remoteAvailable: true, remoteConfigured: true, remoteLabel };
+
+type Query = { readonly scope: UsageScope; readonly windowDays: UsageWindowDays };
+const sampleFor = (status: UsageLiveStatus, query: Query) => makeSampleReport({ ...status, ...query });
 
 function makeSampleReport(options: {
 	remoteAvailable: boolean;
@@ -33,7 +43,7 @@ function makeSampleReport(options: {
 		source: options.scope === "all" ? "victoriametrics" : "local",
 		remoteAvailable: options.remoteAvailable,
 		remoteConfigured: options.remoteConfigured,
-		remoteLabel: options.remoteAvailable ? "VictoriaMetrics · metrics.local:8086" : null,
+		remoteLabel: options.remoteAvailable ? remoteLabel : null,
 		targetLabel: "This instance",
 	});
 
@@ -182,26 +192,19 @@ function makeSampleReport(options: {
 
 let page: PageStandIns | undefined;
 
-beforeEach(() => {
+afterEach(async () => {
+	await page?.close(context);
 	page = undefined;
 });
 
-afterEach(async () => {
-	if (page !== undefined) {
-		await page.close(context);
-		page = undefined;
-	}
-});
-
-it("hides All instances switch & server badge when Telemetry is absent, and separates same-provider models by luminance", async () => {
-	const liveStatus: UsageLiveStatus = {
-		revision: 1,
-		remoteAvailable: false,
-		remoteConfigured: false,
-		remoteLabel: null,
-	};
-
-	page = await pageStandIns(
+async function mountUsage(
+	initialStatus: UsageLiveStatus,
+	queryUsage: (query: Query, call: Context) => Promise<UsageReport> = async (query) => sampleFor(initialStatus, query),
+	content: ReactNode = <UsageSidePane conversation={ROOT_CONVERSATION} />,
+	address = "/",
+) {
+	let updateStatus: ((status: UsageLiveStatus) => void) | undefined;
+	const mounted = await pageStandIns(
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			preferences: [[UsagePanePreference, true]],
@@ -211,50 +214,78 @@ it("hides All instances switch & server badge when Telemetry is absent, and sepa
 						host.serve(
 							UsageAdmin,
 							(_params, _principal, _admitted, self) => {
-								const cell = self.writable(liveStatus);
-								return {
-									status: self.derive([cell], ([s]) => s),
-									queryUsage: async ({ windowDays }) =>
-										makeSampleReport({
-											remoteAvailable: false,
-											remoteConfigured: false,
-											windowDays,
-										}),
-								};
+								const cell = self.writable(initialStatus);
+								updateStatus = (status) => cell.set(status);
+								return { status: self.derive([cell], ([s]) => s), queryUsage };
 							},
 							{ admit: () => constant(allow({})) },
 						);
 					},
 				},
 			],
-			builtIns: ["things", "chrome", "commands", "preferences", "sessions", "transcript", "mentions", "layout"],
+			builtIns: ["things", "chrome", "preferences", "sessions", "transcript", "mentions", "layout", "coding"],
 			facets: [{ name: "rcarmo.usage", facet: usageWeb }],
-			address: "/",
+			address,
 		},
 		context,
 	);
-	page.render(
-		<div style={{ width: "680px", height: "780px" }}>
-			<UsageSidePane conversation={ROOT_CONVERSATION} />
-		</div>,
-	);
+	page = mounted;
+	mounted.render(content);
+	return {
+		...mounted,
+		setStatus(status: UsageLiveStatus) {
+			assert.ok(updateStatus);
+			updateStatus(status);
+		},
+	};
+}
 
-	await waitFor(() => {
-		assert.ok(document.querySelector('[data-usage-chart="tokens"]') !== null);
-	});
+it("selects a window by keyboard without Telemetry and keeps chart focus and route details", async () => {
+	const { screen, user, errors } = await mountUsage(absent);
+	await screen.findByRole("heading", { name: "Token usage" });
 
-	// Without Telemetry installed, `This instance | All instances` switch and remote server badge are hidden!
-	assert.ok(document.querySelector("[data-usage-scope-switch]") === null);
-	assert.ok(document.querySelector("[data-usage-remote-server]") === null);
+	assert.ok(!screen.queryByRole("group", { name: "Instance scope" }));
+	assert.ok(!screen.queryByRole("button", { name: "Open Telemetry remote export settings" }));
+	assert.ok(!screen.queryByText(remoteLabel));
+	assert.equal(screen.queryByRole("heading", { name: "Usage" }), null, "does not repeat the tab title");
 
-	// `7d | 30d` window switch works cleanly.
-	fireEvent.click(document.querySelector<HTMLButtonElement>('[data-usage-window="30"]')!);
-	await waitFor(() => {
-		assert.match(document.querySelector('[data-usage-chart="tokens"]')?.textContent ?? "", /\(30d\)/);
-	});
+	const windows = within(screen.getByRole("group", { name: "Time window" }));
+	const short = windows.getByRole("button", { name: "7d", pressed: true });
+	const long = windows.getByRole("button", { name: "30d", pressed: false });
+	await user.tab();
+	assert.ok(document.activeElement === short);
+	await user.keyboard("{ArrowRight}");
+	assert.ok(document.activeElement === long);
+	assert.equal(short.getAttribute("aria-pressed"), "true", "arrow keys move focus without committing a value");
+	await user.keyboard("[Space]");
+	const chart = document.querySelector<HTMLElement>('[data-usage-chart="tokens"]')!;
+	await within(chart).findByText(/UTC \(30d\)$/);
+	assert.ok(windows.getByRole("button", { name: "30d", pressed: true }) === long);
+	assert.ok(document.activeElement === long);
+
+	const swatch = chart.querySelector<HTMLButtonElement>('[data-usage-swatch="fauxpenai/chat-geppetto"]')!;
+	const otherSegment = chart.querySelector<SVGRectElement>('[data-usage-segment="anthropickle/clawed-sonnet"]')!;
+	await user.tab();
+	assert.ok(document.activeElement === screen.getByRole("button", { name: "Refresh usage charts" }));
+	await user.tab();
+	assert.ok(document.activeElement === swatch);
+	assert.equal(otherSegment.getAttribute("opacity"), "0.25");
+
+	const summary = within(chart).getByText("Provider / model (4)");
+	assert.ok(within(chart).getByRole("table"));
+	await user.click(summary);
+	assert.equal(summary.closest("details")?.open, false);
+	assert.equal(otherSegment.getAttribute("opacity"), "1", "blurring the swatch clears its highlight");
+	await user.click(summary);
+	assert.equal(summary.closest("details")?.open, true);
+	const route = within(within(chart).getByRole("table")).getByRole("button", { name: /anthropickle.*clawed-sonnet/ });
+	await user.click(route);
+	assert.ok(document.activeElement === route);
+	assert.equal(otherSegment.getAttribute("opacity"), "1");
+	assert.equal(chart.querySelector('[data-usage-segment="fauxpenai/chat-geppetto"]')?.getAttribute("opacity"), "0.25");
 
 	// Verify same-provider models (`fauxpenai/chat-geppetto` vs `fauxpenai/chat-geppetto-mini`, and `anthropickle/clawed-sonnet` vs `clawed-haiku`)
-	// compute distinct OKLCH luminance fills in Chromium AND react live to theme token changes!
+	// compute distinct OKLCH luminance fills and react to theme token changes.
 	const segGeppetto = document.querySelector<SVGRectElement>('rect[data-usage-segment="fauxpenai/chat-geppetto"]')!;
 	const segMini = document.querySelector<SVGRectElement>('rect[data-usage-segment="fauxpenai/chat-geppetto-mini"]')!;
 	const segSonnet = document.querySelector<SVGRectElement>('rect[data-usage-segment="anthropickle/clawed-sonnet"]')!;
@@ -283,17 +314,10 @@ it("hides All instances switch & server badge when Telemetry is absent, and sepa
 	const assigned = assignRouteColors(makeSampleReport({ remoteAvailable: false, remoteConfigured: false }).series);
 	assert.equal(assigned.colors.size, 4);
 
-	assert.deepEqual(page.errors, []);
+	assert.deepEqual(errors, []);
 });
 
-it("enables This instance | All instances switch and server info when Telemetry is installed, and toggles UsagePanePreference", async () => {
-	const liveStatus: UsageLiveStatus = {
-		revision: 1,
-		remoteAvailable: true,
-		remoteConfigured: true,
-		remoteLabel: "VictoriaMetrics · metrics.local:8086",
-	};
-
+it("keeps the Usage pane menu preference wired to the session part", async () => {
 	function RootWithProbe() {
 		const Page = useRegistry(PageRoot);
 		const parts = useRegistry(SessionParts);
@@ -309,72 +333,161 @@ it("enables This instance | All instances switch and server info when Telemetry 
 		);
 	}
 
-	page = await pageStandIns(
-		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-			preferences: [[UsagePanePreference, true]],
-			serve: [
-				{
-					serve: (host) => {
-						host.serve(
-							UsageAdmin,
-							(_params, _principal, _admitted, self) => {
-								const cell = self.writable(liveStatus);
-								return {
-									status: self.derive([cell], ([s]) => s),
-									queryUsage: async ({ scope, windowDays }) =>
-										makeSampleReport({
-											remoteAvailable: true,
-											remoteConfigured: true,
-											scope,
-											windowDays,
-										}),
-								};
-							},
-							{ admit: () => constant(allow({})) },
-						);
-					},
-				},
-			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-			],
-			facets: [{ name: "rcarmo.usage", facet: usageWeb }],
-			address: "/?modal=pi.chrome.me/usage",
-		},
-		context,
+	const { screen, user, errors } = await mountUsage(
+		configured,
+		undefined,
+		<RootWithProbe />,
+		"/?modal=pi.chrome.me/usage",
 	);
-	page.render(<RootWithProbe />);
-
-	await waitFor(() => {
-		assert.equal(
-			document.querySelector("[data-usage-remote-server]")?.textContent,
-			"VictoriaMetrics · metrics.local:8086",
-		);
-		assert.ok(document.querySelector("[data-usage-scope-switch]") !== null);
-		assert.equal(document.querySelector("[data-usage-opens]")?.getAttribute("data-usage-opens"), "menu");
-	});
-
-	fireEvent.click(document.querySelector<HTMLButtonElement>('[data-usage-scope="all"]')!);
-	await waitFor(() => {
-		assert.ok(document.querySelector('[data-usage-instance-panel="piroam.alpha"]') !== null);
-	});
-
-	const checkbox = document.querySelector<HTMLElement>(
-		'[data-usage-pane-checkbox][role="checkbox"], [data-usage-pane-checkbox] [role="checkbox"]',
-	)!;
-	await page.user.click(checkbox);
+	const checkbox = await screen.findByRole("checkbox", { name: "Enable usage pane" });
+	await waitFor(() =>
+		assert.equal(document.querySelector("[data-usage-opens]")?.getAttribute("data-usage-opens"), "menu"),
+	);
+	await user.click(checkbox);
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-usage-opens]")?.getAttribute("data-usage-opens"), "open");
 	});
 
-	assert.deepEqual(page.errors, []);
+	assert.deepEqual(errors, []);
+});
+
+it("keeps stored all-instance scope when the export is unconfigured or disappears", async () => {
+	const queries: Query[] = [];
+	const { screen, user, history, setStatus, errors } = await mountUsage(configured, async (query) => {
+		queries.push(query);
+		return sampleFor(configured, query);
+	});
+	const scope = () => within(screen.getByRole("group", { name: "Instance scope" }));
+	await screen.findByRole("group", { name: "Instance scope" });
+	assert.ok(screen.getByText(remoteLabel));
+	await user.click(scope().getByRole("button", { name: "This instance", pressed: true }));
+	await user.keyboard("{ArrowRight}{Enter}");
+	await screen.findByText("Compatible instances in this metric prefix");
+	assert.ok(document.querySelector('[data-usage-instance-panel="piroam.alpha"]'));
+	assert.ok(document.activeElement === scope().getByRole("button", { name: "All instances", pressed: true }));
+
+	setStatus({ ...configured, revision: 2, remoteConfigured: false, remoteLabel: "Host not configured" });
+	await screen.findByText("Host not configured");
+	const local = scope().getByRole("button", { name: "This instance", pressed: true });
+	const unavailable = scope().getByRole<HTMLButtonElement>("button", { name: "All instances", pressed: false });
+	assert.equal(unavailable.disabled, true);
+	await waitFor(() => assert.ok(!screen.queryByText("Compatible instances in this metric prefix")));
+	const before = queries.length;
+	await user.click(local);
+	await user.keyboard("{ArrowRight}");
+	assert.ok(document.activeElement === local, "roving focus skips the disabled item");
+	assert.equal(local.getAttribute("aria-pressed"), "true");
+	assert.equal(queries.length, before, "disabled or already selected items do not issue queries");
+
+	setStatus({ ...absent, revision: 3 });
+	await waitFor(() => {
+		assert.ok(!screen.queryByRole("group", { name: "Instance scope" }));
+		assert.ok(!screen.queryByRole("button", { name: "Open Telemetry remote export settings" }));
+		assert.equal(queries.length, before + 1);
+	});
+	setStatus({ ...configured, revision: 4 });
+	await screen.findByText("Compatible instances in this metric prefix");
+	assert.ok(scope().getByRole("button", { name: "All instances", pressed: true }));
+	assert.deepEqual(
+		queries.slice(-4).map((query) => query.scope),
+		["all", "instance", "instance", "all"],
+	);
+	await user.click(screen.getByRole("button", { name: "Open Telemetry remote export settings" }));
+	await waitFor(() => assert.match(history.url, /[?&]modal=pi\.chrome\.me(?:\/|%2F)telemetry/));
+	assert.deepEqual(errors, []);
+});
+
+it("cancels superseded queries and ignores late successes and failures during rapid switches", async () => {
+	const calls: { query: Query; signal: AbortSignal | undefined; report: PromiseWithResolvers<UsageReport> }[] = [];
+	let deferQueries = false;
+	const { screen, user, render, errors } = await mountUsage(configured, async (query, call) => {
+		if (!deferQueries) return sampleFor(configured, query);
+		const report = Promise.withResolvers<UsageReport>();
+		calls.push({ query, signal: call.abortSignal, report });
+		return report.promise;
+	});
+	await screen.findByRole("heading", { name: "Token usage" });
+	const ready = await screen.findByRole("region", { name: "Usage", busy: false });
+	deferQueries = true;
+	const button = (name: string) => within(ready).getByRole("button", { name });
+	try {
+		await user.click(button("7d"));
+		assert.equal(button("7d").getAttribute("aria-pressed"), "true");
+		assert.equal(calls.length, 0, "the already selected window cannot be cleared");
+
+		for (const [index, name] of ["30d", "All instances", "7d"].entries()) {
+			await user.click(button(name));
+			await waitFor(() => {
+				assert.equal(calls.length, index + 1);
+				if (index > 0) assert.equal(calls[index - 1]?.signal?.aborted, true);
+			});
+		}
+		assert.deepEqual(
+			calls.map(({ query }) => query),
+			[
+				{ scope: "instance", windowDays: 30 },
+				{ scope: "all", windowDays: 30 },
+				{ scope: "all", windowDays: 7 },
+			],
+		);
+		const [oldWindow, oldScope, latest] = calls;
+		assert.ok(oldWindow && oldScope && latest);
+		oldScope.report.reject(new PluginError("rcarmo.telemetry.query-unreachable", "Late offline response"));
+		await setImmediate();
+		assert.equal(ready.getAttribute("aria-busy"), "true");
+		assert.ok(!screen.queryByText("Compatible instances in this metric prefix"));
+		assert.ok(!screen.queryByText(/Late offline response/));
+
+		latest.report.resolve(sampleFor(configured, latest.query));
+		await screen.findByText("Compatible instances in this metric prefix");
+		oldWindow.report.resolve(sampleFor(configured, oldWindow.query));
+		await setImmediate();
+		assert.ok(screen.getByText("Compatible instances in this metric prefix"));
+		assert.match(document.querySelector('[data-usage-chart="tokens"]')?.textContent ?? "", /UTC \(7d\)/);
+		assert.ok(document.activeElement === button("7d"));
+
+		await user.click(button("Refresh usage charts"));
+		await waitFor(() => assert.equal(calls.length, 4));
+		render(null);
+		await waitFor(() => assert.equal(calls[3]?.signal?.aborted, true));
+		assert.deepEqual(errors, []);
+	} finally {
+		for (const { query, report } of calls) report.resolve(sampleFor(configured, query));
+	}
+});
+
+it("shows an empty window, reports configured remote query failure, and retries the same scope and window", async () => {
+	const queries: Query[] = [];
+	const failure = "Could not reach query endpoint https://metrics.example.test";
+	const retry = Promise.withResolvers<UsageReport>();
+	const empty = (windowDays: UsageWindowDays) =>
+		emptyUsageReport({ ...configured, now: Date.UTC(2026, 11, 24), windowDays });
+	const { screen, user, errors } = await mountUsage(configured, async (query) => {
+		if (query.scope === "instance") return empty(query.windowDays);
+		queries.push(query);
+		if (queries.length === 1) throw new PluginError("rcarmo.telemetry.query-unreachable", failure);
+		return retry.promise;
+	});
+	try {
+		await screen.findByText("No token usage recorded in this window yet.");
+		await user.click(screen.getByRole("button", { name: "30d" }));
+		await user.click(screen.getByRole("button", { name: "All instances" }));
+		await screen.findByText(failure, { exact: false });
+		assert.ok(screen.getByRole("button", { name: "All instances", pressed: true }));
+
+		const refresh = screen.getByRole<HTMLButtonElement>("button", { name: "Refresh usage charts" });
+		await user.click(refresh);
+		await waitFor(() => assert.equal(queries.length, 2));
+		const requested = { scope: "all", windowDays: 30 } as const;
+		assert.deepEqual(queries, [requested, requested]);
+		assert.equal(refresh.disabled, true);
+		assert.ok(!screen.queryByText(failure, { exact: false }));
+		retry.resolve(sampleFor(configured, requested));
+		await screen.findByText("Compatible instances in this metric prefix");
+		assert.equal(refresh.disabled, false);
+		assert.ok(!screen.queryByText("No token usage recorded in this window yet."));
+		assert.deepEqual(errors, []);
+	} finally {
+		retry.resolve(empty(30));
+	}
 });

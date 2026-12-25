@@ -1,0 +1,36 @@
+.grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.cell {
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background-color: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.reading {
+	margin: 0;
+}
+
+.value {
+	display: block;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	font-variant-numeric: tabular-nums;
+}
+
+.detail {
+	display: block;
+	margin-block-start: var(--semantic-dimension-space-gap-xx-small);
+}

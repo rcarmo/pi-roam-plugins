@@ -17,6 +17,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	SearchField,
 	SettingsIcon,
 	type ThingSettingsProps,
 	type ThingViewProps,
@@ -35,6 +36,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
@@ -732,6 +734,21 @@ export function PortainerEndpointDashboard({
 	}, [overview, containerFilter, containerQuery]);
 
 	const activeSummary = overview?.summary ?? summary;
+	const status = activeSummary.status;
+	const statusLabel = t(
+		(
+			{
+				connected: "statusConnected",
+				error: "statusError",
+				unconfigured: "statusUnconfigured",
+				unknown: "statusUnknown",
+			} as const
+		)[status.state],
+	);
+	// Unchecked and failed summaries carry placeholder zero counts.
+	const hasCounts = status.state === "connected";
+	const missingCount = busy ? t("metricLoading") : t("metricUnknown");
+	const diskUsage = overview?.diskUsage;
 	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
 	const environments = overview?.environments ?? [];
 	const currentEnvValue = String(overview?.selectedEnvironmentId ?? environments[0]?.id ?? "");
@@ -739,11 +756,16 @@ export function PortainerEndpointDashboard({
 	return (
 		<section aria-label={t("viewTitle")} className={styles.view} data-portainer-dashboard={compact ? "pane" : "main"}>
 			<header className={styles.bar}>
-				<span className={styles.summaryText} data-portainer-dashboard-summary="">
-					<PortainerIcon size={16} />
-					<span aria-hidden="true" className={styles.dot} data-state={activeSummary.status.state} />
-					<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
-					{activeSummary.readOnly ? <span className={styles.kindPill}>read-only</span> : null}
+				<span className={`${styles.summaryText} ${styles.dashboardSummary}`} data-portainer-dashboard-summary="">
+					<span className={styles.dashboardIdentity}>
+						<PortainerIcon size={16} />
+						<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
+					</span>
+					<span>
+						<span aria-hidden="true" className={styles.dot} data-state={status.state} />
+						{statusLabel}
+					</span>
+					{activeSummary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
 
 				<div className={styles.headTools}>
@@ -807,48 +829,41 @@ export function PortainerEndpointDashboard({
 				</div>
 			) : (
 				<div className={styles.scrollBody}>
-					{/* KPI strip */}
-					<div className={styles.kpiGrid} data-portainer-kpis="">
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>Instance</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.portainerVersion
-									? `v${activeSummary.status.portainerVersion}`
-									: activeSummary.status.state === "connected"
-										? t("statusConnected")
-										: t("statusUnknown")}
-							</span>
-							<span className={styles.kpiSub}>
-								{activeSummary.status.onlineEnvironmentCount}/{activeSummary.status.environmentCount}{" "}
-								environments up
-							</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>{t("containersHeading")}</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.runningContainerCount}/{activeSummary.status.containerCount}
-							</span>
-							<span className={styles.kpiSub}>running</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>{t("stacksHeading")}</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.activeStackCount}/{activeSummary.status.stackCount}
-							</span>
-							<span className={styles.kpiSub}>active</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>Images &amp; volumes</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.imageCount} · {activeSummary.status.volumeCount}
-							</span>
-							<span className={styles.kpiSub}>
-								{overview?.diskUsage
-									? `${formatBytesCompact(overview.diskUsage.imagesSizeBytes + overview.diskUsage.volumesSizeBytes)} disk`
-									: "images · volumes"}
-							</span>
-						</div>
-					</div>
+					<MetricGrid data={{ "data-portainer-kpis": "" }}>
+						<MetricCell
+							label={t("metricInstance")}
+							value={status.portainerVersion ? `v${status.portainerVersion}` : statusLabel}
+							detail={
+								hasCounts
+									? t("metricEnvironmentsUp", status.onlineEnvironmentCount, status.environmentCount)
+									: undefined
+							}
+						/>
+						<MetricCell
+							label={t("containersHeading")}
+							value={hasCounts ? `${status.runningContainerCount}/${status.containerCount}` : missingCount}
+							detail={hasCounts ? t("metricRunning") : undefined}
+						/>
+						<MetricCell
+							label={t("stacksHeading")}
+							value={hasCounts ? `${status.activeStackCount}/${status.stackCount}` : missingCount}
+							detail={hasCounts ? t("metricActive") : undefined}
+						/>
+						<MetricCell
+							label={t("metricImagesAndVolumes")}
+							value={hasCounts ? `${status.imageCount} · ${status.volumeCount}` : missingCount}
+							detail={
+								diskUsage
+									? t(
+											"metricDiskUsage",
+											formatBytesCompact(diskUsage.imagesSizeBytes + diskUsage.volumesSizeBytes),
+										)
+									: overview && hasCounts
+										? t("metricDiskUnavailable")
+										: undefined
+							}
+						/>
+					</MetricGrid>
 
 					{/* Environments */}
 					<div className={styles.section}>
@@ -907,6 +922,7 @@ export function PortainerEndpointDashboard({
 												<span>{stack.name}</span>
 												<span className={styles.kindPill}>{stack.kind}</span>
 												<span className={styles.mutedBadge}>#{stack.id}</span>
+												<span className={styles.mutedBadge}>{stack.status}</span>
 											</span>
 											<span className={styles.mutedBadge}>
 												{envMap.get(stack.endpointId) ??
@@ -948,14 +964,16 @@ export function PortainerEndpointDashboard({
 									{t("filterStandalone")}
 								</SegmentedControl.Item>
 							</SegmentedControl.Root>
-							<input
-								aria-label={t("searchContainersPlaceholder")}
-								className={styles.searchInput}
-								data-portainer-container-search=""
-								onChange={(e) => setContainerQuery(e.target.value)}
-								placeholder={t("searchContainersPlaceholder")}
-								value={containerQuery}
-							/>
+							<div className={styles.searchSlot}>
+								<SearchField
+									autoFocus={false}
+									clearLabel={t("clearContainerSearch")}
+									data={{ "data-portainer-container-search": "" }}
+									onChange={setContainerQuery}
+									placeholder={t("searchContainersPlaceholder")}
+									value={containerQuery}
+								/>
+							</div>
 						</div>
 
 						{filteredContainers.length === 0 ? (

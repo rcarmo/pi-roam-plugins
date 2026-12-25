@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHostedRoute } from "@earendil-works/pi-roam/v1/web";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
 	WebtermBidiPreference,
 	WebtermFontSizePreference,
@@ -303,4 +305,106 @@ it("enforces Watching only read-only mode when machine Use access is absent", as
 		);
 		assert.equal(document.querySelector("[data-webterm-keybar]") === null, true, "hides keybar in read-only mode");
 	});
+});
+
+function WebtermSettings() {
+	const Section = useRegistry(PreferenceSections)?.find(({ name }) => name === "webterm")?.component;
+	return Section === undefined ? null : <Section onPiece={NOOP} piece={EMPTY_PIECE} />;
+}
+
+function openWebtermPreferences() {
+	return pageStandIns(
+		{
+			builtIns: ["things", "preferences", "transcript"],
+			facets: [{ name: "rcarmo.webterm", facet: webtermWeb }],
+			preferences: [
+				[WebtermRendererPreference, "canvas"],
+				[WebtermBidiPreference, false],
+			],
+			viewport: PHONE,
+		},
+		context,
+	);
+}
+
+it("keeps the renderer dropdown on phones and persists one pick without changing BiDi", async () => {
+	page = await openWebtermPreferences();
+	const { screen, user, frames, log } = page;
+	page.render(<WebtermSettings />);
+	const writes = () => log.calls.filter(({ contract }) => contract === MyPreferences.name);
+	const trigger = await screen.findByRole("combobox", { name: "Terminal renderer Canvas 2D" });
+	const bidi = screen.getByRole("checkbox", { name: "Enable row-local RTL / BiDi ordering", checked: false });
+	trigger.focus();
+	await user.keyboard("{Enter}");
+	const list = within(await screen.findByRole("listbox"));
+	list.getByRole("option", { name: "Canvas 2D", selected: true });
+	const webgpu = list.getByRole("option", { name: "WebGPU (fallback to Canvas)", selected: false });
+	await user.keyboard("{ArrowDown}");
+	await waitFor(() => assert.ok(document.activeElement === webgpu, "focus moves to WebGPU"));
+	await user.keyboard("{Escape}");
+	await waitFor(() => {
+		assert.ok(screen.queryByRole("listbox") === null, "picker is closed");
+		assert.ok(document.activeElement === trigger, "focus returns to the picker");
+	});
+	assert.deepEqual(writes(), []);
+
+	frames.gate("");
+	try {
+		await user.click(trigger);
+		await user.click(await screen.findByRole("option", { name: "WebGPU (fallback to Canvas)" }));
+		await waitFor(() => {
+			assert.equal(frames.held().filter(({ kind }) => kind === "call").length, 1);
+			assert.equal(trigger.getAttribute("aria-readonly"), "true");
+			assert.ok(screen.queryByRole("listbox") === null, "picker is closed");
+			assert.ok(document.activeElement === trigger, "focus returns to the picker");
+		});
+		await user.click(trigger);
+		await user.keyboard("w{Enter}");
+		await waitFor(() => assert.ok(screen.queryByRole("listbox") === null, "picker is closed"));
+		assert.equal(frames.held().filter(({ kind }) => kind === "call").length, 1);
+		assert.deepEqual(writes(), []);
+	} finally {
+		frames.release();
+	}
+
+	const savedName = "Terminal renderer WebGPU (fallback to Canvas)";
+	assert.ok((await screen.findByRole("combobox", { name: savedName })) === trigger, "keeps the picker mounted");
+	assert.ok(document.activeElement === trigger, "focus returns to the picker");
+	assert.equal(bidi.getAttribute("aria-checked"), "false");
+	assert.deepEqual(
+		writes().map(({ params, args }) => ({ params, args })),
+		[
+			{
+				params: { key: WebtermRendererPreference.name },
+				args: { version: WebtermRendererPreference.version, value: "webgpu" },
+			},
+		],
+	);
+	page.render(<WebtermSettings key="reopened" />);
+	await waitFor(() =>
+		assert.ok(screen.getByRole("combobox", { name: savedName }) !== trigger, "settings are remounted"),
+	);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps the previous renderer and reports a failed save when preferences are unavailable", async () => {
+	page = await openWebtermPreferences();
+	page.behavior.failHolds(MyPreferences, "Preferences unavailable");
+	page.render(<WebtermSettings />);
+	const { screen, user } = page;
+	const trigger = await screen.findByRole("combobox", { name: "Terminal renderer Canvas 2D" });
+	await user.click(trigger);
+	await user.click(await screen.findByRole("option", { name: "WebGPU (fallback to Canvas)" }));
+	const alert = await screen.findByRole("alert");
+	assert.equal(alert.textContent, "Couldn't save your preference. Try again.");
+	assert.ok(
+		screen.getByRole("combobox", { name: "Terminal renderer Canvas 2D" }) === trigger,
+		"keeps the previous choice",
+	);
+	await waitFor(() => assert.ok(document.activeElement === trigger, "focus returns to the picker"));
+	assert.deepEqual(
+		page.log.calls.filter(({ contract }) => contract === MyPreferences.name),
+		[],
+	);
+	assert.deepEqual(page.errors, []);
 });

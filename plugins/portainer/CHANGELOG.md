@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-25
+
+- Use Pi Roam’s search field for containers. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.
+
 ## [0.1.1] - 2026-12-25
 
 - Share the endpoint and environment picker with Proxmox. Long environment names no longer push toolbar actions outside narrow panes.

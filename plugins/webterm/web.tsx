@@ -4,12 +4,13 @@
 // - Exposes `Your preferences -> Webterm` (font size, Canvas 2D vs WebGPU renderer, row-local RTL/BiDi).
 
 import "./webterm.css";
-import { Dropdown, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	command,
 	ErrorLine,
+	PickRow,
 	pageHold,
 	RowList,
 	RowNote,
@@ -208,39 +209,13 @@ function WebtermPreferenceSection() {
 						</SegmentedControl.Root>
 					}
 				/>
-				<ValueRow
+				<PickRow<WebtermRenderer>
 					label={t("prefRendererLabel")}
-					value={
-						<Dropdown.Root<WebtermRenderer>
-							disabled={action.pending}
-							items={rendererItems}
-							onValueChange={(next) => {
-								if (next === "canvas" || next === "webgpu") {
-									void action.run((ctx) => setRenderer(next, ctx));
-								}
-							}}
-							value={renderer}
-						>
-							<Dropdown.Trigger aria-label={t("prefRendererLabel")} density="compact">
-								<Dropdown.Value />
-								<Dropdown.Icon />
-							</Dropdown.Trigger>
-							<Dropdown.Portal>
-								<Dropdown.Positioner sideOffset={4}>
-									<Dropdown.Popup>
-										<Dropdown.List>
-											{rendererItems.map((item) => (
-												<Dropdown.Item key={item.value} value={item.value}>
-													<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-													<Dropdown.ItemIndicator />
-												</Dropdown.Item>
-											))}
-										</Dropdown.List>
-									</Dropdown.Popup>
-								</Dropdown.Positioner>
-							</Dropdown.Portal>
-						</Dropdown.Root>
-					}
+					onPick={(next) => void action.run((ctx) => setRenderer(next, ctx))}
+					options={rendererItems}
+					pending={action.pending}
+					presentation="dropdown"
+					value={renderer}
 				/>
 				<CheckRow
 					checked={bidi}
