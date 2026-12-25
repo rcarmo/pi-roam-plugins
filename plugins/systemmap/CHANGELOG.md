@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5]
+
+- Scheduled scripts can update a card’s caption and status, with or without a chart reading. **Test** previews all changes without saving them.
+
 ## [0.1.4]
 
 - Schedule JavaScript chart updates on a session map. Agents can configure an HTTPS source, reference a saved token and choose a read-only workspace file. Pi owners review, test and enable each script.

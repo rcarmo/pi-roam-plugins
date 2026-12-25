@@ -171,12 +171,17 @@ it(
 			await browser.click('button[aria-label="Chart scripts"]');
 			await browser.wait(`document.querySelector('[data-feed-name]')`);
 			await browser.type("[data-feed-name]", "queue");
-			await browser.type("[data-feed-code]", 'return [{node:"worker",append:[3]}]');
+			await browser.type(
+				"[data-feed-code]",
+				'return [{node:"worker",append:[3],subtitle:"3 previews waiting",status:"active"}]',
+			);
 			await browser.wait(`document.querySelector('[data-feed-save]:enabled')`);
 			await browser.click("[data-feed-save]");
 			await browser.wait(`document.querySelector('[data-feed-test]')`);
 			await browser.click("[data-feed-test]");
-			await browser.wait(`document.querySelector('[data-feed-preview]')?.innerText.includes('worker')`);
+			await browser.wait(
+				`(() => {const e=document.querySelector('[data-feed-preview]');if(!e)return false;const [update]=JSON.parse(e.textContent);return update.subtitle==='3 previews waiting'&&update.status==='active'})()`,
+			);
 			if (shots) await browser.screenshot(join(shots, "systemmap-feed.png"));
 			for (const [width, height] of [
 				[390, 775],

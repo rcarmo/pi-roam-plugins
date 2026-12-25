@@ -46,7 +46,7 @@ For bars or sparklines, use `values` instead of `append` to replace the series. 
 
 ### Schedule chart scripts
 
-Ask the session’s agent to configure a source, write the JavaScript and set the interval. For example: “Read `metrics/queue.json` every minute and append its `depth` to the Resize worker chart. Keep the last hour.” The agent can prepare up to eight scripts per map. They start disabled.
+Ask the session’s agent to configure a source, write the JavaScript and set the interval. For example: “Read `metrics/queue.json` every minute. Show the queue depth on the Resize worker and flag it when more than 30 previews are waiting.” The agent can prepare up to eight scripts per map. They start disabled.
 
 Open **Chart scripts** beside **Map spec** in the map’s own session. Only a Pi owner with edit access can enter a bearer token, test a script, enable it or remove it. Review the URL and file path before approving a read.
 
@@ -55,11 +55,18 @@ For example, to track queue depth on **Photo service**, set **Workspace file** t
 ```js
 const { depth } = api ?? JSON.parse(file);
 if (!Number.isFinite(depth)) throw Error("Missing depth");
-return [{ node: "worker", append: [depth], keep: 60 }];
+return [{
+  node: "worker",
+  append: [depth], keep: 60,
+  subtitle: `${depth} previews waiting`,
+  status: depth > 30 ? "warning" : "normal"
+}];
 ```
 
+Use one entry per existing card. Set `subtitle` to change the caption below its title (up to 160 characters), or `null` to clear it. A selected path can still show its own caption. Set `status` to `normal`, `active`, `warning` or `offline`. Cards without charts can receive subtitle or status updates. Omitted fields stay as they are.
+
 1. If the agent prepared the script, select it. If you made changes, choose **Save disabled**. Saving stops an existing schedule.
-2. Review the code and sources. **Test** reads the sources and previews the samples without writing them. Everyone with map access can see any data the script publishes to charts.
+2. Review the code and sources. **Test** reads the sources and previews the updates without writing them. Everyone with map access can see what the script publishes.
 3. Choose **Enable** and confirm. The first run is one interval later (10 seconds to 24 hours). Scripts run even when the map is closed, without a model turn or shell. **Reload** refreshes the last result. **Disable** stops future runs.
 
 Each run gets `now` (epoch milliseconds), `charts` (current charts by card ID), `api` (parsed JSON) and `file` (UTF-8 text). Unconfigured sources are `null`. The plugin reads each source once, up to 64 KiB each.
@@ -67,7 +74,7 @@ Each run gets `now` (epoch milliseconds), `charts` (current charts by card ID), 
 - **HTTPS:** Pi makes a GET request with a five-second timeout and no redirects. Use a read-only bearer token in the password field, never in the URL, script or chat. Pi stores it in the vault and attaches it only to that endpoint. Changing the endpoint clears the saved token.
 - **File:** Use a relative path in the session’s single local Linux workspace folder. This requires **Use** on **This device**. Hidden entries, links, traversal and other folders are refused. If the folder changes, review the path and save again.
 
-JavaScript runs in a fresh sandbox with an 8 MiB heap and a one-second deadline. It cannot issue requests, browse files or call tools. Return a `sample` batch of at most 64 KiB. Invalid output leaves the map untouched. A concurrent edit wins over a stale reading. Three consecutive failures stop the schedule. Missed intervals are not replayed.
+JavaScript runs in a fresh sandbox with an 8 MiB heap and a one-second deadline. It cannot issue requests, browse files or call tools. Return up to 64 distinct card updates in a batch of at most 64 KiB. Scripts cannot change card titles, layout settings or connections. Invalid output leaves the map untouched. A concurrent edit wins over a stale reading. Three consecutive failures stop the schedule. Missed intervals are not replayed.
 
 ### Replay the demo readings
 
