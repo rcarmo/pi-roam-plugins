@@ -82,38 +82,58 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block-end: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-border-width-focus-halo);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .fieldGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.fieldLabel {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.input,
-.textarea {
+.budgetInput {
 	box-sizing: border-box;
 	inline-size: 100%;
-	padding: 6px 8px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	min-inline-size: 0;
+	padding-block: calc(
+		var(--semantic-dimension-space-control-padding-block-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	padding-inline: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
 	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
+	background-color: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-primary);
 }
 
-.textarea {
-	min-block-size: 64px;
-	resize: vertical;
+.budgetInput::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (hover: hover) {
+	.budgetInput:enabled:hover {
+		background-color: var(--semantic-color-background-fill-secondary-hover);
+	}
+}
+
+.budgetInput:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.budgetInput:user-invalid {
+	border-color: var(--semantic-color-focus-ring-negative);
+	outline-color: var(--semantic-color-focus-halo-negative);
+}
+
+.budgetInput:disabled {
+	cursor: not-allowed;
+	opacity: var(--semantic-number-opacity-disabled);
 }
 
 .formActions {

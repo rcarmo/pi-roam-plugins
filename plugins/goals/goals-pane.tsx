@@ -1,7 +1,7 @@
 // Splittable session Goals side-pane (`~side/rcarmo.goals.pane`) and
 // `GoalsSettingsPanel` (`Your preferences -> Goals`) for `rcarmo.goals`.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, Field, Input, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
 	formatGoalModelLabel,
 	type GoalsConfigureInput,
@@ -124,6 +124,7 @@ export function GoalsPaneView({
 	);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
+	const editButton = useRef<HTMLButtonElement>(null);
 
 	const openEditor = () => {
 		setObjective(liveGoal.objective);
@@ -133,6 +134,11 @@ export function GoalsPaneView({
 		setMaxTokens(liveGoal.budgets.maxTokens !== null ? String(liveGoal.budgets.maxTokens) : "");
 		setMaxMinutes(liveGoal.budgets.maxDurationMinutes !== null ? String(liveGoal.budgets.maxDurationMinutes) : "");
 		setEditing(true);
+	};
+
+	const closeEditor = () => {
+		setEditing(false);
+		editButton.current?.focus();
 	};
 
 	const runWrite = async (fn: (w: Access<typeof SessionGoal, "send">) => Promise<unknown>) => {
@@ -150,7 +156,7 @@ export function GoalsPaneView({
 
 	const handleSubmitGoal = async (e: FormEvent) => {
 		e.preventDefault();
-		if (!objective.trim()) return;
+		if (busy || !objective.trim()) return;
 		await runWrite(async (w) => {
 			await w.setGoal(
 				{
@@ -237,7 +243,8 @@ export function GoalsPaneView({
 								density="compact"
 								disabled={busy}
 								hierarchy="secondary"
-								onClick={() => (editing ? setEditing(false) : openEditor())}
+								onClick={editing ? closeEditor : openEditor}
+								ref={editButton}
 							>
 								{editing ? t("cancelButton") : liveGoal.objective ? t("editGoalButton") : t("setGoalButton")}
 							</Button>
@@ -255,81 +262,84 @@ export function GoalsPaneView({
 					</div>
 				) : null}
 
-				{editing ? (
+				{canWrite && editing ? (
 					<form className={styles.formPanel} data-goals-form="" onSubmit={(e) => void handleSubmitGoal(e)}>
-						<label className={styles.fieldLabel}>
-							<span>Objective</span>
-							<textarea
-								className={styles.textarea}
+						<Field.Root disabled={busy}>
+							<Field.Label>{t("objectiveLabel")}</Field.Label>
+							<TextArea
 								data-goals-input="objective"
-								onChange={(e) => setObjective(e.target.value)}
-								placeholder="Deliver verified feature with passing tests…"
+								onValueChange={setObjective}
+								placeholder={t("objectivePlaceholder")}
 								required
+								rows={3}
 								value={objective}
 							/>
-						</label>
-						<label className={styles.fieldLabel}>
-							<span>Acceptance rubric (optional)</span>
-							<input
-								className={styles.input}
+						</Field.Root>
+						<Field.Root disabled={busy}>
+							<Field.Label>{t("rubricLabel")}</Field.Label>
+							<Input
 								data-goals-input="rubric"
-								onChange={(e) => setRubric(e.target.value)}
-								placeholder="All checks green and CHANGELOG updated"
+								onValueChange={setRubric}
+								placeholder={t("rubricPlaceholder")}
 								value={rubric}
 							/>
-						</label>
+						</Field.Root>
 						<RowList data={{ "data-goals-model-rows": "" }}>
 							<ModelPicker
 								models={sessionModels}
-								onChange={(choice) => setModelOverride(choice)}
-								onNone={() => setModelOverride(null)}
+								onChange={busy ? undefined : setModelOverride}
+								onNone={busy ? undefined : () => setModelOverride(null)}
 								value={modelOverride}
 								variant="rows"
 							/>
 						</RowList>
 						<div className={styles.fieldGrid}>
-							<label className={styles.fieldLabel}>
-								<span>Max turns</span>
-								<input
-									className={styles.input}
+							{/* Elanor Input only supports text-like types. Field.Control keeps native numeric validation. */}
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("maxTurnsLabel")}</Field.Label>
+								<Field.Control
+									className={styles.budgetInput}
 									data-goals-input="maxTurns"
+									max={500}
 									min={1}
-									onChange={(e) => setMaxTurns(e.target.value)}
+									onValueChange={setMaxTurns}
 									type="number"
 									value={maxTurns}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>Max tokens</span>
-								<input
-									className={styles.input}
+							</Field.Root>
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("maxTokensLabel")}</Field.Label>
+								<Field.Control
+									className={styles.budgetInput}
 									data-goals-input="maxTokens"
 									min={100}
-									onChange={(e) => setMaxTokens(e.target.value)}
-									placeholder="Unlimited"
+									onValueChange={setMaxTokens}
+									placeholder={t("unlimitedPlaceholder")}
 									type="number"
 									value={maxTokens}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>Max minutes</span>
-								<input
-									className={styles.input}
+							</Field.Root>
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("maxMinutesLabel")}</Field.Label>
+								<Field.Control
+									className={styles.budgetInput}
 									data-goals-input="maxMinutes"
+									max={1440}
 									min={1}
-									onChange={(e) => setMaxMinutes(e.target.value)}
-									placeholder="Unlimited"
+									onValueChange={setMaxMinutes}
+									placeholder={t("unlimitedPlaceholder")}
 									type="number"
 									value={maxMinutes}
 								/>
-							</label>
+							</Field.Root>
 						</div>
 						<div className={styles.formActions}>
 							<Button
 								className={styles.quiet}
 								density="compact"
+								disabled={busy}
 								hierarchy="tertiary"
-								onClick={() => setEditing(false)}
+								onClick={closeEditor}
 								type="button"
 							>
 								{t("cancelButton")}
