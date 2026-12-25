@@ -11,16 +11,21 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
+	BROWSER_SKIP,
+	DESKTOP,
+	openPage,
 	owner,
 	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
+	targetPath,
 	testHarness,
 	testModelProvider,
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	executeProxmoxRequestCall,
 	type ProxmoxLowLevelRequest,
@@ -33,6 +38,7 @@ import {
 	buildProxmoxRecommendations,
 	type ClusterId,
 	ClusterKind,
+	ClusterView,
 	extractProxmoxOrigin,
 	getProxmoxWorkflowHelp,
 	maskProxmoxTokenHint,
@@ -178,6 +184,18 @@ function handleMockPveRequest(
 				data: [
 					{ name: "lo", inet: "127.0.0.1/8" },
 					{ name: "eth0", inet: "192.168.10.53/24", inet6: "fd00::53/64" },
+				],
+			}),
+		};
+	}
+	if (method === "GET" && apiPath === "/nodes/pve1/rrddata") {
+		return {
+			status: 200,
+			bodyText: JSON.stringify({
+				data: [
+					{ time: 1_700_000_000, cpu: 0.18 },
+					{ time: 1_700_000_060, cpu: 0 },
+					{ time: 1_700_000_180, cpu: 0.42 },
 				],
 			}),
 		};
@@ -978,3 +996,109 @@ it("verifies allowInsecureTls policy against a real self-signed HTTPS Proxmox en
 		await rm(tlsDir, { recursive: true, force: true });
 	}
 });
+
+it(
+	"inspects chart buckets on a staged cluster page using mouse, keyboard and touch",
+	{ skip: BROWSER_SKIP },
+	async (test) => {
+		const root = await mkdtemp(join(tmpdir(), "proxmox-charts-"));
+		test.after(() => rm(root, { recursive: true, force: true }));
+		await stagePlugin(root, "proxmox");
+		const secret = "fake-chart-fixture-token";
+		const mock = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${secret}`);
+		test.after(mock.close);
+		const page = await openPage({ plugins: [root, TEST_PLACES], as: owner, viewport: DESKTOP }, context);
+		try {
+			const { server, browser, as } = page;
+			const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+			const thing = await server.host.root(
+				async (ctx) => {
+					const draft = await ctx.get(ProxmoxDraft, {});
+					const workspace = await ctx.get(Workspace, { workspace: pi });
+					try {
+						const { tokenHandle, tokenId } = await draft.stageToken({ tokenId: "root@pam!piroam", secret }, ctx);
+						const made = await workspace.makeThing!(
+							{
+								kind: ClusterKind.name,
+								name: "Proxmox chart fixture",
+								input: { baseUrl: mock.baseUrl, tokenHandle, tokenId },
+							},
+							ctx,
+						);
+						return made.thing;
+					} finally {
+						draft.release();
+						workspace.release();
+					}
+				},
+				context,
+				{ principal: as },
+			);
+			await page.open(
+				targetPath([pi], { kind: "thing", workspace: pi, thing }, { kind: "view", view: ClusterView }),
+			);
+			const slider = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] input[type="range"]';
+			const svg = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] svg path';
+			const tip = '[role="tooltip"]:not([data-ending-style])';
+			const query = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
+			const show = (part: string) => browser.wait(`${query(tip)}?.textContent?.includes(${JSON.stringify(part)})`);
+			const key = async (value: string, code: number) => {
+				for (const type of ["keyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: value,
+						code: value,
+						windowsVirtualKeyCode: code,
+					});
+			};
+			await browser.wait(`${query(slider)}?.value === '3'`);
+			// Use the browser's computed colours; CSS tokens must stay legible on the card in both schemes.
+			const colour = `(() => {
+			const path=${query(svg)};
+			const stroke=getComputedStyle(path).stroke;
+			const surface=getComputedStyle(path.closest('li')).backgroundColor;
+			const canvas=document.createElement('canvas').getContext('2d',{colorSpace:'srgb'});
+			const luminance=(colour)=>{
+				canvas.clearRect(0,0,1,1); canvas.fillStyle=colour; canvas.fillRect(0,0,1,1);
+				const [r,g,b]=Array.from(canvas.getImageData(0,0,1,1).data).slice(0,3).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
+				return 0.2126*r+0.7152*g+0.0722*b;
+			};
+			const a=luminance(stroke), b=luminance(surface);
+			return { stroke, contrast: (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) };
+		})()`;
+			const light = await browser.evaluate<{ stroke: string; contrast: number }>(colour);
+			assert.ok(light.contrast >= 3, `light chart contrast: ${light.contrast}`);
+			await browser.colorScheme("dark");
+			await browser.wait(`(${colour}).stroke !== ${JSON.stringify(light.stroke)}`);
+			const dark = await browser.evaluate<typeof light>(colour);
+			assert.ok(dark.contrast >= 3, `dark chart contrast: ${dark.contrast}`);
+			const box = await browser.box(slider);
+			await browser.call("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: box.x + box.width / 3,
+				y: box.y + box.height / 2,
+			});
+			await show("CPU · 0%");
+			await key("Tab", 9);
+			await browser.evaluate(`${query(slider)}.focus()`);
+			await key("ArrowRight", 39);
+			await show("CPU · No sample");
+			assert.match(await browser.evaluate<string>(`${query(slider)}.getAttribute('aria-valuetext')`), /No sample$/);
+			assert.equal(await browser.evaluate(`${query(slider)}.matches(':focus-visible')`), true);
+			await browser.escape();
+			await browser.wait(`!${query(tip)}`);
+			await browser.size({ width: 390, height: 850, phone: true });
+			await browser.evaluate(`${query(slider)}.scrollIntoView({block:'center'})`);
+			const mobile = await browser.box(slider);
+			await browser.call("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: mobile.x + mobile.width - 3, y: mobile.y + mobile.height / 2 }],
+			});
+			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await show("CPU · 42%");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	},
+);

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.3] - 2026-12-25
+
+- Use the same sparkline renderer as Proxmox. The sidebar meters keep their 30-sample window and gaps for missed readings.
+
 ## [0.7.2] - 2026-12-25
 
 - Cap Open Graph artwork at 240 × 126 pixels to match the proportions of a standard 1200 × 630 Open Graph image, keeping the whole image visible. It shrinks further in narrow panes.
