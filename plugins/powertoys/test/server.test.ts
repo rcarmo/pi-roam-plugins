@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
+
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
-import { readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -39,7 +39,10 @@ import {
 	formatToolArgsPreview,
 	HideInvitePreference,
 	horizontalSawtoothBandPath,
+	LinkPreviewsPreference,
+	LocalImagesPreference,
 	ModelAllowlistPreference,
+	PowertoysLinkPreviews,
 	PowertoysModelCatalog,
 	readStoredComposerHeight,
 	stepTimingZoom,
@@ -50,8 +53,7 @@ import {
 	writeStoredComposerHeight,
 } from "../contract.ts";
 import { SessionTiming, type TimingPage } from "../own.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+import { stagePowertoys } from "./stage.ts";
 
 const preferencesStub = defineFacet((host) => {
 	host.serve(Preferences, {
@@ -629,10 +631,11 @@ it("unions overlapping wait bands, auto-fits SVG horizontally at zoom=1, and rou
 	);
 });
 
-it("builds server & worker facets, registers preferences, and captures live worker turns via SessionTiming", async () => {
+it("builds server & worker facets, registers preferences, and captures live worker turns via SessionTiming", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-isolated-"));
-	await cp(ROOT, join(isolated, "powertoys"), { recursive: true });
-	const pluginDir = join(isolated, "powertoys");
+
+	test.after(() => rm(isolated, { recursive: true, force: true }));
+	const pluginDir = await stagePowertoys(isolated);
 
 	const tested = await testPlugin(
 		pluginDir,
@@ -641,6 +644,8 @@ it("builds server & worker facets, registers preferences, and captures live work
 	);
 	try {
 		const declared = (await tested.host.registry(Preferences, context)).value;
+		assert.equal(declared.get(LinkPreviewsPreference.name)?.value.default, false);
+		assert.equal(declared.get(LocalImagesPreference.name)?.value.default, false);
 		assert.equal(declared.get(TimingPanePreference.name)?.value.default, true);
 		assert.equal(declared.get(ComposerResizePreference.name)?.value.default, true);
 		assert.equal(declared.get(HideInvitePreference.name)?.value.default, true);
@@ -705,15 +710,14 @@ it("builds server & worker facets, registers preferences, and captures live work
 		}
 	} finally {
 		await server.close(context);
-		await rm(isolated, { recursive: true, force: true });
 	}
 });
 
 it("discovers live model provider things across workspaces without exposing inaccessible providers", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-model-catalog-"));
-	const pluginDir = join(isolated, "powertoys");
+	const pluginDir = await stagePowertoys(isolated);
 	test.after(() => rm(isolated, { recursive: true, force: true }));
-	await cp(ROOT, pluginDir, { recursive: true });
+
 	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const by = await owner(server, context);
@@ -758,6 +762,19 @@ it("discovers live model provider things across workspaces without exposing inac
 				return (await catalog.list({}, call)).rows;
 			}, context);
 		assert.deepEqual(await list(admin), []);
+		await assert.rejects(
+			limited.root(async (call) => {
+				const previews = await call.get(PowertoysLinkPreviews, {});
+				await previews.read({ url: "https://localhost/" }, call);
+			}, context),
+		);
+		await admin.root(async (call) => {
+			const previews = await call.get(PowertoysLinkPreviews, {});
+			const settings = await call.get(MyPreferences, { key: LinkPreviewsPreference.name });
+			assert.equal(await previews.read({ url: "https://localhost/" }, call), null);
+			await settings.set({ version: 1, value: true }, call);
+			assert.equal(await previews.read({ url: "https://localhost/" }, call), null);
+		}, context);
 		const rootProvider = await testModelProvider(server, { workspace: pi, by, name: "Root account" }, context);
 		const visibleProvider = await testModelProvider(
 			server,

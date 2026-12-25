@@ -24,6 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { ModelProvider, type ProviderId, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { admitOwner, callerOfPrincipal, ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -37,10 +38,13 @@ import {
 	ComposerResizePreference,
 	FocusTitlePreference,
 	HideInvitePreference,
+	LinkPreviewsPreference,
+	LocalImagesPreference,
 	MAX_TERMINAL_UPLOAD_BYTES,
 	MAX_TERMINAL_UPLOAD_FILES,
 	ModelAllowlistPreference,
 	PaneControlsPreference,
+	PowertoysLinkPreviews,
 	PowertoysModelCatalog,
 	PowertoysSystemMetrics,
 	PowertoysTerminalUpload,
@@ -50,6 +54,7 @@ import {
 	TerminalDropPastePreference,
 	TimingPanePreference,
 } from "./contract.ts";
+import { previewService } from "./preview-service.ts";
 import { SystemMetricsSampler } from "./system-metrics.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
@@ -119,6 +124,8 @@ export default defineFacet((host, self) => {
 		SystemMetersPreference,
 		ComposerResizePreference,
 		HideInvitePreference,
+		LinkPreviewsPreference,
+		LocalImagesPreference,
 		FocusTitlePreference,
 		PaneControlsPreference,
 		TerminalDropPastePreference,
@@ -175,6 +182,21 @@ export default defineFacet((host, self) => {
 			admit: (_params, principal) =>
 				principal?.kind === "person" ? constant(allow({})) : constant(deny("rcarmo.powertoys: sign-in required")),
 		},
+	);
+
+	// The caller must be an owner and have opted in. Do not expose a general HTTP tool to workers.
+	const preview = previewService();
+	host.serve(
+		PowertoysLinkPreviews,
+		() => ({
+			read: async ({ url }, ctx) => {
+				if (ctx.principal?.kind !== "person") return null;
+				const settings = await ctx.get(MyPreferences, { key: LinkPreviewsPreference.name });
+				if (!readPreferenceValue(LinkPreviewsPreference, await valueOnce(settings.current, ctx))) return null;
+				return preview(ctx.principal.person, url);
+			},
+		}),
+		{ admit: admitOwner },
 	);
 
 	let sampler: SystemMetricsSampler | undefined;
