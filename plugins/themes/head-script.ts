@@ -1,7 +1,14 @@
 // Synchronous `<head>` script (`PageHeadScripts`) that applies the remembered palette,
 // explicit light/dark scheme, table stripes, theme colour, and cached custom properties before first paint.
 
-import { REMEMBERED_KEY, THEMES_META_ATTR } from "./remembered.ts";
+import { THEME_IDS } from "./catalogue.ts";
+import {
+	MAX_REMEMBERED_CHARS,
+	REMEMBERED_KEY,
+	REMEMBERED_KEYS,
+	REMEMBERED_VALUE,
+	THEMES_META_ATTR,
+} from "./remembered.ts";
 
 export const THEME_HEAD_SCRIPT = `(() => {
 	let raw;
@@ -10,7 +17,7 @@ export const THEME_HEAD_SCRIPT = `(() => {
 	} catch {
 		return;
 	}
-	if (!raw) return;
+	if (!raw || raw.length > ${MAX_REMEMBERED_CHARS}) return;
 	let state;
 	try {
 		state = JSON.parse(raw);
@@ -20,7 +27,7 @@ export const THEME_HEAD_SCRIPT = `(() => {
 	if (!state || typeof state !== "object") return;
 	const root = document.documentElement;
 	root.toggleAttribute("data-rcarmo-striped-tables", state.stripedTables === true);
-	if (typeof state.palette === "string" && state.palette !== "default" && /^[a-z0-9-]+$/.test(state.palette)) {
+	if (typeof state.palette === "string" && state.palette !== "default" && ${JSON.stringify(THEME_IDS)}.includes(state.palette)) {
 		root.dataset.piTheme = state.palette;
 	}
 	if (state.explicitScheme === "light" || state.explicitScheme === "dark") {
@@ -38,8 +45,10 @@ export const THEME_HEAD_SCRIPT = `(() => {
 		}
 	}
 	if (state.vars && typeof state.vars === "object") {
-		for (const [key, val] of Object.entries(state.vars)) {
-			if (key.startsWith("--") && typeof val === "string" && val.length <= 120) {
+		const accepted = ${REMEMBERED_VALUE.toString()};
+		for (const key of ${JSON.stringify(REMEMBERED_KEYS)}) {
+			const val = state.vars[key];
+			if (typeof val === "string" && val.length <= 120 && accepted.test(val)) {
 				root.style.setProperty(key, val);
 			}
 		}
