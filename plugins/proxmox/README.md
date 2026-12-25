@@ -14,7 +14,17 @@ People with **Edit** manage the connection, credentials, and guardrails. People 
 
 ## Preferences and session pane
 
-Choose **+ → Proxmox** in a session to switch between inherited clusters, filter QEMU VMs and LXC containers, and inspect node CPU history and current storage usage. CPU history requires the token to have access to node RRD data. Open **Your preferences → Proxmox** (or run **Open Proxmox settings** from the command palette) to control whether the pane appears in the menu, set the initial window for node CPU history (**Hour**, **Day**, or **Week**), or jump to clusters configured in **This Pi**.
+Choose **+ → Proxmox** in a session. The pane and cluster page show when the server last fetched the inventory. After five minutes the timestamp reads **Stale**. Use **Refresh** to fetch a new snapshot and reload the visible charts. If the inventory request fails, the previous snapshot stays on screen with its original timestamp.
+
+Filter **Nodes**, **Guests** and **Storage** independently. Enter several terms to match them together, such as a guest tag and node name. **Escape** clears the active search. Collapse a section to skip it without losing its filter.
+
+- **Nodes** shows CPU, RAM and root filesystem usage for up to six nodes per page. Expand **I/O and network** for I/O wait and network rates.
+- Under **Guests**, choose **Details** on a VM or LXC container to see its CPU, RAM, disk activity and network traffic. Opening another guest closes the first.
+- **Storage** shows used and total space per pool, the node and the content types.
+
+**Hour**, **Day** and **Week** set the same window for all charts. The charts use Proxmox RRD averages. **Peak** is the highest bucket average. Hover or tap a chart to see its reading and UTC timestamp, or focus it and use the arrow keys to step between samples. Gaps indicate missing samples. The last sample time can differ from the inventory timestamp. The token must have permission to read the resource’s RRD data.
+
+Open **Your preferences → Proxmox** to set the initial window, show or hide the pane in the session menu, or open clusters configured in **This Pi**.
 
 ## Agent workflows in Code Mode
 

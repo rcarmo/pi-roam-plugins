@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-25
+
+- Filter nodes, guests and storage independently in the session pane and cluster page. Collapse sections or page through matching cards.
+- Compare CPU, RAM and root disk history across online nodes. Expand one VM or container for CPU, RAM, disk I/O and network charts.
+- Inspect individual chart samples by hovering, tapping or using the arrow keys. The charts and tooltips follow the Pi theme.
+- Show the inventory age and the latest chart sample separately. A failed refresh keeps the last successful inventory visible.
+
 ## [0.1.4] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
