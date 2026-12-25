@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.2] - 2026-12-25
+
+- Cap Open Graph artwork at 240 × 126 pixels to match the proportions of a standard 1200 × 630 Open Graph image, keeping the whole image visible. It shrinks further in narrow panes.
+
 ## [0.7.1] - 2026-12-25
 
 - Show Open Graph artwork in a larger, uncropped 16:9 frame. Direct images and local files keep their compact thumbnails.
