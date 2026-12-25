@@ -18,7 +18,7 @@ import { cursorColor } from "../../shared/presence-cursor/presence-cursor.tsx";
 import { cards } from "../../shared/system-map/interaction.ts";
 import type { SystemMapFocus, SystemMapSpec } from "../../shared/system-map/schema.ts";
 import { renderSystemMapSvg } from "../../shared/system-map/svg.ts";
-import { SystemMap } from "../../shared/system-map/system-map.tsx";
+import { type MapCursor, SystemMap } from "../../shared/system-map/system-map.tsx";
 import { MapKind, MapView, type Point, type Viewport } from "./contract.ts";
 import { SystemMapIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -94,17 +94,27 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 			h: Math.max(0.01, Math.round(next.h * 10) / 10),
 		};
 	}, []);
-	const nodes = useMemo(() => cards(spec), [spec]);
 	const paths = t("paths");
-	const display = useMemo(() => (spec.loopPrompt ? spec : { ...spec, loopPrompt: paths }), [spec, paths]);
 	const me = here.find((v) => v.tab === tab);
 	const myIdentity = me ? callerKeyOf(me.by) : undefined;
-	const { heard, pointAt: sendCursor } = useLiveCursors(read, myIdentity);
+	const { heard, staged, pointAt: sendCursor } = useLiveCursors(read, myIdentity);
+	const liveSpec = staged && staged.revision === revision ? staged.spec : spec;
+	const nodes = useMemo(() => cards(liveSpec), [liveSpec]);
+	const display = useMemo(
+		() => (liveSpec.loopPrompt ? liveSpec : { ...liveSpec, loopPrompt: paths }),
+		[liveSpec, paths],
+	);
 	const peers = here
-		.filter((v) => v.revision === revision && v.tab !== tab)
+		.filter((v) => (v.tab !== "guide" || v.revision === revision) && v.tab !== tab)
 		.map((v) => {
 			const identity = callerKeyOf(v.by);
-			return { ...v, identity, key: `${identity}/${v.tab}`, name: v.name || t("agent") };
+			return {
+				...v,
+				focus: v.revision === revision ? v.focus : null,
+				identity,
+				key: `${identity}/${v.tab}`,
+				name: v.name || t("agent"),
+			};
 		});
 	// Exclude our own other tabs and keep one active view per remote participant, matching Canvas.
 	const viewersByIdentity = new Map<string, (typeof peers)[number]>();
@@ -116,12 +126,28 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 		}
 	}
 	const viewers = [...viewersByIdentity.values()];
-	const remoteCursors = viewers.flatMap((v) => {
+	const remoteCursors: MapCursor[] = [];
+	const cursorIdentities = new Set<string>();
+	for (const v of viewers) {
 		const live = heard.get(v.identity);
 		const pos = live !== undefined ? live.cursor : v.cursor;
-		return pos ? [{ key: v.key, identity: v.identity, name: v.name, ...pos }] : [];
-	});
-	const followed = viewers.find((v) => v.key === following);
+		if (pos) {
+			cursorIdentities.add(v.identity);
+			remoteCursors.push({ key: v.identity, identity: v.identity, name: v.name, ...pos });
+		}
+	}
+	// Render live streamed agent cursors on the first frame even before the 80ms `here` look flush arrives.
+	let streamedAgentIdentity: string | undefined;
+	for (const [identity, live] of heard) {
+		if (live.who.kind === "agent" && identity !== myIdentity) {
+			streamedAgentIdentity ??= identity;
+			if (!cursorIdentities.has(identity) && live.cursor) {
+				cursorIdentities.add(identity);
+				remoteCursors.push({ key: identity, identity, name: t("agent"), ...live.cursor });
+			}
+		}
+	}
+	const followed = viewers.find((v) => v.identity === following);
 	const gone = followed === undefined;
 	const guidance = peers.findLast((v) => v.tab === "guide");
 	const guideKey = guidance && JSON.stringify(guidance);
@@ -132,7 +158,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 	useEffect(() => {
 		if (dismissed !== guideKey) setDismissed(undefined);
 	}, [dismissed, guideKey]);
-	const local = chosen?.revision === revision ? chosen.focus : (spec.defaultFocus ?? null);
+	const local = chosen?.revision === revision ? chosen.focus : (liveSpec.defaultFocus ?? null);
 	// Cursor updates can replace every viewer object. Do not reroute the map for the same selection.
 	const { node, loop: path } = (followed ? followed.focus : (guide?.focus ?? local)) ?? {};
 	const focus = useMemo(() => (node ? { node } : path ? { loop: path } : null), [node, path]);
@@ -146,7 +172,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 		setChosen({ revision, focus: next });
 	}
 	const card = (id: string) => nodes.find((n) => n.id === id)?.title ?? id;
-	const loop = spec.loops?.find((l) => l.id === focus?.loop);
+	const loop = liveSpec.loops?.find((l) => l.id === focus?.loop);
 	const summary =
 		[
 			focus?.node ? card(focus.node) : loop?.label,
@@ -156,7 +182,9 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 			guide && callouts.length > 0 && t("annotated", guide.name, callouts.length),
 		]
 			.filter(Boolean)
-			.join(" · ") || t("summary", nodes.length, spec.edges.length);
+			.join(" · ") || t("summary", nodes.length, liveSpec.edges.length);
+	const resolvedAgentIdentity =
+		guide?.identity ?? streamedAgentIdentity ?? viewers.find((v) => v.by.kind === "agent")?.identity ?? "agent";
 	return (
 		<div className={styles.pane} data-systemmap="">
 			{read && (
@@ -191,7 +219,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 						sendCursor(next);
 					}}
 					cursors={remoteCursors}
-					agentIdentity={guide?.identity ?? "agent"}
+					agentIdentity={resolvedAgentIdentity}
 					pointAt={point}
 					highlights={highlights}
 					callouts={callouts}
@@ -204,17 +232,17 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 						agent: guide?.name ?? t("agent"),
 						map: t("kindTitle"),
 					}}
-					heading={<TitleRow level={2} name={spec.headline || spec.title || t("kindTitle")} />}
+					heading={<TitleRow level={2} name={liveSpec.headline || liveSpec.title || t("kindTitle")} />}
 					actions={
 						<div className={styles.actions}>
 							{viewers.length > 0 && (
 								<fieldset aria-label={t("here")} className={styles.peers}>
 									{viewers.map((v) => {
-										const active = v.key === following;
+										const active = v.identity === following;
 										const label = active ? t("stopFollowing", v.name) : t("follow", v.name);
 										return (
 											<Button
-												key={v.key}
+												key={v.identity}
 												data-systemmap-present={v.identity}
 												aria-label={label}
 												title={label}
@@ -222,7 +250,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 												density="compact"
 												hierarchy={active ? "secondary" : "tertiary"}
 												style={{ color: cursorColor(v.identity) }}
-												onClick={() => setFollowing(active ? undefined : v.key)}
+												onClick={() => setFollowing(active ? undefined : v.identity)}
 											>
 												{active ? t("following", v.name) : v.name}
 											</Button>

@@ -22,7 +22,7 @@ Mention a map in a message, or choose **Send to Agent** (`Cmd/Ctrl+Enter` to sub
 
 [![An agent points to the resize worker, adds a warning callout and highlights the upload API and object store](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)
 
-The agent can use `make`, `read` and `view` to create a map, inspect the spec and live views, or render SVG with card positions. With edit access it can `change` cards, connections, paths, headlines and alerts live, or `write` a complete spec. Both require the current revision. `point`, `highlight`, `annotate` and `clear` control the agent’s temporary pointer, highlights and card callouts.
+The agent can use `make`, `read` and `view` to create a map, inspect the spec and live views, or render SVG with card positions. With edit access it can `change` cards, connections, paths, headlines and alerts live, or `write` a complete spec. Both require the current revision. While someone has the map open, an **Agent** cursor glides naturally to each card or connection it touches and changes animate in live as it works, and you can select **Agent** in the header to follow its view. `point`, `highlight`, `annotate` and `clear` control the agent’s temporary pointer, highlights and card callouts.
 
 ## What the map shares
 

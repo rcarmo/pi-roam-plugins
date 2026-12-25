@@ -57,7 +57,11 @@ export const Guide = obj({
 	clear: opt(bool()),
 });
 export type Guide = Static<typeof Guide>;
-export const Motion = obj({ who: Caller, at: union([Point, nul()]) });
+export const Motion = obj({
+	who: Caller,
+	at: opt(union([Point, nul()])),
+	stage: opt(union([Snapshot, nul()])),
+});
 export type Motion = Static<typeof Motion>;
 export const MapView = systemmapPlugin.view("map");
 
@@ -71,6 +75,7 @@ export const MapKind = systemmapPlugin.thing("map", {
 	methods: {
 		readMap: method(obj({}), Snapshot),
 		write: method(Snapshot, Revision),
+		stage: method(union([Snapshot, nul()])),
 		look: method(Look),
 		leave: method(obj({ tab: Tab })),
 		point: method(union([Point, nul()])),
@@ -83,7 +88,11 @@ export const MapKind = systemmapPlugin.thing("map", {
 			gives: ["snapshot", "here", "motion", "readMap", "look", "leave", "point", "send"],
 			atLeast: viewer,
 		},
-		edit: { label: messages.message("tickEdit"), gives: ["read", "write", "guide"], atLeast: participant },
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "write", "stage", "guide"],
+			atLeast: participant,
+		},
 	},
 });
 export type MapId = IdOf<typeof MapKind>;

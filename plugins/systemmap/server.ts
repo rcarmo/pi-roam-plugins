@@ -98,8 +98,17 @@ export default defineFacet((host) => {
 				snapshot: () => snapshot,
 				readMap: (_args, ctx) => current(ctx),
 				write: (next, ctx) => store.save({ map: thing, next }, ctx),
+				stage: async (next, ctx) => {
+					if (next !== null) {
+						checkRevision((await current(ctx)).revision, next.revision);
+						validateSpec(next.spec);
+					}
+					return live.move({ who: caller, stage: next }, ctx);
+				},
 				here: () =>
-					self.derive([live.here, snapshot], ([rows, now]) => rows.filter((row) => row.revision === now.revision)),
+					self.derive([live.here, snapshot], ([rows, now]) =>
+						rows.filter((row) => row.tab !== "guide" || row.revision === now.revision),
+					),
 				motion: () => live.motion,
 				look: async (view, ctx) => {
 					validateSelection(await current(ctx), view);

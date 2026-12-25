@@ -37,8 +37,8 @@ export const MOTION_PER_SECOND = 60;
 function motionBudget(): (value: Motion) => boolean {
 	const spent = new Map<string, { second: number; sent: number }>();
 	return (value) => {
-		// Clearing the cursor always goes through so a departed pointer never lingers on peers.
-		if (value.at === null) return true;
+		// Clearing the cursor or updating an edit-checked stage preview always goes through.
+		if (value.stage !== undefined || value.at === null || value.at === undefined) return true;
 		const now = Math.floor(Date.now() / 1000);
 		for (const [key, one] of spent) if (one.second !== now) spent.delete(key);
 		const key = callerKeyOf(value.who);

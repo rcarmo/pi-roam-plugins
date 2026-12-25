@@ -74,13 +74,24 @@ it("shares edits, checks revisions at commit and keeps cursors out of persistent
 		await assert.rejects(left.guide({ revision: 1, point: "unknown" }, a!.ctx));
 		await assert.rejects(left.guide({ revision: 1, callouts: [{ node: "unknown", text: "Nope" }] }, a!.ctx));
 		const seen: { x: number; y: number }[] = [];
+		const stagedTitles: (string | null)[] = [];
 		const sub = await right.motion.on((ev) => {
 			if (ev.value.at) seen.push(ev.value.at);
+			if (ev.value.stage !== undefined) {
+				stagedTitles.push(ev.value.stage ? (ev.value.stage.spec.title ?? "") : null);
+			}
 		}, b!.ctx);
 		await left.point({ x: 142, y: 88 }, a!.ctx);
+		await left.stage({ revision: 1, spec: { ...PHOTO_MAP_SPEC, title: "Preview" } }, a!.ctx);
+		await left.stage(null, a!.ctx);
+		await assert.rejects(left.stage({ revision: 9, spec: PHOTO_MAP_SPEC }, a!.ctx));
+		await assert.rejects(
+			left.stage({ revision: 1, spec: { ...PHOTO_MAP_SPEC, edges: [{ from: "missing", to: "worker" }] } }, a!.ctx),
+		);
 		await new Promise((r) => setTimeout(r, 40));
 		sub.stop();
 		assert.deepEqual(seen, [{ x: 142, y: 88 }]);
+		assert.deepEqual(stagedTitles, ["Preview", null]);
 		await left.guide(
 			{
 				revision: 1,
@@ -129,7 +140,7 @@ it("viewers can follow and point, but cannot edit or send to an unrelated worksp
 	await host.role(host.pi, host.pi, { kind: "person", person: reader.person }, "viewer");
 	const granted = await host.granted(reader, host.pi, map);
 	assert.ok(granted.includes("look") && granted.includes("point") && granted.includes("motion"));
-	assert.ok(!granted.includes("write") && !granted.includes("guide"));
+	assert.ok(!granted.includes("write") && !granted.includes("stage") && !granted.includes("guide"));
 	await host.holding(reader, host.pi, map, async (ref, c) => {
 		const read = withTicks(ref, "read")!;
 		await read.look(look, c);

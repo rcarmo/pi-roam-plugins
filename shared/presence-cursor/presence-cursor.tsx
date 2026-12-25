@@ -10,6 +10,10 @@ export interface PresenceCursorProps {
 	readonly y: number;
 	/** Optional clipping region in the same coordinates. The label flips near the far edge. */
 	readonly bounds?: { readonly width: number; readonly height: number };
+	/** Use a natural eased glide when jumping between discrete targets instead of 30fps streamed points. */
+	readonly glide?: boolean;
+	/** Changing this key emits a brief touch ring around the cursor dot as an edit or gesture lands. */
+	readonly pulseKey?: string | number;
 	readonly className?: string;
 }
 
@@ -21,16 +25,18 @@ export function cursorColor(identity: string): string {
 }
 
 /** A display-only overlay. The caller owns transport, expiry and world-to-screen conversion. */
-export function PresenceCursor({ identity, name, x, y, bounds, className }: PresenceCursorProps) {
+export function PresenceCursor({ identity, name, x, y, bounds, glide, pulseKey, className }: PresenceCursorProps) {
 	if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
 	if (bounds && (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height)) return null;
 	return (
 		<span
 			aria-hidden="true"
 			data-presence-cursor={identity}
+			data-glide={glide || undefined}
 			className={[styles.cursor, className].filter(Boolean).join(" ")}
 			style={{ left: x, top: y, color: cursorColor(identity) }}
 		>
+			{pulseKey !== undefined && <span key={pulseKey} data-presence-pulse="" className={styles.pulse} />}
 			{name && (
 				<span
 					className={styles.label}
