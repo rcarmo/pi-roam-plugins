@@ -14,6 +14,14 @@
 	user-select: text;
 }
 
+/* The pane copies visible formula text, not KaTeX's visually hidden MathML duplicate.
+ * Selection inside the Markdown body still uses Elanor's TeX copy handler. */
+[data-selectable] .root [data-tex] [class~="katex-mathml"],
+[data-selectable] .root button {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
 .root :is(p, ul, ol, pre, blockquote, table) {
 	margin: 0;
 }

@@ -97,10 +97,10 @@ const matchedChunks = (query: string): DreamChunkCitation[] => [
 ];
 
 async function openViewer({
-	onStatus = NOOP,
+	readStatus = (status) => status,
 	search = async ({ query }) => matchedChunks(query),
 }: {
-	onStatus?: () => void;
+	readStatus?: (status: DreamStatus) => DreamStatus | Promise<DreamStatus>;
 	search?: (args: { query: string; limit?: number }) => Promise<DreamChunkCitation[]>;
 } = {}): Promise<PageStandIns> {
 	const currentStatus: DreamStatus = {
@@ -161,10 +161,7 @@ async function openViewer({
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									status: async () => {
-										onStatus();
-										return currentStatus;
-									},
+									status: async () => readStatus(currentStatus),
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
 									},
@@ -196,7 +193,12 @@ async function openViewer({
 
 it("renders DreamSidePane as a pure search & recall viewer with compact Markdown/Plaintext toggle", async () => {
 	let statusReads = 0;
-	page = await openViewer({ onStatus: () => statusReads++ });
+	page = await openViewer({
+		readStatus: (status) => {
+			statusReads++;
+			return status;
+		},
+	});
 	const renderViewer = (key = "initial") => {
 		page!.render(
 			<>
@@ -214,6 +216,8 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 
 	// Viewer has zero checkboxes, zero rebuild/consolidate buttons, and only the search input.
 	const paneRoot = document.querySelector<HTMLElement>('[data-dream-pane="ready"]')!;
+	assert.equal(paneRoot.querySelectorAll("[data-selectable]").length, 1);
+	assert.ok(paneRoot.querySelector("[data-dream-runs][data-selectable]"));
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
 	assert.ok(paneRoot.querySelector("[data-dream-rebuild]") === null);
 	assert.ok(paneRoot.querySelector("[data-dream-run]") === null);
@@ -223,11 +227,12 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	await page.user.type(within(paneRoot).getByRole("searchbox", { name: "Search notes" }), "failover");
 	await page.user.click(within(paneRoot).getByRole("button", { name: "Search" }));
 	await waitFor(() => {
-		const results = document.querySelector("[data-dream-results]");
+		const results = paneRoot.querySelector("[data-dream-results][data-selectable]");
 		assert.ok(results !== null);
 		assert.match(results.textContent ?? "", /daily\/2026-12-24\.md:L1–L4/);
 	});
 
+	assert.equal(paneRoot.querySelectorAll("[data-selectable]").length, 1);
 	const body = paneRoot.querySelector<HTMLElement>('[data-dream-body="markdown"]')!;
 	const markdown = within(body);
 	for (const [name, level] of [
@@ -260,7 +265,10 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	const savedFormat = () => document.querySelector("[data-saved-format]")?.getAttribute("data-saved-format");
 	const assertPlain = () => {
 		selectors.getByRole("button", { name: "Plaintext", pressed: true });
-		assert.equal(paneRoot.querySelector('[data-dream-body="plain"]')?.textContent, resultText("failover"));
+		assert.equal(
+			paneRoot.querySelector('[data-dream-results][data-selectable] [data-dream-body="plain"]')?.textContent,
+			resultText("failover"),
+		);
 		assert.ok(paneRoot.querySelector('[data-dream-body="markdown"]') === null);
 	};
 	await waitFor(() => assert.equal(savedFormat(), "markdown"));
@@ -328,6 +336,46 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	assert.deepEqual(page.errors, []);
 });
 
+it("distinguishes loading and refused status from a successfully loaded empty run history", async () => {
+	const response = Promise.withResolvers<void>();
+	let statusReads = 0;
+	let refuse = true;
+	page = await openViewer({
+		readStatus: async (status) => {
+			statusReads++;
+			if (refuse) {
+				await response.promise;
+				throw invalid("args", "Run history temporarily unavailable");
+			}
+			return { ...status, recentRuns: [] };
+		},
+	});
+	page.render(<StandaloneDreamPane />);
+	const root = await page.screen.findByRole("region", { name: "Dream" });
+	const viewer = within(root);
+	const refresh = viewer.getByRole<HTMLButtonElement>("button", { name: "Refresh status" });
+	const emptyRuns = "No Dream runs recorded yet.";
+	try {
+		await viewer.findByText("Loading Dream index…");
+		assert.ok(refresh.disabled);
+		assert.ok(viewer.queryByText(emptyRuns) === null);
+	} finally {
+		response.resolve();
+	}
+	assert.match((await viewer.findByRole("alert")).textContent ?? "", /Run history temporarily unavailable/);
+	assert.ok(viewer.queryByText(emptyRuns) === null);
+	assert.ok(viewer.queryByText("Loading Dream index…") === null);
+	assert.ok(root.querySelector("[data-selectable]") === null);
+	const readsBeforeRetry = statusReads;
+	refuse = false;
+	await page.user.click(refresh);
+	await viewer.findByText(emptyRuns);
+	assert.ok(viewer.queryByRole("alert") === null);
+	assert.ok(root.querySelector("[data-selectable]") === null);
+	assert.equal(statusReads, readsBeforeRetry + 1);
+	assert.deepEqual(page.errors, []);
+});
+
 it("submits notes searches explicitly, retries a failure, and clears results without a request", async () => {
 	let refuse = true;
 	const queries: { query: string; limit?: number }[] = [];
@@ -345,7 +393,8 @@ it("submits notes searches explicitly, retries a failure, and clears results wit
 		},
 	});
 	page.render(<StandaloneDreamPane />);
-	const viewer = within(await page.screen.findByRole("region", { name: "Dream" }));
+	const root = await page.screen.findByRole("region", { name: "Dream" });
+	const viewer = within(root);
 	await viewer.findByText("3 files · 14 chunks");
 	const query = viewer.getByRole<HTMLInputElement>("searchbox", { name: "Search notes" });
 	const submit = viewer.getByRole("button", { name: "Search" });
@@ -361,6 +410,7 @@ it("submits notes searches explicitly, retries a failure, and clears results wit
 	assert.equal(queries.length, 0);
 	await page.user.keyboard("{Enter}");
 	await viewer.findByText(noHits);
+	assert.ok(root.querySelector("[data-dream-runs][data-selectable]"));
 	assert.deepEqual(queries, [{ query: "missing", limit: 12 }]);
 	assert.ok(document.activeElement === query);
 
@@ -371,13 +421,17 @@ it("submits notes searches explicitly, retries a failure, and clears results wit
 	assert.ok(viewer.queryByText(noHits) === null);
 	assert.equal(queries.length, 1);
 
+	await page.user.type(query, "missing{Enter}");
+	await viewer.findByText(noHits);
+	await page.user.clear(query);
 	await page.user.type(query, "failover");
-	assert.equal(queries.length, 1);
+	assert.equal(queries.length, 2);
 	try {
 		await page.user.click(submit);
 		await waitFor(() => assert.equal(submit.getAttribute("aria-busy"), "true"));
+		assert.ok(viewer.queryByText(noHits) === null);
 		await page.user.click(submit);
-		assert.equal(queries.length, 2);
+		assert.equal(queries.length, 3);
 	} finally {
 		refusedResponse.resolve();
 	}
@@ -391,7 +445,7 @@ it("submits notes searches explicitly, retries a failure, and clears results wit
 	await viewer.findByText(citation);
 	viewer.getByText("rev deadbeef12345678");
 	assert.ok(viewer.queryByRole("alert") === null);
-	assert.deepEqual(queries.slice(1), [
+	assert.deepEqual(queries.slice(2), [
 		{ query: "failover", limit: 12 },
 		{ query: "failover", limit: 12 },
 	]);
@@ -404,7 +458,8 @@ it("submits notes searches explicitly, retries a failure, and clears results wit
 	await page.user.keyboard("unsent{Escape}");
 	assert.equal(query.value, "");
 	assert.ok(document.activeElement === query);
-	assert.equal(queries.length, 3);
+	assert.equal(queries.length, 4);
+	assert.ok(root.querySelector("[data-dream-runs][data-selectable]"));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -676,7 +731,8 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 	);
 
 	await waitFor(() => {
-		assert.ok(document.querySelector('[data-dream-pane="unavailable"]') !== null);
+		assert.ok(document.querySelector('[data-dream-pane="unavailable"] [data-things-not-available]'));
+		assert.ok(document.querySelector("[data-dream-pane] [data-selectable]") === null);
 		assert.ok(document.querySelector('[data-dream-settings-panel="unavailable"]') !== null);
 		assert.equal(document.querySelector("[data-dream-opens]")?.getAttribute("data-dream-opens"), "menu");
 	});

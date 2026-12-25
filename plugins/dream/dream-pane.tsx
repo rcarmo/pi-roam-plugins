@@ -275,9 +275,11 @@ export function DreamViewerPanel({
 
 				{results !== null ? (
 					results.length === 0 ? (
-						<p className={styles.empty}>{t("emptyResults")}</p>
+						searching || searchError !== undefined ? null : (
+							<p className={styles.empty}>{t("emptyResults")}</p>
+						)
 					) : (
-						<ul className={styles.list} data-dream-results="">
+						<ul className={styles.list} data-dream-results="" data-selectable="">
 							{results.map((hit) => (
 								<li className={styles.chunkRow} data-dream-chunk={hit.chunkId} key={hit.chunkId}>
 									<div className={styles.chunkCite}>
@@ -303,10 +305,14 @@ export function DreamViewerPanel({
 
 				<div>
 					<h3 className={styles.sectionHeading}>{t("runsHeading")}</h3>
-					{!status || status.recentRuns.length === 0 ? (
+					{status === null ? (
+						error === undefined ? (
+							<RowNote>{t("loading")}</RowNote>
+						) : null
+					) : status.recentRuns.length === 0 ? (
 						<p className={styles.empty}>{t("emptyRuns")}</p>
 					) : (
-						<ul className={styles.list} data-dream-runs="">
+						<ul className={styles.list} data-dream-runs="" data-selectable={results?.length ? undefined : ""}>
 							{status.recentRuns.map((run) => {
 								const cls =
 									run.status === "consolidated"

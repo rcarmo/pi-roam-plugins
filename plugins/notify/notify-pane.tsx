@@ -1,7 +1,7 @@
 // Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
-import { Button, Field, IconButton, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
+import { Button, EmptyState, Field, IconButton, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -216,15 +216,23 @@ export function NotifyViewerPanel({
 			<ErrorLine text={error} />
 
 			<div className={styles.scrollBody}>
-				{!status || status.recentDeliveries.length === 0 ? (
-					<div className={styles.emptyBox} data-notify-empty="">
-						<p className={styles.empty}>{t("emptyDeliveries")}</p>
-						{status && configuredCount === 0 ? (
-							<p className={styles.empty}>{t("emptyUnconfiguredHint")}</p>
-						) : null}
-					</div>
+				{status === null ? (
+					error === undefined ? (
+						<RowNote>{t("loading")}</RowNote>
+					) : null
+				) : status.recentDeliveries.length === 0 ? (
+					<EmptyState.Root data-notify-empty="">
+						<EmptyState.Body>
+							<EmptyState.Copy>
+								<EmptyState.Description>{t("emptyDeliveries")}</EmptyState.Description>
+								{configuredCount === 0 ? (
+									<EmptyState.Description>{t("emptyUnconfiguredHint")}</EmptyState.Description>
+								) : null}
+							</EmptyState.Copy>
+						</EmptyState.Body>
+					</EmptyState.Root>
 				) : (
-					<ul className={styles.list} data-notify-deliveries="">
+					<ul className={styles.list} data-notify-deliveries="" data-selectable="">
 						{status.recentDeliveries.map((d) => {
 							const cls =
 								d.status === "sent"
