@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.2] - 2026-12-25
+
+- Check terminal upload names, destinations and batch sizes before writing. Drop up to eight files, at most 16 MiB each and 32 MiB in total.
+- Paste Windows upload paths as literal PowerShell arguments.
+
 ## [0.7.1] - 2026-12-25
 
 - Show Open Graph artwork in a larger, uncropped 16:9 frame. Direct images and local files keep their compact thumbnails.

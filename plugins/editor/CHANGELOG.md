@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.6] - 2026-12-25
+
+- Check the 2 MiB limit before reading an open file or checking for save conflicts. Refuse saves that exceed the limit when encoded as UTF-8.
+
 ## [0.5.5] - 2026-12-25
 
 - Select All in the Markdown preview copies the rendered content in that pane. The source editor keeps its own selection shortcuts.

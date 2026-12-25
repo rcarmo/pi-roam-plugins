@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] - 2026-12-25
+
+- Share concurrent requests for the same bundled editor asset and limit how many different assets load at once.
+
 ## [0.1.6] - 2026-12-25
 
 - Use shared tab matching when closing diagram panes from an agent request. A file-specific request still matches the exact path in each split area.
