@@ -70,6 +70,7 @@ import { viewerPlugin } from "./plugin.ts";
 const CAPABILITY_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_CAPABILITY_TOKENS = 256;
 const MAX_DIR_ENTRIES = 1000;
+const MAX_STATE_ENTRIES = 256;
 
 const THREE_ADDONS_SOURCE = [
 	'export { OrbitControls } from "./jsm/controls/OrbitControls.js";',
@@ -128,7 +129,8 @@ interface CapabilityRecord {
 	readonly caller: Caller;
 	readonly rootPath: string;
 	readonly entryRelPath: string;
-	expiresAt: number;
+	readonly expiresAt: number;
+	readonly allowRelativeAssets: boolean;
 }
 
 function injectHtmlShim(html: string): string {
@@ -154,15 +156,19 @@ const SCENE_CSP_BASE = [
 	"form-action 'none'",
 ].join("; ");
 
-function sceneHeaders(framer: string | undefined, contentType: string): Readonly<Record<string, string>> {
-	const ancestors = framer ? `'self' ${framer}` : "'self'";
+function sceneHeaders(request: HttpRequest, contentType: string): Readonly<Record<string, string>> {
+	const ancestors = request.framer ? `'self' ${request.framer}` : "'self'";
+	// The response sandbox also applies when the URL is opened outside the iframe.
+	const sandbox = contentType.startsWith("image/svg+xml") ? "sandbox" : "sandbox allow-scripts allow-downloads";
 	return {
-		"Access-Control-Allow-Origin": "*",
-		"Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+		...(request.headers.get("origin") === "null" ? { "Access-Control-Allow-Origin": "null" } : {}),
+		Vary: "Origin",
 		"Cache-Control": "no-store",
 		"Content-Type": contentType,
-		"Content-Security-Policy": `${SCENE_CSP_BASE}; frame-ancestors ${ancestors}`,
-		...(framer ? {} : { "X-Frame-Options": "SAMEORIGIN" }),
+		"Content-Security-Policy": `${sandbox}; ${SCENE_CSP_BASE}; frame-ancestors ${ancestors}`,
+		"Referrer-Policy": "no-referrer",
+		"X-Content-Type-Options": "nosniff",
+		...(request.framer ? {} : { "X-Frame-Options": "SAMEORIGIN" }),
 	};
 }
 
@@ -354,29 +360,21 @@ async function readEnvBytesBounded(
 			throw invalid("args", `Cannot stat "${resolvedPath}": ${infoRes.error.message}`);
 		}
 		const size = infoRes.value.size;
-		if (size > maxBytes) {
+		if (!Number.isSafeInteger(size) || size < 0 || size > maxBytes) {
 			throw invalid("args", `File "${resolvedPath}" (${size} bytes) exceeds ${maxBytes}-byte viewer limit.`);
 		}
-		if (size === 0) return { bytes: new Uint8Array(0), size: 0 };
-		const chunks: Uint8Array[] = [];
+		const bytes = new Uint8Array(size);
 		let offset = 0;
 		while (offset < size) {
 			const want = Math.min(256 * 1024, size - offset);
 			const chunkRes = await reader.read(offset, want, ctx);
-			if (!chunkRes.ok) {
-				throw invalid("args", `Failed reading "${resolvedPath}": ${chunkRes.error.message}`);
+			if (!chunkRes.ok || chunkRes.value.byteLength === 0 || chunkRes.value.byteLength > want) {
+				throw invalid("args", `Could not read the expected bytes from "${resolvedPath}".`);
 			}
-			if (chunkRes.value.byteLength === 0) break;
-			chunks.push(chunkRes.value);
+			bytes.set(chunkRes.value, offset);
 			offset += chunkRes.value.byteLength;
 		}
-		const merged = new Uint8Array(offset);
-		let ptr = 0;
-		for (const c of chunks) {
-			merged.set(c, ptr);
-			ptr += c.byteLength;
-		}
-		return { bytes: merged, size };
+		return { bytes, size };
 	} finally {
 		await reader.close(BACKGROUND_CONTEXT).catch(() => {});
 	}
@@ -397,7 +395,7 @@ export default defineFacet((host, self) => {
 	const pruneCapabilities = () => {
 		const now = Date.now();
 		for (const [k, v] of capabilities) {
-			if (now > v.expiresAt) capabilities.delete(k);
+			if (now >= v.expiresAt) capabilities.delete(k);
 		}
 		while (capabilities.size >= MAX_CAPABILITY_TOKENS) {
 			const oldest = capabilities.keys().next().value;
@@ -571,7 +569,9 @@ export default defineFacet((host, self) => {
 						...(watch !== undefined ? { watch } : {}),
 						revision: (prev?.revision ?? 0) + 1,
 					};
-					slotsCell.set([...slotsCell.value.filter((e) => e.key !== key), { key, target: next }]);
+					slotsCell.set(
+						[...slotsCell.value.filter((e) => e.key !== key), { key, target: next }].slice(-MAX_STATE_ENTRIES),
+					);
 					return next;
 				},
 
@@ -599,6 +599,7 @@ export default defineFacet((host, self) => {
 						caller,
 						rootPath: inspected.rootPath,
 						entryRelPath: inspected.entryRelPath,
+						allowRelativeAssets: inspected.status === "ready" && inspected.kind === "html",
 					});
 					const encodedEntry = encodeRelSegments(inspected.entryRelPath);
 					const frameUrl = encodedEntry
@@ -653,7 +654,7 @@ export default defineFacet((host, self) => {
 					);
 					const { mime } = classifyViewerPath(resolvedPath);
 					return {
-						base64: Buffer.from(bytes).toString("base64"),
+						base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
 						mime,
 						size,
 						mtimeMs: infoRes.value.mtimeMs,
@@ -752,9 +753,10 @@ export default defineFacet((host, self) => {
 					const nextRev = Math.max(curSlot, curAll) + 1;
 					const filtered = current.filter((e) => e.key !== key && e.key !== allKey);
 					reloadsCell.set(
-						key === allKey
+						(key === allKey
 							? [...filtered, { key, revision: nextRev }]
-							: [...filtered, { key, revision: nextRev }, { key: allKey, revision: nextRev }],
+							: [...filtered, { key, revision: nextRev }, { key: allKey, revision: nextRev }]
+						).slice(-MAX_STATE_ENTRIES),
 					);
 					return { revision: nextRev };
 				},
@@ -774,11 +776,10 @@ export default defineFacet((host, self) => {
 			const token = request.params.token ?? "";
 			const rawRest = request.params["*"] ?? "";
 			const cap = capabilities.get(token);
-			if (!cap || Date.now() > cap.expiresAt) {
+			if (!cap || Date.now() >= cap.expiresAt) {
 				if (cap) capabilities.delete(token);
 				return { kind: "error", status: 404, message: "Viewer capability expired or not found" };
 			}
-			cap.expiresAt = Date.now() + CAPABILITY_TTL_MS;
 
 			// Re-verify live RBAC reach on every frame/asset request.
 			const reach = await placeReachNow(things, { workspace: cap.workspace, machine: cap.machine }, cap.caller, ctx);
@@ -788,7 +789,7 @@ export default defineFacet((host, self) => {
 			}
 
 			// Serve offline vendored Three.js ES modules at `./_vendor/three/*` from any directory depth.
-			const vendorMatch = matchVendoredThreeAsset(rawRest);
+			const vendorMatch = cap.allowRelativeAssets ? matchVendoredThreeAsset(rawRest) : null;
 			if (vendorMatch) {
 				try {
 					if (vendorMatch.kind === "core") {
@@ -796,14 +797,14 @@ export default defineFacet((host, self) => {
 						return {
 							kind: "html",
 							body,
-							headers: sceneHeaders(request.framer, "text/javascript; charset=utf-8"),
+							headers: sceneHeaders(request, "text/javascript; charset=utf-8"),
 						};
 					}
 					if (vendorMatch.kind === "addons") {
 						return {
 							kind: "html",
 							body: THREE_ADDONS_SOURCE,
-							headers: sceneHeaders(request.framer, "text/javascript; charset=utf-8"),
+							headers: sceneHeaders(request, "text/javascript; charset=utf-8"),
 						};
 					}
 					const jsmBody = await loadThreeJsmModule(vendorMatch.subPath);
@@ -811,7 +812,7 @@ export default defineFacet((host, self) => {
 					return {
 						kind: "html",
 						body: jsmBody,
-						headers: sceneHeaders(request.framer, "text/javascript; charset=utf-8"),
+						headers: sceneHeaders(request, "text/javascript; charset=utf-8"),
 					};
 				} catch {
 					return { kind: "error", status: 404 };
@@ -821,6 +822,7 @@ export default defineFacet((host, self) => {
 			const relTarget = rawRest || cap.entryRelPath;
 			if (
 				!relTarget ||
+				(!cap.allowRelativeAssets && relTarget !== cap.entryRelPath) ||
 				relTarget.split("/").some((seg) => seg === ".." || seg.includes("\0") || seg.includes("\\"))
 			) {
 				return { kind: "error", status: 403 };
@@ -832,7 +834,7 @@ export default defineFacet((host, self) => {
 				const candidate =
 					appendedPath(cap.rootPath, relTarget) ?? `${cap.rootPath.replace(/\/+$/, "")}/${relTarget}`;
 				const resolved = await reachablePath(machineHost, reach, cap.workspace, candidate, ctx);
-				if (!isConfinedWithinRoot(resolved, cap.rootPath)) {
+				if (cap.allowRelativeAssets ? !isConfinedWithinRoot(resolved, cap.rootPath) : resolved !== candidate) {
 					return { kind: "error", status: 403, message: "Asset lies outside capability root" };
 				}
 
@@ -844,11 +846,11 @@ export default defineFacet((host, self) => {
 					return {
 						kind: "json",
 						value: {
-							base64: Buffer.from(bytes).toString("base64"),
+							base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
 							mime,
 							size,
 						},
-						headers: sceneHeaders(request.framer, "application/json; charset=utf-8"),
+						headers: sceneHeaders(request, "application/json; charset=utf-8"),
 					};
 				}
 
@@ -858,11 +860,11 @@ export default defineFacet((host, self) => {
 					return {
 						kind: "html",
 						body,
-						headers: sceneHeaders(request.framer, mime),
+						headers: sceneHeaders(request, mime),
 					};
 				}
 
-				// Same-origin top-level/media requests stream raw bytes with Range support.
+				// Same-origin top-level/media requests receive raw bytes with Range support.
 				const site = request.headers.get("sec-fetch-site");
 				const isCrossSite = site !== null && site !== "same-origin" && site !== "none";
 				if (!isCrossSite) {
@@ -882,11 +884,11 @@ export default defineFacet((host, self) => {
 				return {
 					kind: "json",
 					value: {
-						base64: Buffer.from(bytes).toString("base64"),
+						base64: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
 						mime,
 						size,
 					},
-					headers: sceneHeaders(request.framer, "application/json; charset=utf-8"),
+					headers: sceneHeaders(request, "application/json; charset=utf-8"),
 				};
 			} catch (err) {
 				if (isChordError(err) && err.code === "forbidden") {
