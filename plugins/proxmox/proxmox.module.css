@@ -294,18 +294,11 @@
 .scale {
 	grid-column: span 2;
 }
-.meta,
-.pager {
+.meta {
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;
 	font-size: 12px;
-}
-.pager {
-	display: flex;
-	align-items: center;
-	justify-content: end;
-	gap: 4px;
 }
 .filterRow {
 	display: flex;
@@ -314,48 +307,10 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.scrollBody .filterRow {
-	column-gap: 4px;
-}
-.searchSlot {
-	flex: 1 1 12rem;
-	min-inline-size: 0;
-}
-
 @container (width < 29rem) {
 	.scrollBody > [data-proxmox-kpis] {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-}
-.cards {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-	gap: var(--semantic-dimension-space-gap-small);
-	align-items: start;
-}
-.card {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-	gap: 5px;
-	border: 1px solid var(--semantic-color-border-secondary);
-	background: var(--semantic-color-background-surface);
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	font-variant-numeric: tabular-nums;
-	font-size: 12px;
-	overflow-wrap: anywhere;
-}
-.card strong,
-.filterRow h3 {
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary);
-	font-weight: var(--semantic-font-weight-ui-selected);
 }
 .itemHead {
 	display: flex;

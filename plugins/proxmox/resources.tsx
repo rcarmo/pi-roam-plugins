@@ -1,17 +1,10 @@
-import { Button, IconButton, SegmentedControl, Tooltip } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, Tooltip } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
-import {
-	type Access,
-	ChevronLeftIcon,
-	ChevronRightIcon,
-	ErrorLine,
-	ExpandMoreIcon,
-	SearchField,
-	useAction,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type PointerEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type PointerEvent, useEffect, useId, useState } from "react";
+import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
+import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
 import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
@@ -69,33 +62,22 @@ function UsageBar({ usedRatio }: { readonly usedRatio: number | null }) {
 }
 
 type ClusterUse = Access<typeof ClusterKind.contract, "use">;
-const relativeTime = new Intl.RelativeTimeFormat(undefined, { style: "short" });
-export function Age({ at, history = false }: { at: number; history?: boolean }) {
+export function Age({
+	at,
+	history = false,
+	staleAfterSeconds = 300,
+}: {
+	at: number;
+	history?: boolean;
+	staleAfterSeconds?: number;
+}) {
 	const { t } = useMessages(messages);
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 10000);
-		return () => clearInterval(timer);
-	}, []);
-	const seconds = Math.max(0, Math.floor((now - at) / 1000));
-	const age =
-		seconds < 60
-			? relativeTime.format(-seconds, "second")
-			: seconds < 3600
-				? relativeTime.format(-Math.floor(seconds / 60), "minute")
-				: seconds < 86400
-					? relativeTime.format(-Math.floor(seconds / 3600), "hour")
-					: relativeTime.format(-Math.floor(seconds / 86400), "day");
-	const stale = !history && seconds >= 300;
-	const date = new Date(at);
 	return (
-		<time
-			dateTime={date.toISOString()}
-			title={date.toLocaleString()}
-			className={stale ? styles.warnBadge : styles.meta}
-		>
-			{t(history ? "historySample" : stale ? "staleAge" : "sampleAge", age)}
-		</time>
+		<Freshness
+			at={at}
+			staleAfterSeconds={history ? Infinity : staleAfterSeconds}
+			label={(age, stale) => t(history ? "historySample" : stale ? "staleAge" : "sampleAge", age)}
+		/>
 	);
 }
 
@@ -135,7 +117,7 @@ function HistoryInspector({
 }) {
 	const { t } = useMessages(messages);
 	const id = useId();
-	const [bucket, setBucket] = useState(() =>
+	const [selectedBucket, setBucket] = useState(() =>
 		Math.max(
 			0,
 			line.values.findLastIndex((v) => v !== null),
@@ -143,6 +125,7 @@ function HistoryInspector({
 	);
 	const [open, setOpen] = useState(false);
 	const [hovering, setHovering] = useState(false);
+	const bucket = Math.max(0, Math.min(selectedBucket, times.length - 1));
 	const time = times[bucket] ?? times[0] ?? 0;
 	const reading = line.values[bucket];
 	const date = new Date(time * 1000);
@@ -221,8 +204,14 @@ function HistoryInspector({
 	);
 }
 
-type HistoryProps = { access: ClusterUse; node: string; timeframe: ProxmoxTimeframe; guest?: ProxmoxGuestSummary };
-function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
+type HistoryProps = {
+	access: ClusterUse;
+	node: string;
+	timeframe: ProxmoxTimeframe;
+	refresh: number;
+	guest?: ProxmoxGuestSummary;
+};
+function ResourceHistory({ access, node, timeframe, refresh, guest }: HistoryProps) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction(access);
 	const [data, setData] = useState<ReturnType<typeof buildHistory>>();
@@ -230,6 +219,7 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 	const type = guest?.type,
 		vmid = guest?.vmid;
 	useEffect(() => {
+		void refresh;
 		let current = true;
 		const abort = new AbortController();
 		// Avoid starting new reads for every intermediate result during typeahead.
@@ -266,8 +256,10 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 				);
 			}).then((res) => {
 				if (!current) return;
-				if (res.kind === "done") setData(res.value);
-				else setError(res.error);
+				if (res.kind === "done") {
+					setData(res.value);
+					setError(undefined);
+				} else setError(res.error);
 			});
 		}, 150);
 		return () => {
@@ -275,8 +267,8 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [access, node, type, vmid, timeframe, overlap]);
-	if (error) return <ErrorLine text={t("historyFailed", error)} />;
+	}, [access, node, type, vmid, timeframe, overlap, refresh]);
+	if (error && !data?.last) return <ErrorLine text={t("historyFailed", error)} />;
 	if (!data || !data.last) return <p className={styles.emptyText}>{t(data ? "historyEmpty" : "historyLoading")}</p>;
 	const stamp = (sec: number) =>
 		new Date(sec * 1000)
@@ -318,6 +310,7 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 	};
 	return (
 		<div className={styles.history} data-proxmox-history={node}>
+			{error ? <ErrorLine text={t("historyFailed", error)} /> : null}
 			<div className={`${styles.series} ${styles.meta}`}>
 				<span className={styles.scale}>{t("historyScale")}</span>
 				<span>{t("mean")}</span>
@@ -337,126 +330,6 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 				<Age at={data.last * 1000} history />
 			</div>
 		</div>
-	);
-}
-
-function ResourceSection<T>({
-	kind,
-	title,
-	placeholder,
-	clearLabel,
-	items,
-	searchText,
-	empty,
-	render,
-	controls,
-	total,
-	loading,
-}: {
-	kind: "node" | "guest" | "storage";
-	title: string;
-	placeholder: string;
-	clearLabel: string;
-	items: readonly T[];
-	searchText: (item: T) => string;
-	empty: string;
-	render: (item: T) => ReactNode;
-	controls?: (resetPage: () => void) => ReactNode;
-	total?: number;
-	loading: boolean;
-}) {
-	const { t } = useMessages(messages);
-	const [query, setQuery] = useState("");
-	const [page, setPage] = useState(0);
-	const [collapsed, setCollapsed] = useState(false);
-	const size = kind === "node" ? 6 : 12;
-	const words = query.trim().toLowerCase().split(/\s+/);
-	const matches = items.filter((item) => {
-		const text = searchText(item).toLowerCase();
-		return words.every((word) => text.includes(word));
-	});
-	const pages = Math.ceil(matches.length / size);
-	const current = Math.max(0, Math.min(page, pages - 1));
-	const start = current * size;
-	const count = total ?? items.length;
-	return (
-		<section className={styles.section}>
-			<div className={styles.filterRow}>
-				<IconButton
-					density="compact"
-					hierarchy="tertiary"
-					aria-label={t(collapsed ? "expandSection" : "collapseSection", title)}
-					aria-expanded={!collapsed}
-					onClick={() => setCollapsed(!collapsed)}
-				>
-					{collapsed ? <ChevronRightIcon /> : <ExpandMoreIcon />}
-				</IconButton>
-				<h3 className={styles.sectionHeading}>
-					{title}{" "}
-					<span className={styles.mutedBadge} aria-live="polite">
-						{loading
-							? "…"
-							: matches.length === count
-								? count
-								: t("matches", String(matches.length), String(count))}
-					</span>
-				</h3>
-				{collapsed ? null : (
-					<>
-						{controls?.(() => setPage(0))}
-						<div className={styles.searchSlot}>
-							<SearchField
-								autoFocus={false}
-								clearLabel={clearLabel}
-								data={{ [`data-proxmox-${kind}-search`]: "" }}
-								onChange={(value) => {
-									setQuery(value);
-									setPage(0);
-								}}
-								placeholder={placeholder}
-								value={query}
-							/>
-						</div>
-					</>
-				)}
-			</div>
-			{collapsed ? null : (
-				<>
-					{pages > 1 ? (
-						<div className={styles.pager}>
-							<IconButton
-								density="compact"
-								hierarchy="tertiary"
-								aria-label={t("previousPage", title)}
-								disabled={!current}
-								onClick={() => setPage(current - 1)}
-							>
-								<ChevronLeftIcon />
-							</IconButton>
-							<span>
-								{start + 1}–{Math.min(start + size, matches.length)} / {matches.length}
-							</span>
-							<IconButton
-								density="compact"
-								hierarchy="tertiary"
-								aria-label={t("nextPage", title)}
-								disabled={current === pages - 1}
-								onClick={() => setPage(current + 1)}
-							>
-								<ChevronRightIcon />
-							</IconButton>
-						</div>
-					) : null}
-					{matches.length ? (
-						<ul className={styles.cards} {...{ [`data-proxmox-${kind}s`]: "" }}>
-							{matches.slice(start, start + size).map(render)}
-						</ul>
-					) : (
-						<p className={styles.emptyText}>{loading ? t("loading") : empty}</p>
-					)}
-				</>
-			)}
-		</section>
 	);
 }
 
@@ -514,13 +387,22 @@ export function Resources({
 		guests = overview?.guests ?? [],
 		storages = overview?.storages ?? [];
 	const loading = !overview && busy;
+	const sectionLabels = (title: string) => ({
+		collapse: t("collapseSection", title),
+		expand: t("expandSection", title),
+		previous: t("previousPage", title),
+		next: t("nextPage", title),
+		matchCount: (matches: string, total: string) => t("matches", matches, total),
+		loading: t("loading"),
+	});
 	const capacity = (used: number | null, max: number | null) =>
 		`${formatBytesCompact(used)} / ${formatBytesCompact(max)}`;
 	const cpu = (n: ProxmoxNodeSummary | ProxmoxGuestSummary) =>
 		`${t("cpu")} ${n.cpuRatio === null ? "–" : ratioFmt.format(n.cpuRatio)}`;
 	const history = (node: string, guest?: ProxmoxGuestSummary) => (
 		<ResourceHistory
-			key={JSON.stringify([node, timeframe, refresh, guest?.type, guest?.vmid])}
+			key={JSON.stringify([node, timeframe, guest?.type, guest?.vmid])}
+			refresh={refresh}
 			access={access}
 			node={node}
 			timeframe={timeframe}
@@ -531,8 +413,11 @@ export function Resources({
 		<>
 			<ErrorLine text={tfAction.error} />
 			<ResourceSection
-				kind="node"
 				title={t("nodesHeading")}
+				labels={sectionLabels(t("nodesHeading"))}
+				searchData={{ "data-proxmox-node-search": "" }}
+				listData={{ "data-proxmox-nodes": "" }}
+				pageSize={6}
 				placeholder={t("searchNodesPlaceholder")}
 				clearLabel={t("clearNodeSearch")}
 				items={nodes}
@@ -541,7 +426,7 @@ export function Resources({
 				empty={t(nodes.length ? "noNodes" : "emptyNodes")}
 				controls={() => windowPicker}
 				render={(n) => (
-					<li className={styles.card} key={n.node} data-proxmox-node={n.node}>
+					<ResourceCard key={n.node} data-proxmox-node={n.node}>
 						<ResourceName name={n.node} status={n.status} />
 						<div className={styles.itemMeta}>
 							{n.maxCpu ? <span>{t("cores", String(n.maxCpu))}</span> : null}
@@ -557,12 +442,14 @@ export function Resources({
 							</span>
 						</div>
 						{n.status === "online" ? history(n.node) : null}
-					</li>
+					</ResourceCard>
 				)}
 			/>
 			<ResourceSection
-				kind="guest"
 				title={t("guestsHeading")}
+				labels={sectionLabels(t("guestsHeading"))}
+				searchData={{ "data-proxmox-guest-search": "" }}
+				listData={{ "data-proxmox-guests": "" }}
 				placeholder={t("searchGuestsPlaceholder")}
 				clearLabel={t("clearGuestSearch")}
 				items={guests.filter((g) => guestType === "all" || g.type === guestType)}
@@ -594,7 +481,7 @@ export function Resources({
 				render={(g) => {
 					const open = expanded === g.vmid;
 					return (
-						<li className={styles.card} key={`${g.type}-${g.vmid}`} data-proxmox-guest={g.vmid}>
+						<ResourceCard key={`${g.type}-${g.vmid}`} data-proxmox-guest={g.vmid}>
 							<ResourceName name={g.name} status={g.status} />
 							<div className={styles.itemMeta}>
 								<span className={styles.kindPill}>{g.type}</span>
@@ -635,13 +522,15 @@ export function Resources({
 									{history(g.node, g)}
 								</>
 							) : null}
-						</li>
+						</ResourceCard>
 					);
 				}}
 			/>
 			<ResourceSection
-				kind="storage"
 				title={t("storagesHeading")}
+				labels={sectionLabels(t("storagesHeading"))}
+				searchData={{ "data-proxmox-storage-search": "" }}
+				listData={{ "data-proxmox-storages": "" }}
 				placeholder={t("searchStoragePlaceholder")}
 				clearLabel={t("clearStorageSearch")}
 				items={storages}
@@ -653,7 +542,7 @@ export function Resources({
 				render={(s) => {
 					const ratio = fraction(s.diskBytes, s.maxDiskBytes);
 					return (
-						<li className={styles.card} key={s.id} data-proxmox-storage={s.id}>
+						<ResourceCard key={s.id} data-proxmox-storage={s.id}>
 							<ResourceName name={s.storage} status={s.status} />
 							<div className={styles.itemMeta}>
 								<span>{s.node ?? t("metricCluster")}</span>
@@ -666,7 +555,7 @@ export function Resources({
 							</div>
 							<UsageBar usedRatio={ratio} />
 							{s.content ? <span className={styles.meta}>{s.content}</span> : null}
-						</li>
+						</ResourceCard>
 					);
 				}}
 			/>

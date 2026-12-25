@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -49,8 +48,6 @@ import {
 	parseProxmoxTokenInput,
 } from "../contract.ts";
 import { ProxmoxSecretStaging } from "../staging.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 afterEach(() => {
 	setProxmoxTransportForTests(null);
@@ -654,10 +651,9 @@ it("enforces Use vs Edit RBAC ticks, pi.secrets custody, and destination-change 
 	const mockPve = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${SECRET}`);
 
 	const isolated = await mkdtemp(join(tmpdir(), "proxmox-rbac-"));
-	const proxmoxDir = join(isolated, "proxmox");
-	await cp(ROOT, proxmoxDir, { recursive: true });
+	await stagePlugin(isolated, "proxmox");
 
-	const server = await testServer({ plugins: [proxmoxDir, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_PLACES] }, context);
 	try {
 		const adminPerson = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -792,10 +788,9 @@ it("executes progressive discovery, workflows, and raw requests end-to-end in Co
 	const mockPve = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${SECRET}`);
 
 	const isolated = await mkdtemp(join(tmpdir(), "proxmox-isolated-"));
-	const proxmoxDir = join(isolated, "proxmox");
-	await cp(ROOT, proxmoxDir, { recursive: true });
+	await stagePlugin(isolated, "proxmox");
 
-	const server = await testServer({ plugins: [proxmoxDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -839,7 +834,7 @@ it("executes progressive discovery, workflows, and raw requests end-to-end in Co
 			{ principal: user },
 		);
 
-		const harness = await testHarness(server, { plugins: [proxmoxDir, TEST_PLACES] }, context);
+		const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
 		try {
 			let codeModeOutput = "";
 			harness.respond([
