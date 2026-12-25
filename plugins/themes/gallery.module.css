@@ -19,7 +19,12 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.searchInput {
+.searchSlot {
+	flex: 1 1 12rem;
+	min-inline-size: 0;
+}
+
+.tintInput {
 	flex: 1 1 12rem;
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-control-padding-block-small)
@@ -31,31 +36,9 @@
 	font: var(--semantic-typography-ui-primary);
 }
 
-.searchInput:focus-visible {
+.tintInput:focus-visible {
 	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
 	outline-offset: 0;
-}
-
-.filterGroup {
-	display: inline-flex;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-}
-
-.filterChip {
-	padding: var(--semantic-dimension-space-control-padding-block-small)
-		var(--semantic-dimension-space-control-padding-inline-small);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	cursor: pointer;
-}
-
-.filterChip[aria-pressed="true"] {
-	border-color: var(--semantic-color-background-fill-selected);
-	background: var(--semantic-color-background-fill-secondary-information);
-	color: var(--semantic-color-text-on-secondary-fill-information);
 }
 
 .grid {

@@ -45,40 +45,6 @@
 	margin-inline-start: auto;
 }
 
-.formatSwitch {
-	display: inline-flex;
-	align-items: center;
-	min-inline-size: 0;
-	margin: 0;
-	padding: 2px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-}
-
-.formatOption {
-	padding: 2px 7px;
-	border: none;
-	border-radius: calc(var(--semantic-dimension-radius-small) - 2px);
-	background: transparent;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 11px;
-	line-height: 1.3;
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.formatOption[aria-pressed="true"] {
-	background-color: var(--semantic-color-background-fill-secondary);
-	color: var(--semantic-color-text-primary);
-	font-weight: var(--semantic-font-weight-ui-selected, 600);
-}
-
-.formatOption:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-}
-
 .quiet {
 	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-12-25
+
+- Use a standard settings row to choose the terminal renderer.
+
 ## [0.1.1]
 
 - Show terminals opened by agents or other viewers in the same session, including windows opened before the pane was shown. Report connection failures and offer a retry.

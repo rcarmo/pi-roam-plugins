@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.3] - 2026-12-25
+
+- Use a standard settings row for the prose font and fix saving the selected font.
+
 ## [0.5.2] - 2026-12-24
 
 - Moved the file finder into a component shared with Viewer. Suggestions and cached results reset when the workspace, machine, or folder changes.

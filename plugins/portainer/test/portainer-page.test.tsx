@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
@@ -14,8 +14,9 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
+	EMPTY_PORTAINER_HEALTH_STATUS,
 	EndpointKind,
 	EndpointView,
 	PortainerDefaultFilterPreference,
@@ -232,9 +233,25 @@ afterEach(async () => {
 });
 
 it("renders EndpointView and PortainerSidePane with environment switching, SegmentedControl filtering, and search", async () => {
-	const summaryCell = standInValue(SAMPLE_SUMMARY);
+	const summaryCell = standInValue<PortainerEndpointSummary>({
+		...SAMPLE_SUMMARY,
+		status: { ...EMPTY_PORTAINER_HEALTH_STATUS, state: "unknown" },
+	});
 	const configCell = standInValue(SAMPLE_CONFIG);
-	const edgeSummary = { ...SAMPLE_SUMMARY, baseUrlHost: "edge.lan:9443" };
+	const longHost = `${"a".repeat(63)}.${"b".repeat(63)}.test:9443`;
+	const longVersion = `2.27.6+${"build".repeat(16)}`;
+	const edgeSummary: PortainerEndpointSummary = {
+		...SAMPLE_SUMMARY,
+		baseUrlHost: longHost,
+		status: {
+			...EMPTY_PORTAINER_HEALTH_STATUS,
+			state: "connected",
+			checkedAt: SAMPLE_SUMMARY.status.checkedAt,
+			portainerVersion: longVersion,
+			environmentCount: 1,
+			onlineEnvironmentCount: 1,
+		},
+	};
 	const edgeSummaryCell = standInValue(edgeSummary);
 	const longEnvironment = `nas-docker-${"remote-site-".repeat(10)}production`;
 	const longEndpoint = `Edge Portainer ${"remote site ".repeat(10)}production`;
@@ -242,6 +259,8 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 	assert.ok(local && nas);
 	let environments = [local, { ...nas, name: longEnvironment }, { ...nas, id: 3, name: "Staging" }];
 	const refreshRequests: (number | undefined)[] = [];
+	const initialReading = Promise.withResolvers<void>();
+	const environmentReading = Promise.withResolvers<void>();
 
 	page = await pageStandIns(
 		{
@@ -274,13 +293,40 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 					summary: () => (thing === endpointA ? summaryCell : edgeSummaryCell).watch(self),
 					config: () => configCell.watch(self),
 					overview: async ({ environmentId, refresh }) => {
+						await initialReading.promise;
 						if (refresh) refreshRequests.push(environmentId);
-						const targets = thing === endpointA ? environments : [local];
-						const selected = targets.find((env) => env.id === environmentId) ?? targets[0];
+						if (environmentId === 2) await environmentReading.promise;
+						if (thing === endpointB) {
+							return {
+								...makeOverview(),
+								summary: edgeSummary,
+								environments: [
+									{
+										...local,
+										runningContainerCount: 0,
+										stoppedContainerCount: 0,
+										healthyContainerCount: 0,
+										stackCount: 0,
+										imageCount: 0,
+										volumeCount: 0,
+									},
+								],
+								stacks: [],
+								containers: [],
+								diskUsage: {
+									imagesCount: 0,
+									imagesSizeBytes: 0,
+									containersSizeBytes: 0,
+									volumesCount: 0,
+									volumesSizeBytes: 0,
+									buildCacheSizeBytes: 0,
+								},
+							};
+						}
+						const selected = environments.find((env) => env.id === environmentId) ?? environments[0];
 						return {
 							...makeOverview(selected?.id),
-							summary: thing === endpointA ? SAMPLE_SUMMARY : edgeSummary,
-							environments: targets,
+							environments,
 							selectedEnvironmentId: selected?.id ?? null,
 							...(selected ? {} : { stacks: [], containers: [], diskUsage: null }),
 						};
@@ -315,6 +361,20 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 		context,
 	);
 	page.render(<Page />);
+	const { screen, user } = page;
+	const metrics = () => {
+		const grid = document.querySelector<HTMLElement>("[data-portainer-kpis]");
+		assert.ok(grid);
+		return within(grid);
+	};
+	try {
+		await screen.findAllByText("Loading Portainer endpoint…");
+		const containers = metrics().getByText("Containers", { selector: "dt" });
+		assert.equal(containers.nextElementSibling?.textContent, "Loading…");
+		assert.ok(!metrics().queryByText("0/0"));
+	} finally {
+		initialReading.resolve();
+	}
 
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-portainer-icon]") !== null, true);
@@ -324,6 +384,23 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 		assert.match(document.querySelector("[data-portainer-containers]")?.textContent ?? "", /uptime-kuma/);
 		assert.match(document.querySelector("[data-portainer-containers]")?.textContent ?? "", /restic-prune/);
 	});
+
+	const cards = metrics();
+	assert.deepEqual(
+		cards.getAllByRole("term").map(({ textContent }) => textContent),
+		["Instance", "Containers", "Compose stacks", "Images & volumes"],
+	);
+	assert.equal(
+		cards.getByText("Containers", { selector: "dt" }).nextElementSibling?.firstElementChild?.textContent,
+		"2/3",
+	);
+	assert.ok(cards.getByText("8.0 GiB disk"));
+	const dashboard = within(screen.getByRole("region", { name: "Containers & stacks" }));
+	assert.ok(dashboard.getByText("Read-only"));
+	assert.ok(dashboard.getByText("Connected"));
+	assert.ok(!dashboard.queryByRole("button", { name: "Open Portainer settings" }));
+	assert.ok(!cards.queryByRole("button"));
+	assert.ok(screen.getByText("active", { selector: "[data-portainer-stack] span" }));
 
 	// Filter to Standalone only via Elanor SegmentedControl
 	const standaloneTab = document.querySelector<HTMLElement>('[data-portainer-filter="standalone"]')!;
@@ -344,26 +421,53 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 		assert.equal(text.includes("uptime-kuma"), true);
 	});
 
-	// Search by port
-	const search = document.querySelector<HTMLInputElement>("[data-portainer-container-search]")!;
-	fireEvent.change(search, { target: { value: "3001" } });
-	await waitFor(() => {
-		const text = document.querySelector("[data-portainer-containers]")?.textContent ?? "";
-		assert.equal(text.includes("uptime-kuma"), true);
-		assert.equal(text.includes("gitea-web"), false);
-	});
+	const searchName = "Filter containers by name, image, stack, or port…";
+	const search = screen.getByRole<HTMLInputElement>("searchbox", { name: searchName });
+	assert.ok(search.hasAttribute("data-portainer-container-search"));
+	assert.equal(search.maxLength, QUERY_MAX);
 
-	// Switch environment by keyboard. The full name remains available in the option and control value.
-	fireEvent.change(search, { target: { value: "" } });
+	// Match a port and clear by button without resetting the Running filter.
+	await user.type(search, "3001");
+	assert.ok(screen.getByRole("heading", { name: /^Containers\s*1$/ }));
+	assert.ok(screen.getByText("uptime-kuma"));
+	assert.ok(!screen.queryByText("gitea-web"));
+	await user.click(screen.getByRole("button", { name: "Clear container search" }));
+	assert.equal(search.value, "");
+	assert.ok(document.activeElement === search, "the clear button returns focus to search");
+	assert.ok(screen.getByRole("heading", { name: /^Containers\s*2$/ }));
+	assert.ok(screen.getByText("gitea-web"));
+	assert.ok(!screen.queryByText("restic-prune"), "clearing does not reset Running");
+
+	// A query matching a stopped container gives no results in Running mode.
+	await user.type(search, "restic");
+	assert.ok(screen.getByRole("heading", { name: /^Containers\s*0$/ }));
+	assert.ok(screen.getByText("No matching containers."));
+	fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+	assert.equal(search.value, "restic", "composing Escape leaves the query alone");
+	await user.keyboard("{Escape}");
+	assert.equal(search.value, "");
+	assert.ok(document.activeElement === search);
+	assert.ok(screen.getByRole("heading", { name: /^Containers\s*2$/ }));
+
+	// Switch environment by keyboard with an active query. Loading is distinct from no matches.
+	await user.type(search, "jellyfin");
+	assert.ok(screen.getByText("No matching containers."));
 	const envName = "Docker environment";
-	const envTrigger = page.screen.getByRole("combobox", { name: envName });
-	envTrigger.focus();
-	await page.user.keyboard("{Enter}");
-	await page.screen.findByRole("option", { name: "local (#1)", selected: true });
-	await page.screen.findByRole("option", { name: `${longEnvironment} (#2)` });
-	await page.user.keyboard("{ArrowDown}{Enter}");
-	await page.screen.findByText("jellyfin", { selector: "[data-portainer-container] span" });
+	const envTrigger = screen.getByRole("combobox", { name: envName });
+	try {
+		envTrigger.focus();
+		await user.keyboard("{Enter}");
+		await screen.findByRole("option", { name: "local (#1)", selected: true });
+		await screen.findByRole("option", { name: `${longEnvironment} (#2)` });
+		await user.keyboard("{ArrowDown}{Enter}");
+		await screen.findByText("Loading Portainer endpoint…");
+		assert.ok(!screen.queryByText("No matching containers."));
+	} finally {
+		environmentReading.resolve();
+	}
+	await screen.findByText("jellyfin", { selector: "[data-portainer-container] span" });
 	assert.equal(envTrigger.textContent, `${longEnvironment} (#2)`);
+	assert.equal(search.value, "jellyfin", "the environment switch keeps the query");
 	await waitFor(() => assert.ok(document.activeElement === envTrigger, "focus returns to the picker trigger"));
 
 	// When the selected environment disappears, use the service's fallback on the same picker.
@@ -381,6 +485,8 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 	environments = [];
 	await page.user.click(page.screen.getByRole("button", { name: "Refresh" }));
 	await page.screen.findByText("No Docker environments reported by Portainer.");
+	assert.ok(metrics().getByText("Disk usage unavailable"));
+	assert.ok(!metrics().queryByText("0 B disk"));
 	assert.ok(!page.screen.queryByRole("combobox", { name: envName }));
 	environments = [local, nas];
 
@@ -394,10 +500,17 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 	await page.user.click(endpointTrigger);
 	await page.screen.findByRole("option", { name: "Lab Portainer", selected: true });
 	await page.user.click(await page.screen.findByRole("option", { name: longEndpoint }));
-	await page.screen.findByText("edge.lan:9443");
+	await page.screen.findByText(longHost);
+	await metrics().findByText("0 B disk");
+	assert.ok(metrics().getByText(`v${longVersion}`));
+	assert.equal(
+		metrics().getByText("Containers", { selector: "dt" }).nextElementSibling?.firstElementChild?.textContent,
+		"0/0",
+	);
 	assert.equal(endpointTrigger.textContent, longEndpoint);
-	await waitFor(() => assert.ok(document.activeElement === endpointTrigger, "focus returns to the picker trigger"));
+	assert.equal((await screen.findByRole<HTMLInputElement>("searchbox", { name: searchName })).value, "");
 	await page.screen.findByText("local", { selector: "[data-portainer-env] span" });
+	await waitFor(() => assert.ok(document.activeElement === endpointTrigger, "new search does not take picker focus"));
 	assert.ok(!page.screen.queryByRole("combobox", { name: envName }), "one environment needs no picker");
 
 	page.behavior.setTicks(endpointB, []);

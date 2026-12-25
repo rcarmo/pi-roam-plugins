@@ -6,6 +6,7 @@ import { it } from "node:test";
 import { Text } from "@codemirror/state";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
 	ids,
@@ -253,10 +254,30 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 			assert.match(toolOutput, /\\"opened\\":true/);
 			assert.match(toolOutput, /\\"closed\\":true/);
 			assert.match(toolOutput, /\/workspace\/Makefile/);
-			const _admin = await server.client(await owner(server, context), context);
 			const declared = (await server.host.registry(Preferences, context)).value;
 			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
 			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");
+
+			const { name: key, version } = EditorProseFontPreference;
+			assert.ok(declared.has(key), "registers the prose font so Pi Roam can save it");
+			const admin = await server.client(await owner(server, context), context);
+			await admin.root(async (call) => {
+				const preference = await call.get(MyPreferences, { key });
+				await preference.set({ version, value: "serif" }, call);
+				await assert.rejects(() => preference.set({ version, value: "monospace" }, call));
+			}, context);
+			assert.deepEqual(
+				await admin.root(async (call) => {
+					const preference = await call.get(MyPreferences, { key });
+					const current = await preference.current.watch(call);
+					try {
+						return current.value;
+					} finally {
+						await current.stop();
+					}
+				}, context),
+				{ version, value: "serif" },
+			);
 			assert.deepEqual(harness.errors, []);
 			assert.deepEqual(server.errors, []);
 		} finally {

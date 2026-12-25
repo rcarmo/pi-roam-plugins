@@ -2,7 +2,7 @@
 // across UI, Shiki code tokens, and Ghostty terminals, and exposes the Themes preference section and ⌘K commands.
 
 import "./effects.css";
-import { Button } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
@@ -14,6 +14,7 @@ import {
 	ErrorLine,
 	pageHold,
 	RowList,
+	SearchField,
 	useAction,
 	useCommand,
 	useHeld,
@@ -272,7 +273,14 @@ function PaletteCommandPage() {
 	);
 }
 
-type ModeFilter = "all" | "dark" | "light" | "auto";
+const MODE_FILTERS = [
+	["all", "modeAll"],
+	["dark", "modeDark"],
+	["light", "modeLight"],
+	["auto", "modeAuto"],
+] as const;
+
+type ModeFilter = (typeof MODE_FILTERS)[number][0];
 
 function swatchColors(preset: ThemePreset): readonly string[] {
 	if (preset.id === "default") {
@@ -346,7 +354,7 @@ function ThemeGallerySection() {
 				<div className={styles.tintRow}>
 					<input
 						aria-label={t("customTintInputLabel")}
-						className={styles.searchInput}
+						className={styles.tintInput}
 						data-themes-tint-input=""
 						maxLength={7}
 						onChange={(e) => setCustomHex(e.currentTarget.value)}
@@ -381,41 +389,37 @@ function ThemeGallerySection() {
 			</div>
 
 			<div className={styles.toolbar}>
-				<input
-					aria-label={t("filterLabel")}
-					className={styles.searchInput}
-					data-themes-search=""
-					onChange={(e) => setQuery(e.currentTarget.value)}
-					placeholder={t("filterPlaceholder")}
-					type="search"
-					value={query}
-				/>
-				<div className={styles.filterGroup}>
-					{(
-						[
-							["all", t("modeAll")],
-							["dark", t("modeDark")],
-							["light", t("modeLight")],
-							["auto", t("modeAuto")],
-						] as const
-					).map(([mode, label]) => (
-						<button
-							aria-pressed={modeFilter === mode}
-							className={styles.filterChip}
-							data-themes-filter={mode}
-							key={mode}
-							onClick={() => setModeFilter(mode)}
-							type="button"
-						>
-							{label}
-						</button>
-					))}
+				<div className={styles.searchSlot}>
+					<SearchField
+						autoFocus={false}
+						clearLabel={t("filterClear")}
+						data={{ "data-themes-search": "" }}
+						onChange={setQuery}
+						placeholder={t("filterPlaceholder")}
+						value={query}
+					/>
 				</div>
+				<SegmentedControl.Root<ModeFilter>
+					aria-label={t("modeLabel")}
+					density="compact"
+					onValueChange={([next]) => {
+						const match = MODE_FILTERS.find(([mode]) => mode === next);
+						if (match !== undefined) setModeFilter(match[0]);
+					}}
+					value={[modeFilter]}
+				>
+					{MODE_FILTERS.map(([mode, label]) => (
+						<SegmentedControl.Item data-themes-filter={mode} key={mode} value={mode}>
+							{t(label)}
+						</SegmentedControl.Item>
+					))}
+				</SegmentedControl.Root>
 			</div>
 
 			<ErrorLine text={action.error} />
 
 			<div className={styles.grid} data-themes-grid="">
+				{visible.length === 0 ? <output className={styles.lead}>{t("filterNoMatches")}</output> : null}
 				{visible.map((preset) => {
 					const active = preset.id === palette;
 					const modeBadge =

@@ -8,7 +8,7 @@ import { type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { Theme as ChromeTheme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { PalettePreference, StripedTablesPreference, TintPreference } from "../contract.ts";
 import { THEME_HEAD_SCRIPT } from "../head-script.ts";
 import { REMEMBERED_KEY, readRememberedTheme } from "../remembered.ts";
@@ -77,6 +77,74 @@ it("renders the Themes swatch gallery, switches palettes live, and supports Defa
 		);
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("combines the palette query and mode, retaining mode and focus when clearing the query", async (test) => {
+	const page = await openGallery(test);
+	page.render(<Root />);
+	const { screen, user } = page;
+	const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Palette name or ID…" });
+	const modes = within(screen.getByRole("group", { name: "Palette mode" }));
+	const cards = within(document.querySelector<HTMLElement>("[data-themes-grid]")!);
+	const visible = () => cards.queryAllByRole("button").map((card) => card.getAttribute("data-theme-card"));
+	const all = modes.getByRole("button", { name: "All", pressed: true });
+	const dark = modes.getByRole("button", { name: "Dark", pressed: false });
+	const light = modes.getByRole("button", { name: "Light", pressed: false });
+	const auto = modes.getByRole("button", { name: "Auto", pressed: false });
+	assert.ok(document.activeElement !== search, "opening the gallery does not autofocus the query");
+	assert.equal(visible().length, 56);
+
+	await user.type(search, " SoLaRiZeD ");
+	assert.deepEqual(visible(), ["solarized", "solarized-dark", "solarized-light"]);
+	const clear = screen.getByRole("button", { name: "Clear palette search" });
+	await user.tab();
+	assert.ok(document.activeElement === clear);
+	await user.tab();
+	assert.ok(document.activeElement === all);
+	await user.keyboard("{ArrowRight}");
+	assert.ok(document.activeElement === dark);
+	assert.equal(all.getAttribute("aria-pressed"), "true", "moving focus does not change mode");
+	await user.keyboard("[Space]");
+	assert.deepEqual(visible(), ["solarized-dark"]);
+	assert.equal(search.value, " SoLaRiZeD ");
+	await user.keyboard("[Space]");
+	assert.equal(dark.getAttribute("aria-pressed"), "true", "the active mode cannot be deselected");
+	assert.ok(document.activeElement === dark);
+	assert.deepEqual(visible(), ["solarized-dark"]);
+
+	await user.keyboard("{ArrowRight}[Space]");
+	assert.ok(document.activeElement === light);
+	assert.deepEqual(visible(), ["solarized-light"]);
+	await user.click(auto);
+	assert.deepEqual(visible(), ["solarized"]);
+
+	await user.clear(search);
+	await user.type(search, "solarized-dark");
+	assert.deepEqual(visible(), []);
+	assert.equal(cards.getByRole("status").textContent, "No matching palettes.");
+	await user.click(dark);
+	assert.deepEqual(visible(), ["solarized-dark"], "the query matches a palette ID as well as a label");
+	assert.equal(cards.queryByRole("status"), null);
+	await user.click(auto);
+
+	await user.click(screen.getByRole("button", { name: "Clear palette search" }));
+	assert.ok(document.activeElement === search);
+	assert.equal(search.value, "");
+	assert.equal(auto.getAttribute("aria-pressed"), "true");
+	assert.ok(visible().includes("solarized"));
+	assert.ok(!visible().includes("solarized-dark"));
+
+	await user.type(search, "no-such-palette");
+	fireEvent.keyDown(search, { key: "Escape", isComposing: true });
+	assert.equal(search.value, "no-such-palette", "composing Escape does not clear the query");
+	await user.keyboard("{Escape}");
+	assert.ok(document.activeElement === search);
+	assert.equal(search.value, "");
+	assert.equal(auto.getAttribute("aria-pressed"), "true");
+	assert.equal(cards.queryByRole("status"), null);
+	assert.ok(!screen.queryByRole("button", { name: "Clear palette search" }));
+	assert.ok(!page.log.calls.some(({ contract, method }) => contract === MyPreferences.name && method === "set"));
 	assert.deepEqual(page.errors, []);
 });
 

@@ -13,13 +13,14 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { ErrorLine, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ErrorLine, SearchField, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FilePane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
+import { BackdropPicker } from "./backdrop-picker.tsx";
 import {
 	classifyTreeItemKind,
 	extensionOfPath,
@@ -256,18 +257,7 @@ export function ViewerSvgFileViewer({ file, onStatus }: FileViewerProps) {
 				>
 					{fitMode === "fit" ? t("fitToggle") : t("actualSizeToggle")}
 				</button>
-				<select
-					aria-label={t("prefBackdropLabel")}
-					className="rcarmo-viewer-select"
-					data-viewer-backdrop-select=""
-					onChange={(e) => setBackdrop(e.target.value as ViewerBackdrop)}
-					value={backdrop}
-				>
-					<option value="theme">{t("backdropTheme")}</option>
-					<option value="light">{t("backdropLight")}</option>
-					<option value="dark">{t("backdropDark")}</option>
-					<option value="grid">{t("backdropGrid")}</option>
-				</select>
+				<BackdropPicker onChange={setBackdrop} value={backdrop} />
 			</div>
 			<div className="rcarmo-viewer-stage" data-backdrop={backdrop} data-zoom={fitMode}>
 				{blobUrl ? (
@@ -790,17 +780,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 						>
 							{fitMode === "fit" ? t("fitToggle") : t("actualSizeToggle")}
 						</button>
-						<select
-							aria-label={t("prefBackdropLabel")}
-							className="rcarmo-viewer-select"
-							onChange={(e) => setBackdrop(e.target.value as ViewerBackdrop)}
-							value={backdrop}
-						>
-							<option value="theme">{t("backdropTheme")}</option>
-							<option value="light">{t("backdropLight")}</option>
-							<option value="dark">{t("backdropDark")}</option>
-							<option value="grid">{t("backdropGrid")}</option>
-						</select>
+						<BackdropPicker onChange={setBackdrop} value={backdrop} />
 					</>
 				) : null}
 				<button
@@ -859,18 +839,18 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 							>
 								↑
 							</button>
-							<input
-								aria-label={t("filterPlaceholder")}
-								className="rcarmo-viewer-input"
-								data-viewer-tree-filter=""
-								onChange={(e) => setDirFilter(e.target.value)}
-								placeholder={t("filterPlaceholder")}
-								spellCheck={false}
-								type="text"
-								value={dirFilter}
-							/>
+							<div className="rcarmo-viewer-tree-filter-slot">
+								<SearchField
+									autoFocus={false}
+									clearLabel={t("clearFilter")}
+									data={{ "data-viewer-tree-filter": "" }}
+									onChange={setDirFilter}
+									placeholder={t("filterPlaceholder")}
+									value={dirFilter}
+								/>
+							</div>
 							<select
-								aria-label="Target pane"
+								aria-label={t("targetPaneLabel")}
 								className="rcarmo-viewer-select"
 								data-viewer-tree-target=""
 								onChange={(e) => setDirTargetMode(e.target.value as "preview" | "files" | "tab")}
@@ -882,7 +862,9 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 							</select>
 						</div>
 						{filteredDirEntries.length === 0 ? (
-							<div className="rcarmo-viewer-empty">{t("emptyDirectory")}</div>
+							<div className="rcarmo-viewer-empty">
+								{t(dirEntries.length === 0 ? "emptyDirectory" : "noFilterMatches")}
+							</div>
 						) : (
 							<ul className="rcarmo-viewer-tree-list">
 								{filteredDirEntries.map((entry) => {

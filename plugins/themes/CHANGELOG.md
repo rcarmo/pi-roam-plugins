@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-25
+
+- Filter the palette gallery with Pi Roam search and keyboard-operable mode choices. Clearing search keeps the current mode.
+
 ## [0.1.5] - 2026-12-24
 
 - Add an optional **Striped tables** checkbox under **Your preferences → Themes**.

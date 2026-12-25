@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
@@ -13,6 +14,7 @@ import {
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
 	EMPTY_NOTIFY_SUMMARIZER_USAGE,
 	NotifyAdmin,
+	NotifyLogFormatPreference,
 	NotifyPanePreference,
 	type NotifyPublicStatus,
 } from "../contract.ts";
@@ -46,6 +48,11 @@ function StandaloneNotifyPane() {
 	);
 }
 
+function SavedFormatProbe() {
+	const hold = useHeld(MyPreferences, { key: NotifyLogFormatPreference.name }, ["current"]);
+	return <span data-saved-format={hold.kind === "ready" ? String(hold.held.data.current.value) : undefined} hidden />;
+}
+
 function PreferencesProbe() {
 	const Page = useRegistry(PageRoot);
 	const parts = useRegistry(SessionParts);
@@ -74,17 +81,18 @@ afterEach(async () => {
 	}
 });
 
-it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
-	const code = `  ${"1234567890".repeat(32)}\n    end`;
-	const message = [
-		"## Build report",
-		"Build check exited with **code 1**.",
-		"راجع سجل البناء.",
-		"[Build log](https://example.invalid/log) · ![Build chart](https://example.invalid/chart.png)",
-		"[![Build badge](https://example.invalid/badge.png)](https://example.invalid/build)",
-		"Distance: $x^2$",
-		`\`\`\`text\n${code}\n\`\`\``,
-	].join("\n\n");
+const code = `  ${"1234567890".repeat(32)}\n    end`;
+const message = [
+	"## Build report",
+	"Build check exited with **code 1**.",
+	"راجع سجل البناء.",
+	"[Build log](https://example.invalid/log) · ![Build chart](https://example.invalid/chart.png)",
+	"[![Build badge](https://example.invalid/badge.png)](https://example.invalid/build)",
+	"Distance: $x^2$",
+	`\`\`\`text\n${code}\n\`\`\``,
+].join("\n\n");
+
+async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
 	const status: NotifyPublicStatus = {
 		piWorkspace: pi,
 		pushoverConfigured: true,
@@ -113,7 +121,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		],
 	};
 
-	page = await pageStandIns(
+	return pageStandIns(
 		{
 			tree: {
 				workspace: pi,
@@ -121,7 +129,10 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 				name: "Root",
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Notify demo" }],
 			},
-			preferences: [[NotifyPanePreference, true]],
+			preferences: [
+				[NotifyPanePreference, true],
+				[NotifyLogFormatPreference, "markdown"],
+			],
 			serve: [
 				{
 					serve: (host) => {
@@ -137,7 +148,10 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									status: async () => status,
+									status: async () => {
+										onStatus();
+										return status;
+									},
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
 									},
@@ -160,7 +174,20 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		},
 		context,
 	);
-	page.render(<StandaloneNotifyPane />);
+}
+
+it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
+	let statusReads = 0;
+	page = await openViewer(() => statusReads++);
+	const renderViewer = (key = "initial") => {
+		page!.render(
+			<>
+				<StandaloneNotifyPane key={key} />
+				<SavedFormatProbe />
+			</>,
+		);
+	};
+	renderViewer();
 
 	await waitFor(() => {
 		assert.equal(
@@ -217,19 +244,71 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		selection.removeAllRanges();
 	}
 
-	await page.user.click(pane.getByRole("button", { name: "Plaintext" }));
-	await waitFor(() => {
-		const plain = paneRoot.querySelector<HTMLElement>('[data-notify-body="plain"]');
-		assert.equal(plain?.textContent, message);
+	const selectors = within(pane.getByRole("group", { name: "Notification text format" }));
+	const markdownButton = selectors.getByRole("button", { name: "Markdown", pressed: true });
+	const plainButton = selectors.getByRole("button", { name: "Plaintext", pressed: false });
+	const writes = () =>
+		page!.log.calls.filter(
+			(call) => call.contract === MyPreferences.name && call.params.key === NotifyLogFormatPreference.name,
+		);
+	const savedFormat = () => document.querySelector("[data-saved-format]")?.getAttribute("data-saved-format");
+	const assertPlain = () => {
+		selectors.getByRole("button", { name: "Plaintext", pressed: true });
+		assert.equal(paneRoot.querySelector('[data-notify-body="plain"]')?.textContent, message);
 		assert.ok(paneRoot.querySelector('[data-notify-body="markdown"]') === null);
-	});
+	};
+	await waitFor(() => assert.equal(savedFormat(), "markdown"));
 
-	await page.user.click(pane.getByRole("button", { name: "Markdown" }));
-	await waitFor(() => {
+	page.frames.gate("");
+	try {
+		markdownButton.focus();
+		await page.user.keyboard("{ArrowRight}");
+		assert.ok(document.activeElement === plainButton, "Expected focus on the active control");
+		assert.equal(markdownButton.getAttribute("aria-pressed"), "true");
+		await page.user.keyboard("{Enter}");
+		assertPlain();
+		await page.user.keyboard("{Enter}"); // Activating the pressed item offers an empty selection; ignore it.
+		assertPlain();
+		assert.equal(page.frames.held().filter((frame) => frame.kind === "call").length, 1);
+		assert.equal(writes().length, 0);
+
+		await page.user.keyboard("{ArrowLeft} ");
+		assert.ok(document.activeElement === markdownButton, "Expected focus on the active control");
+		selectors.getByRole("button", { name: "Markdown", pressed: true });
 		const rendered = paneRoot.querySelector<HTMLElement>('[data-notify-body="markdown"]')!;
 		within(rendered).getByRole("heading", { level: 4, name: "Build report" });
 		assert.ok(paneRoot.querySelector('[data-notify-body="plain"]') === null);
-	});
+
+		await page.user.keyboard("{ArrowRight}{Enter}");
+		assertPlain();
+		assert.equal(page.frames.held().filter((frame) => frame.kind === "call").length, 3);
+		page.frames.release(1);
+		await waitFor(() => assert.equal(savedFormat(), "plain"));
+		page.frames.release(1);
+		await waitFor(() => assert.equal(savedFormat(), "markdown"));
+		await page.user.tab();
+		assert.ok(
+			document.activeElement === within(paneRoot).getByRole("button", { name: "Open notify settings…" }),
+			"Expected focus on the active control",
+		);
+		assertPlain(); // An older write's success must not override the newest pending selection.
+	} finally {
+		page.frames.release();
+	}
+	await waitFor(() => assert.equal(savedFormat(), "plain"));
+	assert.deepEqual(
+		writes().map((call) => call.args),
+		[
+			{ version: NotifyLogFormatPreference.version, value: "plain" },
+			{ version: NotifyLogFormatPreference.version, value: "markdown" },
+			{ version: NotifyLogFormatPreference.version, value: "plain" },
+		],
+	);
+
+	const readsBeforeRefresh = statusReads;
+	await page.user.click(pane.getByRole("button", { name: "Refresh notifications" }));
+	await waitFor(() => assert.equal(statusReads, readsBeforeRefresh + 1));
+	assertPlain();
 
 	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.
 	assert.equal(paneRoot.querySelectorAll("form").length, 0);
@@ -239,6 +318,38 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 	assert.ok(paneRoot.querySelector("[data-notify-open-settings] button") !== null);
 	assert.ok(paneRoot.querySelector("[data-notify-refresh] button") !== null);
 
+	renderViewer("remounted");
+	await waitFor(() => {
+		const remounted = document.querySelector<HTMLElement>('[data-notify-pane="ready"]');
+		assert.ok(remounted);
+		assert.ok(remounted !== paneRoot);
+		const selectors = within(within(remounted).getByRole("group", { name: "Notification text format" }));
+		selectors.getByRole("button", { name: "Plaintext", pressed: true });
+	});
+
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps a refused format choice local to the Notify viewer", async () => {
+	page = await openViewer();
+	page.behavior.failHolds(MyPreferences, "Preferences unavailable");
+	page.render(<StandaloneNotifyPane />);
+
+	const group = await page.screen.findByRole("group", { name: "Notification text format" });
+	const plain = within(group).getByRole("button", { name: "Plaintext", pressed: false });
+	await page.user.click(plain);
+	assert.equal(plain.getAttribute("aria-pressed"), "true");
+	assert.ok(document.activeElement === plain, "Expected focus on the active control");
+	assert.deepEqual(
+		page.log.calls.filter((call) => call.contract === MyPreferences.name),
+		[],
+	);
+
+	// A refused preference write did not persist; only the mounted viewer kept the user's choice.
+	page.behavior.failHolds(MyPreferences, null);
+	page.render(<StandaloneNotifyPane key="remounted" />);
+	await page.screen.findByRole("button", { name: "Markdown", pressed: true });
+	assert.equal(group.isConnected, false);
 	assert.deepEqual(page.errors, []);
 });
 

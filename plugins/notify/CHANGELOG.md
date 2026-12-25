@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.3] - 2026-12-25
+
+- Switch delivery message formats with the standard keyboard-operable Markdown and Plaintext selector.
+
 ## [0.4.2] - 2026-12-25
 
 - Share compact Markdown rendering with Dream. Delivery messages retain compact headings, image links, and copy support.

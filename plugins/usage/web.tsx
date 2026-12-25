@@ -3,7 +3,7 @@
 // Loosely coupled with `rcarmo.telemetry`: only shows the `This instance | All instances` switch
 // and remote server status badge when `rcarmo.telemetry` is installed and active (`remoteAvailable`).
 
-import { IconButton, Stack } from "@earendil-works/elanor-react";
+import { IconButton, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	contribute,
@@ -305,64 +305,52 @@ export function UsageChartsView({
 	}, [effectiveScope, querySignature, runQuery, windowDays]);
 
 	return (
-		<div aria-busy={loading} className={styles.pane} data-usage-pane="ready">
+		<section aria-busy={loading} aria-label={t("paneTitle")} className={styles.pane} data-usage-pane="ready">
 			<div className={styles.paneInner}>
+				{/* The session tab/phone strip already names this pane. TitleRow would repeat that title. */}
 				<header className={styles.paneHeader}>
-					<div className={styles.paneTitleGroup}>
-						<div className={styles.paneTitleRow}>
-							<h2 className={styles.paneTitle}>{t("paneTitle")}</h2>
-							{telemetryInstalled && status.remoteLabel ? (
-								<span className={styles.paneMeta} data-usage-remote-server="">
-									{status.remoteLabel}
-								</span>
-							) : null}
-						</div>
-					</div>
+					{telemetryInstalled && status.remoteLabel ? (
+						<span className={styles.paneMeta} data-usage-remote-server="">
+							{status.remoteLabel}
+						</span>
+					) : null}
 
 					<div className={styles.paneControls}>
-						<fieldset aria-label="Time window" className={styles.scopeSwitch} data-usage-window-switch="">
-							<button
-								aria-pressed={windowDays === 7}
-								className={styles.scopeOption}
-								data-usage-window="7"
-								onClick={() => setWindowDays(7)}
-								type="button"
-							>
+						<SegmentedControl.Root<`${UsageWindowDays}`>
+							aria-label={t("windowLabel")}
+							data-usage-window-switch=""
+							density="compact"
+							onValueChange={([next]) => {
+								if (next === "7") setWindowDays(7);
+								if (next === "30") setWindowDays(30);
+							}}
+							value={[`${windowDays}`]}
+						>
+							<SegmentedControl.Item data-usage-window="7" value="7">
 								{t("window7d")}
-							</button>
-							<button
-								aria-pressed={windowDays === 30}
-								className={styles.scopeOption}
-								data-usage-window="30"
-								onClick={() => setWindowDays(30)}
-								type="button"
-							>
+							</SegmentedControl.Item>
+							<SegmentedControl.Item data-usage-window="30" value="30">
 								{t("window30d")}
-							</button>
-						</fieldset>
+							</SegmentedControl.Item>
+						</SegmentedControl.Root>
 
 						{telemetryInstalled ? (
-							<fieldset aria-label="Instance scope" className={styles.scopeSwitch} data-usage-scope-switch="">
-								<button
-									aria-pressed={effectiveScope === "instance"}
-									className={styles.scopeOption}
-									data-usage-scope="instance"
-									onClick={() => setStoredScope("instance")}
-									type="button"
-								>
+							<SegmentedControl.Root<UsageScope>
+								aria-label={t("scopeLabel")}
+								data-usage-scope-switch=""
+								density="compact"
+								onValueChange={([next]) => {
+									if (next === "instance" || (next === "all" && status.remoteConfigured)) setStoredScope(next);
+								}}
+								value={[effectiveScope]}
+							>
+								<SegmentedControl.Item data-usage-scope="instance" value="instance">
 									{t("scopeThisInstance")}
-								</button>
-								<button
-									aria-pressed={effectiveScope === "all"}
-									className={styles.scopeOption}
-									data-usage-scope="all"
-									disabled={!status.remoteConfigured}
-									onClick={() => setStoredScope("all")}
-									type="button"
-								>
+								</SegmentedControl.Item>
+								<SegmentedControl.Item data-usage-scope="all" disabled={!status.remoteConfigured} value="all">
 									{t("scopeAllInstances")}
-								</button>
-							</fieldset>
+								</SegmentedControl.Item>
+							</SegmentedControl.Root>
 						) : null}
 
 						<div className={styles.paneActions}>
@@ -411,6 +399,6 @@ export function UsageChartsView({
 					</>
 				) : null}
 			</div>
-		</div>
+		</section>
 	);
 }

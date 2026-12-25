@@ -41,6 +41,23 @@
 	font-variant-numeric: tabular-nums;
 }
 
+.dashboardSummary {
+	flex-wrap: wrap;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.dashboardIdentity {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.dashboardIdentity > svg {
+	flex: none;
+}
+
 .headTools {
 	display: flex;
 	flex: none;
@@ -204,42 +221,6 @@
 	background-color: color-mix(in oklch, var(--semantic-color-text-secondary) 55%, transparent);
 }
 
-.kpiGrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.kpiCard {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 8px 10px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	font-variant-numeric: tabular-nums;
-}
-
-.kpiLabel {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 11px;
-}
-
-.kpiValue {
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-primary, var(--semantic-typography-ui-secondary));
-	font-weight: var(--semantic-font-weight-ui-selected, 600);
-	font-size: 14px;
-}
-
-.kpiSub {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 11px;
-}
-
 .history {
 	display: flex;
 	flex-direction: column;
@@ -260,21 +241,9 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.searchInput {
+.searchSlot {
 	flex: 1 1 160px;
-	min-inline-size: 120px;
-	box-sizing: border-box;
-	padding: 4px 8px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
-}
-
-.searchInput:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	min-inline-size: 0;
 }
 
 .list {

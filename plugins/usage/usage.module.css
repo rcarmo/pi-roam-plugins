@@ -26,31 +26,12 @@
 	gap: var(--semantic-dimension-space-gap-small, 8px);
 }
 
-.paneTitleGroup {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.paneTitleRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-small, 8px);
-}
-
-.paneTitle {
-	margin: 0;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: 600;
-	color: var(--semantic-color-text-primary);
-}
-
 .paneMeta {
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 0.76rem;
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
 }
 
 .paneControls {
@@ -58,38 +39,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small, 8px);
-}
-
-.scopeSwitch {
-	display: inline-flex;
-	align-items: center;
-	margin: 0;
-	padding: 2px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small, 6px);
-	background: var(--semantic-color-background-surface);
-}
-
-.scopeOption {
-	padding: 3px 9px;
-	border: none;
-	border-radius: calc(var(--semantic-dimension-radius-small, 6px) - 2px);
-	background: transparent;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.76rem;
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.scopeOption[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-secondary);
-	color: var(--semantic-color-text-primary);
-	font-weight: 600;
-}
-
-.scopeOption:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring, 2px) solid var(--semantic-color-focus-ring, AccentColor);
 }
 
 .paneActions {

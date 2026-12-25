@@ -9,6 +9,7 @@ import {
 	type FolderPath,
 	idOf,
 	PI_WORKSPACE,
+	QUERY_MAX,
 	ThingsList,
 	type ViewId,
 } from "@earendil-works/pi-roam/v1";
@@ -16,6 +17,7 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
+	type Browser,
 	builtInPlugin,
 	DESKTOP,
 	openPage,
@@ -28,11 +30,72 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 
+async function verifyViewerControls(browser: Browser, root: string, finder: string, folder: string) {
+	const go = async (path: string) => {
+		await browser.evaluate(`{ const input = ${finder}; input.focus(); input.select(); }`);
+		await browser.call("Input.insertText", { text: path });
+		await browser.escape();
+		await browser.enter();
+	};
+	await go(folder);
+	const filter = "[data-viewer-tree-filter]";
+	const filterInput = `(${root})?.querySelector(${JSON.stringify(filter)})`;
+	const part = `(${root})?.querySelector('[data-viewer-tree-item="housing.step"]')`;
+	const drawing = `(${root})?.querySelector('[data-viewer-tree-item="drawing.svg"]')`;
+	await browser.wait(`${part} != null && ${drawing} != null`);
+	assert.ok(
+		await browser.evaluate(`(() => {
+			const bar = (${root}).querySelector('.rcarmo-viewer-tree-bar');
+			const bounds = bar.getBoundingClientRect();
+			return ['[data-viewer-tree-up]', '${filter}', '[data-viewer-tree-target]'].every(selector => {
+				const box = bar.querySelector(selector).getBoundingClientRect();
+				return box.width > 0 && box.left >= bounds.left && box.right <= bounds.right;
+			});
+		})()`),
+		"directory controls fit inside the pane",
+	);
+	assert.notEqual(await browser.evaluate(`document.activeElement === ${filterInput}`), true);
+
+	await browser.type(filter, ".step");
+	await browser.wait(`${part} != null && ${drawing} == null`);
+	await browser.escape();
+	await browser.wait(
+		`${drawing} != null && document.activeElement === ${filterInput} && ${filterInput}.matches(':focus-visible')`,
+	);
+	await browser.call("Input.insertText", { text: "a".repeat(QUERY_MAX + 10) });
+	await browser.wait(`${filterInput}.value.length === ${QUERY_MAX} && ${part} == null`);
+	await browser.escape();
+	await browser.wait(`${part} != null && ${filterInput}.value === ""`);
+
+	await go(join(folder, "drawing.svg"));
+	await browser.wait(`(${root})?.querySelector('[data-viewer-side-img]') != null`);
+	const trigger = '[role="combobox"][aria-label="Backdrop"]';
+	const themeIsOpen = `(() => {
+		const option = document.querySelector('[role="option"][aria-selected="true"]');
+		return option?.getClientRects().length > 0 && option.textContent === 'Theme';
+	})()`;
+	await browser.click(trigger);
+	await browser.wait(themeIsOpen);
+	await browser.escape();
+	await browser.wait(`document.activeElement?.matches('${trigger}[aria-expanded="false"]')`);
+	await browser.enter();
+	await browser.wait(themeIsOpen);
+	for (const type of ["keyDown", "keyUp"]) {
+		await browser.call("Input.dispatchKeyEvent", { type, key: "End", code: "End", windowsVirtualKeyCode: 35 });
+	}
+	await browser.enter();
+	await browser.wait(`(${root})?.querySelector('.rcarmo-viewer-stage[data-backdrop="grid"]') != null`);
+	await browser.click("[data-viewer-side-fit]");
+	await browser.wait(
+		`(${root})?.querySelector('.rcarmo-viewer-stage[data-backdrop="grid"][data-zoom="actual"]') != null`,
+	);
+}
+
 it(
-	"uses the same themed finder controls in Editor and Viewer at desktop and phone widths",
+	"uses themed workspace finders and Viewer directory and backdrop controls at desktop and phone widths",
 	{
 		skip: BROWSER_SKIP,
-		timeout: 90_000,
+		timeout: 110_000,
 	},
 	async (test) => {
 		const root = await mkdtemp(join(tmpdir(), "workspace-finder-browser-"));
@@ -75,6 +138,10 @@ it(
 			const folder = join(server.home, "drawing");
 			await mkdir(folder);
 			await writeFile(join(folder, "housing.step"), "step data");
+			await writeFile(
+				join(folder, "drawing.svg"),
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>',
+			);
 			const harness = await testHarness(
 				server,
 				{
@@ -143,6 +210,8 @@ it(
 						})()`);
 							assert.ok(measured.contained, `${pane} ${viewport.width}px ${scheme}`);
 							appearance.push(measured.styles);
+							if (pane === "rcarmo.viewer.pane")
+								await verifyViewerControls(browser, visibleRoot, inputExpression, folder);
 						}
 						assert.deepEqual(appearance[0], appearance[1], `${viewport.width}px ${scheme}`);
 					}

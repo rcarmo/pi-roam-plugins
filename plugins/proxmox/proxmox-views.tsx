@@ -18,6 +18,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	SearchField,
 	SettingsIcon,
 	type ThingSettingsProps,
 	type ThingViewProps,
@@ -36,6 +37,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type ClusterId,
@@ -960,16 +962,44 @@ export function ProxmoxClusterDashboard({
 	}, [overview, guestTypeFilter, guestQuery]);
 
 	const activeSummary = overview?.summary ?? summary;
+	const status = activeSummary.status;
+	const statusLabel = t(
+		(
+			{
+				connected: "statusConnected",
+				error: "statusError",
+				unconfigured: "statusUnconfigured",
+				unknown: "statusUnknown",
+			} as const
+		)[status.state],
+	);
+	// Unchecked and failed summaries carry placeholder zero counts.
+	const hasCounts = status.state === "connected";
+	const missingCount = busy ? t("metricLoading") : t("metricUnknown");
+	const version = status.pveVersion ? `v${status.pveVersion}` : t("metricVersionUnknown");
+	const clusterName =
+		status.clusterName ??
+		(status.pveVersion ? `PVE ${status.pveVersion}` : hasCounts ? t("metricStandalone") : statusLabel);
+	const clusterDetail = hasCounts
+		? status.quorum === null
+			? version
+			: t(status.quorum ? "metricQuorate" : "metricNoQuorum", version)
+		: undefined;
 	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
 
 	return (
 		<section aria-label={t("viewTitle")} className={styles.view} data-proxmox-dashboard={compact ? "pane" : "main"}>
 			<header className={styles.bar}>
-				<span className={styles.summaryText} data-proxmox-dashboard-summary="">
-					<ProxmoxIcon size={16} />
-					<span aria-hidden="true" className={styles.dot} data-state={activeSummary.status.state} />
-					<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
-					{activeSummary.readOnly ? <span className={styles.kindPill}>read-only</span> : null}
+				<span className={`${styles.summaryText} ${styles.dashboardSummary}`} data-proxmox-dashboard-summary="">
+					<span className={styles.dashboardIdentity}>
+						<ProxmoxIcon size={16} />
+						<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
+					</span>
+					<span>
+						<span aria-hidden="true" className={styles.dot} data-state={status.state} />
+						{statusLabel}
+					</span>
+					{activeSummary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
 
 				<div className={styles.headTools}>
@@ -1016,45 +1046,24 @@ export function ProxmoxClusterDashboard({
 				</div>
 			) : (
 				<div className={styles.scrollBody}>
-					{/* KPI strip */}
-					<div className={styles.kpiGrid} data-proxmox-kpis="">
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>Cluster</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.clusterName ??
-									(activeSummary.status.pveVersion ? `PVE ${activeSummary.status.pveVersion}` : "Standalone")}
-							</span>
-							<span className={styles.kpiSub}>
-								{activeSummary.status.pveVersion ? `v${activeSummary.status.pveVersion}` : t("statusUnknown")}
-								{activeSummary.status.quorum !== null
-									? activeSummary.status.quorum
-										? " · quorate"
-										: " · no quorum"
-									: ""}
-							</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>{t("nodesHeading")}</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.onlineNodeCount}/{activeSummary.status.nodeCount}
-							</span>
-							<span className={styles.kpiSub}>online</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>QEMU VMs</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.runningVmCount}/{activeSummary.status.vmCount}
-							</span>
-							<span className={styles.kpiSub}>running</span>
-						</div>
-						<div className={styles.kpiCard}>
-							<span className={styles.kpiLabel}>LXC</span>
-							<span className={styles.kpiValue}>
-								{activeSummary.status.runningLxcCount}/{activeSummary.status.lxcCount}
-							</span>
-							<span className={styles.kpiSub}>running</span>
-						</div>
-					</div>
+					<MetricGrid data={{ "data-proxmox-kpis": "" }}>
+						<MetricCell label={t("metricCluster")} value={clusterName} detail={clusterDetail} />
+						<MetricCell
+							label={t("nodesHeading")}
+							value={hasCounts ? `${status.onlineNodeCount}/${status.nodeCount}` : missingCount}
+							detail={hasCounts ? t("metricOnline") : undefined}
+						/>
+						<MetricCell
+							label={t("metricQemu")}
+							value={hasCounts ? `${status.runningVmCount}/${status.vmCount}` : missingCount}
+							detail={hasCounts ? t("metricRunning") : undefined}
+						/>
+						<MetricCell
+							label={t("filterLxc")}
+							value={hasCounts ? `${status.runningLxcCount}/${status.lxcCount}` : missingCount}
+							detail={hasCounts ? t("metricRunning") : undefined}
+						/>
+					</MetricGrid>
 
 					{/* Nodes */}
 					<div className={styles.section}>
@@ -1076,7 +1085,8 @@ export function ProxmoxClusterDashboard({
 											<div className={styles.itemHead}>
 												<span className={styles.itemPrimary}>
 													<span aria-hidden="true" className={styles.dot} data-state={n.status} />
-													{n.node}
+													<span>{n.node}</span>
+													<span className={styles.mutedBadge}>{n.status}</span>
 												</span>
 												<span className={styles.mutedBadge}>{formatUptime(n.uptimeSeconds)}</span>
 											</div>
@@ -1126,14 +1136,16 @@ export function ProxmoxClusterDashboard({
 									{t("filterLxc")}
 								</SegmentedControl.Item>
 							</SegmentedControl.Root>
-							<input
-								aria-label={t("searchGuestsPlaceholder")}
-								className={styles.searchInput}
-								data-proxmox-guest-search=""
-								onChange={(e) => setGuestQuery(e.target.value)}
-								placeholder={t("searchGuestsPlaceholder")}
-								value={guestQuery}
-							/>
+							<div className={styles.searchSlot}>
+								<SearchField
+									autoFocus={false}
+									clearLabel={t("clearGuestSearch")}
+									data={{ "data-proxmox-guest-search": "" }}
+									onChange={setGuestQuery}
+									placeholder={t("searchGuestsPlaceholder")}
+									value={guestQuery}
+								/>
+							</div>
 						</div>
 
 						{filteredGuests.length === 0 ? (
@@ -1199,6 +1211,7 @@ export function ProxmoxClusterDashboard({
 													<span>{s.storage}</span>
 													{s.plugintype ? <span className={styles.kindPill}>{s.plugintype}</span> : null}
 													{s.shared ? <span className={styles.kindPill}>shared</span> : null}
+													<span className={styles.mutedBadge}>{s.status}</span>
 												</span>
 												<span className={styles.mutedBadge}>{s.node ?? "cluster"}</span>
 											</div>

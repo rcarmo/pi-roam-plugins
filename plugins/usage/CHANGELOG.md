@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25
+
+- Use standard keyboard-operable selectors for the time window and instance scope. The session tab supplies the pane title.
+
 ## [0.1.2] - 2026-12-24
 
 - Added `rcarmo__usage__pane__close` so agents can close the **Usage** pane in the current session.
