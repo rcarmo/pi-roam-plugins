@@ -2,10 +2,11 @@
 // and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
 import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
+	ConfirmSheet,
 	ErrorLine,
 	type Held,
 	NotAvailable,
@@ -22,7 +23,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import {
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
@@ -318,9 +319,14 @@ export function NotifyConnectedSettings({
 }) {
 	const { t } = useMessages(messages);
 	const [status, setStatus] = useState<NotifyPublicStatus | null>(null);
-	const [busy, setBusy] = useState(false);
+	const [settingsBusy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [testFeedback, setTestFeedback] = useState<string | null>(null);
+	const [confirmClearLog, setConfirmClearLog] = useState(false);
+	const [clearingLog, setClearingLog] = useState(false);
+	const busy = settingsBusy || clearingLog;
+	const logHeading = useRef<HTMLHeadingElement>(null);
+	const focusEmptyLog = useRef(false);
 
 	// Ephemeral write-only credential inputs (cleared immediately after sealing!)
 	const [appToken, setAppToken] = useState("");
@@ -435,18 +441,26 @@ export function NotifyConnectedSettings({
 		}
 	};
 
-	const handleClearLog = async () => {
-		setBusy(true);
-		setError(undefined);
-		setTestFeedback(null);
+	const handleClearLog = async (ctx: Context) => {
+		setClearingLog(true);
 		try {
-			const next = await client.clearDeliveries({}, BACKGROUND_CONTEXT);
+			const next = await client.clearDeliveries({}, ctx);
+			if (ctx.abortSignal?.aborted) return;
 			setStatus(next);
+			setError(undefined);
 			setTestFeedback(t("clearedLogNotice"));
-		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			focusEmptyLog.current = next.recentDeliveries.length === 0;
 		} finally {
-			setBusy(false);
+			setClearingLog(false);
+		}
+	};
+
+	const closeClearLog = () => {
+		setConfirmClearLog(false);
+		if (focusEmptyLog.current) {
+			focusEmptyLog.current = false;
+			// The sheet must release focus first; its trigger is now disabled.
+			requestAnimationFrame(() => logHeading.current?.focus());
 		}
 	};
 
@@ -875,7 +889,7 @@ export function NotifyConnectedSettings({
 					</form>
 
 					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
+						<h3 className={styles.sectionHeading} ref={logHeading} tabIndex={-1}>
 							<span>{t("clearLogHeading")}</span>
 							<span className={styles.mutedBadge} data-notify-log-count="">
 								{`${logCount} stored`}
@@ -885,10 +899,11 @@ export function NotifyConnectedSettings({
 						<div className={styles.rowActions}>
 							<span data-notify-clear-log="" style={{ display: "contents" }}>
 								<Button
+									aria-haspopup="dialog"
 									density="compact"
 									disabled={busy || logCount === 0}
 									hierarchy="secondary"
-									onClick={() => void handleClearLog()}
+									onClick={() => setConfirmClearLog(true)}
 									semantic="negative"
 									type="button"
 								>
@@ -898,6 +913,15 @@ export function NotifyConnectedSettings({
 						</div>
 					</div>
 				</>
+			) : null}
+			{confirmClearLog ? (
+				<ConfirmSheet
+					act={t("clearLogConfirm")}
+					onClose={closeClearLog}
+					onConfirm={handleClearLog}
+					text={t("clearLogConsequence")}
+					title={t("clearLogQuestion")}
+				/>
 			) : null}
 		</div>
 	);

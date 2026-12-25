@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
@@ -353,7 +353,7 @@ it("keeps a refused format choice local to the Notify viewer", async () => {
 	assert.deepEqual(page.errors, []);
 });
 
-it("configures Pushover, Summarizer (default off + prompt editor), Markdown stripping, quiet hours, and log clearing in Preferences", async () => {
+async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void>) {
 	let currentStatus: NotifyPublicStatus = {
 		piWorkspace: pi,
 		pushoverConfigured: false,
@@ -368,7 +368,7 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 		recentDeliveries: [],
 	};
 
-	page = await pageStandIns(
+	const settings = await pageStandIns(
 		{
 			tree: {
 				workspace: pi,
@@ -415,6 +415,7 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 										return currentStatus;
 									},
 									clearDeliveries: async () => {
+										await beforeClear?.();
 										currentStatus = { ...currentStatus, recentDeliveries: [] };
 										return currentStatus;
 									},
@@ -446,15 +447,29 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
 			address: "/?modal=pi.chrome.me/notify",
+			viewport,
 		},
 		context,
 	);
+	return { settings, status: () => currentStatus };
+}
+
+const dialogName = "Clear the local notification log?";
+const countText = () => document.querySelector("[data-notify-log-count]")?.textContent;
+const notice = () => document.querySelector("[data-notify-test-result]")?.textContent;
+
+it("configures Pushover, summarization, Markdown stripping and quiet hours in Preferences", async () => {
+	const { settings, status } = await openSettings();
+	page = settings;
 	page.render(<PreferencesProbe />);
 
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "0 channels sealed");
 		assert.equal(document.querySelector("[data-notify-summarizer-usage]")?.textContent, "0 tokens");
 	});
+
+	const clear = page.screen.getByRole<HTMLButtonElement>("button", { name: "Clear local log" });
+	assert.equal(clear.disabled, true, "there is nothing to delete yet");
 
 	// Verify summarizer defaults to OFF and exposes the editable default prompt + ModelPicker row.
 	const sumCheckbox = document.querySelector<HTMLElement>(
@@ -467,21 +482,21 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 	// Enable summarizer, customize prompt, save, and reset to default prompt.
 	await page.user.click(sumCheckbox);
 	await waitFor(() => {
-		assert.equal(currentStatus.summarizer.enabled, true);
+		assert.equal(status().summarizer.enabled, true);
 	});
 
 	fireEvent.change(promptInput, { target: { value: "Summarize in under 100 characters." } });
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-prompt] button")!);
 	await waitFor(() => {
-		assert.equal(currentStatus.summarizer.prompt, "Summarize in under 100 characters.");
+		assert.equal(status().summarizer.prompt, "Summarize in under 100 characters.");
 	});
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-reset-prompt] button")!);
 	await waitFor(() => {
-		assert.equal(currentStatus.summarizer.prompt, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
+		assert.equal(status().summarizer.prompt, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
 	});
 
-	// Seal Pushover, toggle Markdown stripping, edit quiet hours, test notification, and clear local log.
+	// Seal Pushover, toggle Markdown stripping, edit quiet hours, exercise the fixture’s test notification.
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-token"]')!, {
 		target: { value: "azGDORePK8gMaC0Q" },
 	});
@@ -500,7 +515,7 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 	)!;
 	await page.user.click(stripCheckbox);
 	await waitFor(() => {
-		assert.equal(currentStatus.stripMarkdown, true);
+		assert.equal(status().stripMarkdown, true);
 	});
 
 	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="quiet-start"]')!, {
@@ -508,7 +523,7 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 	});
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-quiet] button")!);
 	await waitFor(() => {
-		assert.equal(currentStatus.quietHours.start, "22:30");
+		assert.equal(status().quietHours.start, "22:30");
 	});
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-test] button")!);
@@ -517,15 +532,122 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "1 stored");
 	});
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-clear-log] button")!);
-	await waitFor(() => {
-		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "0 stored");
-		assert.match(
-			document.querySelector("[data-notify-test-result]")?.textContent ?? "",
-			/Cleared local notification log/,
-		);
-	});
+	assert.deepEqual(page.errors, []);
+});
 
+it("asks before clearing the log, honours Back and retries a refusal without a double write", async () => {
+	let clearCalls = 0;
+	const finishClear = Promise.withResolvers<void>();
+	const { settings } = await openSettings(DESKTOP, async () => {
+		clearCalls++;
+		if (clearCalls === 1) throw invalid("args", "The local log could not be cleared.");
+		await finishClear.promise;
+	});
+	page = settings;
+	page.render(<PreferencesProbe />);
+
+	const clear = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Clear local log" });
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-token"]')!, {
+		target: { value: "fixture-app-token" },
+	});
+	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-user"]')!, {
+		target: { value: "fixture-user-4321" },
+	});
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-pushover] button")!);
+	await waitFor(() => assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "1 channel sealed"));
+	await page.user.click(page.screen.getByRole("button", { name: "Send test notification" }));
+	await waitFor(() => assert.equal(countText(), "1 stored"));
+
+	const getConfirmation = () => settings.screen.queryByRole("dialog", { name: dialogName });
+	const openConfirmation = () => settings.screen.findByRole("dialog", { name: dialogName });
+	const previousNotice = notice();
+	const sinceBeforeConfirmation = page.history.index;
+	const assertUnchanged = () => {
+		assert.equal(countText(), "1 stored");
+		assert.equal(notice(), previousNotice);
+	};
+
+	assert.ok(getConfirmation() === null);
+	assert.equal(clear.disabled, false);
+	clear.focus();
+	await page.user.keyboard("{Enter}");
+	const modal = await openConfirmation();
+	assert.ok(modal.querySelector("[data-things-drawer-handle]") === null, "wide viewport uses a modal");
+	assert.match(modal.textContent ?? "", /permanently deletes all delivery records/);
+	assert.match(modal.textContent ?? "", /channels and settings will not change/);
+	assert.equal(clearCalls, 0);
+	assert.equal(page.history.index, sinceBeforeConfirmation + 1);
+	assertUnchanged();
+	page.back();
+	await waitFor(() => {
+		assert.ok(getConfirmation() === null);
+		assert.ok(document.activeElement === clear);
+	});
+	assert.equal(clearCalls, 0);
+	assertUnchanged();
+
+	await page.user.click(clear);
+	const confirmation = within(await openConfirmation());
+	const confirm = confirmation.getByRole<HTMLButtonElement>("button", { name: "Clear log" });
+	await page.user.click(confirm);
+	const refusal = await confirmation.findByRole("alert");
+	assert.match(refusal.textContent ?? "", /The local log could not be cleared/);
+	assert.equal(clearCalls, 1);
+	assert.equal(confirm.disabled, false);
+	assertUnchanged();
+
+	try {
+		await page.user.dblClick(confirm);
+		await waitFor(() => {
+			assert.equal(clearCalls, 2, "retry runs once despite a double click");
+			assert.equal(confirm.disabled, true);
+			assert.equal(clear.disabled, true);
+			assert.ok(confirmation.queryByRole("alert") === null);
+		});
+		assertUnchanged();
+	} finally {
+		finishClear.resolve();
+	}
+
+	await waitFor(() => {
+		assert.ok(getConfirmation() === null);
+		assert.equal(countText(), "0 stored");
+		assert.equal(notice(), "Cleared local notification log.");
+		assert.equal(clear.disabled, true);
+		assert.ok(document.activeElement?.matches("h3"));
+		assert.match(document.activeElement?.textContent ?? "", /Local notification log.*0 stored/);
+	});
+	assert.equal(clearCalls, 2);
+	assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "1 channel sealed");
+	assert.equal(document.querySelector("[data-notify-pushover-hint]")?.textContent, "user ••••4321");
+	assert.deepEqual(page.errors, []);
+});
+
+it("cancels the clear-log drawer on a phone without changing the log or its notice", async () => {
+	let clearCalls = 0;
+	const { settings } = await openSettings(PHONE, async () => {
+		clearCalls++;
+	});
+	page = settings;
+	page.render(<PreferencesProbe />);
+
+	const clear = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Clear local log" });
+	await page.user.click(page.screen.getByRole("button", { name: "Send test notification" }));
+	await waitFor(() => assert.equal(countText(), "1 stored"));
+	const previousNotice = notice();
+
+	await page.user.click(clear);
+	const sheet = await page.screen.findByRole("dialog", { name: dialogName });
+	assert.ok(sheet.querySelector("[data-things-drawer-handle]") !== null, "narrow viewport uses a drawer");
+	assert.equal(clearCalls, 0);
+	await page.user.click(within(sheet).getByRole("button", { name: "Cancel" }));
+	await waitFor(() => {
+		assert.ok(settings.screen.queryByRole("dialog", { name: dialogName }) === null);
+		assert.ok(document.activeElement === clear);
+	});
+	assert.equal(clearCalls, 0);
+	assert.equal(countText(), "1 stored");
+	assert.equal(notice(), previousNotice);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -567,6 +689,7 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-notify-settings-panel="unavailable"]') !== null);
+		assert.ok(page!.screen.queryByRole("button", { name: "Clear local log" }) === null);
 		assert.equal(document.querySelector("[data-notify-opens]")?.getAttribute("data-notify-opens"), "menu");
 	});
 

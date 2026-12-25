@@ -29,6 +29,10 @@ export const messages = notifyPlugin.messages({
 		clearLogHeading: "Local notification log (30-day cap)",
 		clearLogNote: "Notifications older than 30 days are pruned automatically from the local SQLite log.",
 		clearLogButton: "Clear local log",
+		clearLogQuestion: "Clear the local notification log?",
+		clearLogConsequence:
+			"This permanently deletes all delivery records from Pi Roam’s local notification log. Your notification channels and settings will not change.",
+		clearLogConfirm: "Clear log",
 		clearedLogNotice: "Cleared local notification log.",
 		refreshButton: "Refresh notifications",
 		triggerFailedLabel: "Alert when a session fails",
