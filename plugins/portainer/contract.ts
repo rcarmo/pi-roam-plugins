@@ -28,6 +28,13 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import {
+	DEFAULT_REFRESH_MINUTES,
+	MAX_REFRESH_MINUTES,
+	MIN_REFRESH_MINUTES,
+	REFRESH_SCALES,
+	type RefreshScale,
+} from "../../shared/resource-dashboard/refresh.ts";
 import { messages } from "./messages.ts";
 import { portainerPlugin } from "./plugin.ts";
 import { PORTAINER_WORKFLOW_FAMILIES, PORTAINER_WORKFLOW_IDS } from "./workflows.ts";
@@ -94,6 +101,26 @@ export const PortainerDefaultFilterPreference = portainerPlugin.preference<Porta
 	version: 1,
 	schema: PortainerContainerFilterSchema,
 	default: "all",
+});
+
+/** Automatic dashboard reads while the pane or endpoint page is visible. */
+export const PortainerAutoRefreshPreference = portainerPlugin.preference<boolean>("auto-refresh", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+export const PortainerRefreshMinutesPreference = portainerPlugin.preference<number>("refresh-minutes-per-hour", {
+	version: 1,
+	schema: int({ min: MIN_REFRESH_MINUTES, max: MAX_REFRESH_MINUTES }),
+	default: DEFAULT_REFRESH_MINUTES,
+});
+
+/** Docker provides a snapshot; this scale chooses cadence, not a history window. */
+export const PortainerRefreshScalePreference = portainerPlugin.preference<RefreshScale>("refresh-scale", {
+	version: 1,
+	schema: oneOf(...REFRESH_SCALES),
+	default: "hour",
 });
 
 // Live request to close Portainer side-pane tabs in this session.
@@ -180,6 +207,7 @@ export const PortainerEnvironmentSummarySchema = obj({
 	status: oneOf("online", "offline", "unknown"),
 	url: union([str(), nul()]),
 	dockerVersion: union([str(), nul()]),
+	snapshotAt: opt(int({ min: 1 })),
 	totalCpu: union([int({ min: 0 }), nul()]),
 	totalMemBytes: union([int({ min: 0 }), nul()]),
 	runningContainerCount: int({ min: 0 }),
@@ -220,6 +248,7 @@ export const PortainerDiskUsageSummarySchema = obj({
 	volumesCount: int({ min: 0 }),
 	volumesSizeBytes: int({ min: 0 }),
 	buildCacheSizeBytes: int({ min: 0 }),
+	unavailableCategories: opt(arr(oneOf("images", "volumes", "layers", "cache"))),
 });
 export type PortainerDiskUsageSummary = Static<typeof PortainerDiskUsageSummarySchema>;
 
@@ -230,6 +259,7 @@ export const PortainerOverviewSchema = obj({
 	stacks: arr(PortainerStackSummarySchema),
 	containers: arr(PortainerContainerOverviewRowSchema),
 	diskUsage: union([PortainerDiskUsageSummarySchema, nul()]),
+	availability: opt(obj({ stacks: bool(), containers: bool() })),
 	warnings: arr(str()),
 });
 export type PortainerOverview = Static<typeof PortainerOverviewSchema>;

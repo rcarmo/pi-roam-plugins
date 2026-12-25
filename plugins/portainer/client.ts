@@ -593,6 +593,9 @@ function parseEnvironmentSummaries(rawEndpoints: unknown): PortainerEnvironmentS
 					: null;
 		const totalCpu = toNullableNonNegInt(snap.TotalCPU ?? rawInfo.NCPU);
 		const totalMemBytes = toNullableNonNegInt(snap.TotalMemory ?? rawInfo.MemTotal);
+		// Portainer snapshot Time (when supplied) is Unix seconds, unlike overview.checkedAt.
+		const time = toNullableNonNegInt(snap.Time);
+		const snapshotAt = time && time < 8.64e12 ? time * 1000 : undefined;
 
 		rows.push({
 			id,
@@ -600,6 +603,7 @@ function parseEnvironmentSummaries(rawEndpoints: unknown): PortainerEnvironmentS
 			status,
 			url,
 			dockerVersion,
+			...(snapshotAt ? { snapshotAt } : {}),
 			totalCpu,
 			totalMemBytes,
 			runningContainerCount: toNonNegInt(snap.RunningContainerCount),
@@ -687,35 +691,33 @@ function parseContainerOverviewRows(rawContainers: unknown): PortainerContainerO
 }
 
 function parseDiskUsageSummary(rawDf: unknown): PortainerDiskUsageSummary | null {
-	if (!rawDf || typeof rawDf !== "object" || Array.isArray(rawDf)) return null;
 	const rec = asObjectRecord(rawDf);
-	const images = Array.isArray(rec.Images) ? rec.Images : [];
-	const containers = Array.isArray(rec.Containers) ? rec.Containers : [];
-	const volumes = Array.isArray(rec.Volumes) ? rec.Volumes : [];
-	const buildCache = Array.isArray(rec.BuildCache) ? rec.BuildCache : [];
-
-	let imagesSizeBytes = 0;
-	for (const img of images) imagesSizeBytes += toNonNegInt(asObjectRecord(img).Size);
-
-	let containersSizeBytes = 0;
-	for (const ctr of containers) containersSizeBytes += toNonNegInt(asObjectRecord(ctr).SizeRw);
-
-	let volumesSizeBytes = 0;
-	for (const vol of volumes) {
-		const usage = asObjectRecord(asObjectRecord(vol).UsageData);
-		volumesSizeBytes += toNonNegInt(usage.Size);
-	}
-
-	let buildCacheSizeBytes = 0;
-	for (const bc of buildCache) buildCacheSizeBytes += toNonNegInt(asObjectRecord(bc).Size);
-
+	const sections = {
+		images: { rows: rec.Images, size: (row: Record<string, unknown>) => row.Size },
+		layers: { rows: rec.Containers, size: (row: Record<string, unknown>) => row.SizeRw },
+		volumes: { rows: rec.Volumes, size: (row: Record<string, unknown>) => asObjectRecord(row.UsageData).Size },
+		cache: { rows: rec.BuildCache, size: (row: Record<string, unknown>) => row.Size },
+	};
+	const unavailableCategories: (keyof typeof sections)[] = [];
+	if (!Object.values(sections).some(({ rows }) => rows === null || Array.isArray(rows))) return null;
+	const read = (key: keyof typeof sections) => {
+		const { rows, size } = sections[key];
+		const counts = Array.isArray(rows) ? rows.map((row) => toNullableNonNegInt(size(asObjectRecord(row)))) : [];
+		if ((!Array.isArray(rows) && rows !== null) || counts.some((n) => n === null)) unavailableCategories.push(key);
+		return { count: counts.length, bytes: counts.reduce<number>((total, current) => total + (current ?? 0), 0) };
+	};
+	const images = read("images");
+	const layers = read("layers");
+	const volumes = read("volumes");
+	const cache = read("cache");
 	return {
-		imagesCount: images.length,
-		imagesSizeBytes,
-		containersSizeBytes,
-		volumesCount: volumes.length,
-		volumesSizeBytes,
-		buildCacheSizeBytes,
+		imagesCount: images.count,
+		imagesSizeBytes: images.bytes,
+		containersSizeBytes: layers.bytes,
+		volumesCount: volumes.count,
+		volumesSizeBytes: volumes.bytes,
+		buildCacheSizeBytes: cache.bytes,
+		...(unavailableCategories.length ? { unavailableCategories } : {}),
 	};
 }
 
@@ -858,7 +860,6 @@ export async function fetchPortainerOverview(
 		requestPortainerApi(readAuth, { method: "GET", path: "/api/stacks" }, options).catch(() => null),
 	]);
 
-	const checkedAt = Date.now();
 	const statusData = asObjectRecord(statusRes?.body);
 	const portainerVersion =
 		typeof statusData.Version === "string" && statusData.Version.trim() ? statusData.Version.trim() : null;
@@ -872,7 +873,8 @@ export async function fetchPortainerOverview(
 
 	const selectedEnvironmentId = selectedEnv?.id ?? null;
 	const warnings: string[] = [];
-	if (stacksRes === null || !Array.isArray(stacksRes.body)) warnings.push("Stack inventory is unavailable.");
+	const stacksAvailable = Array.isArray(stacksRes?.body);
+	if (!stacksAvailable) warnings.push("Stack inventory is unavailable.");
 	let containers: PortainerContainerOverviewRow[] | undefined;
 	let diskUsage: PortainerDiskUsageSummary | null = null;
 
@@ -908,7 +910,14 @@ export async function fetchPortainerOverview(
 	}
 	options?.signal?.throwIfAborted();
 
-	const health = summarizeHealthFromParts(checkedAt, portainerVersion, environments, allStacks, containers, diskUsage);
+	const health = summarizeHealthFromParts(
+		Date.now(),
+		portainerVersion,
+		environments,
+		allStacks,
+		containers,
+		diskUsage,
+	);
 	const visibleStacks =
 		selectedEnvironmentId !== null
 			? allStacks.filter((s) => s.endpointId === 0 || s.endpointId === selectedEnvironmentId)
@@ -925,6 +934,7 @@ export async function fetchPortainerOverview(
 			stacks: visibleStacks,
 			containers: containers ?? [],
 			diskUsage,
+			availability: { stacks: stacksAvailable, containers: containers !== undefined },
 			warnings,
 		},
 		health,

@@ -64,7 +64,7 @@ const SAMPLE_SUMMARY: ProxmoxClusterSummary = {
 	allowDestructive: true,
 	status: {
 		state: "connected",
-		checkedAt: Date.now() - 600_000,
+		checkedAt: Date.now() - 3 * 60 * 60_000,
 		pveVersion: "8.3.2",
 		release: "8.3",
 		clusterName: "homelab",

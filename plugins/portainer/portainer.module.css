@@ -122,7 +122,7 @@
 
 .fieldGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
@@ -211,49 +211,12 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.searchSlot {
-	flex: 1 1 160px;
-	min-inline-size: 0;
-}
-
-.list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-}
-
-.itemRow {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	padding-block: 7px;
-	border-block-end: var(--semantic-dimension-border-width-default) solid
-		color-mix(in oklch, var(--semantic-color-border-secondary) 44%, transparent);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
-	font-variant-numeric: tabular-nums;
-}
-
-.itemRow:last-child {
-	border-block-end: none;
-}
-
 .itemHead {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.itemPrimary {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--semantic-color-text-primary);
-	font-weight: var(--semantic-font-weight-ui-selected, 500);
 }
 
 .kindPill {
@@ -289,4 +252,28 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 12px;
+}
+
+.selectedHost {
+	border-color: var(--semantic-color-border-information);
+}
+.hostDetails:not([hidden]),
+.containerDetails:not([hidden]),
+.stats {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+.hostDetails > .itemHead,
+.stats {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+.itemHead > [data-portainer-env-picker] {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+.itemMeta > .dot {
+	margin-inline-end: 0;
 }

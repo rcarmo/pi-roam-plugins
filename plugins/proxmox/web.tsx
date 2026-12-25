@@ -47,12 +47,15 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { RefreshMinutesField } from "../../shared/resource-dashboard/refresh-field.tsx";
 import {
 	ClusterKind,
 	ClusterView,
+	ProxmoxAutoRefreshPreference,
 	ProxmoxDefaultTimeframePreference,
 	ProxmoxPaneClose,
 	ProxmoxPanePreference,
+	ProxmoxRefreshMinutesPreference,
 	type ProxmoxTimeframe,
 } from "./contract.ts";
 import { ProxmoxPane, proxmoxPaneRoute } from "./contract.web.ts";
@@ -239,6 +242,10 @@ function GlobalClustersList({ piWorkspace }: { readonly piWorkspace: WorkspaceId
 
 export function ProxmoxPreferenceSection() {
 	const { t } = useMessages(messages);
+	const [refreshMinutes, setRefreshMinutes] = usePreference(ProxmoxRefreshMinutesPreference);
+	const minutesAction = useAction();
+	const [autoRefresh, setAutoRefresh] = usePreference(ProxmoxAutoRefreshPreference);
+	const refreshAction = useAction();
 	const [paneEnabled, setPaneEnabled] = usePreference(ProxmoxPanePreference);
 	const [defaultTimeframe, setDefaultTimeframe] = usePreference(ProxmoxDefaultTimeframePreference);
 	const paneAction = useAction();
@@ -269,6 +276,14 @@ export function ProxmoxPreferenceSection() {
 					label={t("enablePaneLabel")}
 					onChange={(next) => void paneAction.run((ctx) => setPaneEnabled(next, ctx))}
 				/>
+				<CheckRow
+					checked={autoRefresh}
+					data={{ "data-proxmox-auto-refresh": "" }}
+					description={t("autoRefreshDescription")}
+					disabled={refreshAction.pending}
+					label={t("autoRefreshLabel")}
+					onChange={(next) => void refreshAction.run((ctx) => setAutoRefresh(next, ctx))}
+				/>
 				<ValueRow
 					data={{ "data-proxmox-timeframe-pick": defaultTimeframe }}
 					label={t("defaultTimeframeLabel")}
@@ -291,7 +306,16 @@ export function ProxmoxPreferenceSection() {
 					}
 				/>
 			</RowList>
-			<ErrorLine text={paneAction.error ?? tfAction.error} />
+			<RefreshMinutesField
+				value={refreshMinutes}
+				label={t("refreshMinutesLabel")}
+				description={t("refreshMinutesDescription")}
+				invalidMessage={t("refreshMinutesInvalid")}
+				pending={minutesAction.pending}
+				disabled={!autoRefresh}
+				save={(value) => minutesAction.run((ctx) => setRefreshMinutes(value, ctx))}
+			/>
+			<ErrorLine text={paneAction.error ?? refreshAction.error ?? minutesAction.error ?? tfAction.error} />
 			{piInfo?.present === true ? <GlobalClustersList piWorkspace={piInfo.workspace} /> : null}
 		</Stack>
 	);
