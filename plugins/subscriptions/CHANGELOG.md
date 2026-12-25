@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-25
+
+- Keep the subscription dock in place when Pi Roam replaces the sidebar footer. The dock preserves its order relative to PowerToys meters.
+
 ## [0.1.5] - 2026-12-24
 
 - OpenAI accounts signed in with ChatGPT now link to ChatGPT usage instead of asking you to reconnect OpenAI Codex. Codex accounts still show their own usage windows.

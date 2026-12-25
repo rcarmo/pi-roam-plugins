@@ -160,25 +160,6 @@
 	--transcript-dock-overlap: 0px;
 }
 
-/* Shared bottom-sidebar dock container (`Subscriptions` at order 10, `PowerToys` system meters at order 20). */
-[data-rcarmo-rail-dock] {
-	display: flex;
-	flex-direction: column;
-	flex: none;
-	min-inline-size: 0;
-}
-
-[data-rcarmo-rail-dock]:empty,
-[data-rcarmo-rail-slot]:empty {
-	display: none;
-}
-
-[data-rcarmo-rail-slot] {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-}
-
 /* Desktop pane-bar quick Zoom/Restore, Split right/down, and Move controls (`PaneControlsPreference`). */
 .rcarmo-pt-pane-controls {
 	display: inline-flex;

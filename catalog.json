@@ -381,7 +381,7 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "description": "Opt-in Pi Roam UX enhancements: active-model allowlist for the session model picker, sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, desktop pane Zoom/Split/Move controls, terminal file/image drop-paste, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
@@ -421,7 +421,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.powertoys"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -561,7 +561,7 @@
       "pluginName": "rcarmo.subscriptions",
       "packageName": "@rcarmo/pi-roam-plugin-subscriptions",
       "title": "Subscriptions",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "description": "Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.",
       "icon": "dock_to_right",
       "iconSvg": "plugins/subscriptions/icon.svg",
@@ -595,7 +595,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.subscriptions"
       },
-      "updatedAt": "2026-12-24",
+      "updatedAt": "2026-12-25",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

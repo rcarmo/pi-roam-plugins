@@ -133,7 +133,7 @@
     },
     "plugins/powertoys": {
       "name": "@rcarmo/pi-roam-plugin-powertoys",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -173,7 +173,7 @@
     },
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

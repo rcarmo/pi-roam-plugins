@@ -1,33 +1,34 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, type KindName } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
+import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PowertoysSystemMetrics, SystemMetersPreference, type SystemMetricsSnapshot } from "../contract.ts";
+import { useRailSlots } from "../../../shared/rail-slot/rail-slot.ts";
+import { RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../../subscriptions/contract.ts";
+import subscriptionsWeb from "../../subscriptions/web.tsx";
+import {
+	PowertoysModelCatalog,
+	PowertoysSystemMetrics,
+	PowertoysTerminalUpload,
+	SystemMetersPreference,
+	type SystemMetricsSnapshot,
+} from "../contract.ts";
 import { SystemMetersPopoverContent } from "../meters-dock.tsx";
 import powertoysWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 
-function SidebarRailHarness() {
+function Root() {
 	const Page = useRegistry(PageRoot);
-	return (
-		<>
-			<aside data-coding-sidebar="">
-				<div data-rcarmo-rail-dock="">
-					<div data-rcarmo-rail-slot="subscriptions" style={{ order: 10 }}>
-						Subscriptions stub
-					</div>
-				</div>
-				<footer data-coding-rail-foot="">Inbox</footer>
-			</aside>
-			{Page === undefined ? null : <Page />}
-		</>
-	);
+	return Page === undefined ? null : <Page />;
 }
 
 let page: PageStandIns | undefined;
@@ -44,7 +45,24 @@ afterEach(async () => {
 	}
 });
 
-it("docks System resource meters directly below Subscriptions (order 20), renders live I/O + Node/Bun runtime & worker fleet details in Popover, and obeys SystemMetersPreference", async () => {
+const ACCOUNT: SubscriptionAccount = {
+	providerId: ids.thing("radius", ModelProvider),
+	thingKind: "pi.providers.radius" as KindName,
+	accountName: "Test credits",
+	provider: "radius",
+	stale: false,
+	error: null,
+	usage: {
+		plan: null,
+		checkedAt: "2026-12-23T16:00:00Z",
+		allowed: null,
+		limitReached: null,
+		windows: [],
+		balance: { currency: "USD", available: 20, monthSpend: null },
+	},
+};
+
+async function startPage(includeSubscriptions = false) {
 	const fakeSnapshot: SystemMetricsSnapshot = {
 		hostname: "helios-host",
 		platform: "linux",
@@ -205,10 +223,43 @@ it("docks System resource meters directly below Subscriptions (order 20), render
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
 			},
-			preferences: [[SystemMetersPreference, true]],
+			preferences: includeSubscriptions
+				? [
+						[SystemMetersPreference, true],
+						[RailPanelPreference, true],
+					]
+				: [[SystemMetersPreference, true]],
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+						host.serve(
+							ControlPlugins,
+							() => {
+								throw new Error("Plugin management is outside this fixture");
+							},
+							{ admit: () => constant(deny("Plugin management is outside this fixture")) },
+						);
+						host.serve(PowertoysModelCatalog, () => ({ list: async () => ({ rows: [] }) }), {
+							admit: () => constant(allow({})),
+						});
+						host.serve(
+							PowertoysTerminalUpload,
+							() => {
+								throw new Error("Terminal upload is outside this fixture");
+							},
+							{ admit: () => constant(deny("Terminal upload is outside this fixture")) },
+						);
+						if (includeSubscriptions) {
+							host.serve(Subscriptions, () => ({ list: async () => ({ accounts: [ACCOUNT] }) }), {
+								admit: () => constant(allow({})),
+							});
+						}
 						host.serve(
 							PowertoysSystemMetrics,
 							() => ({
@@ -230,21 +281,41 @@ it("docks System resource meters directly below Subscriptions (order 20), render
 				"layout",
 				"coding",
 			],
-			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
+			facets: [
+				{ name: "rcarmo.powertoys", facet: powertoysWeb },
+				...(includeSubscriptions ? [{ name: "rcarmo.subscriptions", facet: subscriptionsWeb }] : []),
+			],
 			address: "/?modal=pi.chrome.me/powertoys",
 		},
 		context,
 	);
-	page.render(<SidebarRailHarness />);
+	page.render(<Root />);
+	return { activePage: page, fakeSnapshot };
+}
 
-	// 1. Verify slot mounts inside `[data-rcarmo-rail-dock]` with order `20` and live `I/O` throughput value.
+const DOCK = "[data-rcarmo-rail-dock]";
+const SUBSCRIPTIONS = '[data-rcarmo-rail-slot="subscriptions"]';
+const METERS_SLOT = '[data-rcarmo-rail-slot="powertoys-meters"]';
+
+function metersPreference() {
+	const checkbox = document.querySelector<HTMLElement>(
+		'[data-powertoys-system-meters-checkbox][role="checkbox"], [data-powertoys-system-meters-checkbox] [role="checkbox"]',
+	);
+	assert.ok(checkbox);
+	return checkbox;
+}
+
+it("docks System resource meters on their own, renders I/O and runtime details, and obeys SystemMetersPreference", async () => {
+	const { activePage, fakeSnapshot } = await startPage();
+
 	await waitFor(() => {
-		const subSlot = document.querySelector<HTMLElement>('[data-rcarmo-rail-slot="subscriptions"]');
-		const metersSlot = document.querySelector<HTMLElement>('[data-rcarmo-rail-slot="powertoys-meters"]');
-		assert.ok(subSlot !== null && metersSlot !== null);
-		assert.ok(subSlot.parentElement === metersSlot.parentElement);
-		assert.equal(Number(metersSlot.style.order), 20);
-		assert.ok(Number(metersSlot.style.order) > Number(subSlot.style.order));
+		const slot = document.querySelector<HTMLElement>(METERS_SLOT);
+		const foot = document.querySelector("[data-coding-rail-foot]");
+		assert.ok(slot && foot);
+		assert.equal(document.querySelectorAll(DOCK).length, 1);
+		assert.ok(slot.parentElement?.nextElementSibling === foot);
+		assert.equal(slot.style.order, "20");
+		assert.ok(document.querySelector(SUBSCRIPTIONS) === null);
 		assert.equal(document.querySelector('[data-powertoys-meter-value="cpu"]')?.textContent, "24%");
 		assert.equal(document.querySelector('[data-powertoys-meter-value="ram"]')?.textContent, "38%");
 		assert.equal(document.querySelector('[data-powertoys-meter-value="storage"]')?.textContent, "210G");
@@ -254,7 +325,8 @@ it("docks System resource meters directly below Subscriptions (order 20), render
 	});
 
 	// 2. Click rows trigger to open Elanor diagnostic Popover and verify I/O + Node runtime + worker fleet stats.
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-powertoys-meters-rows]")!);
+	const trigger = document.querySelector<HTMLButtonElement>("[data-powertoys-meters-rows]")!;
+	await activePage.user.click(trigger);
 	await waitFor(() => {
 		const pop = document.querySelector("[data-powertoys-meters-popover]");
 		assert.ok(pop !== null, "opens System diagnostic Popover");
@@ -276,6 +348,12 @@ it("docks System resource meters directly below Subscriptions (order 20), render
 		assert.match(text, /3\.0M\/s alloc · 2 GC/);
 		assert.match(text, /8 sockets · 6 children · 5 timers/);
 		assert.match(text, /ARM Mali GPU \(Panthor\)/);
+	});
+
+	await activePage.user.keyboard("{Escape}");
+	await waitFor(() => {
+		assert.ok(document.querySelector("[data-powertoys-meters-popover]") === null);
+		assert.ok(document.activeElement === trigger, "Escape returns focus to the meters trigger");
 	});
 
 	// Also verify Bun/JSC + mimalloc rendering branch statically.
@@ -304,15 +382,225 @@ it("docks System resource meters directly below Subscriptions (order 20), render
 	assert.match(bunHtml, /JSC · mimalloc 3\.6/);
 	assert.match(bunHtml, /48,250 objs · 64M committed/);
 
-	// 3. Toggle preference off in `Your preferences -> PowerToys` and verify sidebar meters unmount cleanly.
-	const checkbox = document.querySelector<HTMLElement>(
-		'[data-powertoys-system-meters-checkbox][role="checkbox"], [data-powertoys-system-meters-checkbox] [role="checkbox"]',
-	)!;
-	await page.user.click(checkbox);
-
+	await activePage.user.click(metersPreference());
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-powertoys-meters]") === null);
+		assert.ok(document.querySelector(METERS_SLOT) === null);
+		assert.ok(document.querySelector(DOCK) === null, "the last owner removes the empty dock");
+	});
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("shares a dock with Subscriptions and leaves its panel and permanent gauge mounted when meters are disabled", async () => {
+	const { activePage } = await startPage(true);
+	const { dock, sub, meters, gauge } = await waitFor(() => {
+		const dock = document.querySelector<HTMLElement>(DOCK);
+		const sub = dock?.querySelector<HTMLElement>(SUBSCRIPTIONS);
+		const meters = dock?.querySelector<HTMLElement>(METERS_SLOT);
+		const gauge = document.querySelector("[data-subscriptions-foot-gauge]");
+		assert.ok(dock && sub && meters && gauge);
+		assert.ok(sub.querySelector("[data-subscriptions-rail]"));
+		assert.ok(meters.querySelector("[data-powertoys-meters]"));
+		assert.equal(document.querySelectorAll(DOCK).length, 1);
+		assert.deepEqual(
+			[...dock.children].map((slot) => slot.getAttribute("data-rcarmo-rail-slot")),
+			["subscriptions", "powertoys-meters"],
+		);
+		return { dock, sub, meters, gauge };
 	});
 
-	assert.deepEqual(page.errors, []);
+	const collapse = document.querySelector<HTMLElement>("[data-coding-rail-collapse]");
+	assert.ok(collapse);
+	await activePage.user.click(collapse);
+	await waitFor(() => {
+		assert.ok(meters.parentElement === dock);
+		assert.ok(meters.querySelector("[data-powertoys-meters]") === null);
+		assert.ok(sub.querySelector("[data-subscriptions-rail]") === null);
+		assert.ok(document.querySelector("[data-subscriptions-foot-gauge]") === gauge);
+		assert.ok(document.activeElement === collapse);
+	});
+	await activePage.user.click(collapse);
+	await waitFor(() => assert.ok(meters.querySelector("[data-powertoys-meters]")));
+
+	await activePage.user.click(metersPreference());
+	await waitFor(() => {
+		assert.ok(!meters.isConnected);
+		assert.ok(dock.isConnected && sub.parentElement === dock);
+		assert.ok(document.querySelector("[data-subscriptions-foot-gauge]") === gauge);
+	});
+	await activePage.user.click(metersPreference());
+	await waitFor(() => {
+		const remounted = dock.querySelector(METERS_SLOT);
+		assert.ok(remounted && remounted !== meters);
+		assert.ok(sub.nextElementSibling === remounted);
+		assert.ok(document.querySelector("[data-subscriptions-foot-gauge]") === gauge);
+	});
+	assert.deepEqual(activePage.errors, []);
+});
+
+// A fresh module instance stands in for the copy compiled into a separate plugin web bundle.
+const { useRailSlots: useIndependentSlots } = (await import(
+	new URL("../../../shared/rail-slot/rail-slot.ts?independent", import.meta.url).href
+)) as typeof import("../../../shared/rail-slot/rail-slot.ts");
+const SUB_NAME = "subscriptions";
+const METERS_NAME = "powertoys-meters";
+type SlotName = typeof SUB_NAME | typeof METERS_NAME;
+
+function SlotProbe({ name, independent = name === METERS_NAME }: { name: SlotName; independent?: boolean }) {
+	const useSlots = independent ? useIndependentSlots : useRailSlots;
+	return useSlots(name, name === SUB_NAME ? 10 : 20).map(({ slot, collapsed, id }) =>
+		createPortal(<button type="button">{collapsed ? "Compact" : name}</button>, slot, String(id)),
+	);
+}
+
+function addRail(marker: string) {
+	const rail = document.createElement("div");
+	rail.setAttribute(marker, "");
+	const host = rail.appendChild(document.createElement("div"));
+	const foot = host.appendChild(document.createElement("footer"));
+	foot.setAttribute("data-coding-rail-foot", "");
+	document.body.append(rail);
+	return { rail, host, foot };
+}
+
+function expectDock(host: HTMLElement, names: readonly SlotName[]) {
+	const docks = host.querySelectorAll<HTMLElement>(`:scope > ${DOCK}`);
+	assert.equal(docks.length, names.length > 0 ? 1 : 0);
+	const dock = docks[0];
+	if (dock) {
+		assert.ok(dock.nextElementSibling?.hasAttribute("data-coding-rail-foot"));
+		assert.deepEqual(
+			[...dock.children].map((slot) => slot.getAttribute("data-rcarmo-rail-slot")),
+			names,
+		);
+	}
+	return dock;
+}
+
+for (const [first, second] of [
+	[SUB_NAME, METERS_NAME],
+	[METERS_NAME, SUB_NAME],
+] as const) {
+	it(`mounts and releases ${first} before ${second} across separate bundles and rails`, async () => {
+		page = await pageStandIns({}, context);
+		const activePage = page;
+		const sidebar = addRail("data-coding-sidebar");
+		const drawer = addRail("data-coding-drawer-kept");
+		const draw = (...names: SlotName[]) =>
+			activePage.render(names.map((name) => <SlotProbe key={name} name={name} />));
+
+		draw(first);
+		const initial = await waitFor(() => {
+			const dock = expectDock(sidebar.host, [first]);
+			const button = dock?.querySelector("button");
+			assert.ok(button);
+			return { dock, button };
+		});
+		initial.button.focus();
+		draw(first, second);
+		await waitFor(() => {
+			assert.ok(expectDock(sidebar.host, [SUB_NAME, METERS_NAME]) === initial.dock);
+			expectDock(drawer.host, [SUB_NAME, METERS_NAME]);
+			assert.ok(document.activeElement === initial.button);
+		});
+
+		// Move the footer to a different position in the same host, then lose it completely.
+		const replacement = sidebar.foot.cloneNode() as HTMLElement;
+		sidebar.foot.remove();
+		sidebar.host.append(document.createElement("div"), replacement);
+		await waitFor(() => {
+			assert.ok(initial.dock.nextElementSibling === replacement);
+			assert.ok(initial.dock.contains(initial.button));
+			assert.ok(document.activeElement === initial.button, "reanchoring preserves focus within the dock");
+		});
+		sidebar.rail.setAttribute("data-collapsed", "");
+		await waitFor(() => {
+			assert.equal(initial.button.textContent, "Compact");
+			assert.equal(drawer.host.querySelector(`${SUBSCRIPTIONS} button`)?.textContent, SUB_NAME);
+		});
+		replacement.remove();
+		await waitFor(() => {
+			expectDock(sidebar.host, []);
+			expectDock(drawer.host, [SUB_NAME, METERS_NAME]);
+		});
+		sidebar.host.append(replacement);
+		await waitFor(() => expectDock(sidebar.host, [SUB_NAME, METERS_NAME]));
+
+		const surviving = drawer.host.querySelector(`[data-rcarmo-rail-slot="${second}"]`);
+		const survivingButton = surviving?.querySelector("button");
+		assert.ok(surviving && survivingButton);
+		survivingButton.focus();
+		draw(second);
+		await waitFor(() => {
+			expectDock(sidebar.host, [second]);
+			assert.ok(expectDock(drawer.host, [second]) === surviving.parentElement);
+			assert.ok(drawer.host.contains(survivingButton));
+			assert.ok(document.activeElement === survivingButton);
+		});
+		drawer.rail.remove();
+		await waitFor(() => expectDock(drawer.host, []));
+		draw();
+		await waitFor(() => expectDock(sidebar.host, []));
+		assert.deepEqual(activePage.errors, []);
+	});
+}
+
+it("does not borrow a live name or let a stale observer recreate its slot after cleanup", async () => {
+	page = await pageStandIns({}, context);
+	const activePage = page;
+	const { host } = addRail("data-coding-sidebar");
+	const observers: { deliver: () => void; disconnected: boolean }[] = [];
+	const Original = window.MutationObserver;
+	window.MutationObserver = class extends Original {
+		constructor(callback: MutationCallback) {
+			super(callback);
+			const entry = { deliver: () => callback([], this), disconnected: false };
+			const observe = this.observe.bind(this);
+			this.observe = (target, options) => {
+				if (options?.attributeFilter?.includes("data-coding-rail-foot")) observers.push(entry);
+				observe(target, options);
+			};
+			const disconnect = this.disconnect.bind(this);
+			this.disconnect = () => {
+				entry.disconnected = true;
+				disconnect();
+			};
+		}
+	};
+	try {
+		function draw(original: boolean, replacement: boolean) {
+			activePage.render(
+				<>
+					{original ? <SlotProbe name={SUB_NAME} /> : null}
+					{replacement ? <SlotProbe independent name={SUB_NAME} /> : null}
+				</>,
+			);
+		}
+		assert.ok(useRailSlots !== useIndependentSlots);
+		draw(true, true);
+		const slot = await waitFor(() => {
+			const slot = expectDock(host, [SUB_NAME])?.querySelector(SUBSCRIPTIONS);
+			assert.ok(slot);
+			assert.equal(slot.querySelectorAll("button").length, 1, "only the live owner renders into the slot");
+			return slot;
+		});
+		assert.equal(observers.filter((entry) => !entry.disconnected).length, 2);
+		draw(false, true);
+		const next = await waitFor(() => {
+			const next = expectDock(host, [SUB_NAME])?.querySelector(SUBSCRIPTIONS);
+			assert.ok(next && next !== slot && !slot.isConnected);
+			assert.equal(next.querySelectorAll("button").length, 1);
+			return next;
+		});
+		assert.equal(observers.filter((entry) => !entry.disconnected).length, 1);
+		for (const entry of observers) if (entry.disconnected) entry.deliver();
+		assert.ok(host.querySelector(SUBSCRIPTIONS) === next);
+		draw(false, false);
+		await waitFor(() => expectDock(host, []));
+		assert.ok(observers.every((entry) => entry.disconnected));
+		for (const entry of observers) entry.deliver();
+		expectDock(host, []);
+		assert.deepEqual(activePage.errors, []);
+	} finally {
+		window.MutationObserver = Original;
+	}
 });

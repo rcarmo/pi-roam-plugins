@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.2] - 2026-12-25
+
+- Keep system meters mounted across sidebar footer changes and leave the Subscriptions slot in place when system meters close.
+
 ## [0.6.1]
 
 - Keep the Timing toolbar controls on one row and keep the elision label in view after scrolling, resizing, or zooming.

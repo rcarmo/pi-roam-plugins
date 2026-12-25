@@ -2,24 +2,6 @@
  * frameless panes, full-bleed hairline dividers only, neutral ghost hover fills, exact `--rail-*` keylines,
  * and a rich Context/Cache-style `Popover` (`figures.module.css` parity) on the permanent footer gauge. */
 
-[data-rcarmo-rail-dock] {
-	display: flex;
-	flex-direction: column;
-	flex: none;
-	min-inline-size: 0;
-}
-
-[data-rcarmo-rail-dock]:empty,
-[data-rcarmo-rail-slot]:empty {
-	display: none;
-}
-
-[data-rcarmo-rail-slot] {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-}
-
 .subscriptions-root {
 	--sub-ahead: var(--semantic-color-text-warning);
 	--sub-behind: var(--semantic-color-text-positive);
