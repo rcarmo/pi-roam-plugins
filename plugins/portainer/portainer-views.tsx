@@ -39,6 +39,7 @@ import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
@@ -739,7 +740,7 @@ export function PortainerEndpointDashboard({
 		<section
 			ref={panel}
 			aria-label={t("viewTitle")}
-			className={styles.view}
+			className={compact ? `${styles.view} ${resourceStyles.compact}` : styles.view}
 			data-portainer-dashboard={compact ? "pane" : "main"}
 		>
 			<header className={styles.bar}>

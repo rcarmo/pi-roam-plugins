@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-25
+
+- Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.
+
 ## [0.2.0] - 2026-12-25
 
 - Show Docker environments as host cards. Filter hosts, Compose stacks, containers and disk usage separately. Expand one running container for a timestamped Docker stats snapshot.

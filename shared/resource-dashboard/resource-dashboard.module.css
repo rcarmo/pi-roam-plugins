@@ -1,3 +1,11 @@
+/* Match PowerToys System meters' text size without shrinking control typography or hit areas. */
+.compact {
+	--resource-text-size: 0.71875rem;
+	--resource-title-size: 0.78125rem;
+	--metric-grid-label-font-size: var(--resource-text-size);
+	--metric-grid-value-font-size: var(--resource-title-size);
+}
+
 .section,
 .sectionBody:not([hidden]) {
 	display: flex;
@@ -22,6 +30,7 @@
 	margin: 0;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
+	font-size: var(--resource-title-size, var(--semantic-typography-ui-primary-font-size));
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 .count,
@@ -31,7 +40,7 @@
 .pager {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
+	font-size: var(--resource-text-size, 12px);
 	font-variant-numeric: tabular-nums;
 }
 .count {
@@ -76,12 +85,13 @@
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
-	font-size: 12px;
+	font-size: var(--resource-text-size, 12px);
 	overflow-wrap: anywhere;
 }
 .card strong {
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
+	font-size: var(--resource-title-size, var(--semantic-typography-ui-primary-font-size));
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
 .refreshField {
