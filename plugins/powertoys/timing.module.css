@@ -746,16 +746,3 @@
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.72rem;
 }
-
-.tipCode {
-	margin: 5px 0 0;
-	padding: 4px 6px;
-	max-block-size: 7.5rem;
-	overflow: hidden;
-	border-radius: 4px;
-	background: var(--semantic-color-background-canvas);
-	font-family: var(--semantic-font-family-mono, ui-monospace, monospace);
-	font-size: 0.69rem;
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-}

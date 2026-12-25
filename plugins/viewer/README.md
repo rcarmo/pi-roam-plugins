@@ -45,7 +45,9 @@ Session agents control previews without stealing focus through `rcarmo__viewer__
 
 ## How it works
 
-When a person or agent opens a target, `ViewerService` verifies live `placeReachNow` and `reachablePath` rules on the session's local or SSH `pi-env` machine before minting a directory-confined capability token or streaming bytes into the browser stage.
+When a person or agent opens a target, `ViewerService` verifies live `placeReachNow` and `reachablePath` rules on the session's local or SSH `pi-env` machine before minting a capability URL or delivering bytes to the browser. The URL expires two hours after opening; **Reload** issues a fresh one. HTML scenes can use embedded assets. Files must resolve inside the HTML file’s directory or its subdirectories, even when the opener can read other folders. Links to files outside that directory tree are refused. Keep scene assets in a dedicated directory and treat the URL as private. Other file URLs serve only the selected file. HTML retains an opaque origin when opened in another tab.
+
+The CAD stage caps glTF traversal at 100,000 node visits and a depth of 64, rejects cycles, and limits decoding to 100,000 primitives, 64 MiB of accessor copies and one million output triangles. PLY previews allow up to two million declared rows, 65,536 items per parsed list, 2,097,152 code units per ASCII row and 250,000 triangles after face triangulation. Files above these limits must be reduced before previewing.
 
 ```mermaid
 ---

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.5] - 2026-12-25
+
+- Keep aggregate charts available to signed-in readers. Require session Read access or Pi ownership for session details.
+- Show session cache re-bill events only to authorised readers and the session’s worker. Owners keep local diagnostics; remote reports contribute aggregates only.
+
 ## [0.1.4] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

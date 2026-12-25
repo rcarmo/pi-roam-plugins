@@ -13,6 +13,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
+	BROWSER_SKIP,
+	Browser,
 	builtInPlugin,
 	owner,
 	person,
@@ -192,12 +194,27 @@ it("parses binary/ASCII STL, OBJ, PLY, glTF, and STEP AP214 B-Rep models via ste
 		bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: posArr.byteLength }],
 		accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3" }],
 		meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-		nodes: [{ mesh: 0 }],
-		scenes: [{ nodes: [0] }],
+		nodes: [{ mesh: 0 }, { mesh: 0, translation: [2, 0, 0] }],
+		scenes: [{ nodes: [0, 1] }],
 	});
 	const parsedGltf = parseGltfContainerMesh(new TextEncoder().encode(gltfDoc));
-	assert.equal(parsedGltf.triangles, 1);
-	assert.deepEqual(parsedGltf.size, [2, 4, 0]);
+	assert.equal(parsedGltf.triangles, 2);
+	assert.deepEqual(parsedGltf.size, [4, 4, 0]);
+
+	const deepAssembly = {
+		...JSON.parse(gltfDoc),
+		nodes: Array.from({ length: 66 }, (_, i) => (i === 65 ? { mesh: 0 } : { children: [i + 1] })),
+		scenes: [{ nodes: [0] }],
+	};
+	assert.throws(
+		() => parseGltfContainerMesh(new TextEncoder().encode(JSON.stringify(deepAssembly))),
+		/glTF scene graph exceeds complexity limit/,
+	);
+
+	const truncatedPly = new TextEncoder().encode(
+		"ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n",
+	);
+	assert.throws(() => parsePlyBuffer(truncatedPly.buffer), /Truncated PLY body/);
 
 	// Real STEP AP214 solid via `stepwright_wasm_bg.wasm`
 	const wasmBytes = await readFile(join(ROOT, "vendor/stepwright/stepwright_wasm_bg.wasm"));
@@ -255,10 +272,34 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 	const housing = join(models, "housing.step");
 	const notes = join(models, "notes.txt");
 	const future = join(folder, "generated", "output.stl");
+	const sceneDir = join(folder, "scene");
+	await mkdir(join(sceneDir, "assets"), { recursive: true });
+	await Promise.all([
+		writeFile(
+			join(sceneDir, "index.html"),
+			`<!doctype html>
+			<link rel="stylesheet" href="./assets/scene.css">
+			<output>Loading</output>
+			<script type="module">
+				import { label } from './assets/scene.mjs';
+				const buffer = await (await fetch('./assets/mesh.glb')).arrayBuffer();
+				document.querySelector('output').textContent = [label, buffer.byteLength, self.origin].join(':');
+			</script>`,
+		),
+		writeFile(join(sceneDir, "assets", "scene.css"), "output { color: rgb(1, 2, 3) } rect { fill: rgb(4, 5, 6) }"),
+		writeFile(join(sceneDir, "local.txt"), "same directory"),
+		writeFile(join(sceneDir, "assets", "scene.mjs"), 'export const label = "Studio";'),
+		writeFile(join(sceneDir, "assets", "mesh.glb"), "glTF"),
+		writeFile(
+			join(sceneDir, "assets", "drawing.svg"),
+			'<?xml-stylesheet type="text/css" href="./scene.css"?><svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>',
+		),
+	]);
 	await mkdir(models, { recursive: true });
 	await mkdir(outside);
 	await Promise.all([
 		writeFile(housing, "step data"),
+		symlink(models, join(sceneDir, "other-folder")),
 		writeFile(notes, "notes"),
 		writeFile(join(outside, "confidential.step"), "not in the workspace"),
 		symlink(outside, join(folder, "hop")),
@@ -323,6 +364,75 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 			const svc = await call.get(ViewerService, {});
 			await assert.rejects(svc.findFiles({ workspace, machine, query: "" }, call));
 		}, context);
+
+		const scene = await reader.root(async (call) => {
+			const svc = await call.get(ViewerService, {});
+			return svc.openCapability({ workspace, machine, path: "scene" }, call);
+		}, context);
+		const sceneUrl = `http://127.0.0.1:${server.port}${scene.frameUrl}`;
+		const topLevel = await fetch(sceneUrl);
+		assert.equal(topLevel.status, 200);
+		assert.match(
+			topLevel.headers.get("content-security-policy") ?? "",
+			/(?:^|; )sandbox allow-scripts allow-downloads;/,
+		);
+		assert.equal(topLevel.headers.get("referrer-policy"), "no-referrer");
+		await topLevel.text();
+		assert.equal(await (await fetch(new URL("local.txt", sceneUrl))).text(), "same directory");
+		// The reader has access to both folders but this scene only has its own directory tree.
+		assert.equal((await fetch(new URL("other-folder/notes.txt", sceneUrl))).status, 403);
+		const asset = new URL("assets/mesh.glb", sceneUrl);
+		const raw = await fetch(asset, { headers: { Range: "bytes=1-2" } });
+		assert.equal(raw.status, 206);
+		assert.equal(await raw.text(), "lT");
+		const encoded = await fetch(`${asset}?encoding=base64`, { headers: { Origin: "null" } });
+		assert.equal(encoded.headers.get("access-control-allow-origin"), "null");
+		assert.equal((await encoded.json()).base64, "Z2xURg==");
+		const named = await fetch(`${asset}?encoding=base64`, { headers: { Origin: "https://example.invalid" } });
+		assert.equal(named.headers.get("access-control-allow-origin"), null);
+		await named.arrayBuffer();
+		const svgUrl = new URL("assets/drawing.svg", sceneUrl);
+		const svg = await fetch(svgUrl);
+		assert.equal(svg.status, 200);
+		assert.match(svg.headers.get("content-security-policy") ?? "", /(?:^|; )sandbox;/);
+		await svg.text();
+		const single = await reader.root(async (call) => {
+			const svc = await call.get(ViewerService, {});
+			return svc.openCapability({ workspace, machine, path: "scene/assets/mesh.glb" }, call);
+		}, context);
+		const singleUrl = `http://127.0.0.1:${server.port}${single.frameUrl}`;
+		assert.equal(await (await fetch(singleUrl)).text(), "glTF");
+		assert.equal((await fetch(new URL("drawing.svg", singleUrl))).status, 403);
+
+		if (!BROWSER_SKIP) {
+			const browser = await Browser.start();
+			try {
+				await browser.open(sceneUrl);
+				await browser.wait('document.querySelector("output")?.textContent === "Studio:4:null"');
+				const color = await browser.evaluate('getComputedStyle(document.querySelector("output")).color');
+				assert.equal(color, "rgb(1, 2, 3)");
+				await browser.open(svgUrl.href);
+				assert.equal(await browser.evaluate("self.origin"), "null");
+				const fill = await browser.evaluate('getComputedStyle(document.querySelector("rect")).fill');
+				assert.equal(fill, "rgb(4, 5, 6)");
+			} finally {
+				await browser.close();
+			}
+		}
+		const wallTime = Date.now;
+		let elapsed = 60 * 60 * 1000;
+		const clock = test.mock.method(Date, "now", () => wallTime() + elapsed);
+		try {
+			const live = await fetch(sceneUrl);
+			assert.equal(live.status, 200);
+			await live.text();
+			elapsed = 2 * 60 * 60 * 1000;
+			const expired = await fetch(sceneUrl);
+			assert.equal(expired.status, 404);
+			assert.match(await expired.text(), /Viewer capability expired or not found/);
+		} finally {
+			clock.mock.restore();
+		}
 
 		let toolOutput = "";
 		harness.respond([

@@ -26,6 +26,7 @@ import {
 	aggregateWeeklyTuples,
 	parseGraphiteRenderJson,
 	parseVictoriaMetricsExport,
+	probeQueryBackend,
 	queryWeeklyFromBackend,
 } from "../query.ts";
 import { sendCarbon, TokenTelemetryService } from "../service.ts";
@@ -145,6 +146,35 @@ const SAMPLE_USAGE: TokenUsage = {
 	total: 38,
 	cost: 0.0125,
 };
+
+it("refuses redirects, cancels probe bodies and bounds both metrics streams", async () => {
+	const config = { host: "metrics.example", queryPort: 8428, instance: "fixture", prefix: "pi" };
+	let cancelled = 0;
+	const chunk = new Uint8Array(1024 * 1024);
+	const stream = () =>
+		new Response(
+			new ReadableStream({
+				pull(controller) {
+					controller.enqueue(chunk);
+				},
+				cancel() {
+					cancelled++;
+				},
+			}),
+		);
+	for (const fallback of [false, true]) {
+		const fetcher = async (input: string | URL, init?: RequestInit) => {
+			assert.equal(init?.redirect, "error");
+			return fallback && String(input).includes("/api/v1/export") ? new Response("", { status: 404 }) : stream();
+		};
+		assert.equal(
+			await probeQueryBackend(config.host, config.queryPort, fetcher),
+			fallback ? "graphite" : "victoriametrics",
+		);
+		await assert.rejects(queryWeeklyFromBackend(config, "instance", Date.now(), fetcher), /16 MiB/);
+	}
+	assert.equal(cancelled, 4);
+});
 
 it("validates configuration boundaries (including queryPort default 8086) and normalises Graphite path segments", () => {
 	assert.equal(DEFAULT_QUERY_PORT, 8086);

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.8] - 2026-12-25
+
+- Require HTTPS for custom Radius billing gateways. Refuse invalid addresses instead of sending the request to a fallback gateway.
+
 ## [0.1.7] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

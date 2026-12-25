@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.3] - 2026-12-25
+
+- Use the configured query endpoint without following redirects. Stop reading VictoriaMetrics and Graphite responses above 16 MiB.
+
 ## [0.3.2] - 2026-12-25
 
 - Use labelled shipping fields with native numeric validation. Remove styles left over from the old chart pane.

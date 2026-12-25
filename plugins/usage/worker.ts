@@ -267,7 +267,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const ledgerReadTool = defineTool({
 			name: `${USAGE_NAMESPACE}__ledger__read`,
 			description:
-				"Reads the local 30-day token/cost ledger and prompt-cache re-bill diagnostics (`windowDays`: 7 or 30; `sessionOnly`: true to scope to this session).",
+				"Reads aggregate token/cost totals for 7 or 30 days. Set `sessionOnly: true` for this session’s totals and prompt-cache re-bill diagnostics.",
 			parameters: obj({
 				windowDays: opt(UsageWindowDaysSchema),
 				sessionOnly: opt(bool()),

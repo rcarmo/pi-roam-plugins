@@ -168,9 +168,13 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 					const corrupt = await tools.rcarmo__drawio__diagram__validate({ xml: "<mxfile" });
 					const inspect = await tools.rcarmo__drawio__diagram__inspect({ path: "example.drawio" });
 					const write = await tools.rcarmo__drawio__diagram__write({ path: "authored.dio", xml: ${JSON.stringify(xml)} });
+					let linkRefused = false;
+					try {
+						await tools.rcarmo__drawio__diagram__write({ path: "link.drawio", overwrite: true, xml: ${JSON.stringify(xml)} });
+					} catch (error) { linkRefused = String(error).includes("not a regular file"); }
 					const open = await tools.rcarmo__drawio__diagram__open({ path: "authored.dio" });
 					const closed = await tools.rcarmo__drawio__diagram__close({ path: "authored.dio" });
-					return { validate, corrupt, inspect, write, open, closed };
+					return { validate, corrupt, inspect, write, open, closed, linkRefused };
 				`,
 						}),
 						{ stopReason: "toolUse" },
@@ -185,6 +189,7 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 			assert.match(result.text, /"nodeCount":2/);
 			assert.match(result.text, /"opened":true/);
 			assert.match(result.text, /"closed":true/);
+			assert.match(result.text, /"linkRefused":true/);
 			assert.equal(await readFile(join(folder, "authored.dio"), "utf8"), xml);
 			assert.deepEqual(server.errors, []);
 		} finally {

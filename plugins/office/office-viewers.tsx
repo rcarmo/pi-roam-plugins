@@ -36,6 +36,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { readPackage } from "./archive.ts";
 import {
 	OFFICE_DOC_EXTENSIONS,
 	OFFICE_GRID_EXTENSIONS,
@@ -106,8 +107,9 @@ async function fetchViewedBytes(file: ViewedFile, ctx: Context): Promise<Uint8Ar
 	if (!response.ok) {
 		throw new Error(`HTTP ${response.status}`);
 	}
-	const buf = await response.arrayBuffer();
-	return new Uint8Array(buf);
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	if (bytes[0] === 0x50 && bytes[1] === 0x4b && !/\.(?:csv|tsv)$/i.test(file.name)) readPackage(bytes, "check");
+	return bytes;
 }
 
 interface PackageMetaSummary {
