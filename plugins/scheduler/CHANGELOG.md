@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.5] - 2026-12-25
+
+- Use shared tab matching for the Scheduler close command and close events, without changing when the mounted pane handles them.
+
 ## [0.2.4] - 2026-12-25
 
 - Use labelled task and default settings fields, with native validation for script timeouts.

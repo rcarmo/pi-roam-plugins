@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.1.3] - 2026-12-25
 
 - Use standard keyboard-operable selectors for the time window and instance scope. The session tab supplies the pane title.

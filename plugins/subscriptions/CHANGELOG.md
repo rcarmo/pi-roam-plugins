@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.1.6] - 2026-12-25
 
 - Keep the subscription dock in place when Pi Roam replaces the sidebar footer. The dock preserves its order relative to PowerToys meters.

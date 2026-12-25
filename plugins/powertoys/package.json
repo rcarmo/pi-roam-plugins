@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-powertoys",
-	"version": "0.6.2",
+	"version": "0.6.3",
 	"description": "Opt-in Pi Roam UX enhancements: active-model allowlist for the session model picker, sidebar CPU/RAM/storage/I/O/GPU meters, session Timing waterfall pane, desktop pane Zoom/Split/Move controls, terminal file/image drop-paste, resizable compose box, solo Invite-chip hiding, and live contextual browser titles.",
 	"type": "module",
 	"license": "MIT",

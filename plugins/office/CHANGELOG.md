@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-12-25
+
+- Use shared tab matching when closing Office panes from an agent request. A file-specific request still matches the exact path in each split area.
+
 ## [0.1.4] - 2026-12-25
 
 - Share find and zoom controls across Office views. Expose spreadsheet and CSV sort direction to assistive technology and support keyboard navigation of sheet tabs.

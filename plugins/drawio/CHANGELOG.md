@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-25
+
+- Use shared tab matching when closing diagram panes from an agent request. A file-specific request still matches the exact path in each split area.
+
 ## [0.1.5] - 2026-12-25
 
 - Use standard buttons for reload, save, and export, plus a keyboard-operable picker for read-only pages.

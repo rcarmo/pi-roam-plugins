@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.6] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.4.5] - 2026-12-25
 
 - Use labelled channel, summarizer, and quiet-hours fields while preserving password masking and existing saved secrets.

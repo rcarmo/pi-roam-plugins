@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.4] - 2026-12-25
+
+- Use shared tab matching when closing editor panes from an agent request. A file-specific request still matches the exact path in each split area.
+
 ## [0.5.3] - 2026-12-25
 
 - Use a standard settings row for the prose font and fix saving the selected font.

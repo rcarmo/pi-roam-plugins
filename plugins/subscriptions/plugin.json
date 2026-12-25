@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.subscriptions",
-	"version": "0.1.6",
+	"version": "0.1.7",
 	"title": "Subscriptions",
 	"description": "Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.",
 	"icon": "dock_to_right",
