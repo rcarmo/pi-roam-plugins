@@ -1,11 +1,15 @@
 # Changelog
 
-## [0.7.2] - 2026-12-25
+## [0.7.3] - 2026-12-25
 
 - Check terminal upload names, destinations and batch sizes before writing. Drop up to eight files, at most 16 MiB each and 32 MiB in total.
 - Paste Windows upload paths as literal PowerShell arguments.
 - Keep uploads and pasted paths tied to the receiving terminal. If its machine cannot be verified, use Files on the intended machine.
 - Show argument and edit counts in Timing instead of commands, paths or code. New timing records keep counts, and old argument previews stay hidden.
+
+## [0.7.2] - 2026-12-25
+
+- Cap Open Graph artwork at 240 × 126 pixels to match the proportions of a standard 1200 × 630 Open Graph image, keeping the whole image visible. It shrinks further in narrow panes.
 
 ## [0.7.1] - 2026-12-25
 

@@ -39,7 +39,7 @@ const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AA
 const poster =
 	"iVBORw0KGgoAAAANSUhEUgAABLAAAAJ2AQAAAABnO0bxAAABkElEQVR42u3OMQ0AAAgDsPk3DQr4F9IqaKZStLS0tO5WCmlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWn9aVXS0tLSOi1CVx6nxAGCTwAAAABJRU5ErkJggg==";
 it(
-	"shows matching local file and remote image thumbnails on real Coding messages",
+	"keeps uncropped Open Graph artwork and file thumbnails compact in Coding",
 	{ skip: BROWSER_SKIP, timeout: 90000 },
 	async (test) => {
 		const root = await mkdtemp(join(tmpdir(), "timeline-previews-"));
@@ -154,8 +154,7 @@ it(
  })()`);
 					const [naturalWidth, naturalHeight, width, height] = sizes.cover;
 					assert.deepEqual([naturalWidth, naturalHeight, sizes.fit], [1200, 630, "contain"]);
-					assert.ok(width >= 240 && width <= 600, `cover width ${width} at viewport ${viewport.width}`);
-					assert.ok(Math.abs(height - (width * 9) / 16) <= 1, `16:9 cover measured ${width} × ${height}`);
+					assert.deepEqual([width, height], [240, 126], `cover size at viewport ${viewport.width}`);
 					assert.deepEqual(sizes.compact, [
 						[96, 64],
 						[96, 64],
@@ -163,6 +162,18 @@ it(
 					]);
 				}
 			}
+			// Check that a narrow split can reduce the card rather than overflowing or clipping it.
+			const narrow = await browser.evaluate<{ width: number; height: number; fit: string }>(`(() => {
+ const img = [...${remote}].find(img => img.naturalWidth === 1200);
+ const wrapper = img.closest('${group}');
+ wrapper.style.maxInlineSize = '160px';
+ const size = {width:img.offsetWidth,height:img.offsetHeight,fit:getComputedStyle(img).objectFit};
+ wrapper.style.removeProperty('max-inline-size');
+ return size;
+ })()`);
+			assert.ok(narrow.width > 0 && narrow.width <= 160);
+			assert.ok(Math.abs(narrow.height - (narrow.width * 630) / 1200) <= 1);
+			assert.equal(narrow.fit, "contain");
 			await toggle(LinkPreviewsPreference, false);
 			await browser.wait(`${remote}.length===0 && ${loaded}`);
 			await toggle(LocalImagesPreference, false);
