@@ -279,12 +279,6 @@ async function reachableViewerTarget(
 	}
 }
 
-function isConfinedWithinRoot(candidateResolved: string, rootResolved: string): boolean {
-	if (candidateResolved === rootResolved) return true;
-	const prefix = rootResolved.endsWith("/") ? rootResolved : `${rootResolved}/`;
-	return candidateResolved.startsWith(prefix);
-}
-
 let cachedThreePkgDir: Promise<string> | undefined;
 let cachedThreeCoreJs: Promise<string> | undefined;
 let cachedStepwrightWasm: Promise<Uint8Array> | undefined;
@@ -463,7 +457,7 @@ export default defineFacet((host, self) => {
 				if (!infoRes.ok) {
 					if (infoRes.error.code === "not_found") {
 						const parent = parentPath(resolvedPath) ?? resolvedPath;
-						const base = resolvedPath.slice(resolvedPath.lastIndexOf("/") + 1);
+						const base = lastName(resolvedPath);
 						const classified = classifyViewerPath(resolvedPath);
 						return {
 							status: "missing",
@@ -507,7 +501,7 @@ export default defineFacet((host, self) => {
 				}
 
 				const parent = parentPath(resolvedPath) ?? "/";
-				const base = resolvedPath.slice(resolvedPath.lastIndexOf("/") + 1);
+				const base = lastName(resolvedPath);
 				const classified = classifyViewerPath(resolvedPath);
 				return {
 					status: "ready",
@@ -685,7 +679,7 @@ export default defineFacet((host, self) => {
 						}
 						const joined = appendedPath(placedBase, cleanSub) ?? `${placedBase.replace(/\/+$/, "")}/${cleanSub}`;
 						targetDir = await reachablePath(machineHost, reach, workspace, joined, callCtx);
-						if (!isConfinedWithinRoot(targetDir, placedBase)) {
+						if (pathBelow(placedBase, targetDir) === undefined) {
 							throw forbidden("rcarmo.viewer: subdirectory lies outside base directory");
 						}
 					}
@@ -831,10 +825,11 @@ export default defineFacet((host, self) => {
 			try {
 				const machineHost = await reachMachine(things, keep.value, cap.workspace, cap.machine, ctx);
 				if (!machineHost) return { kind: "error", status: 503 };
-				const candidate =
-					appendedPath(cap.rootPath, relTarget) ?? `${cap.rootPath.replace(/\/+$/, "")}/${relTarget}`;
+				const candidate = appendedPath(cap.rootPath, relTarget);
+				if (!candidate) return { kind: "error", status: 403 };
+				// Check the canonical file, not just its URL or the opener's wider workspace grant.
 				const resolved = await reachablePath(machineHost, reach, cap.workspace, candidate, ctx);
-				if (cap.allowRelativeAssets ? !isConfinedWithinRoot(resolved, cap.rootPath) : resolved !== candidate) {
+				if (cap.allowRelativeAssets ? pathBelow(cap.rootPath, resolved) === undefined : resolved !== candidate) {
 					return { kind: "error", status: 403, message: "Asset lies outside capability root" };
 				}
 

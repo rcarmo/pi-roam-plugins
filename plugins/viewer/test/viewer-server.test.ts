@@ -287,6 +287,7 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 			</script>`,
 		),
 		writeFile(join(sceneDir, "assets", "scene.css"), "output { color: rgb(1, 2, 3) } rect { fill: rgb(4, 5, 6) }"),
+		writeFile(join(sceneDir, "local.txt"), "same directory"),
 		writeFile(join(sceneDir, "assets", "scene.mjs"), 'export const label = "Studio";'),
 		writeFile(join(sceneDir, "assets", "mesh.glb"), "glTF"),
 		writeFile(
@@ -298,6 +299,7 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 	await mkdir(outside);
 	await Promise.all([
 		writeFile(housing, "step data"),
+		symlink(models, join(sceneDir, "other-folder")),
 		writeFile(notes, "notes"),
 		writeFile(join(outside, "confidential.step"), "not in the workspace"),
 		symlink(outside, join(folder, "hop")),
@@ -376,6 +378,9 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 		);
 		assert.equal(topLevel.headers.get("referrer-policy"), "no-referrer");
 		await topLevel.text();
+		assert.equal(await (await fetch(new URL("local.txt", sceneUrl))).text(), "same directory");
+		// The reader has access to both folders but this scene only has its own directory tree.
+		assert.equal((await fetch(new URL("other-folder/notes.txt", sceneUrl))).status, 403);
 		const asset = new URL("assets/mesh.glb", sceneUrl);
 		const raw = await fetch(asset, { headers: { Range: "bytes=1-2" } });
 		assert.equal(raw.status, 206);
