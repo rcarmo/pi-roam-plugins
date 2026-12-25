@@ -1,6 +1,17 @@
 # PowerToys
 
-Opt-in session inspection and web shell enhancements configured under **Your preferences -> PowerToys**: a personal active-model allowlist for the session model picker, live **System** resource sparklines in the sidebar, a splittable **Timing** waterfall pane, native `Cmd+K` / `Ctrl+K` dock and Timing pane commands, a vertically resizable compose box, hiding the solo "Invite people" chip, and updating the browser title with the active session and pane focus.
+Open **Your preferences → PowerToys** to choose timeline previews, filter the model picker, monitor system resources, inspect session timing and customise the Pi Roam interface.
+
+## Timeline previews
+
+The two checkboxes are independent and off by default. Both use 96 × 64 pixel thumbnails. The original link or file remains available if a preview fails.
+
+- **Preview remote links in the timeline** (owners only) shows up to three public links per visible message or completed answer. Web pages can supply an Open Graph title, description and image. Direct image links and Markdown images use this same setting, even when the URL has no file extension.
+- **Preview local images in the timeline** shows thumbnails for image files attached to messages and image paths that Pi recognises in completed answers. Select a thumbnail to open the original file. PowerToys uses your Files permissions and keeps these reads on your Pi. It also makes Pi’s existing timeline image grids compact without changing the full-size viewer.
+
+Remote previews contact sites automatically, including sites linked by other people or an agent. The site sees the requested URL and your Pi server’s IP address. Leave remote previews off if a URL might contain private information. The server sends no cookies, credentials or referrer. It checks public DNS addresses again for each redirect and image request and connects only on standard HTTP and HTTPS ports.
+
+The server keeps remote previews in memory, separately by person, for up to six hours. Failed lookups expire after five minutes. The cache holds at most 128 entries or 12 MiB across all users, whichever limit comes first. PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB remotely or 5 MiB through Files.
 
 ## Active model allowlist
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-25
+
+- Add independent, opt-in timeline previews for remote links and local images. Both use 96 × 64 pixel thumbnails.
+- Fetch public page metadata and direct images on the Pi server without browser credentials. Limit requests and cache sizes, and check each redirect.
+- Show local images through the reader’s Files permissions and keep Pi’s image viewer available.
+
 ## [0.6.3] - 2026-12-25
 
 - Use shared tab matching for Timing pane closes. An earlier close request still leaves a newly mounted Timing pane open.

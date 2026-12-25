@@ -51,6 +51,8 @@ import {
 	ComposerResizePreference,
 	FocusTitlePreference,
 	HideInvitePreference,
+	LinkPreviewsPreference,
+	LocalImagesPreference,
 	PaneControlsPreference,
 	PowertoysTerminalUpload,
 	SystemMetersPreference,
@@ -59,6 +61,7 @@ import {
 } from "./contract.ts";
 import { TimingPane, timingPaneRoute } from "./contract.web.ts";
 import { PowertoysIcon } from "./icon.tsx";
+import { LinkPreviews } from "./link-previews.tsx";
 import { messages } from "./messages.ts";
 import { SystemMetersDockController } from "./meters-dock.tsx";
 import { ModelAllowlistSection, PowertoysModelChoices, PowertoysModelPicker } from "./model-picker.tsx";
@@ -315,6 +318,7 @@ export function PowertoysHold({ onTimingMenuChange }: { readonly onTimingMenuCha
 	return (
 		<>
 			{focusTitleEnabled ? <FocusTitleFollower /> : null}
+			{signedIn ? <LinkPreviews owner={isOwner} /> : null}
 			{isOwner && systemMetersEnabled ? <SystemMetersDockController /> : null}
 		</>
 	);
@@ -450,6 +454,11 @@ function SessionFactsProbe({
 
 function PowertoysPreferenceSection() {
 	const { t } = useMessages(messages);
+	const me = useMe();
+	const [linkPreviewsEnabled, setLinkPreviewsEnabled] = usePreference(LinkPreviewsPreference);
+	const linkPreviewsAction = useAction();
+	const [localImages, setLocalImages] = usePreference(LocalImagesPreference);
+	const localImagesAction = useAction();
 	const [timingPaneEnabled, setTimingPaneEnabled] = usePreference(TimingPanePreference);
 	const [systemMetersEnabled, setSystemMetersEnabled] = usePreference(SystemMetersPreference);
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
@@ -467,6 +476,8 @@ function PowertoysPreferenceSection() {
 	const termDropAction = useAction();
 
 	const activeError =
+		linkPreviewsAction.error ??
+		localImagesAction.error ??
 		timingPaneAction.error ??
 		systemMetersAction.error ??
 		resizeAction.error ??
@@ -497,6 +508,24 @@ function PowertoysPreferenceSection() {
 					disabled={systemMetersAction.pending}
 					label={t("systemMetersLabel")}
 					onChange={(next) => void systemMetersAction.run((ctx) => setSystemMetersEnabled(next, ctx))}
+				/>
+				{me?.kind === "person" && me.owner ? (
+					<CheckRow
+						checked={linkPreviewsEnabled}
+						data={{ "data-powertoys-link-previews-checkbox": "" }}
+						description={t("linkPreviewsDescription")}
+						disabled={linkPreviewsAction.pending}
+						label={t("linkPreviewsLabel")}
+						onChange={(next) => void linkPreviewsAction.run((ctx) => setLinkPreviewsEnabled(next, ctx))}
+					/>
+				) : null}
+				<CheckRow
+					checked={localImages}
+					data={{ "data-powertoys-local-images-checkbox": "" }}
+					description={t("localImagesDescription")}
+					disabled={localImagesAction.pending}
+					label={t("localImagesLabel")}
+					onChange={(next) => void localImagesAction.run((ctx) => setLocalImages(next, ctx))}
 				/>
 				<CheckRow
 					checked={resizeEnabled}

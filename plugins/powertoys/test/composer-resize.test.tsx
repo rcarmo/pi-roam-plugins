@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
+import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -13,6 +14,10 @@ import {
 	FocusTitlePreference,
 	formatFocusDocumentTitle,
 	HideInvitePreference,
+	LinkPreviewsPreference,
+	LocalImagesPreference,
+	PowertoysLinkPreviews,
+	SystemMetersPreference,
 	TimingPanePreference,
 } from "../contract.ts";
 import { timingPaneRoute } from "../contract.web.ts";
@@ -312,6 +317,7 @@ function StandaloneTimingPane() {
 let page: PageStandIns | undefined;
 
 async function mountPowertoysPage(options?: {
+	readonly requests?: string[];
 	readonly renderTimingPane?: boolean;
 	readonly customTimingPage?: TimingPage;
 }) {
@@ -321,6 +327,7 @@ async function mountPowertoysPage(options?: {
 
 	page = await pageStandIns(
 		{
+			...(options?.requests ? { as: { person: ids.person("owner"), name: "Alex", owner: true } } : {}),
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -342,9 +349,39 @@ async function mountPowertoysPage(options?: {
 				[ComposerResizePreference, true],
 				[HideInvitePreference, true],
 				[FocusTitlePreference, true],
+				[SystemMetersPreference, false],
+				[LinkPreviewsPreference, false],
+				[LocalImagesPreference, false],
 			],
 			serve: [
 				allowlistPageServices([]),
+				{
+					serve: (host) =>
+						host.serve(
+							ControlPlugins,
+							() => {
+								throw new Error("No plugin management");
+							},
+							{ admit: () => constant(deny("No plugin management")) },
+						),
+				},
+				{
+					serve: (host) =>
+						host.serve(
+							PowertoysLinkPreviews,
+							() => ({
+								read: async ({ url }) => {
+									options?.requests?.push(url);
+									return {
+										title: "<em>title</em>",
+										description: "A test description",
+										image: "data:image/png;base64,AA==",
+									};
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						),
+				},
 				...(options?.renderTimingPane
 					? [
 							{
@@ -720,4 +757,60 @@ it("formats contextual browser titles across sessions, focused panes, turn statu
 		formatFocusDocumentTitle(container, { name: "Refactor auth", status: "idle" }, "Pi"),
 		"Themes - Refactor auth - Terminals",
 	);
+});
+
+it("keeps local image previews independent of public page, Markdown image and direct image requests", async () => {
+	const requests: string[] = [];
+	const activePage = await mountPowertoysPage({ requests });
+	const chip = (name: string) => {
+		const attr = `[data-powertoys-${name}-checkbox]`;
+		const item = document.querySelector<HTMLElement>(`${attr}[role="checkbox"], ${attr} [role="checkbox"]`);
+		assert.ok(item);
+		return item;
+	};
+	const timeline = document.createElement("div");
+	timeline.dataset.transcript = "root";
+	timeline.innerHTML = `<article data-transcript-user="own"><p>![test](https://img.site.net/one) https://img.site.net/one#two https://img.site.net/two.jpg</p></article>
+ <article data-transcript-answer="final"><section data-transcript-markdown><a href="https://web.site.net/">Website</a></section></article>`;
+	document.body.append(timeline);
+	const original = window.IntersectionObserver;
+	// jsdom has no layout. Explicitly mark the two fixture rows as visible.
+	window.IntersectionObserver = class extends original {
+		readonly callback: IntersectionObserverCallback;
+		constructor(callback: IntersectionObserverCallback) {
+			super(callback);
+			this.callback = callback;
+		}
+		override observe(target: Element) {
+			this.callback([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+		}
+	};
+	try {
+		await waitFor(() => assert.equal(chip("link-previews").getAttribute("aria-checked"), "false"));
+		assert.equal(chip("local-images").getAttribute("aria-checked"), "false");
+		await activePage.user.click(chip("local-images"));
+		await waitFor(() => assert.equal(document.documentElement.dataset.powertoysLocalImages, ""));
+		assert.deepEqual(requests, []);
+		await activePage.user.click(chip("link-previews"));
+		await waitFor(() => assert.equal(timeline.querySelectorAll("[data-powertoys-previews] img").length, 2));
+		assert.deepEqual([...new Set(requests)], ["https://img.site.net/one", "https://img.site.net/two.jpg"]);
+		const foot = document.createElement("div");
+		foot.dataset.transcriptAnswerFoot = "";
+		timeline.lastElementChild?.append(foot);
+		await waitFor(() => assert.equal(timeline.querySelectorAll("[data-powertoys-previews] img").length, 3));
+		assert.equal(requests.at(-1), "https://web.site.net/");
+		assert.ok(timeline.querySelector("em") === null);
+		assert.equal(timeline.querySelector("strong")?.textContent, "<em>title</em>");
+		await activePage.user.click(chip("local-images"));
+		await waitFor(() => assert.equal(document.documentElement.dataset.powertoysLocalImages, undefined));
+		await waitFor(() => assert.equal(timeline.querySelectorAll("[data-powertoys-previews] img").length, 3));
+		timeline.querySelector("p")!.textContent = "https://localhost/a";
+		await waitFor(() => assert.equal(timeline.querySelectorAll("[data-powertoys-previews] img").length, 1));
+		await activePage.user.click(chip("link-previews"));
+		await waitFor(() => assert.equal(timeline.querySelectorAll("[data-powertoys-previews]").length, 0));
+		assert.equal(timeline.querySelector("a")?.textContent, "Website");
+	} finally {
+		window.IntersectionObserver = original;
+		timeline.remove();
+	}
 });

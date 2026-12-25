@@ -14,6 +14,12 @@ export const messages = powertoysPlugin.messages({
 		commandShowSubscriptionsDock: "Show subscriptions sidebar dock",
 		commandHideSubscriptionsDock: "Hide subscriptions sidebar dock",
 		timingPaneTitle: "Timing",
+		linkPreviewsLabel: "Preview remote links in the timeline",
+		linkPreviewsDescription:
+			"The Pi server fetches public pages and images without cookies. Sites can see the URL and the server’s IP address.",
+		localImagesLabel: "Preview local images in the timeline",
+		localImagesDescription:
+			"Show compact thumbnails for attachments and image paths that you can open in Files. No external websites are contacted.",
 		timingPaneLabel: "Enable timing pane",
 		timingPaneDescription:
 			"Show the Timing waterfall pane in the session + menu and command palette to inspect model requests, tools, nested calls, and subagent runs.",

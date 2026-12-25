@@ -311,6 +311,31 @@ export const PowertoysSystemMetrics = powertoysPlugin.remote("system-metrics", {
 	},
 });
 
+export const LinkPreviewsPreference = powertoysPlugin.preference<boolean>("link-previews", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+export const LocalImagesPreference = powertoysPlugin.preference<boolean>("local-images", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+const LinkPreviewSchema = obj({
+	title: str({ max: 160 }),
+	description: str({ max: 240 }),
+	image: union([str({ max: 700000 }), nul()]),
+});
+export type LinkPreview = Static<typeof LinkPreviewSchema>;
+export const PowertoysLinkPreviews = powertoysPlugin.remote("link-previews-service", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: { read: method(obj({ url: str({ min: 1, max: 2048 }) }), union([LinkPreviewSchema, nul()])) },
+});
+
 /** Shows or hides the Timing waterfall pane in the session `+` menu and command palette. */
 export const TimingPanePreference = powertoysPlugin.preference<boolean>("timing-pane", {
 	version: 1,
