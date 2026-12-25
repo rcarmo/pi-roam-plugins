@@ -3,7 +3,7 @@
 // - `PortainerEndpointStatus` & `PortainerEndpointSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` API key management, and Test connection.
 // - `PortainerEndpointView` & `PortainerSidePane`: live Portainer dashboard (environments, Compose stacks, containers, filters, and disk usage).
 
-import { Button, IconButton, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -237,37 +237,33 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 	return (
 		<div className={styles.settingsWrap} data-portainer-make="">
 			<div className={styles.fieldGrid}>
-				<label className={styles.fieldLabel}>
-					<span>{t("hostOrUrlLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("hostOrUrlLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-portainer-input="make-url"
-						disabled={busy}
-						onChange={(e) => {
-							setHostInput(e.target.value);
+						onValueChange={(next) => {
+							setHostInput(next);
 							invalidateDraftTest();
 						}}
 						placeholder={t("hostOrUrlPlaceholder")}
 						value={hostInput}
 					/>
-				</label>
-				<label className={styles.fieldLabel}>
-					<span>{t("apiKeyLabel")}</span>
-					<input
+				</Field.Root>
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("apiKeyLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-portainer-input="make-secret"
-						disabled={busy}
-						onChange={(e) => {
-							setSecretInput(e.target.value);
+						onValueChange={(next) => {
+							setSecretInput(next);
 							invalidateDraftTest();
 						}}
 						placeholder={t("apiKeyPlaceholder")}
 						type="password"
 						value={secretInput}
 					/>
-				</label>
+				</Field.Root>
 			</div>
 
 			{normalizedUrl ? (
@@ -516,21 +512,19 @@ export function PortainerEndpointSettings({
 					<span>{t("connectionHeading")}</span>
 					<span className={styles.mutedBadge}>{extractPortainerHostLabel(config.baseUrl)}</span>
 				</h3>
-				<label className={styles.fieldLabel}>
-					<span>{t("hostOrUrlLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("hostOrUrlLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-portainer-input="settings-url"
-						disabled={busy}
-						onChange={(e) => {
-							setBaseUrlInput(e.target.value);
+						onValueChange={(next) => {
+							setBaseUrlInput(next);
 							setDirtyConn(true);
 						}}
 						placeholder={t("hostOrUrlPlaceholder")}
 						value={baseUrlInput}
 					/>
-				</label>
+				</Field.Root>
 				{previewNormalizedUrl ? <p className={styles.urlPreview}>{previewNormalizedUrl}</p> : null}
 				{destinationChanging ? <RowNote>{t("keyRequiredForNewOrigin")}</RowNote> : null}
 				<RowList>
@@ -567,21 +561,17 @@ export function PortainerEndpointSettings({
 						<span className={styles.warnBadge}>{t("keyMissing")}</span>
 					)}
 				</h3>
-				<label className={styles.fieldLabel}>
-					<span>{t("apiKeyLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("apiKeyLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-portainer-input="settings-secret"
-						disabled={busy}
-						onChange={(e) => setSecretInput(e.target.value)}
-						placeholder={
-							config.keyConfigured ? "•••••••• (enter new API key to replace)" : t("apiKeyPlaceholder")
-						}
+						onValueChange={(next) => setSecretInput(next)}
+						placeholder={config.keyConfigured ? t("replaceKeyPlaceholder") : t("apiKeyPlaceholder")}
 						type="password"
 						value={secretInput}
 					/>
-				</label>
+				</Field.Root>
 				<div className={styles.rowActions}>
 					{config.keyConfigured ? (
 						<span data-portainer-clear-key="" style={{ display: "contents" }}>

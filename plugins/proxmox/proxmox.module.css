@@ -123,29 +123,6 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.fieldLabel {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.input {
-	box-sizing: border-box;
-	inline-size: 100%;
-	padding: 6px 8px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-}
-
-.input:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-}
-
 .rowActions {
 	display: flex;
 	flex-wrap: wrap;

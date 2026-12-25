@@ -26,6 +26,7 @@ import {
 	type PortainerEndpointSummary,
 	type PortainerOverview,
 	PortainerPanePreference,
+	tryNormalizePortainerBaseUrl,
 } from "../contract.ts";
 import { portainerPaneRoute } from "../contract.web.ts";
 import portainerWeb, { PortainerEndpointMake, PortainerIcon, PortainerSidePane } from "../web.tsx";
@@ -524,7 +525,8 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 it("renders editable EndpointSettings with Edit tick, surfaces refusals, and falls back to read-only with Use alone", async () => {
 	const summaryCell = standInValue(SAMPLE_SUMMARY);
 	const configCell = standInValue(SAMPLE_CONFIG);
-	let refuseConnectionSave = false;
+	let stagedKeys = 0;
+	let lastConnectionKeyHandle: string | undefined;
 
 	page = await pageStandIns(
 		{
@@ -550,10 +552,10 @@ it("renders editable EndpointSettings with Edit tick, surfaces refusals, and fal
 						host.serve(
 							PortainerDraft,
 							() => ({
-								stageKey: async () => ({
-									keyHandle: "0123456789abcdef0123456789abcdef",
-									keyHint: "ptr_••••5555",
-								}),
+								stageKey: async () => {
+									stagedKeys += 1;
+									return { keyHandle: "0123456789abcdef0123456789abcdef", keyHint: "ptr_••••5555" };
+								},
 								dropKey: async () => ({ dropped: true }),
 								testDraft: async () => ({
 									ok: true,
@@ -581,13 +583,16 @@ it("renders editable EndpointSettings with Edit tick, surfaces refusals, and fal
 						ok: true as const,
 						response: { status: 200, method: "GET" as const, path: "/api/status", body: {} },
 					}),
-					setConnection: async ({ baseUrl, allowInsecureTls }) => {
-						if (refuseConnectionSave) {
+					setConnection: async ({ baseUrl, allowInsecureTls, keyHandle }) => {
+						lastConnectionKeyHandle = keyHandle;
+						const normalized = tryNormalizePortainerBaseUrl(baseUrl ?? configCell.value.baseUrl);
+						if (!normalized) throw invalid("args", "Invalid Portainer URL.");
+						if (normalized !== configCell.value.baseUrl && !keyHandle) {
 							throw invalid("args", "Changing the Portainer API URL requires entering the API key again.");
 						}
 						const next = {
 							...configCell.value,
-							...(baseUrl ? { baseUrl } : {}),
+							baseUrl: normalized,
 							...(allowInsecureTls !== undefined ? { allowInsecureTls } : {}),
 						};
 						configCell.set(next);
@@ -656,21 +661,55 @@ it("renders editable EndpointSettings with Edit tick, surfaces refusals, and fal
 		);
 	});
 
-	const secretField = document.querySelector<HTMLInputElement>('[data-portainer-input="settings-secret"]')!;
-	fireEvent.change(secretField, { target: { value: "ptr_new_secret_5555" } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-portainer-seal-key] button")!);
-	await waitFor(() => {
-		assert.equal(secretField.value, "");
-		assert.equal(document.querySelector("[data-portainer-key-hint]")?.textContent, "ptr_••••5555");
-	});
+	const { screen, user } = page;
+	const urlField = screen.getByRole<HTMLInputElement>("textbox", { name: "Host or API URL" });
+	const secretField = screen.getByLabelText<HTMLInputElement>("API key");
+	const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save connection" });
+	const replace = screen.getByRole<HTMLButtonElement>("button", { name: "Replace API key" });
+	assert.equal(urlField.autocomplete, "off");
+	assert.equal(secretField.autocomplete, "off");
+	assert.equal(secretField.type, "password");
+	assert.equal(secretField.value, "");
+	assert.equal(replace.disabled, true);
 
-	refuseConnectionSave = true;
-	const urlField = document.querySelector<HTMLInputElement>('[data-portainer-input="settings-url"]')!;
+	// The text field permits host shorthand and leaves malformed URLs to the existing settings error path.
+	fireEvent.change(urlField, { target: { value: "https://[" } });
+	assert.ok(!screen.queryByText(SAMPLE_CONFIG.baseUrl));
+	await user.click(save);
+	await waitFor(() => assert.match(screen.getByRole("alert").textContent ?? "", /Invalid Portainer URL/));
+	assert.equal(urlField.value, "https://[");
+	assert.equal(configCell.value.baseUrl, SAMPLE_CONFIG.baseUrl);
+
+	fireEvent.change(urlField, { target: { value: "portainer.lan" } });
+	assert.ok(screen.getByText(SAMPLE_CONFIG.baseUrl));
+	await user.click(screen.getByRole("checkbox", { name: "Allow self-signed TLS" }));
+	urlField.focus();
+	await user.keyboard("{Enter}");
+	await screen.findByText("Connection settings saved.");
+	assert.equal(configCell.value.allowInsecureTls, true);
+	assert.equal(configCell.value.keyHint, SAMPLE_CONFIG.keyHint);
+	assert.equal(lastConnectionKeyHandle, undefined);
+	assert.equal(stagedKeys, 0);
+
+	await user.click(screen.getByText("API key", { selector: "label" }));
+	assert.ok(document.activeElement === secretField);
+	await user.keyboard("ptr_fixture_new_5555");
+	await user.click(replace);
+	await screen.findByText("API key sealed in pi.secrets.");
+	assert.equal(secretField.value, "");
+	assert.equal(document.querySelector("[data-portainer-key-hint]")?.textContent, "ptr_••••5555");
+	assert.equal(stagedKeys, 1);
+
 	fireEvent.change(urlField, { target: { value: "https://other.example:9443/api" } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-portainer-save-connection] button")!);
+	await screen.findByText(/so saved credentials are never sent to another destination/);
+	await user.click(save);
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-error-line]") !== null, true);
+		assert.match(screen.getByRole("alert").textContent ?? "", /requires entering the API key again/);
 	});
+	assert.equal(urlField.value, "https://other.example:9443/api");
+	assert.equal(configCell.value.baseUrl, SAMPLE_CONFIG.baseUrl);
+	assert.equal(lastConnectionKeyHandle, undefined);
+	assert.equal(stagedKeys, 1);
 
 	page.behavior.setTicks(endpointA, ["use"]);
 	await waitFor(() => {
@@ -681,8 +720,10 @@ it("renders editable EndpointSettings with Edit tick, surfaces refusals, and fal
 	assert.deepEqual(page.errors, []);
 });
 
-it("enforces safe defaults in KindMake before Make and wires Your preferences -> Portainer", async () => {
+it("validates Endpoint Make fields, tests the staged key, and wires Your preferences -> Portainer", async () => {
 	let latestMakeState: MakeState<PortainerEndpointInput> | undefined;
+	const firstProbe = Promise.withResolvers<void>();
+	const testTlsChoices: boolean[] = [];
 
 	page = await pageStandIns(
 		{
@@ -717,17 +758,22 @@ it("enforces safe defaults in KindMake before Make and wires Your preferences ->
 									keyHint: "ptr_••••1234",
 								}),
 								dropKey: async () => ({ dropped: true }),
-								testDraft: async () => ({
-									ok: false,
-									checkedAt: Date.now(),
-									latencyMs: 7,
-									portainerVersion: null,
-									environmentCount: 0,
-									onlineEnvironmentCount: 0,
-									stackCount: 0,
-									containerCount: 0,
-									error: "ECONNREFUSED",
-								}),
+								testDraft: async ({ allowInsecureTls }) => {
+									const ok = testTlsChoices.length > 0;
+									testTlsChoices.push(allowInsecureTls ?? false);
+									if (!ok) await firstProbe.promise;
+									return {
+										ok,
+										checkedAt: Date.now(),
+										latencyMs: 7,
+										portainerVersion: ok ? "2.27.6" : null,
+										environmentCount: ok ? 2 : 0,
+										onlineEnvironmentCount: ok ? 2 : 0,
+										stackCount: ok ? 1 : 0,
+										containerCount: ok ? 3 : 0,
+										error: ok ? null : "ECONNREFUSED",
+									};
+								},
 							}),
 							{ admit: () => constant(allow({})) },
 						);
@@ -756,39 +802,63 @@ it("enforces safe defaults in KindMake before Make and wires Your preferences ->
 		assert.equal(latestMakeState?.kind, "missing");
 	});
 
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-portainer-input="make-url"]')!, {
-		target: { value: "portainer.lan" },
-	});
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-portainer-input="make-secret"]')!, {
-		target: { value: "ptr_raw_secret_1234" },
-	});
+	const { screen, user } = page;
+	const urlField = screen.getByRole<HTMLInputElement>("textbox", { name: "Host or API URL" });
+	const secretField = screen.getByLabelText<HTMLInputElement>("API key");
+	const test = screen.getByRole<HTMLButtonElement>("button", { name: "Test connection" });
+	const missingLine = () => (latestMakeState?.kind === "missing" ? latestMakeState.line : undefined);
+	const fixtureKey = "ptr_fixture_make_1234";
+	assert.equal(urlField.autocomplete, "off");
+	assert.equal(secretField.autocomplete, "off");
+	assert.equal(secretField.type, "password");
+	assert.equal(secretField.value, "");
 
-	await waitFor(() => {
-		assert.equal(
-			document.querySelector("[data-portainer-normalized-url]")?.textContent,
-			"https://portainer.lan:9443/api",
-		);
-	});
+	fireEvent.change(urlField, { target: { value: "portainer.lan" } });
+	assert.ok(screen.getByText(SAMPLE_CONFIG.baseUrl));
+	await waitFor(() => assert.equal(missingLine(), "Enter the Portainer API key, then test the connection."));
+	assert.equal(test.disabled, true);
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-portainer-make-test] button")!);
-	await waitFor(() => {
-		assert.equal(document.querySelector('[data-portainer-test-result="error"]') !== null, true);
-		assert.equal(latestMakeState?.kind, "missing");
-	});
+	fireEvent.change(secretField, { target: { value: fixtureKey } });
+	fireEvent.change(urlField, { target: { value: "https://[" } });
+	await waitFor(() => assert.equal(missingLine(), "Enter a Portainer host or API URL."));
+	assert.equal(test.disabled, true);
+	assert.ok(!screen.queryByText(SAMPLE_CONFIG.baseUrl));
+	assert.deepEqual(testTlsChoices, []);
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-portainer-save-anyway] button")!);
+	fireEvent.change(urlField, { target: { value: "portainer.lan" } });
+	try {
+		await user.click(test);
+		await screen.findByRole("button", { name: "Testing…" });
+		assert.equal(urlField.disabled, true);
+		assert.equal(secretField.disabled, true);
+		await waitFor(() => assert.equal(latestMakeState?.kind, "waiting"));
+	} finally {
+		firstProbe.resolve();
+	}
+	await screen.findByText(/Connection test failed — ECONNREFUSED/);
+	await waitFor(() => assert.equal(latestMakeState?.kind, "missing"));
+	await user.click(screen.getByRole("button", { name: "Save anyway" }));
 	await waitFor(() => {
 		assert.equal(latestMakeState?.kind, "ready");
 		if (latestMakeState?.kind === "ready") {
-			const input = latestMakeState.input as PortainerEndpointInput;
+			const { input } = latestMakeState;
 			assert.equal(input.baseUrl, "https://portainer.lan:9443/api");
 			assert.equal(input.allowInsecureTls, false);
 			assert.equal(input.readOnly, true);
 			assert.equal(input.allowDestructive, false);
 			assert.equal(input.keyHandle, "abcdef0123456789abcdef0123456789");
-			assert.equal(JSON.stringify(input).includes("ptr_raw_secret_1234"), false);
+			assert.equal(JSON.stringify(input).includes(fixtureKey), false);
 		}
 	});
+
+	// Changing TLS policy invalidates the accepted draft; retesting makes it ready again.
+	await user.click(screen.getByRole("checkbox", { name: "Allow self-signed TLS" }));
+	await waitFor(() => assert.equal(latestMakeState?.kind, "missing"));
+	assert.ok(!screen.queryByText(/Connection test failed/));
+	await user.click(test);
+	await screen.findByText(/Connected .*Portainer 2\.27\.6/);
+	await waitFor(() => assert.ok(latestMakeState?.kind === "ready" && latestMakeState.input.allowInsecureTls === true));
+	assert.deepEqual(testTlsChoices, [false, true]);
 
 	page.render(<PreferencesProbe />);
 	await waitFor(() => {

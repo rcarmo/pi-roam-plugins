@@ -43,6 +43,7 @@ export const messages = portainerPlugin.messages({
 		hostOrUrlPlaceholder: "portainer.lan or https://192.168.1.20:9443",
 		apiKeyLabel: "API key",
 		apiKeyPlaceholder: "Paste Portainer access token (ptr_…)",
+		replaceKeyPlaceholder: "•••••••• (enter new API key to replace)",
 		allowInsecureTlsLabel: "Allow self-signed TLS",
 		allowInsecureTlsDescription: "Accept self-signed certificates on port 9443 for lab Portainer servers.",
 		readOnlyModeLabel: "Read-only mode",
