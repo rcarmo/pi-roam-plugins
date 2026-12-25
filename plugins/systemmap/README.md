@@ -2,6 +2,10 @@
 
 Choose **+ New → System Map** in a session to trace how services connect. Start with one of five examples or paste a JSON map. Share the map with another person or ask the session’s agent to investigate a path.
 
+[![The Agent traces a batch of 36 photos from upload to the gallery. The Resize worker’s queue falls to zero as the Burst worker helps process the previews.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-demo.webp)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-demo.mp4)
+
+[Replay the simulation (35 seconds, MP4)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-demo.mp4). The line shows how many previews are waiting. The bars show how many extra previews the Burst worker completes per tick, peaking at six.
+
 ## Trace a path
 
 Select a card to see its immediate neighbours. Select a path above the diagram to follow a sequence of connections. For example, **Webhook retry storm** in Billing shows how a database lock can delay payment acknowledgements. All five examples use sample data.
@@ -64,6 +68,24 @@ Each run gets `now` (epoch milliseconds), `charts` (current charts by card ID), 
 - **File:** Use a relative path in the session’s single local Linux workspace folder. This requires **Use** on **This device**. Hidden entries, links, traversal and other folders are refused. If the folder changes, review the path and save again.
 
 JavaScript runs in a fresh sandbox with an 8 MiB heap and a one-second deadline. It cannot issue requests, browse files or call tools. Return a `sample` batch of at most 64 KiB. Invalid output leaves the map untouched. A concurrent edit wins over a stale reading. Three consecutive failures stop the schedule. Missed intervals are not replayed.
+
+### Replay the demo readings
+
+Choose **+ New → System Map → Custom JSON** and paste the [demo map](https://raw.githubusercontent.com/rcarmo/pi-roam-plugins/main/demo-data/photo-service-map.json). It adds a Burst worker and a Retry queue to the Photo service example. Save the [14 simulated readings](https://raw.githubusercontent.com/rcarmo/pi-roam-plugins/main/demo-data/photo-service.json) as `demo-data/photo-service.json` in the workspace.
+
+In **Chart scripts**, name the script `photo-replay`, set **Workspace file** to `demo-data/photo-service.json` and set the interval to 10 seconds. This script cycles through the two series together. It updates only the charts, not the labels or Agent callouts in the recording.
+
+```js
+const { queue, extra } = JSON.parse(file);
+if (!queue.length || queue.length !== extra.length) throw Error("Mismatched series");
+const i = Math.floor(now / 10000) % queue.length;
+return [
+  { node: "worker", append: [queue[i]], keep: queue.length },
+  { node: "scaler", append: [extra[i]], keep: queue.length }
+];
+```
+
+Choose **Save disabled**, then **Test** to preview a pair of readings. **Enable** starts the replay at the current clock position. Choose **Disable** to stop it.
 
 ### Configure sources with agent tools
 

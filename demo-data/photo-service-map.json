@@ -1,0 +1,223 @@
+{
+  "id": "photos",
+  "title": "Photo service",
+  "headline": "Photo service",
+  "alert": {
+    "text": "Ready for uploads",
+    "status": "normal",
+    "focusLoop": "recovery"
+  },
+  "loopPrompt": "Example · Follow a path",
+  "edgeKinds": [
+    {
+      "id": "http",
+      "label": "HTTP",
+      "style": "dotted"
+    },
+    {
+      "id": "data",
+      "label": "Image",
+      "style": "solid-strong"
+    },
+    {
+      "id": "job",
+      "label": "Job",
+      "style": "dashed"
+    }
+  ],
+  "zones": [
+    {
+      "id": "client",
+      "title": "Browser",
+      "meta": "Web app",
+      "column": 0,
+      "nodes": [
+        {
+          "id": "send",
+          "title": "Photo upload",
+          "subtitle": "Original JPEG"
+        },
+        {
+          "id": "view",
+          "title": "Gallery",
+          "subtitle": "Thumbnail grid"
+        }
+      ]
+    },
+    {
+      "id": "edge",
+      "title": "Image service",
+      "meta": "HTTPS",
+      "column": 0,
+      "nodes": [
+        {
+          "id": "api",
+          "title": "Upload API",
+          "kind": "endpoint",
+          "subtitle": "Accepting uploads",
+          "status": "active"
+        },
+        {
+          "id": "cache",
+          "title": "Edge cache",
+          "kind": "endpoint",
+          "subtitle": "Previews up to date",
+          "status": "active"
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "title": "Background processing",
+      "meta": "Simulated batch",
+      "column": 0,
+      "nodes": [
+        {
+          "id": "store",
+          "title": "Object store",
+          "kind": "store",
+          "subtitle": "Original JPEGs"
+        },
+        {
+          "id": "worker",
+          "title": "Resize worker",
+          "status": "normal",
+          "subtitle": "Queue empty",
+          "chart": {
+            "type": "sparkline",
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "height": 22
+          }
+        },
+        {
+          "id": "dlq",
+          "title": "Retry queue",
+          "kind": "store",
+          "status": "warning",
+          "subtitle": "3 corrupt JPEGs isolated"
+        },
+        {
+          "id": "scaler",
+          "title": "Burst worker",
+          "kind": "process",
+          "status": "normal",
+          "subtitle": "Back on standby",
+          "chart": {
+            "type": "bars",
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "height": 22
+          }
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "send",
+      "to": "api",
+      "kind": "http"
+    },
+    {
+      "from": "api",
+      "to": "store",
+      "kind": "data"
+    },
+    {
+      "from": "store",
+      "to": "worker",
+      "kind": "data"
+    },
+    {
+      "from": "api",
+      "to": "worker",
+      "kind": "job",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "from": "worker",
+      "to": "cache",
+      "kind": "data",
+      "fromSide": "right",
+      "toSide": "right"
+    },
+    {
+      "from": "cache",
+      "to": "view",
+      "kind": "http"
+    },
+    {
+      "id": "worker-dlq",
+      "from": "worker",
+      "to": "dlq",
+      "kind": "job"
+    },
+    {
+      "id": "scaler-cache",
+      "from": "scaler",
+      "to": "cache",
+      "kind": "data",
+      "fromSide": "right",
+      "toSide": "right"
+    },
+    {
+      "id": "store-scaler",
+      "from": "store",
+      "to": "scaler",
+      "kind": "data"
+    }
+  ],
+  "loops": [
+    {
+      "id": "upload",
+      "label": "Upload",
+      "nodes": [
+        "send",
+        "api",
+        "store"
+      ]
+    },
+    {
+      "id": "generate",
+      "label": "Resize",
+      "nodes": [
+        "api",
+        "store",
+        "worker"
+      ],
+      "captions": {
+        "worker": "Previews waiting"
+      }
+    },
+    {
+      "id": "serve",
+      "label": "Delivery",
+      "nodes": [
+        "worker",
+        "cache",
+        "view"
+      ]
+    },
+    {
+      "id": "recovery",
+      "label": "Recovery",
+      "summary": "A burst worker helps clear the queue. Three damaged files from an earlier batch stay isolated.",
+      "nodes": [
+        "api",
+        "store",
+        "worker",
+        "dlq",
+        "scaler",
+        "cache"
+      ]
+    }
+  ]
+}
