@@ -322,6 +322,10 @@ it("enforces live session read access in UsageAdmin and keeps aggregate details 
 		}, context);
 	const first = await seed(worker, session, 40);
 	const second = await seed(otherWorker, otherSession, 60);
+	await otherWorker.root(async (call) => {
+		const feed = await call.get(SessionUsageFeed, {});
+		await assert.rejects(feed.report({ counters: [], rebills: [first] }, call), /must belong to the calling session/);
+	}, context);
 	const aggregate = { scope: "instance", windowDays: 7 } as const;
 	const detail = { ...aggregate, session };
 	const remote = { ...aggregate, scope: "all" } as const;

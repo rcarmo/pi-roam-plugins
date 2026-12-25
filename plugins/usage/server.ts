@@ -337,6 +337,15 @@ export default defineFacet((host, self) => {
 			return {
 				epoch: feedSelf.derive([epochCell], ([n]) => n),
 				report: async ({ baseline, counters, rebills }) => {
+					if (
+						principal.kind === "worker" &&
+						rebills?.some(
+							(event) =>
+								event.session !== session || event.id !== `${session}:${event.conversation}:${event.entryId}`,
+						)
+					) {
+						throw forbidden("usage: cache re-bill events must belong to the calling session");
+					}
 					const { dataDir, machine } = runtime.value;
 					const store = ensureStore(dataDir, machine.hostname);
 
