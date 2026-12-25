@@ -266,6 +266,8 @@ function MeterSparklineRow({ row }: { readonly row: ResolvedMeterRow }) {
 		>
 			<span className={styles.label}>{row.label}</span>
 			<Sparkline
+				tone={row.kind === "rss" ? "ram" : row.kind === "swap" || row.kind === "buf" ? "neutral" : row.kind}
+				severity={row.severity}
 				width={SPARKLINE_WIDTH}
 				height={SPARKLINE_HEIGHT}
 				strokePath={row.strokePath}

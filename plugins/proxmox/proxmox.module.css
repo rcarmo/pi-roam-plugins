@@ -202,7 +202,6 @@
 
 .history {
 	--sparkline-height: 24px;
-	--meter-stroke: var(--semantic-color-text-information);
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 	padding-block-start: 6px;
 	margin-block-start: 2px;
@@ -262,9 +261,6 @@
 	font-variant-numeric: tabular-nums;
 }
 @media (forced-colors: active) {
-	.history {
-		--meter-stroke: CanvasText;
-	}
 	.chartTrack:has(.chartInput:focus-visible) {
 		outline-color: Highlight;
 	}

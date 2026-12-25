@@ -193,7 +193,16 @@ function handleMockPveRequest(
 			status: 200,
 			bodyText: JSON.stringify({
 				data: [
-					{ time: 1_700_000_000, cpu: 0.18 },
+					{
+						time: 1_700_000_000,
+						cpu: 0.18,
+						memused: 3,
+						memtotal: 4,
+						rootused: 1,
+						roottotal: 2,
+						iowait: 0.02,
+						netin: 100,
+					},
 					{ time: 1_700_000_060, cpu: 0 },
 					{ time: 1_700_000_180, cpu: 0.42 },
 				],
@@ -1053,6 +1062,10 @@ it(
 					});
 			};
 			await browser.wait(`${query(slider)}?.value === '3'`);
+			const tones = await browser.evaluate(
+				`Object.fromEntries([...document.querySelectorAll('[data-proxmox-node="pve1"] [data-proxmox-series]')].flatMap(row => { const tone = row.querySelector('svg')?.dataset.meterTone; return tone ? [[row.dataset.proxmoxSeries, tone]] : []; }))`,
+			);
+			assert.deepEqual(tones, { cpu: "cpu", ram: "ram", rootDisk: "storage", ioWait: "io", netIn: "neutral" });
 			// Use the browser's computed colours; CSS tokens must stay legible on the card in both schemes.
 			const colour = `(() => {
 			const path=${query(svg)};

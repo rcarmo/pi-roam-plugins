@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.4] - 2026-12-25
+
+- Share the System meters’ theme palette with Proxmox. Meter colours and warning thresholds are unchanged.
+
 ## [0.7.3] - 2026-12-25
 
 - Use the same sparkline renderer as Proxmox. The sidebar meters keep their 30-sample window and gaps for missed readings.

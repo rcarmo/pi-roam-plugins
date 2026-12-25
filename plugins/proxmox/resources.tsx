@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type PointerEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
+import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
 	messages,
@@ -110,6 +110,17 @@ const bucketTime = new Intl.DateTimeFormat(undefined, {
 
 type HistoryLine = ReturnType<typeof buildHistory>["usage"][number];
 
+const chartTones = {
+	cpu: "cpu",
+	ram: "ram",
+	rootDisk: "storage",
+	ioWait: "io",
+	diskRead: "io",
+	diskWrite: "io",
+	netIn: "neutral",
+	netOut: "neutral",
+} as const satisfies Record<HistoryLine["label"], MeterTone>;
+
 // A native range provides keyboard, touch and AT access to the same readings as pointer hover.
 function HistoryInspector({
 	line,
@@ -148,7 +159,7 @@ function HistoryInspector({
 	};
 	return (
 		<span className={styles.chartTrack} data-proxmox-chart="">
-			<Sparkline width={WIDTH} height={HEIGHT} strokePath={line.path} />
+			<Sparkline tone={chartTones[line.label]} width={WIDTH} height={HEIGHT} strokePath={line.path} />
 			{hovering || open ? (
 				<span
 					aria-hidden="true"

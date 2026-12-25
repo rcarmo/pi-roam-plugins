@@ -3,6 +3,7 @@
 ## [0.2.1] - 2026-12-25
 
 - Show a high-contrast guide and sample marker as soon as the pointer enters a chart. Missing buckets show the guide without a marker.
+- Use the System meters palette for CPU, RAM, storage, I/O and network charts in both themes.
 
 ## [0.2.0] - 2026-12-25
 
