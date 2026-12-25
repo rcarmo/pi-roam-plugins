@@ -202,6 +202,7 @@
 
 .history {
 	--sparkline-height: 24px;
+	--sparkline-stroke-width: 2px;
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 	padding-block-start: 6px;
 	margin-block-start: 2px;
@@ -275,7 +276,7 @@
 }
 .series {
 	display: grid;
-	grid-template-columns: 3.75em minmax(34px, 1fr) 4.5em 4.5em;
+	grid-template-columns: 4.65em minmax(34px, 1fr) 4.5em 4.5em;
 	gap: 4px;
 	align-items: center;
 	padding-block: 2px;
@@ -284,6 +285,12 @@
 .series > :first-child,
 .rateLabel + span {
 	text-align: start;
+}
+.chartLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-inline-size: 0;
 }
 .rateLabel {
 	padding-block-start: 5px;

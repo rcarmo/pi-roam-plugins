@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3] - 2026-12-25
+
+- Make the System meters palette easier to distinguish on resource charts with thicker traces and matching colour swatches beside the metric labels.
+
 ## [0.2.2] - 2026-12-25
 
 - Refresh visible inventory and charts in place at a rate proportional to the selected Hour, Day or Week window. Set the minutes per hour or disable auto-refresh in **Your preferences → Proxmox**.

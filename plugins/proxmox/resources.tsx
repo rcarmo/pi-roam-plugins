@@ -5,7 +5,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type PointerEvent, useEffect, useId, useState } from "react";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
-import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
+import { MeterSwatch, type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
 	messages,
@@ -295,7 +295,10 @@ function ResourceHistory({ access, node, timeframe, refresh, guest }: HistoryPro
 						{t("historyScaleRate", scaleLabel, `${rateFmt.format(line.max / divisor)} ${unit}/s`)}
 					</span>
 				) : null}
-				<span>{t(line.label)}</span>
+				<span className={styles.chartLabel}>
+					{line.path ? <MeterSwatch tone={chartTones[line.label]} /> : null}
+					<span>{t(line.label)}</span>
+				</span>
 				{line.path ? (
 					<HistoryInspector line={line} times={data.times} format={spoken} summary={accessible} />
 				) : (

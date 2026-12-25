@@ -2,6 +2,11 @@ import styles from "./sparkline.module.css";
 
 export type MeterTone = "neutral" | "cpu" | "ram" | "storage" | "io" | "gpu";
 
+/** A decorative key placed next to a metric's text label. */
+export function MeterSwatch({ tone }: { readonly tone: MeterTone }) {
+	return <span aria-hidden="true" className={`${styles.tone} ${styles.swatch}`} data-meter-tone={tone} />;
+}
+
 /** Decorative geometry. The caller supplies the metric name and accessible reading. */
 export function Sparkline({
 	width,
@@ -24,7 +29,7 @@ export function Sparkline({
 	return (
 		<svg
 			aria-hidden="true"
-			className={styles.spark}
+			className={`${styles.spark} ${styles.tone}`}
 			data-meter-tone={tone}
 			data-meter-severity={severity}
 			preserveAspectRatio="none"

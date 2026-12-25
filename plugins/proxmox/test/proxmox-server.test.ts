@@ -200,7 +200,16 @@ function handleMockPveRequest(
 						iowait: 0.02,
 						netin: 100,
 					},
-					{ time: 1_700_000_060, cpu: 0 },
+					{
+						time: 1_700_000_060,
+						cpu: 0,
+						memused: 2,
+						memtotal: 4,
+						rootused: 1,
+						roottotal: 2,
+						iowait: 0.1,
+						netin: 200,
+					},
 					{ time: 1_700_000_180, cpu: 0.42 },
 				],
 			}),
@@ -1042,7 +1051,6 @@ it(
 				targetPath([pi], { kind: "thing", workspace: pi, thing }, { kind: "view", view: ClusterView }),
 			);
 			const slider = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] input[type="range"]';
-			const svg = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] svg path';
 			const guide = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] [data-proxmox-crosshair]';
 			const tip = '[role="tooltip"]:not([data-ending-style])';
 			const query = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
@@ -1061,26 +1069,45 @@ it(
 				`Object.fromEntries([...document.querySelectorAll('[data-proxmox-node="pve1"] [data-proxmox-series]')].flatMap(row => { const tone = row.querySelector('svg')?.dataset.meterTone; return tone ? [[row.dataset.proxmoxSeries, tone]] : []; }))`,
 			);
 			assert.deepEqual(tones, { cpu: "cpu", ram: "ram", rootDisk: "storage", ioWait: "io", netIn: "neutral" });
-			// Use the browser's computed colours; CSS tokens must stay legible on the card in both schemes.
-			const colour = `(() => {
-			const path=${query(svg)};
-			const stroke=getComputedStyle(path).stroke;
-			const surface=getComputedStyle(path.closest('li')).backgroundColor;
-			const canvas=document.createElement('canvas').getContext('2d',{colorSpace:'srgb'});
-			const luminance=(colour)=>{
-				canvas.clearRect(0,0,1,1); canvas.fillStyle=colour; canvas.fillRect(0,0,1,1);
-				const [r,g,b]=Array.from(canvas.getImageData(0,0,1,1).data).slice(0,3).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
-				return 0.2126*r+0.7152*g+0.0722*b;
+			// Check actual paint, not just data attributes or theme token names.
+			const paint = `(() => {
+				const node=document.querySelector('[data-proxmox-node="pve1"]');
+				const canvas=document.createElement('canvas').getContext('2d',{colorSpace:'srgb'});
+				const rgb=(color)=>{
+					canvas.clearRect(0,0,1,1); canvas.fillStyle='transparent'; canvas.fillStyle=color; canvas.fillRect(0,0,1,1);
+					return Array.from(canvas.getImageData(0,0,1,1).data).slice(0,3);
+				};
+				const luminance=(rgb)=>{
+					const [r,g,b]=rgb.map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4});
+					return 0.2126*r+0.7152*g+0.0722*b;
+				};
+				const b=luminance(rgb(getComputedStyle(node).backgroundColor));
+				return Object.fromEntries([...node.querySelectorAll('[data-proxmox-series]')].flatMap(row=>{
+					const path=row.querySelector('svg path'); if(!path) return [];
+					const style=getComputedStyle(path), color=rgb(style.stroke), a=luminance(color);
+					const swatch=row.querySelector('span[data-meter-tone]');
+					return [[row.dataset.proxmoxSeries, {
+						stroke: color.join(','), swatch: swatch ? rgb(getComputedStyle(swatch).backgroundColor).join(',') : null,
+						width: style.strokeWidth, contrast:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05),
+					}]];
+				}));
+			})()`;
+			type SeriesPaint = Record<string, { stroke: string; swatch: string | null; width: string; contrast: number }>;
+			const assertPalette = (scheme: string, colors: SeriesPaint) => {
+				assert.equal(new Set(Object.values(colors).map((tone) => tone.stroke)).size, 5, `${scheme} chart palette`);
+				for (const [label, tone] of Object.entries(colors)) {
+					assert.equal(tone.stroke, tone.swatch, `${scheme} ${label} key matches stroke`);
+					assert.equal(tone.width, "2px", `${scheme} ${label} trace weight`);
+					assert.ok(tone.contrast >= 3, `${scheme} ${label} contrast: ${tone.contrast}`);
+				}
 			};
-			const a=luminance(stroke), b=luminance(surface);
-			return { stroke, contrast: (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05) };
-		})()`;
-			const light = await browser.evaluate<{ stroke: string; contrast: number }>(colour);
-			assert.ok(light.contrast >= 3, `light chart contrast: ${light.contrast}`);
+			const light = await browser.evaluate<SeriesPaint>(paint);
+			assertPalette("light", light);
 			await browser.colorScheme("dark");
-			await browser.wait(`(${colour}).stroke !== ${JSON.stringify(light.stroke)}`);
-			const dark = await browser.evaluate<typeof light>(colour);
-			assert.ok(dark.contrast >= 3, `dark chart contrast: ${dark.contrast}`);
+			await browser.wait(`(${paint}).cpu.stroke !== ${JSON.stringify(light.cpu?.stroke)}`);
+			const dark = await browser.evaluate<SeriesPaint>(paint);
+			assertPalette("dark", dark);
+
 			const box = await browser.box(slider);
 			await browser.call("Input.dispatchMouseEvent", {
 				type: "mouseMoved",
@@ -1101,7 +1128,23 @@ it(
 			await browser.escape();
 			await browser.wait(`!${query(tip)}`);
 			await browser.size({ width: 390, height: 850, phone: true });
-			await browser.evaluate(`${query(slider)}.scrollIntoView({block:'center'})`);
+			const node = '[data-proxmox-node="pve1"]';
+			await browser.evaluate(
+				`${query(`${node} details`)}.open=true;${query(node)}.scrollIntoView({block:'center'})`,
+			);
+			assert.ok(
+				await browser.evaluate(
+					`[...${query(node)}.querySelectorAll('[data-proxmox-series]')].every(row=>row.scrollWidth<=row.clientWidth+1)`,
+				),
+			);
+			if (process.env.PROXMOX_PREVIEW_DIR) {
+				for (const scheme of ["light", "dark"] as const) {
+					await browser.colorScheme(scheme);
+					await browser.wait(`matchMedia('(prefers-color-scheme: dark)').matches === ${scheme === "dark"}`);
+					await browser.screenshot(join(process.env.PROXMOX_PREVIEW_DIR, `palette-${scheme}.png`));
+				}
+			}
+
 			const mobile = await browser.box(slider);
 			await browser.call("Input.dispatchTouchEvent", {
 				type: "touchStart",
