@@ -233,6 +233,14 @@ afterEach(async () => {
 it("renders EndpointView and PortainerSidePane with environment switching, SegmentedControl filtering, and search", async () => {
 	const summaryCell = standInValue(SAMPLE_SUMMARY);
 	const configCell = standInValue(SAMPLE_CONFIG);
+	const edgeSummary = { ...SAMPLE_SUMMARY, baseUrlHost: "edge.lan:9443" };
+	const edgeSummaryCell = standInValue(edgeSummary);
+	const longEnvironment = `nas-docker-${"remote-site-".repeat(10)}production`;
+	const longEndpoint = `Edge Portainer ${"remote site ".repeat(10)}production`;
+	const [local, nas] = makeOverview().environments;
+	assert.ok(local && nas);
+	let environments = [local, { ...nas, name: longEnvironment }, { ...nas, id: 3, name: "Staging" }];
+	const refreshRequests: (number | undefined)[] = [];
 
 	page = await pageStandIns(
 		{
@@ -242,7 +250,7 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 				name: "Root",
 				things: [
 					{ thing: endpointA, kind: EndpointKind.name, name: "Lab Portainer", ticks: ["use"] },
-					{ thing: endpointB, kind: EndpointKind.name, name: "Edge Portainer", ticks: ["use"] },
+					{ thing: endpointB, kind: EndpointKind.name, name: longEndpoint, ticks: ["use"] },
 				],
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Ops session" }],
 			},
@@ -251,10 +259,21 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 				[PortainerDefaultFilterPreference, "all"],
 			],
 			serve: [
-				standIn(EndpointKind, ({ self }) => ({
-					summary: () => summaryCell.watch(self),
+				standIn(EndpointKind, ({ self, thing }) => ({
+					summary: () => (thing === endpointA ? summaryCell : edgeSummaryCell).watch(self),
 					config: () => configCell.watch(self),
-					overview: async ({ environmentId }) => makeOverview(environmentId ?? 1),
+					overview: async ({ environmentId, refresh }) => {
+						if (refresh) refreshRequests.push(environmentId);
+						const targets = thing === endpointA ? environments : [local];
+						const selected = targets.find((env) => env.id === environmentId) ?? targets[0];
+						return {
+							...makeOverview(selected?.id),
+							summary: thing === endpointA ? SAMPLE_SUMMARY : edgeSummary,
+							environments: targets,
+							selectedEnvironmentId: selected?.id ?? null,
+							...(selected ? {} : { stacks: [], containers: [], diskUsage: null }),
+						};
+					},
 					workflow: async () => ({ workflow: "endpoint.list" as const, summary: "ok", result: [] }),
 					request: async () => ({
 						mode: "single" as const,
@@ -323,29 +342,58 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 		assert.equal(text.includes("gitea-web"), false);
 	});
 
-	// Switch environment via Elanor Dropdown (`local (#1)` -> `nas-docker (#2)`)
+	// Switch environment by keyboard. The full name remains available in the option and control value.
 	fireEvent.change(search, { target: { value: "" } });
-	const envTrigger = document.querySelector<HTMLElement>("[data-portainer-env-picker] button")!;
-	await page.user.click(envTrigger);
-	const nasOption = await waitFor(() => {
-		const items = [...document.querySelectorAll<HTMLElement>('[role="option"], [data-value]')];
-		const match = items.find((el) => (el.textContent ?? "").includes("nas-docker"));
-		assert.equal(match !== undefined, true);
-		return match!;
-	});
-	await page.user.click(nasOption);
-	await waitFor(() => {
-		const text = document.querySelector("[data-portainer-containers]")?.textContent ?? "";
-		assert.equal(text.includes("jellyfin"), true);
-	});
+	const envName = "Docker environment";
+	const envTrigger = page.screen.getByRole("combobox", { name: envName });
+	envTrigger.focus();
+	await page.user.keyboard("{Enter}");
+	await page.screen.findByRole("option", { name: "local (#1)", selected: true });
+	await page.screen.findByRole("option", { name: `${longEnvironment} (#2)` });
+	await page.user.keyboard("{ArrowDown}{Enter}");
+	await page.screen.findByText("jellyfin", { selector: "[data-portainer-container] span" });
+	assert.equal(envTrigger.textContent, `${longEnvironment} (#2)`);
+	await waitFor(() => assert.ok(document.activeElement === envTrigger, "focus returns to the picker trigger"));
 
-	// Verify PortainerSidePane renders inherited endpoints with Dropdown switcher in child session
+	// When the selected environment disappears, use the service's fallback on the same picker.
+	environments = environments.filter((env) => env.id !== 2);
+	await page.user.click(page.screen.getByRole("button", { name: "Refresh" }));
+	await waitFor(() => assert.equal(envTrigger.textContent, "local (#1)"));
+	assert.deepEqual(refreshRequests, [2]);
+	assert.ok(page.screen.getByRole("combobox", { name: envName }) === envTrigger, "refresh keeps the same trigger");
+	await page.user.click(envTrigger);
+	await page.screen.findByRole("option", { name: "local (#1)", selected: true });
+	assert.ok(!page.screen.queryByRole("option", { name: `${longEnvironment} (#2)` }));
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.activeElement === envTrigger, "focus returns to the picker trigger"));
+
+	environments = [];
+	await page.user.click(page.screen.getByRole("button", { name: "Refresh" }));
+	await page.screen.findByText("No Docker environments reported by Portainer.");
+	assert.ok(!page.screen.queryByRole("combobox", { name: envName }));
+	environments = [local, nas];
+
+	// Switch inherited endpoints without losing focus when the dashboard remounts.
 	page.render(<StandalonePortainerPane />);
-	await waitFor(() => {
-		assert.equal(document.querySelector('[data-portainer-pane="ready"]') !== null, true);
-		assert.equal(document.querySelector("[data-portainer-endpoint-switcher]") !== null, true);
-		assert.match(document.querySelector("[data-portainer-containers]")?.textContent ?? "", /uptime-kuma/);
-	});
+	const endpointName = "Portainer endpoint";
+	const endpointTrigger = await page.screen.findByRole("combobox", { name: endpointName });
+	await page.user.click(endpointTrigger);
+	await page.user.click(await page.screen.findByRole("option", { name: "Lab Portainer" }));
+	await page.screen.findByText("portainer.lan:9443");
+	await page.user.click(endpointTrigger);
+	await page.screen.findByRole("option", { name: "Lab Portainer", selected: true });
+	await page.user.click(await page.screen.findByRole("option", { name: longEndpoint }));
+	await page.screen.findByText("edge.lan:9443");
+	assert.equal(endpointTrigger.textContent, longEndpoint);
+	await waitFor(() => assert.ok(document.activeElement === endpointTrigger, "focus returns to the picker trigger"));
+	await page.screen.findByText("local", { selector: "[data-portainer-env] span" });
+	assert.ok(!page.screen.queryByRole("combobox", { name: envName }), "one environment needs no picker");
+
+	page.behavior.setTicks(endpointB, []);
+	await page.screen.findByText("portainer.lan:9443");
+	assert.ok(!page.screen.queryByRole("combobox", { name: endpointName }));
+	page.behavior.setTicks(endpointA, []);
+	await page.screen.findByText("No Portainer endpoint applies to this session.");
 	assert.deepEqual(page.errors, []);
 });
 

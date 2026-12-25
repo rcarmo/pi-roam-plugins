@@ -47,11 +47,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	margin-inline-start: auto;
-}
-
-.targetPicker {
-	inline-size: fit-content;
-	max-inline-size: min(100%, 22rem);
+	max-inline-size: 100%;
 }
 
 .scrollBody {

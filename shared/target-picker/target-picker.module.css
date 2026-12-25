@@ -1,0 +1,4 @@
+.targetPicker {
+	inline-size: fit-content;
+	max-inline-size: min(100%, 22rem);
+}
