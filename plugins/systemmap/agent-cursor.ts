@@ -84,6 +84,7 @@ export function planWriteTargets(before: SystemMapSpec, after: SystemMapSpec): C
 			prev.restingSubtitle !== node.restingSubtitle ||
 			prev.status !== node.status ||
 			prev.kind !== node.kind ||
+			JSON.stringify(prev.chart) !== JSON.stringify(node.chart) ||
 			prev.noteLines.join("\n") !== node.noteLines.join("\n")
 		) {
 			touched.push(node);
@@ -131,10 +132,14 @@ export async function walkMapEdit<T>(
 		}
 	}
 
+	let committed = false;
 	try {
-		return await commit();
+		const result = await commit();
+		committed = true;
+		return result;
 	} finally {
-		await cleanupWalk(ref, tab);
+		// Viewers keep the last frame between tools. A failed edit must not leave a phantom pointer.
+		await cleanupWalk(ref, tab, committed);
 	}
 }
 
@@ -155,8 +160,11 @@ export async function walkMapGuide(
 	});
 	const watched = (await until(ref.here, () => true, ctx)).some(({ by }) => by.kind === "person");
 	if (!watched || update.clear) {
-		if (update.clear || update.point === null) cursorMemory.clear(map);
 		await ref.guide(update, ctx);
+		if (update.clear || update.point === null) {
+			cursorMemory.clear(map);
+			await ref.point(null, ctx).catch(() => null);
+		}
 		return;
 	}
 
@@ -246,14 +254,15 @@ export async function walkMapGuide(
 
 	try {
 		if (!delivered) await ref.guide(update, ctx);
+		delivered = true;
 	} finally {
-		await ref.point(null, BACKGROUND_CONTEXT).catch(() => null);
+		if (!delivered || update.point !== undefined) await ref.point(null, BACKGROUND_CONTEXT).catch(() => null);
 		await ref.leave({ tab }, BACKGROUND_CONTEXT).catch(() => null);
 	}
 }
 
-async function cleanupWalk(ref: MapEditRef, tab: string): Promise<void> {
+async function cleanupWalk(ref: MapEditRef, tab: string, keepCursor = false): Promise<void> {
 	await ref.stage(null, BACKGROUND_CONTEXT).catch(() => null);
-	await ref.point(null, BACKGROUND_CONTEXT).catch(() => null);
+	if (!keepCursor) await ref.point(null, BACKGROUND_CONTEXT).catch(() => null);
 	await ref.leave({ tab }, BACKGROUND_CONTEXT).catch(() => null);
 }

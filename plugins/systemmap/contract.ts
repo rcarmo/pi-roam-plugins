@@ -20,6 +20,7 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { SystemMapSpecSchema } from "../../shared/system-map/schema.ts";
+import { FeedAction, FeedReply, Proposal, SourceChange, SourceList } from "./feed.ts";
 import { messages } from "./messages.ts";
 import { systemmapPlugin } from "./plugin.ts";
 import { SendArgs } from "./send.contract.ts";
@@ -65,7 +66,7 @@ export const Motion = obj({
 export type Motion = Static<typeof Motion>;
 export const MapView = systemmapPlugin.view("map");
 
-/** Only the spec and its revision persist. The live views and cursor motion are scoped to one workspace. */
+/** Scripts are stored separately from exported specs. The live views and cursor motion are scoped to one workspace. */
 export const MapKind = systemmapPlugin.thing("map", {
 	version: 1,
 	make: { atLeast: editor },
@@ -73,6 +74,9 @@ export const MapKind = systemmapPlugin.thing("map", {
 	state: { snapshot: Snapshot, here: arr(Viewer) },
 	events: { motion: Motion },
 	methods: {
+		feeds: method(FeedAction, FeedReply),
+		sources: method(obj({ revision: Revision, set: opt(SourceChange) }), SourceList),
+		propose: method(obj({ revision: Revision, script: Proposal })),
 		readMap: method(obj({}), Snapshot),
 		write: method(Snapshot, Revision),
 		stage: method(union([Snapshot, nul()])),
@@ -90,7 +94,7 @@ export const MapKind = systemmapPlugin.thing("map", {
 		},
 		edit: {
 			label: messages.message("tickEdit"),
-			gives: ["read", "write", "stage", "guide"],
+			gives: ["read", "write", "stage", "guide", "feeds", "propose", "sources"],
 			atLeast: participant,
 		},
 	},

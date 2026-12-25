@@ -421,7 +421,9 @@ function renderChartSvg(chart: SystemMapChartSpec, rect: SystemMapRect, active: 
 	}
 
 	const vals = chart.values;
-	if (!vals || vals.length < 2) return "";
+	if (!vals?.length) return "";
+	if (vals.length === 1 && chart.type === "sparkline")
+		return `<circle cx="${fmt(rect.x + rect.w - 2)}" cy="${fmt(rect.y + rect.h / 2)}" r="2" fill="${stroke}"><title>${fmt(vals[0]!)}</title></circle>`;
 	let min = Number.POSITIVE_INFINITY;
 	let max = Number.NEGATIVE_INFINITY;
 	for (const v of vals) {

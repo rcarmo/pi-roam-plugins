@@ -20,8 +20,9 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { EDGE_BILLING_PIPELINE_SPEC, PHOTO_MAP_SPEC } from "../../../shared/system-map/examples.ts";
-import { planEditTargets, walkMapEdit } from "../agent-cursor.ts";
+import { planEditTargets, walkMapEdit, walkMapGuide } from "../agent-cursor.ts";
 import { MapKind } from "../contract.ts";
+import { sampleCharts } from "../sample.ts";
 
 it(
 	"renders a shared map, follows a remote view, handles agent guidance and protects a concurrent draft",
@@ -105,6 +106,47 @@ it(
 			);
 			assert.equal(await browser.evaluate(`document.querySelector('[data-systemmap-present]') === null`), true);
 			if (shots) await browser.screenshot(join(shots, "systemmap-billing.png"));
+			// The agent can set a URL, but no request is made merely by opening or reviewing the proposal.
+			await server.host.root(
+				async (c) => {
+					const editor = withTicks(await c.get(MapKind.contract, { workspace, thing: billing }), "edit")!;
+					await editor.propose(
+						{
+							revision: 1,
+							script: {
+								name: "delivery",
+								code: 'return [{node:"workers.webhooks",append:[api.count]}]',
+								url: "https://metrics.example.test/v1",
+								seconds: 60,
+							},
+						},
+						c,
+					);
+				},
+				ctx,
+				{ principal: { kind: "worker", session: sessionOf(workspace) } },
+			);
+			await browser.click('button[aria-label="Chart scripts"]');
+			await browser.wait(
+				`document.querySelector('[data-feed-test]')&&document.querySelector('input[type="url"]')?.value==='https://metrics.example.test/v1'`,
+			);
+			await browser.click("[data-feed-test]");
+			await browser.wait(
+				`document.body.innerText.includes('Read the proposed sources?')&&document.body.innerText.includes('GET: https://metrics.example.test/v1')`,
+			);
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				key: "Escape",
+				code: "Escape",
+				windowsVirtualKeyCode: 27,
+			});
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyUp",
+				key: "Escape",
+				code: "Escape",
+				windowsVirtualKeyCode: 27,
+			});
+			await browser.wait(`!document.body.innerText.includes('Read the proposed sources?')`);
 			await browser.colorScheme("dark");
 			await browser.size({ width: 750, height: 950, phone: false });
 			await show(photo);
@@ -126,6 +168,31 @@ it(
 					await sleep(100);
 				}
 			}
+			await browser.click('button[aria-label="Chart scripts"]');
+			await browser.wait(`document.querySelector('[data-feed-name]')`);
+			await browser.type("[data-feed-name]", "queue");
+			await browser.type("[data-feed-code]", 'return [{node:"worker",append:[3]}]');
+			await browser.wait(`document.querySelector('[data-feed-save]:enabled')`);
+			await browser.click("[data-feed-save]");
+			await browser.wait(`document.querySelector('[data-feed-test]')`);
+			await browser.click("[data-feed-test]");
+			await browser.wait(`document.querySelector('[data-feed-preview]')?.innerText.includes('worker')`);
+			if (shots) await browser.screenshot(join(shots, "systemmap-feed.png"));
+			for (const [width, height] of [
+				[390, 775],
+				[1440, 900],
+			] as const) {
+				await browser.colorScheme(width === 390 ? "dark" : "light");
+				await browser.size({ width, height, phone: width === 390 });
+				await browser.wait(
+					`(()=>{const e=document.querySelector('[data-feed-preview]');const p=e?.closest('aside');return p&&p.scrollWidth<=p.clientWidth+1&&e.getBoundingClientRect().bottom<=innerHeight})()`,
+				);
+				if (shots) await browser.screenshot(join(shots, `feed-${width}.png`));
+			}
+			await browser.colorScheme("dark");
+			await browser.size({ width: 750, height: 950, phone: false });
+			await browser.click('[aria-label="Close panel"]');
+			await browser.wait(`document.activeElement?.getAttribute('aria-label')==='Chart scripts'`);
 			await browser.click('[data-node-id="api"]');
 			await browser.wait(`document.querySelector('[data-node-id="api"][aria-pressed="true"]')`);
 			const reviewer = await person(server, { name: "Reviewer", in: [workspace], role: "viewer" }, ctx);
@@ -149,12 +216,12 @@ it(
 				await browser.wait(`document.querySelector('[data-node-id="cache"][aria-pressed="true"]')`);
 				// Verify high-frequency live cursor updates via `point` move the remote cursor in real time.
 				await browser.wait(`document.querySelector('[data-presence-cursor]')`);
-				const beforeLeft = await browser.evaluate<string>(
-					`document.querySelector('[data-presence-cursor]').style.left`,
+				const beforeTransform = await browser.evaluate<string>(
+					`document.querySelector('[data-presence-cursor]').style.transform`,
 				);
 				await map.point({ x: 310, y: 260 }, c);
 				await browser.wait(
-					`document.querySelector('[data-presence-cursor][data-shape="dot"]') && document.querySelector('[data-presence-cursor]').style.left !== ${JSON.stringify(beforeLeft)}`,
+					`document.querySelector('[data-presence-cursor][data-shape="dot"]') && document.querySelector('[data-presence-cursor]').style.transform !== ${JSON.stringify(beforeTransform)}`,
 				);
 				await browser.click("[data-systemmap-present]");
 				await map.leave({ tab: "remote" }, c);
@@ -247,11 +314,26 @@ it(
 					await browser.wait(
 						`document.querySelector('[data-presence-cursor][data-shape="arrow"]')?.textContent?.trim() === 'Agent'`,
 					);
+					// Track actual frames, including the hand-off from a temporary edit tab to guidance.
+					await browser.evaluate(`(() => {
+						const selector = '[data-presence-cursor][data-shape="arrow"]';
+						const first = document.querySelector(selector);
+						const stats = window.cursorAudit = {frames:0, gaps:0, duplicates:0, replaced:0};
+						function inspect() {
+							const cursors = document.querySelectorAll(selector);
+							stats.frames++;
+							if (!cursors.length || !first.getClientRects().length) stats.gaps++;
+							if (cursors.length > 1) stats.duplicates++;
+							if (first !== cursors[0]) stats.replaced++;
+							if (window.cursorAudit) requestAnimationFrame(inspect);
+						}
+						inspect();
+					})()`);
 					const firstAgentPos = await browser.evaluate<string>(
-						`(() => { const el = document.querySelector('[data-presence-cursor]'); return el ? el.style.left + ',' + el.style.top : ''; })()`,
+						`(() => { const el = document.querySelector('[data-presence-cursor]'); return el ? el.style.transform : ''; })()`,
 					);
 					await browser.wait(
-						`(() => { const el = document.querySelector('[data-presence-cursor]'); return Boolean(el && (el.style.left + ',' + el.style.top) !== ${JSON.stringify(firstAgentPos)}); })()`,
+						`(() => { const el = document.querySelector('[data-presence-cursor]'); return Boolean(el && (el.style.transform) !== ${JSON.stringify(firstAgentPos)}); })()`,
 					);
 					await browser.wait(`document.querySelector('[data-node-id="dlq"][data-change="added"]') !== null`);
 					assert.equal(await editRun, 4);
@@ -260,6 +342,29 @@ it(
 					await browser.wait(
 						`document.querySelector('[data-node-id="dlq"]') !== null && document.querySelector('[data-systemmap-present]') === null`,
 					);
+					await sleep(1500);
+					const snapshot = await map.readMap({}, c);
+					await walkMapGuide(photo, map, snapshot, { revision: 4, point: "worker" }, c);
+					await browser.wait(`document.querySelector('[data-highlight="worker"]')`);
+					await browser.wait(`document.querySelector('[data-presence-cursor][data-glide="true"]')`);
+					const stats = await browser.evaluate<{
+						frames: number;
+						gaps: number;
+						duplicates: number;
+						replaced: number;
+					}>(`(() => {const stats=window.cursorAudit;delete window.cursorAudit;return stats})()`);
+					assert.ok(
+						stats.frames > 5 && !stats.gaps && !stats.duplicates && !stats.replaced,
+						JSON.stringify(stats),
+					);
+					await walkMapGuide(photo, map, snapshot, { revision: 4, clear: true }, c);
+					await browser.wait(`!document.querySelector('[data-presence-cursor]')`);
+					const single = sampleCharts(snapshot.spec, [{ node: "worker", values: [2] }]);
+					await map.write({ revision: 4, spec: single }, c);
+					await browser.wait(`document.querySelector('[data-node-id="worker"] [data-sample]')`);
+					await map.write({ revision: 5, spec: sampleCharts(single, [{ node: "worker", append: [6, 0] }]) }, c);
+					await browser.wait(`document.querySelector('[data-node-id="worker"] polyline')?.points.length === 3`);
+					assert.equal(await browser.evaluate(`document.querySelectorAll('[data-presence-cursor]').length`), 0);
 				},
 				ctx,
 				{ principal: { kind: "worker", session: sessionOf(workspace) } },

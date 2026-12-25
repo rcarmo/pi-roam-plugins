@@ -16,7 +16,7 @@ import { PresenceCursor } from "../../shared/presence-cursor/presence-cursor.tsx
 
 Pass CSS pixels relative to the overlay. With `bounds`, the badge flips near the right edge and the cursor disappears outside the viewport. Keep one stable React key per participant (`identity`) for smooth transitions and consistent Elanor sender colours. Pass `glide` when jumping between discrete targets without ~30 fps streamed frames, and bump `pulseKey` when an edit or annotation lands under the pointer to show a brief touch ring.
 
-The consumer checks access, publishes and receives coordinates, excludes the local view, and removes stale cursors. Send a separate accessible status message for meaningful actions.
+The consumer checks access, publishes and receives coordinates, excludes the local view, and removes stale cursors. Keep the last frame through short pauses between edits. Remove it on explicit clear, cancellation or idle expiry. The component positions the arrow and badge with one CSS transform. Send a separate accessible status message for meaningful actions.
 
 ## Walk an agent cursor from a worker
 

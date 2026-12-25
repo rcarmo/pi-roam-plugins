@@ -4,10 +4,12 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CodeIcon,
 	DownloadIcon,
+	MonitoringIcon,
 	Recommended,
 	type ThingViewProps,
 	TitleRow,
 	thingPage,
+	useMe,
 	useMessages,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -20,6 +22,7 @@ import type { SystemMapFocus, SystemMapSpec } from "../../shared/system-map/sche
 import { renderSystemMapSvg } from "../../shared/system-map/svg.ts";
 import { type MapCursor, SystemMap } from "../../shared/system-map/system-map.tsx";
 import { MapKind, MapView, type Point, type Viewport } from "./contract.ts";
+import { FeedPanel } from "./feed.web.tsx";
 import { SystemMapIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { Presence, useLiveCursors } from "./presence.web.tsx";
@@ -78,6 +81,10 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 	const { snapshot, here } = held.data;
 	const { spec, revision } = snapshot;
 	const [tab] = useState(() => uuidv7());
+	const viewer = useMe();
+	const [scripts, setScripts] = useState(false);
+	const feedOpener = useRef<HTMLButtonElement>(null);
+	const canManage = session && viewer?.kind === "person" && viewer.owner && edit;
 	const [open, setOpen] = useState(false);
 	const opener = useRef<HTMLButtonElement>(null);
 	const [chosen, setChosen] = useState<{ revision: number; focus: SystemMapFocus | null }>();
@@ -264,7 +271,23 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 									})}
 								</fieldset>
 							)}
+							{canManage && (
+								<IconButton
+									ref={feedOpener}
+									aria-label={t("scripts")}
+									title={t("scripts")}
+									aria-expanded={scripts}
+									hierarchy={scripts ? "secondary" : "tertiary"}
+									onClick={() => {
+										setOpen(false);
+										setScripts(true);
+									}}
+								>
+									<MonitoringIcon />
+								</IconButton>
+							)}
 							<IconButton
+								disabled={scripts}
 								ref={opener}
 								aria-label={t("spec")}
 								title={t("spec")}
@@ -280,6 +303,15 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 						</div>
 					}
 				/>
+				{scripts && canManage && (
+					<FeedPanel
+						edit={canManage}
+						onClose={() => {
+							setScripts(false);
+							feedOpener.current?.focus();
+						}}
+					/>
+				)}
 				<SpecPanel
 					snapshot={snapshot}
 					edit={edit}
