@@ -2,6 +2,7 @@
 // the permanent footer gauge beside Inbox (with a rich Context/Cache-style `Popover`),
 // the splittable session `SubscriptionsPane` (`SessionParts`), `Your preferences -> Subscriptions`, and ⌘K commands.
 
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import "./subscriptions.css";
 import { IconButton, Stack } from "@earendil-works/elanor-react";
 import {
@@ -262,13 +263,7 @@ function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	useEvents(read?.requested, () => {
 		if (!tabs) return;
-		const prefix = `side:${SubscriptionsPane.part}`;
-		const ids = tabs.views
-			.filter(({ pane, closable }) => {
-				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
-				return true;
-			})
-			.map((view) => view.pane);
+		const ids = closableSidePaneIds(tabs.views, SubscriptionsPane.part);
 		if (ids.length > 0) tabs.close(ids);
 	});
 	return null;
