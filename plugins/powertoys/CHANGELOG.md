@@ -1,8 +1,12 @@
 # Changelog
 
-## [0.7.3] - 2026-12-25
+## [0.7.4] - 2026-12-25
 
 - Use Pi Roam’s `pi-images` codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.
+
+## [0.7.3] - 2026-12-25
+
+- Use the same sparkline renderer as Proxmox. The sidebar meters keep their 30-sample window and gaps for missed readings.
 
 ## [0.7.2] - 2026-12-25
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -50,7 +50,6 @@ it(
 			join(plugin, "preview-fetch.ts"),
 			`export async function fetchPreviewPayload(url){if(url.pathname==='/page')return {url,mime:'text/html',bytes:Buffer.from('<meta property="og:title" content="A page"><meta property="og:image" content="/poster.png">')};return {url,mime:'image/png',bytes:Buffer.from(url.pathname==='/poster.png'?'${poster}':'${pixel}','base64')}}`,
 		);
-		await rename(join(plugin, "node_modules"), join(root, "node_modules"));
 		const opened = await openPage(
 			{ plugins: [root, TEST_MODEL_PROVIDER, TEST_PLACES], as: owner, viewport: DESKTOP },
 			ctx,

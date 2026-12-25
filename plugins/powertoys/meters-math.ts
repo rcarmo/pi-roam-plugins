@@ -1,5 +1,6 @@
 // Pure sparkline geometry, unit formatting, and meter row resolution for `rcarmo.powertoys` system meters.
 
+import { sparklinePath } from "../../shared/sparkline/path.ts";
 import type {
 	GpuDeviceSnapshot,
 	IoMetricsSnapshot,
@@ -91,48 +92,7 @@ export function buildNullableSparklinePath(
 	bounds?: { readonly min?: number; readonly max?: number },
 ): string {
 	const slice = series.length > MAX_METER_SAMPLES ? series.slice(series.length - MAX_METER_SAMPLES) : series;
-	const valid = slice.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-	if (valid.length === 0) return "";
-
-	const minVal = bounds?.min !== undefined && Number.isFinite(bounds.min) ? bounds.min : Math.min(...valid);
-	const maxVal = bounds?.max !== undefined && Number.isFinite(bounds.max) ? bounds.max : Math.max(...valid);
-	const padY = 1;
-	const innerH = Math.max(2, height - padY * 2);
-	const denom = Math.max(1, slice.length - 1);
-
-	if (slice.length === 1 && valid.length === 1) {
-		const norm = maxVal > minVal ? Math.max(0, Math.min(1, (valid[0]! - minVal) / (maxVal - minVal))) : 0.5;
-		const y = (padY + innerH * (1 - norm)).toFixed(2);
-		return `M 0 ${y} L ${width} ${y}`;
-	}
-
-	const cmds: string[] = [];
-	let penDown = false;
-	for (let i = 0; i < slice.length; i += 1) {
-		const raw = slice[i];
-		if (typeof raw !== "number" || !Number.isFinite(raw)) {
-			penDown = false;
-			continue;
-		}
-		const x = (i / denom) * width;
-		const norm = maxVal > minVal ? Math.max(0, Math.min(1, (raw - minVal) / (maxVal - minVal))) : 0.5;
-		const y = padY + innerH * (1 - norm);
-		if (!penDown) {
-			// Single isolated point gets a 2px horizontal tick so it remains visible.
-			const nextValid = typeof slice[i + 1] === "number" && Number.isFinite(slice[i + 1]);
-			if (!nextValid) {
-				const x0 = Math.max(0, x - 1.5);
-				const x1 = Math.min(width, x + 1.5);
-				cmds.push(`M ${x0.toFixed(2)} ${y.toFixed(2)} L ${x1.toFixed(2)} ${y.toFixed(2)}`);
-				continue;
-			}
-			cmds.push(`M ${x.toFixed(2)} ${y.toFixed(2)}`);
-			penDown = true;
-		} else {
-			cmds.push(`L ${x.toFixed(2)} ${y.toFixed(2)}`);
-		}
-	}
-	return cmds.join(" ");
+	return sparklinePath(slice, width, height, bounds);
 }
 
 export function buildSparklineAreaPath(

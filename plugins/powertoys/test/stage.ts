@@ -19,7 +19,7 @@ export async function stagePowertoys(root: string) {
 		"dom-serializer",
 		"entities",
 	]) {
-		await cp(join(ROOT, "node_modules", name), join(plugin, "node_modules", name), {
+		await cp(join(ROOT, "node_modules", name), join(root, "node_modules", name), {
 			recursive: true,
 			dereference: true,
 		});

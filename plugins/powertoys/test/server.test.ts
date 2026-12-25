@@ -660,7 +660,7 @@ it("builds server & worker facets, registers preferences, and captures live work
 		await tested.close(context);
 	}
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
 		try {
@@ -715,10 +715,10 @@ it("builds server & worker facets, registers preferences, and captures live work
 
 it("discovers live model provider things across workspaces without exposing inaccessible providers", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "powertoys-model-catalog-"));
-	const pluginDir = await stagePowertoys(isolated);
+	await stagePowertoys(isolated);
 	test.after(() => rm(isolated, { recursive: true, force: true }));
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const by = await owner(server, context);
 		const { pi, visible, privatePlace, session } = await server.host.root(async (call) => {
