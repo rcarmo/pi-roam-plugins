@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { CodemodeSandbox, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { FeedBridge } from "./feed.bridge.ts";
-import { Samples } from "./sample.ts";
+import { FeedUpdates } from "./sample.ts";
 
 export async function compute(code: string, input: string, workerUrl?: URL, signal?: AbortSignal) {
 	const sandbox = new CodemodeSandbox({
@@ -22,9 +22,13 @@ export async function compute(code: string, input: string, workerUrl?: URL, sign
 			store: { input: JSON.parse(input) },
 			...(signal ? { signal } : {}),
 		});
-		if (!result.ok || JSON.stringify(result.value)?.length > 65536 || checkValue(Samples, result.value) !== undefined)
+		if (
+			!result.ok ||
+			checkValue(FeedUpdates, result.value) !== undefined ||
+			Buffer.byteLength(JSON.stringify(result.value)) > 64 * 1024
+		)
 			throw new Error("Invalid script result");
-		return result.value as Static<typeof Samples>;
+		return result.value as Static<typeof FeedUpdates>;
 	} finally {
 		await sandbox.close();
 	}
@@ -40,7 +44,7 @@ export function serveFeeds(host: FacetHost<PiRoamPrincipal>) {
 					try {
 						return await compute(code, input, runtime.value.codemode.worker, ctx.abortSignal);
 					} catch {
-						throw new Error("Script failed or did not return chart samples");
+						throw new Error("Script failed or did not return card or chart updates");
 					}
 				},
 			};

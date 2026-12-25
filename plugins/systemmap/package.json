@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-systemmap",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"description": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
 	"type": "module",
 	"license": "MIT",

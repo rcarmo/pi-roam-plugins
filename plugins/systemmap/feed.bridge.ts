@@ -1,7 +1,7 @@
 import { method, obj, Session, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { scriptFields } from "./feed.ts";
 import { systemmapPlugin } from "./plugin.ts";
-import { Samples } from "./sample.ts";
+import { FeedUpdates } from "./sample.ts";
 
 /** Server-only: no file name, URL or credential crosses into the sandbox. */
 export const FeedBridge = systemmapPlugin.remote("feed-worker", {
@@ -11,6 +11,6 @@ export const FeedBridge = systemmapPlugin.remote("feed-worker", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		compute: method(obj({ code: scriptFields.code, input: str({ max: 512 * 1024 }) }), Samples),
+		compute: method(obj({ code: scriptFields.code, input: str({ max: 512 * 1024 }) }), FeedUpdates),
 	},
 });

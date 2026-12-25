@@ -236,7 +236,7 @@ function sources() {
 function script() {
 	return defineTool({
 		name: "script",
-		description: `Propose a new disabled chart script (${MAP_FROM}). Name starts with a letter, then letters, numbers, _ or -. Interval seconds: 10–86400. JavaScript function body returns a sample array, e.g. return [{node:"worker",append:[api.depth],keep:60}]. Inputs: now (epoch ms), charts (by card id), api (approved HTTPS JSON or null), file (approved workspace text or null). Configure url (HTTPS JSON, no credentials), path (relative workspace file) and optional tokenFrom (another script on this map with a saved token for exactly that URL; omit url to inherit it). No raw secrets. Cannot replace or enable scripts.`,
+		description: `Propose a new disabled chart script (${MAP_FROM}). Name starts with a letter, then letters, numbers, _ or -. Interval seconds: 10–86400. Return one entry per existing card with chart samples, subtitle (caption, up to 160 characters; null clears it), or status (normal, active, warning, offline). For example: return [{node:"worker",append:[api.depth],status:"active"}]. Inputs: now (epoch ms), charts (by card id), api (approved HTTPS JSON or null), file (approved workspace text or null). Configure url (HTTPS JSON, no credentials), path (relative workspace file) and optional tokenFrom (another script on this map with a saved token for exactly that URL; omit url to inherit it). No raw secrets. Cannot replace or enable scripts.`,
 		parameters: obj({ ...BASE, ...proposalFields }),
 		structuredOutputSchema: obj({ name: scriptFields.name }),
 		subject: onMap,

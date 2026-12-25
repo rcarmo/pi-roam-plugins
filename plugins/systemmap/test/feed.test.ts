@@ -17,12 +17,14 @@ import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environme
 import { makeThing, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { owner, person, TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { PHOTO_MAP_SPEC } from "../../../shared/system-map/examples.ts";
 import { cards } from "../../../shared/system-map/interaction.ts";
 import { MapKind } from "../contract.ts";
 import { compute } from "../feed.worker.ts";
+import { applyFeedUpdates } from "../sample.ts";
 import { endpoint, pinFolder, readEndpoint, readWorkspaceFile } from "../sources.server.ts";
 
-it("bounds worker execution and accepts only samples", async () => {
+it("bounds worker execution and accepts only card and chart updates", async () => {
 	const input = JSON.stringify({ now: 4, file: "3", api: { quantity: 2 }, charts: { jobs: { level: 1 } } });
 	assert.deepEqual(
 		await compute(
@@ -31,14 +33,52 @@ it("bounds worker execution and accepts only samples", async () => {
 		),
 		[{ node: "jobs", append: [4, 3, 2, 1] }],
 	);
+	assert.deepEqual(await compute('return [{node:"jobs",subtitle:null,status:"normal"}]', input), [
+		{ node: "jobs", subtitle: null, status: "normal" },
+	]);
 	for (const body of [
 		"while(true){}",
-		'return [{node:"jobs",title:"edited"}]',
+		'return [{node:"jobs",title:"edited",status:"warning"}]',
+		'return [{node:"jobs",status:"critical"}]',
+		'return [{node:"jobs",subtitle:"x".repeat(161)}]',
+		'return [{node:"jobs",span:2}]',
 		'return [{node:"jobs",values:[Infinity]}]',
 		"return []",
 		"return new ArrayBuffer(30000000)",
 	])
 		await assert.rejects(compute(body, input));
+});
+it("updates existing cards atomically, including cards without charts and cards in sections", () => {
+	const spec = structuredClone(PHOTO_MAP_SPEC);
+	const zone = spec.zones[1]!;
+	const [api, ...otherNodes] = zone.nodes!;
+	zone.nodes = otherNodes;
+	zone.sections = [{ nodes: [api!] }];
+	const original = structuredClone(spec);
+	const next = applyFeedUpdates(spec, [
+		{ node: "worker", append: [4], keep: 2, subtitle: "4 waiting", status: "active" },
+		{ node: "api", subtitle: null, status: "offline" },
+	]);
+	const expected = structuredClone(spec);
+	const target = cards(expected).find((card) => card.id === "worker")!;
+	target.chart!.values = [12, 4];
+	target.subtitle = "4 waiting";
+	target.status = "active";
+	const endpoint = cards(expected).find((card) => card.id === "api")!;
+	delete endpoint.subtitle;
+	endpoint.status = "offline";
+	assert.deepEqual(next, expected);
+	const invalidUpdates: Parameters<typeof applyFeedUpdates>[1] = [
+		{ node: "unknown", status: "active" },
+		{ node: "worker", status: "normal" },
+		{ node: "api", append: [5], status: "active" },
+		{ node: "api", keep: 2, status: "active" },
+		{ node: "api" },
+	];
+	for (const invalid of invalidUpdates) {
+		assert.throws(() => applyFeedUpdates(spec, [{ node: "worker", subtitle: "Must not save" }, { ...invalid }]));
+		assert.deepEqual(spec, original);
+	}
 });
 it("only requests an approved HTTPS URL with bounded JSON and never follows a redirect", async () => {
 	for (const url of [
@@ -165,7 +205,9 @@ it("saves disabled feeds, tests without writing, runs on the clock and rejects s
 					const script = {
 						name,
 						seconds: 10,
-						code: `return [{node:'worker',append:[${process.platform === "linux" ? "JSON.parse(file).depth" : "33"}]}]`,
+						code: `const depth = ${process.platform === "linux" ? "JSON.parse(file).depth" : "33"};
+							return [{node:'worker',append:[depth],subtitle:depth+' previews waiting',status:'warning'},
+							        {node:'api',status:'active'}]`,
 					};
 					await editor.propose({ revision: 1, script }, ctx);
 					const list = async () => (await editor.feeds({ action: "list" }, ctx))!.items;
@@ -261,8 +303,11 @@ it("saves disabled feeds, tests without writing, runs on the clock and rejects s
 					assert.equal(saved.version, version);
 					await assert.rejects(editor.feeds({ action: "enable", name, version: draft.version }, ctx));
 					const preview = await editor.feeds({ action: "test", name, version }, ctx);
-					assert.equal(preview!.preview, '[{"node":"worker","append":[33]}]');
-					assert.equal((await editor.readMap({}, ctx)).revision, 1);
+					assert.deepEqual(JSON.parse(preview!.preview!), [
+						{ node: "worker", append: [33], subtitle: "33 previews waiting", status: "warning" },
+						{ node: "api", status: "active" },
+					]);
+					assert.deepEqual(await editor.readMap({}, ctx), { revision: 1, spec: PHOTO_MAP_SPEC });
 					const enabled = await editor.feeds({ action: "enable", name, version }, ctx);
 					assert.ok(enabled!.items[0]?.enabled);
 					await assert.rejects(
@@ -281,12 +326,12 @@ it("saves disabled feeds, tests without writing, runs on the clock and rejects s
 						(x) => x.revision === 2,
 						withAbortSignal(AbortSignal.timeout(18000), ctx),
 					);
-					assert.equal(
-						cards(snapshot.spec)
-							.find((n) => n.id === "worker")!
-							.chart?.values?.at(-1),
-						33,
-					);
+					const updated = cards(snapshot.spec);
+					const worker = updated.find((card) => card.id === "worker")!;
+					assert.equal(worker.chart?.values?.at(-1), 33);
+					assert.equal(worker.subtitle, "33 previews waiting");
+					assert.equal(worker.status, "warning");
+					assert.equal(updated.find((card) => card.id === "api")?.status, "active");
 					const state = (await list())[0]!;
 					assert.equal(state.status, "ok");
 					const stopped = await editor.feeds({ action: "disable", name, version: state.version }, ctx);

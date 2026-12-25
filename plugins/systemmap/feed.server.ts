@@ -23,7 +23,7 @@ import { MapId, type Snapshot } from "./contract.ts";
 import { FeedBridge } from "./feed.bridge.ts";
 import { type FeedAction, FeedConfig, type SourceChange } from "./feed.ts";
 import { systemmapPlugin } from "./plugin.ts";
-import { sampleCharts } from "./sample.ts";
+import { applyFeedUpdates } from "./sample.ts";
 import { endpoint, fileParts, pinFolder, readEndpoint, readWorkspaceFile } from "./sources.server.ts";
 import { validateSpec } from "./validate.ts";
 
@@ -176,11 +176,11 @@ export async function evaluate(job: Job, snapshot: Snapshot, ctx: Context) {
 			.map((card) => [card.id, card.chart]),
 	);
 	const bridge = await ctx.get(FeedBridge, { session: sessionOf(job.workspace) }, { readyTimeout: 5000 });
-	const samples = await bridge.compute({ code, input: JSON.stringify({ now: Date.now(), api, file, charts }) }, ctx);
+	const updates = await bridge.compute({ code, input: JSON.stringify({ now: Date.now(), api, file, charts }) }, ctx);
 	// A grant may have been withdrawn while the request or sandbox was running.
 	if (!(await localMap(job, ctx))) throw forbidden("Script permission changed");
 	if (path && (await folderOf(job, ctx)) !== job.folder) throw forbidden("Workspace changed");
-	const spec = sampleCharts(snapshot.spec, samples);
+	const spec = applyFeedUpdates(snapshot.spec, updates);
 	validateSpec(spec);
-	return { spec, samples };
+	return { spec, updates };
 }

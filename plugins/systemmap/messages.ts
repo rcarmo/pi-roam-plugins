@@ -18,7 +18,7 @@ export const messages = systemmapPlugin.messages({
 		interval: "Interval in seconds (10–86400)",
 		javascript: "JavaScript",
 		inputs:
-			"Return chart samples using now (ms), charts by card ID, api (JSON) and file (text). Missing sources are null.",
+			"Return card updates (subtitle or status), chart samples, or both. Inputs: now (ms), charts by card ID, api (JSON) and file (text). Missing sources are null.",
 		url: "HTTPS JSON URL (optional)",
 		token: "Bearer token (optional)",
 		forget: "Remove saved token",

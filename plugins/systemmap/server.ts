@@ -211,12 +211,12 @@ export default defineFacet((host) => {
 				if (action.action === "test") {
 					if (!previous || previous.workspace !== workspace) throw stale();
 					try {
-						const { samples } = await run({ ...previous, by }, ctx);
-						return { items: list(), preview: JSON.stringify(samples).slice(0, 1024) };
+						const { updates } = await run({ ...previous, by }, ctx);
+						return { items: list(), preview: JSON.stringify(updates).slice(0, 1024) };
 					} catch {
 						throw invalid(
 							"args",
-							"Check the approved sources, script and chart samples. The test did not update the map.",
+							"Check the approved sources, script and returned updates. The test did not update the map.",
 						);
 					}
 				}
