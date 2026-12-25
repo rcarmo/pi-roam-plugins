@@ -77,7 +77,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -163,7 +163,7 @@
     },
     "plugins/scheduler": {
       "name": "@rcarmo/pi-roam-plugin-scheduler",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
