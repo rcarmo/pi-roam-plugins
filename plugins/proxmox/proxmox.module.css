@@ -202,7 +202,7 @@
 
 .history {
 	--sparkline-height: 24px;
-	--meter-stroke: var(--semantic-color-icon-information, var(--semantic-color-text-primary));
+	--meter-stroke: var(--semantic-color-text-information);
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 	padding-block-start: 6px;
 	margin-block-start: 2px;
@@ -211,6 +211,51 @@
 	cursor: pointer;
 	color: var(--semantic-color-text-secondary);
 	padding-block: 4px;
+}
+.history summary:hover {
+	color: var(--semantic-color-text-primary);
+}
+.chartTrack {
+	position: relative;
+	min-inline-size: 0;
+	direction: ltr;
+}
+.chartTrack:has(.chartInput:focus-visible) {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+.chartInput {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	opacity: 0;
+	cursor: crosshair;
+	touch-action: pan-y;
+}
+.chartCrosshair {
+	position: absolute;
+	inset-block: 0;
+	border-left: 1px solid var(--semantic-color-text-primary);
+	pointer-events: none;
+}
+.chartTooltip {
+	display: grid;
+	gap: 2px;
+	font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: active) {
+	.history {
+		--meter-stroke: CanvasText;
+	}
+	.chartTrack:has(.chartInput:focus-visible) {
+		outline-color: Highlight;
+	}
+	.chartCrosshair {
+		border-color: Highlight;
+	}
 }
 .series {
 	display: grid;

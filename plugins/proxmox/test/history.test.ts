@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { buildHistory } from "../history.ts";
+import { buildHistory, nearestBucket } from "../history.ts";
 
 it("keeps the whole window including zeroes, breaks at missing timestamps and refuses invalid denominators", () => {
 	const points = Array.from({ length: 60 }, (_, i) => ({
@@ -20,6 +20,9 @@ it("keeps the whole window including zeroes, breaks at missing timestamps and re
 	assert.equal(cpu?.peak, 1);
 	assert.equal(cpu?.mean, 1 / 59);
 	assert.equal(cpu?.path.match(/M /g)?.length, 2);
+	assert.equal(result.times[8], 540);
+	assert.equal(cpu?.values[8], null);
+	assert.equal(nearestBucket(result.times, (540 - result.first) / (result.end - result.first)), 8);
 	assert.equal(ram?.mean, 30 / 59);
 	assert.equal(disk?.mean, null);
 	assert.equal(disk?.path, "");

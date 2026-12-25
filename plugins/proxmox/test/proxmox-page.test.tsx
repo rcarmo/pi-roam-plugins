@@ -403,7 +403,16 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 		assert.ok(chart('node="pve1"', series));
 	assert.match(history(), /Last sample/);
 	assert.ok(screen.getByText(/Stale · updated/));
-	assert.ok(screen.getAllByRole("img", { name: "CPU: mean 20%, peak 45%" }).length >= 1);
+	const inspector = within(document.querySelector('[data-proxmox-node="pve1"]') as HTMLElement).getByRole("slider", {
+		name: "Inspect CPU history",
+	});
+	assert.equal(inspector.getAttribute("aria-description"), "CPU: mean 20%, peak 45%");
+	assert.match(inspector.getAttribute("aria-valuetext") ?? "", /45%$/);
+	fireEvent.change(inspector, { target: { value: "1" } });
+	assert.match((await screen.findByRole("tooltip")).textContent ?? "", /UTC.*CPU · No sample/);
+	fireEvent.change(inspector, { target: { value: "2" } });
+	assert.match(inspector.getAttribute("aria-valuetext") ?? "", /0%$/);
+	await user.keyboard("{Escape}");
 	assert.equal(
 		document.querySelector("[data-proxmox-dashboard-summary] time")?.getAttribute("datetime"),
 		new Date(SAMPLE_SUMMARY.status.checkedAt!).toISOString(),

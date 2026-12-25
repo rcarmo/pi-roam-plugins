@@ -22,7 +22,7 @@ Filter **Nodes**, **Guests** and **Storage** independently. Enter several terms 
 - Under **Guests**, choose **Details** on a VM or LXC container to see its CPU, RAM, disk activity and network traffic. Opening another guest closes the first.
 - **Storage** shows used and total space per pool, the node and the content types.
 
-**Hour**, **Day** and **Week** set the same window for all charts. The charts use Proxmox RRD averages. **Peak** is the highest bucket average. Gaps indicate missing samples. The last sample time can differ from the inventory timestamp. The token must have permission to read the resource’s RRD data.
+**Hour**, **Day** and **Week** set the same window for all charts. The charts use Proxmox RRD averages. **Peak** is the highest bucket average. Hover or tap a chart to see its reading and UTC timestamp, or focus it and use the arrow keys to step between samples. Gaps indicate missing samples. The last sample time can differ from the inventory timestamp. The token must have permission to read the resource’s RRD data.
 
 Open **Your preferences → Proxmox** to set the initial window, show or hide the pane in the session menu, or open clusters configured in **This Pi**.
 

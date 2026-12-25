@@ -1,4 +1,4 @@
-import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl, Tooltip } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
@@ -11,7 +11,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type ReactNode, useEffect, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
@@ -22,7 +22,7 @@ import {
 	type ProxmoxNodeSummary,
 	type ProxmoxTimeframe,
 } from "./contract.ts";
-import { buildHistory, fraction, GUEST_KEYS, HEIGHT, NODE_KEYS, WIDTH } from "./history.ts";
+import { buildHistory, fraction, GUEST_KEYS, HEIGHT, NODE_KEYS, nearestBucket, WIDTH } from "./history.ts";
 import styles from "./proxmox.module.css";
 
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -96,6 +96,98 @@ export function Age({ at, history = false }: { at: number; history?: boolean }) 
 		>
 			{t(history ? "historySample" : stale ? "staleAge" : "sampleAge", age)}
 		</time>
+	);
+}
+
+const bucketTime = new Intl.DateTimeFormat(undefined, {
+	month: "short",
+	day: "numeric",
+	hour: "numeric",
+	minute: "2-digit",
+	timeZone: "UTC",
+	timeZoneName: "short",
+});
+
+type HistoryLine = ReturnType<typeof buildHistory>["usage"][number];
+
+// A native range provides keyboard, touch and AT access to the same readings as pointer hover.
+function HistoryInspector({
+	line,
+	times,
+	format,
+	summary,
+}: {
+	line: HistoryLine;
+	times: readonly number[];
+	format: (value: number) => string;
+	summary: string;
+}) {
+	const { t } = useMessages(messages);
+	const id = useId();
+	const [bucket, setBucket] = useState(() =>
+		Math.max(
+			0,
+			line.values.findLastIndex((v) => v !== null),
+		),
+	);
+	const [open, setOpen] = useState(false);
+	const time = times[bucket] ?? times[0] ?? 0;
+	const reading = line.values[bucket];
+	const date = new Date(time * 1000);
+	const stamp = bucketTime.format(date);
+	const value = reading == null ? t("chartNoSample") : format(reading);
+	const first = times[0] ?? time;
+	const span = (times.at(-1) ?? time) - first;
+	const position = span ? (time - first) / span : 0;
+	const pointAt = (event: PointerEvent<HTMLElement>) => {
+		const { left, width } = event.currentTarget.getBoundingClientRect();
+		if (width > 0) setBucket(nearestBucket(times, (event.clientX - left) / width));
+	};
+	return (
+		<span className={styles.chartTrack} data-proxmox-chart="">
+			<Sparkline width={WIDTH} height={HEIGHT} strokePath={line.path} />
+			{open ? (
+				<span aria-hidden="true" className={styles.chartCrosshair} style={{ left: `${position * 100}%` }} />
+			) : null}
+			<Tooltip.Root onOpenChange={setOpen} open={open} triggerId={id}>
+				<Tooltip.Trigger
+					id={id}
+					closeOnClick={false}
+					delay={200}
+					render={
+						<input
+							aria-label={t("chartInspect", t(line.label))}
+							aria-description={summary}
+							aria-valuetext={t("chartBucket", stamp, value)}
+							className={styles.chartInput}
+							min={0}
+							max={times.length - 1}
+							onChange={(event) => {
+								setBucket(event.currentTarget.valueAsNumber);
+								setOpen(true);
+							}}
+							onPointerMove={(event) => {
+								if (event.pointerType !== "touch") pointAt(event);
+							}}
+							onPointerUp={(event) => {
+								pointAt(event);
+								setOpen(true);
+							}}
+							type="range"
+							value={bucket}
+						/>
+					}
+				/>
+				<Tooltip.Portal>
+					<Tooltip.Positioner>
+						<Tooltip.Popup className={styles.chartTooltip} role="tooltip">
+							<time dateTime={date.toISOString()}>{stamp}</time>
+							<span>{`${t(line.label)} · ${value}`}</span>
+						</Tooltip.Popup>
+					</Tooltip.Positioner>
+				</Tooltip.Portal>
+			</Tooltip.Root>
+		</span>
 	);
 }
 
@@ -175,22 +267,22 @@ function ResourceHistory({ access, node, timeframe, guest }: HistoryProps) {
 			? t("chartReading", t(line.label), spoken(line.mean), spoken(line.peak))
 			: t("chartMissing", t(line.label));
 		return (
-			<div
-				key={line.label}
-				className={styles.series}
-				data-proxmox-series={line.label}
-				role="img"
-				aria-label={accessible}
-			>
+			<div key={line.label} className={styles.series} data-proxmox-series={line.label}>
 				{scaleLabel ? (
 					<span className={styles.rateLabel}>
 						{t("historyScaleRate", scaleLabel, `${rateFmt.format(line.max / divisor)} ${unit}/s`)}
 					</span>
 				) : null}
 				<span>{t(line.label)}</span>
-				{line.path ? <Sparkline width={WIDTH} height={HEIGHT} strokePath={line.path} /> : <span>–</span>}
-				<span>{format(line.mean)}</span>
-				<span>{format(line.peak)}</span>
+				{line.path ? (
+					<HistoryInspector line={line} times={data.times} format={spoken} summary={accessible} />
+				) : (
+					<span role="img" aria-label={accessible}>
+						–
+					</span>
+				)}
+				<span aria-hidden="true">{format(line.mean)}</span>
+				<span aria-hidden="true">{format(line.peak)}</span>
 			</div>
 		);
 	};

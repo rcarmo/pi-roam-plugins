@@ -3,7 +3,7 @@
 // - `ProxmoxClusterStatus` & `ProxmoxClusterSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` token management, and Test Connection.
 // - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and resource history.
 
-import { Button, Field, IconButton, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -793,30 +793,50 @@ export function ProxmoxClusterDashboard({
 
 				<div className={styles.headTools}>
 					{canEdit ? (
-						<IconButton
-							aria-label={t("commandOpenSettings")}
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
-							title={t("commandOpenSettings")}
-						>
-							<SettingsIcon />
-						</IconButton>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={t("commandOpenSettings")}
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
+									/>
+								}
+							>
+								<SettingsIcon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup>{t("commandOpenSettings")}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
 					) : null}
 
 					<span data-proxmox-refresh="" style={{ display: "contents" }}>
-						<IconButton
-							aria-label={t("refreshButton")}
-							density="compact"
-							disabled={busy || !useAccess || !summary.tokenConfigured}
-							hierarchy="tertiary"
-							onClick={() => {
-								void loadOverview(true);
-							}}
-							title={t("refreshButton")}
-						>
-							<RefreshIcon />
-						</IconButton>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={t("refreshButton")}
+										density="compact"
+										disabled={busy || !useAccess || !summary.tokenConfigured}
+										hierarchy="tertiary"
+										onClick={() => {
+											void loadOverview(true);
+										}}
+									/>
+								}
+							>
+								<RefreshIcon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup>{t("refreshButton")}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
 					</span>
 				</div>
 			</header>
