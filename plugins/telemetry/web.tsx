@@ -1,7 +1,7 @@
 // Web facet for `rcarmo.telemetry`: provides `Your preferences -> Telemetry` for configuring
 // remote Carbon TCP shipping and VictoriaMetrics / Graphite multi-instance queries in `rcarmo.usage`.
 
-import { Button, Stack } from "@earendil-works/elanor-react";
+import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
@@ -225,16 +225,14 @@ function TelemetryPreferenceForm({
 			</RowList>
 
 			<div className={styles.formGrid}>
-				<label className={`${styles.field} ${styles.fieldWide}`}>
-					<span className={styles.label}>{t("hostLabel")}</span>
-					<input
+				<Field.Root className={styles.fieldWide} disabled={busy}>
+					<Field.Label>{t("hostLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
-						disabled={busy}
 						maxLength={253}
 						name="host"
-						onChange={(e) => {
-							setHost(e.target.value);
+						onValueChange={(next) => {
+							setHost(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -242,18 +240,18 @@ function TelemetryPreferenceForm({
 						type="text"
 						value={host}
 					/>
-				</label>
+				</Field.Root>
 
-				<label className={styles.field}>
-					<span className={styles.label}>{t("portLabel")}</span>
-					<input
-						className={styles.input}
-						disabled={busy}
+				{/* Elanor Input is text-only; Field.Control keeps native numeric validation. */}
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("portLabel")}</Field.Label>
+					<Field.Control
+						className={styles.numberInput}
 						max={65535}
 						min={1}
 						name="port"
-						onChange={(e) => {
-							setPort(e.target.value);
+						onValueChange={(next) => {
+							setPort(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -261,18 +259,17 @@ function TelemetryPreferenceForm({
 						type="number"
 						value={port}
 					/>
-				</label>
+				</Field.Root>
 
-				<label className={styles.field}>
-					<span className={styles.label}>{t("queryPortLabel")}</span>
-					<input
-						className={styles.input}
-						disabled={busy}
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("queryPortLabel")}</Field.Label>
+					<Field.Control
+						className={styles.numberInput}
 						max={65535}
 						min={1}
 						name="queryPort"
-						onChange={(e) => {
-							setQueryPort(e.target.value);
+						onValueChange={(next) => {
+							setQueryPort(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -280,18 +277,17 @@ function TelemetryPreferenceForm({
 						type="number"
 						value={queryPort}
 					/>
-				</label>
+				</Field.Root>
 
-				<label className={styles.field}>
-					<span className={styles.label}>{t("intervalLabel")}</span>
-					<input
-						className={styles.input}
-						disabled={busy}
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("intervalLabel")}</Field.Label>
+					<Field.Control
+						className={styles.numberInput}
 						max={60}
 						min={1}
 						name="intervalMinutes"
-						onChange={(e) => {
-							setIntervalMinutes(e.target.value);
+						onValueChange={(next) => {
+							setIntervalMinutes(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -299,18 +295,16 @@ function TelemetryPreferenceForm({
 						type="number"
 						value={intervalMinutes}
 					/>
-				</label>
+				</Field.Root>
 
-				<label className={styles.field}>
-					<span className={styles.label}>{t("prefixLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("prefixLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
-						disabled={busy}
 						maxLength={64}
 						name="prefix"
-						onChange={(e) => {
-							setPrefix(e.target.value);
+						onValueChange={(next) => {
+							setPrefix(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -318,18 +312,16 @@ function TelemetryPreferenceForm({
 						type="text"
 						value={prefix}
 					/>
-				</label>
+				</Field.Root>
 
-				<label className={styles.field}>
-					<span className={styles.label}>{t("instanceLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("instanceLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
-						disabled={busy}
 						maxLength={80}
 						name="instance"
-						onChange={(e) => {
-							setInstance(e.target.value);
+						onValueChange={(next) => {
+							setInstance(next);
 							setDirty(true);
 							setNotice(null);
 						}}
@@ -337,7 +329,7 @@ function TelemetryPreferenceForm({
 						type="text"
 						value={instance}
 					/>
-				</label>
+				</Field.Root>
 			</div>
 
 			<div className={styles.previewBox}>

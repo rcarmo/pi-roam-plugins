@@ -10,14 +10,8 @@
 
 .formGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-xx-small);
 }
 
 .fieldWide {
@@ -29,20 +23,59 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.input {
+/* Field.Control is unstyled; match the adjacent text inputs without changing native number behavior. */
+.numberInput {
+	box-sizing: border-box;
+	inline-size: 100%;
 	min-inline-size: 0;
-	padding: var(--semantic-dimension-space-control-padding-block-small)
-		var(--semantic-dimension-space-control-padding-inline-medium);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	padding-block: calc(
+		var(--semantic-dimension-space-control-padding-block-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	padding-inline: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
 	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-surface);
+	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
 }
 
-.input:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+@media (hover: hover) {
+	.numberInput:enabled:hover {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+}
+
+.numberInput:focus {
+	border-color: var(--semantic-color-focus-ring);
+}
+
+.numberInput:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
 	outline-offset: 0;
+}
+
+.numberInput:user-invalid {
+	border-color: var(--semantic-color-focus-ring-negative);
+	outline-color: var(--semantic-color-focus-halo-negative);
+}
+
+.numberInput:disabled {
+	cursor: not-allowed;
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+@media (forced-colors: active) {
+	.numberInput {
+		border-color: ButtonBorder;
+	}
+
+	.numberInput:focus-visible {
+		outline-color: Highlight;
+	}
 }
 
 .previewBox {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
@@ -93,7 +93,13 @@ async function openSettings(
 	return page;
 }
 
-function telemetryFixture({ beforeRead }: { beforeRead?: Promise<void> } = {}) {
+function telemetryFixture({
+	beforeRead,
+	beforeSave,
+}: {
+	beforeRead?: Promise<void>;
+	beforeSave?: (attempt: number) => Promise<void>;
+} = {}) {
 	const status = standInValue(INITIAL_STATUS);
 	const calls = { configure: [] as TelemetryConfig[], test: [] as TelemetryConfig[], flush: 0, discard: 0 };
 	const service: StandIn = {
@@ -113,6 +119,7 @@ function telemetryFixture({ beforeRead }: { beforeRead?: Promise<void> } = {}) {
 						status: readGate ? self.derive([readGate, watchedStatus], ([, current]) => current) : watchedStatus,
 						configure: async (next) => {
 							calls.configure.push(next);
+							await beforeSave?.(calls.configure.length);
 							status.set({ ...status.value, config: next, metricPrefix: telemetryMetricPrefix(next) });
 							return status.value;
 						},
@@ -157,7 +164,7 @@ it("shows loading, then Telemetry preview, diagnostics, and action feedback", as
 	const section = await waitFor(() => settings("ready"));
 	const ui = within(section);
 
-	assert.equal(section.querySelector<HTMLInputElement>('input[name="queryPort"]')?.value, "8086");
+	assert.equal(ui.getByRole<HTMLInputElement>("spinbutton", { name: "Query HTTP port" }).value, "8086");
 	assert.equal(section.querySelector("[data-telemetry-preview]")?.textContent, "piroam.msr1.usage.<provider>.<model>");
 	assert.match(section.textContent ?? "", /30 days/, "advertises 30-day local spool retention");
 	assert.match(section.textContent ?? "", /Delivery status/);
@@ -242,3 +249,166 @@ for (const owner of [false, true]) {
 		assert.deepEqual(activePage.errors, []);
 	});
 }
+
+function fields(section: HTMLElement) {
+	const ui = within(section);
+	return {
+		host: ui.getByRole<HTMLInputElement>("textbox", { name: "Graphite / VictoriaMetrics host" }),
+		port: ui.getByRole<HTMLInputElement>("spinbutton", { name: "Carbon TCP port" }),
+		queryPort: ui.getByRole<HTMLInputElement>("spinbutton", { name: "Query HTTP port" }),
+		interval: ui.getByRole<HTMLInputElement>("spinbutton", { name: "Export interval (minutes)" }),
+		prefix: ui.getByRole<HTMLInputElement>("textbox", { name: "Metric prefix" }),
+		instance: ui.getByRole<HTMLInputElement>("textbox", { name: "Instance name" }),
+	};
+}
+
+async function replaceValue(activePage: PageStandIns, input: HTMLInputElement, value: string) {
+	await activePage.user.clear(input);
+	if (value !== "") await activePage.user.type(input, value);
+}
+
+it("retains the text limits and blocks empty, non-integral and out-of-range numbers from saving", async () => {
+	const { service, calls } = telemetryFixture();
+	const activePage = await openSettings(service);
+	const section = await waitFor(() => settings("ready"));
+	const ui = within(section);
+	const { host, port, queryPort, interval, prefix, instance } = fields(section);
+	const save = ui.getByRole<HTMLButtonElement>("button", { name: "Save settings" });
+
+	for (const [input, name, maxLength, required] of [
+		[host, "host", 253, false],
+		[prefix, "prefix", 64, true],
+		[instance, "instance", 80, true],
+	] as const) {
+		assert.equal(input.name, name);
+		assert.equal(input.type, "text");
+		assert.equal(input.autocomplete, "off");
+		assert.equal(input.maxLength, maxLength);
+		assert.equal(input.required, required);
+	}
+
+	for (const [input, name, max] of [
+		[port, "port", 65535],
+		[queryPort, "queryPort", 65535],
+		[interval, "intervalMinutes", 60],
+	] as const) {
+		assert.equal(input.name, name);
+		assert.equal(input.type, "number");
+		assert.equal(input.getAttribute("autocomplete"), null);
+		assert.equal(input.required, true);
+		for (const [value, violation] of [
+			["", "valueMissing"],
+			["0", "rangeUnderflow"],
+			[String(max + 1), "rangeOverflow"],
+			["1.5", "stepMismatch"],
+		] as const) {
+			await replaceValue(activePage, input, value);
+			assert.equal(input.value, value);
+			assert.equal(input.validity[violation], true, `${name}: ${value || "blank"}`);
+			await activePage.user.click(save);
+			assert.equal(calls.configure.length, 0);
+		}
+		for (const boundary of ["1", String(max)]) {
+			await replaceValue(activePage, input, boundary);
+			assert.equal(input.value, boundary);
+			assert.equal(input.validity.valid, true);
+		}
+	}
+
+	assert.equal(calls.configure.length, 0, "valid inputs are still drafts until submitted");
+	await activePage.user.keyboard("{Enter}");
+	await waitFor(() =>
+		assert.deepEqual(calls.configure, [
+			{ ...INITIAL_STATUS.config, port: 65535, queryPort: 65535, intervalMinutes: 60 },
+		]),
+	);
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("previews an unsaved draft, keeps it through a refused batch save, and writes it on retry", async () => {
+	const finishSave = Promise.withResolvers<void>();
+	const { service, status, calls } = telemetryFixture({
+		beforeSave: async (attempt) => {
+			if (attempt !== 1) return;
+			await finishSave.promise;
+			throw invalid("args", "Fixture could not save Telemetry settings.");
+		},
+	});
+	const activePage = await openSettings(service);
+	const section = await waitFor(() => settings("ready"));
+	const ui = within(section);
+	const { host, port, queryPort, interval, prefix, instance } = fields(section);
+	const save = ui.getByRole<HTMLButtonElement>("button", { name: "Save settings" });
+	const testConnection = ui.getByRole<HTMLButtonElement>("button", { name: "Test connection" });
+	const enable = ui.getByRole("checkbox", { name: /Export token usage/ });
+	const draft = [
+		[host, " carbon.example.invalid "],
+		[port, "1"],
+		[queryPort, "65535"],
+		[interval, "60"],
+		[prefix, " Lab.Pi "],
+		[instance, " North Box "],
+	] as const;
+	const expected = {
+		enabled: true,
+		host: "carbon.example.invalid",
+		port: 1,
+		queryPort: 65535,
+		intervalMinutes: 60,
+		prefix: "Lab.Pi",
+		instance: "North Box",
+	};
+	const preview = () => section.querySelector("[data-telemetry-preview]")?.textContent;
+	const notice = () => section.querySelector("[data-telemetry-notice]")?.textContent;
+
+	await activePage.user.click(enable);
+	await activePage.user.tab();
+	assert.ok(document.activeElement === host, "the first text field follows the enable control");
+	for (const [input, value] of draft) await replaceValue(activePage, input, value);
+	assert.equal(preview(), "lab.pi.north_box.usage.<provider>.<model>");
+	assert.deepEqual(calls.configure, []);
+
+	await activePage.user.click(testConnection);
+	await waitFor(() => assert.match(notice() ?? "", /were not saved/));
+	assert.deepEqual(calls.test, [expected]);
+	assert.deepEqual(calls.configure, []);
+	assert.equal(status.value.config.host, INITIAL_STATUS.config.host);
+	// A status refresh updates diagnostics, not the dirty draft, even if it reports a new saved config.
+	status.set({ ...status.value, droppedBatches: 3, config: { ...status.value.config, prefix: "remote" } });
+	await waitFor(() => assert.match(section.textContent ?? "", /Dropped batches\s*3/));
+	for (const [input, value] of draft) assert.equal(input.value, value);
+
+	try {
+		await activePage.user.click(save);
+		await waitFor(() => assert.deepEqual(calls.configure, [expected]));
+		assert.equal(notice(), undefined);
+		for (const [input] of draft) assert.equal(input.disabled, true);
+		assert.equal(save.getAttribute("aria-disabled"), "true");
+		assert.equal(testConnection.disabled, true);
+		assert.equal(enable.getAttribute("aria-disabled"), "true");
+	} finally {
+		finishSave.resolve();
+	}
+	await waitFor(() => assert.equal(ui.getByRole("alert").textContent, "Fixture could not save Telemetry settings."));
+	assert.equal(notice(), undefined);
+	assert.equal(preview(), "lab.pi.north_box.usage.<provider>.<model>");
+	for (const [input, value] of draft) {
+		assert.equal(input.value, value);
+		assert.equal(input.disabled, false);
+	}
+	assert.equal(status.value.config.prefix, "remote");
+
+	await activePage.user.click(save);
+	await waitFor(() => assert.equal(notice(), "Telemetry settings saved."));
+	assert.deepEqual(calls.configure, [expected, expected]);
+	assert.deepEqual(status.value.config, expected);
+	assert.equal(ui.getByRole("alert").textContent, INITIAL_STATUS.lastError);
+	status.set({ ...status.value, config: { ...expected, instance: "Updated fixture" } });
+	await waitFor(() => assert.equal(instance.value, "Updated fixture"));
+	assert.equal(preview(), "lab.pi.updated_fixture.usage.<provider>.<model>");
+	await activePage.user.clear(instance);
+	assert.equal(notice(), undefined, "editing clears save feedback");
+	assert.equal(preview(), "lab.pi.piroam.usage.<provider>.<model>");
+	assert.deepEqual(calls.configure, [expected, expected]);
+	assert.deepEqual(activePage.errors, []);
+});
