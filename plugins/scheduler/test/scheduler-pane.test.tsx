@@ -7,7 +7,7 @@ import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
+import { fireEvent, getByRole, queryByRole, waitFor, within } from "@testing-library/dom";
 import { modelPageServices } from "../../goals/test/model-page-services.ts";
 import { anthropic, gpt, modelRows, openai, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import {
@@ -15,11 +15,14 @@ import {
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
 	type ScheduledTask,
 	type ScheduledTaskRun,
+	type SchedulerConfigureInput,
 	SchedulerPanePreference,
 	SchedulerService,
 	type SchedulerSettings,
 } from "../contract.ts";
 import { schedulerPaneRoute } from "../contract.web.ts";
+import { isValidIanaTimezone } from "../cron.ts";
+import { SchedulerStore } from "../store.ts";
 import schedulerWeb, { SchedulerIcon, SchedulerSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -60,6 +63,7 @@ function PreferencesProbe() {
 }
 
 let page: PageStandIns | undefined;
+let taskStore: SchedulerStore | undefined;
 
 beforeEach(() => {
 	page = undefined;
@@ -70,19 +74,15 @@ afterEach(async () => {
 		await page.close(context);
 		page = undefined;
 	}
+	taskStore?.close();
+	taskStore = undefined;
 });
 
-it("creates and edits tasks with model badges, runs scripts manually, and shows exit and output summaries", async () => {
-	let tasks: ScheduledTask[] = [];
+async function taskFormFixture(defaults: SchedulerConfigureInput) {
+	const store = new SchedulerStore(":memory:");
+	taskStore = store;
+	store.updateSettings({ defaultTimezone: "UTC", ...defaults });
 	const runs: ScheduledTaskRun[] = [];
-	let settings: SchedulerSettings = {
-		piWorkspace: pi,
-		defaultExecutionKind: "agent",
-		defaultModel: { provider: anthropic, model: sonnet.model, thinking: "low" },
-		defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT,
-		defaultTimeoutSec: DEFAULT_SCRIPT_TIMEOUT_SEC,
-		defaultTimezone: "UTC",
-	};
 
 	page = await pageStandIns(
 		{
@@ -104,97 +104,30 @@ it("creates and edits tasks with model badges, runs scripts manually, and shows 
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									settings: async () => settings,
-									configure: async (patch) => {
-										settings = {
-											...settings,
-											...(patch.defaultExecutionKind !== undefined
-												? { defaultExecutionKind: patch.defaultExecutionKind }
-												: {}),
-											...(patch.defaultModel !== undefined ? { defaultModel: patch.defaultModel } : {}),
-											...(patch.defaultSystemPrompt !== undefined
-												? { defaultSystemPrompt: patch.defaultSystemPrompt }
-												: {}),
-											...(patch.defaultTimeoutSec !== undefined
-												? { defaultTimeoutSec: patch.defaultTimeoutSec }
-												: {}),
-											...(patch.defaultTimezone !== undefined
-												? { defaultTimezone: patch.defaultTimezone }
-												: {}),
-										};
-										rev.set(rev.value + 1);
-										return settings;
-									},
-									list: async () => ({ tasks, runs }),
+									settings: async () => store.getSettings(),
+									list: async ({ session }) => ({ tasks: store.listTasks(session), runs }),
 									make: async (input) => {
-										const execKind = input.executionKind ?? settings.defaultExecutionKind;
-										const created: ScheduledTask = {
-											id: uuidv7(),
-											name: input.name,
-											session: input.session ?? testSession,
-											conversation: input.conversation ?? ROOT_CONVERSATION,
-											kind: input.kind,
-											executionKind: execKind,
-											cron: input.cron ?? "0 9 * * *",
-											runAtMs: null,
-											timezone: input.timezone ?? "UTC",
-											prompt: input.command ?? input.prompt ?? "",
-											systemPromptOverride: input.systemPromptOverride ?? null,
-											modelOverride: input.modelOverride ?? null,
-											cwd: input.cwd ?? null,
-											timeoutSec: input.timeoutSec ?? null,
-											quietHours: input.quietHours ?? null,
-											enabled: true,
-											muted: false,
-											nextRunMs: Date.now() + 3600_000,
-											lastRunMs: null,
-											lastStatus: null,
-											createdAtMs: Date.now(),
-											updatedAtMs: Date.now(),
-										};
-										tasks = [created, ...tasks];
+										const task = store.createTask({
+											...input,
+											session: testSession,
+											conversation: ROOT_CONVERSATION,
+										});
 										rev.set(rev.value + 1);
-										return { task: created };
+										return { task };
 									},
 									update: async (input) => {
-										tasks = tasks.map((t) =>
-											t.id === input.id
-												? {
-														...t,
-														...(input.name !== undefined ? { name: input.name } : {}),
-														...(input.executionKind !== undefined
-															? { executionKind: input.executionKind }
-															: {}),
-														...(input.command !== undefined
-															? { prompt: input.command }
-															: input.prompt !== undefined
-																? { prompt: input.prompt }
-																: {}),
-														...(input.modelOverride !== undefined
-															? { modelOverride: input.modelOverride }
-															: {}),
-														...(input.cwd !== undefined ? { cwd: input.cwd } : {}),
-														...(input.timeoutSec !== undefined ? { timeoutSec: input.timeoutSec } : {}),
-													}
-												: t,
-										);
+										const task = store.updateTask(input);
 										rev.set(rev.value + 1);
-										return { task: tasks.find((t) => t.id === input.id)! };
+										return { task };
 									},
-									pause: async ({ id }) => {
-										tasks = tasks.map((t) => (t.id === id ? { ...t, enabled: false } : t));
-										return { task: tasks.find((t) => t.id === id)! };
-									},
-									resume: async ({ id }) => {
-										tasks = tasks.map((t) => (t.id === id ? { ...t, enabled: true } : t));
-										return { task: tasks.find((t) => t.id === id)! };
-									},
-									remove: async ({ id }) => {
-										tasks = tasks.filter((t) => t.id !== id);
-										return { removed: true as const };
-									},
+									configure: async () => assert.fail("unexpected configure"),
+									pause: async () => assert.fail("unexpected pause"),
+									resume: async () => assert.fail("unexpected resume"),
+									remove: async () => assert.fail("unexpected remove"),
 									runNow: async ({ id }) => {
-										const t = tasks.find((x) => x.id === id)!;
+										// Simulate a result without invoking the task command.
+										const t = store.getTask(id);
+										assert.ok(t !== null);
 										const isScript = t.executionKind === "script";
 										const run: ScheduledTaskRun = {
 											runId: uuidv7(),
@@ -240,27 +173,57 @@ it("creates and edits tasks with model badges, runs scripts manually, and shows 
 	);
 	page.render(<StandaloneSchedulerPane />);
 
-	await waitFor(() => {
-		assert.ok(document.querySelector("[data-scheduler-empty]") !== null);
-	});
+	await waitFor(() => assert.ok(!button("New task").disabled));
+	return { ...page, store };
+}
 
+const button = (name: string) => getByRole<HTMLButtonElement>(document.body, "button", { name });
+const taskForm = () => within(document.querySelector<HTMLFormElement>("[data-scheduler-form]")!);
+const textBox = (name: string) => getByRole<HTMLInputElement | HTMLTextAreaElement>(document.body, "textbox", { name });
+const spinButton = (name: string) => getByRole<HTMLInputElement>(document.body, "spinbutton", { name });
+const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
+	fireEvent.change(field, { target: { value } });
+
+it("creates and edits an agent task, cancels drafts, and clears stored instruction and model overrides", async () => {
+	const { user, store, errors } = await taskFormFixture({
+		defaultModel: { provider: anthropic, model: sonnet.model, thinking: "low" },
+	});
 	const rows = "[data-scheduler-task-model-rows]";
 	const agentBadge = () => document.querySelector('[data-scheduler-mode="agent"]')?.textContent;
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-new] button")!);
-	await waitFor(() => assert.ok(document.querySelector(`${rows} [data-providers-model-trigger]`) !== null));
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="name"]')!, {
-		target: { value: "Review build" },
-	});
-	fireEvent.change(document.querySelector<HTMLTextAreaElement>('[data-scheduler-input="prompt"]')!, {
-		target: { value: "Summarise the latest build." },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
-	await waitFor(() => assert.equal(agentBadge(), "default: Claude Sonnet (Anthropic work)"));
-	const agentId = tasks.find((task) => task.name === "Review build")?.id;
-	assert.ok(agentId !== undefined);
+	const modelTrigger = () => document.querySelector<HTMLElement>(`${rows} [data-providers-model-trigger]`)!;
+	const edit = () => user.click(button("Edit"));
 
-	await page.user.click(document.querySelector<HTMLButtonElement>(`[data-scheduler-edit="${agentId}"] button`)!);
-	await page.user.click(document.querySelector<HTMLElement>(`${rows} [data-providers-model-trigger]`)!);
+	await user.click(button("New task"));
+	assert.ok(button("Schedule").disabled);
+	const name = textBox("Name");
+	await user.click(name.labels![0]!);
+	assert.ok(document.activeElement === name);
+	await user.type(name, "Review build");
+	await user.tab();
+	assert.ok(document.activeElement === textBox("Cron (5-field)"));
+	setValue(textBox("Cron (5-field)"), "@hourly");
+	setValue(textBox("Prompt"), "  ");
+	assert.ok(button("Schedule").disabled);
+	setValue(textBox("Prompt"), "Summarise the latest build.");
+	await user.click(button("Schedule"));
+	await waitFor(() => assert.equal(agentBadge(), "default: Claude Sonnet (Anthropic work)"));
+	const agentId = store.listTasks()[0]!.id;
+
+	await edit();
+	assert.equal(textBox("Name").value, "Review build");
+	assert.equal(textBox("Cron (5-field)").value, "@hourly");
+	assert.equal(textBox("Prompt").value, "Summarise the latest build.");
+	setValue(textBox("Name"), "Discard this edit");
+	await user.click(taskForm().getByRole("button", { name: "Cancel" }));
+	assert.ok(document.querySelector("[data-scheduler-form]") === null);
+	assert.equal(store.getTask(agentId)?.name, "Review build");
+
+	await edit();
+	assert.equal(textBox("Name").value, "Review build");
+	setValue(textBox("Instructions override (optional)"), "  Prefer actionable findings.  ");
+	await waitFor(() => assert.ok(modelTrigger() !== null));
+	assert.ok(modelTrigger().closest("label") === null);
+	await user.click(modelTrigger());
 	const option = await waitFor(() => {
 		const option = document.querySelector<HTMLElement>(
 			`[data-providers-models] [data-providers-model="${gpt.model}"]`,
@@ -268,44 +231,126 @@ it("creates and edits tasks with model badges, runs scripts manually, and shows 
 		assert.ok(option !== null);
 		return option;
 	});
-	await page.user.click(option);
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
+	await user.click(option);
+	await user.click(button("Save"));
 	await waitFor(() => assert.equal(agentBadge(), "model: GPT-5.2 (OpenAI)"));
-	assert.equal(tasks.find((task) => task.id === agentId)?.modelOverride?.provider, openai);
-	assert.equal(tasks.find((task) => task.id === agentId)?.modelOverride?.model, gpt.model);
+	assert.equal(store.getTask(agentId)?.modelOverride?.provider, openai);
+	assert.equal(store.getTask(agentId)?.modelOverride?.model, gpt.model);
+	assert.equal(store.getTask(agentId)?.systemPromptOverride, "Prefer actionable findings.");
 
-	// 1. Create a Shell script task.
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-new] button")!);
-	await page.user.click(document.querySelector<HTMLElement>('[data-scheduler-exec="script"]')!);
-	assert.ok(document.querySelector(rows) === null);
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="name"]')!, {
-		target: { value: "Nightly backup" },
+	await edit();
+	const override = textBox("Instructions override (optional)");
+	assert.equal(override.value, "Prefer actionable findings.");
+	await user.clear(override);
+	await user.click(modelTrigger());
+	const none = await waitFor(() => {
+		const none = document.querySelector<HTMLButtonElement>("[data-providers-no-model]");
+		assert.ok(none !== null);
+		return none;
 	});
-	fireEvent.change(document.querySelector<HTMLTextAreaElement>('[data-scheduler-input="command"]')!, {
-		target: { value: "./scripts/backup.sh" },
-	});
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-scheduler-input="timeout"]')!, {
-		target: { value: "90" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-submit] button")!);
+	await user.click(none);
+	await user.click(button("Save"));
+	await waitFor(() => assert.equal(agentBadge(), "default: Claude Sonnet (Anthropic work)"));
+	assert.equal(store.getTask(agentId)?.modelOverride, null);
+	assert.equal(store.getTask(agentId)?.systemPromptOverride, null);
+	assert.deepEqual(errors, []);
+});
 
-	const createdId = await waitFor(() => {
-		const row = document.querySelector<HTMLElement>("[data-scheduler-task]");
-		assert.ok(row !== null);
-		assert.match(row.textContent ?? "", /Nightly backup/);
-		assert.match(row.textContent ?? "", /script · 90s/);
-		return row.getAttribute("data-scheduler-task")!;
+it("preserves schedule drafts, validates fields, and saves script fields without executing commands", async () => {
+	const { user, store, errors } = await taskFormFixture({
+		defaultExecutionKind: "script",
+		defaultTimeoutSec: 45,
+		defaultTimezone: "Europe/Lisbon",
 	});
+	await user.click(button("New task"));
+	setValue(textBox("Name"), "Discard this task");
+	await user.click(taskForm().getByRole("button", { name: "Cancel" }));
+	await user.click(button("New task"));
+	assert.equal(textBox("Name").value, "");
+	assert.equal(textBox("IANA timezone").value, "Europe/Lisbon");
+	assert.equal(spinButton("Timeout (seconds)").placeholder, "45");
+	assert.ok(queryByRole(document.body, "textbox", { name: "Prompt" }) === null);
+	assert.ok(document.querySelector("[data-scheduler-task-model-rows]") === null);
+	setValue(textBox("Shell script / command"), "discard on mode switch");
+	await user.click(button("Agent prompt"));
+	assert.equal(textBox("Prompt").value, "");
+	assert.ok(queryByRole(document.body, "textbox", { name: "Shell script / command" }) === null);
+	setValue(textBox("Prompt"), "never use as a command");
+	await user.click(button("Shell script"));
+	assert.equal(textBox("Shell script / command").value, "");
+	assert.ok(button("Schedule").disabled);
 
-	// 2. Run now & verify succeeded exit 0 + outputSummary in run log.
-	await page.user.click(document.querySelector<HTMLButtonElement>(`[data-scheduler-run-now="${createdId}"] button`)!);
+	setValue(textBox("Name"), " Nightly backup ");
+	setValue(textBox("Shell script / command"), " ./scripts/backup.sh ");
+	const cron = textBox("Cron (5-field)");
+	assert.equal(cron.value, "0 9 * * 1-5");
+	await user.clear(cron);
+	assert.ok(cron.validity.valueMissing);
+	await user.click(button("Schedule"));
+	assert.equal(store.listTasks().length, 0);
+	setValue(cron, "bad cron");
+	await user.click(button("Schedule"));
+	await waitFor(() => assert.match(document.body.textContent ?? "", /Expected a 5-field cron expression/));
+	assert.equal(store.listTasks().length, 0);
+	assert.equal(cron.value, "bad cron");
+	await user.click(button("One-shot"));
+	setValue(textBox("Run at (ISO)"), "bad date");
+	await user.click(button("Schedule"));
+	await waitFor(() => assert.match(document.body.textContent ?? "", /Invalid ISO timestamp/));
+	assert.equal(store.listTasks().length, 0);
+	await user.click(button("Cron"));
+	assert.equal(textBox("Cron (5-field)").value, "bad cron");
+	await user.click(button("One-shot"));
+	const runAt = textBox("Run at (ISO)");
+	assert.equal(runAt.value, "bad date");
+	setValue(runAt, "2027-01-02T03:04:00Z");
+
+	const timeout = spinButton("Timeout (seconds)");
+	assert.equal(timeout.min, "1");
+	assert.equal(timeout.max, "3600");
+	for (const value of ["0", "3601", "1.5"]) {
+		setValue(timeout, value);
+		assert.ok(!timeout.checkValidity());
+		await user.click(button("Schedule"));
+		assert.equal(store.listTasks().length, 0);
+	}
+	await user.clear(timeout);
+	await user.clear(textBox("IANA timezone"));
+	setValue(textBox("Quiet start (optional)"), "23:00");
+	await user.click(button("Schedule"));
+	await waitFor(() => assert.ok(document.querySelector("[data-scheduler-form]") === null));
+	const created = store.listTasks()[0]!;
+	assert.equal(created.name, "Nightly backup");
+	assert.equal(created.kind, "once");
+	assert.equal(created.runAtMs, Date.parse("2027-01-02T03:04:00Z"));
+	assert.equal(created.timezone, "UTC");
+	assert.equal(created.command, "./scripts/backup.sh");
+	assert.equal(created.timeoutSec, null);
+	assert.equal(created.cwd, null);
+	assert.equal(created.quietHours, null); // One blank endpoint means no quiet hours.
+
+	await user.click(button("Edit"));
+	assert.ok(queryByRole(document.body, "button", { name: "Cron" }) === null);
+	assert.equal(textBox("Run at (ISO)").value, "2027-01-02T03:04:00.000Z");
+	setValue(textBox("Working directory (optional)"), " /fixture/work ");
+	setValue(spinButton("Timeout (seconds)"), "3600");
+	setValue(textBox("Quiet start (optional)"), "23:00");
+	setValue(textBox("Quiet end (optional)"), "7:00");
+	await user.click(button("Save"));
+	await waitFor(() => assert.match(document.body.textContent ?? "", /script · 3600s/));
+	const updated = store.getTask(created.id);
+	assert.equal(updated?.cwd, "/fixture/work");
+	assert.deepEqual(updated?.quietHours, { start: "23:00", end: "7:00" });
+	assert.equal(updated?.timeoutSec, 3600);
+
+	// The fixture returns an inert result; check the existing run-log behaviour too.
+	await user.click(button("Run now"));
 	await waitFor(() => {
 		const runsText = document.querySelector("[data-scheduler-runs]")?.textContent ?? "";
 		assert.match(runsText, /succeeded \(exit 0\)/);
 		assert.match(runsText, /backup ok: 42 MiB/);
 	});
-
-	assert.deepEqual(page.errors, []);
+	assert.deepEqual(errors, []);
 });
 
 function fixtureTask(id: string, name: string): ScheduledTask {
@@ -550,7 +595,9 @@ it("dismisses the question and moves focus if a refresh takes the task away", as
 	assert.deepEqual(errors, []);
 });
 
-it("configures Scheduler defaults in Your preferences -> Scheduler and handles denied service cleanly", async () => {
+it("validates, saves and resets fields in Your preferences -> Scheduler", async () => {
+	const calls: SchedulerConfigureInput[] = [];
+	const releaseSave = Promise.withResolvers<void>();
 	let settings: SchedulerSettings = {
 		piWorkspace: pi,
 		defaultExecutionKind: "agent",
@@ -570,6 +617,7 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
 				PI_KEYS,
+				modelPageServices(modelRows),
 				{
 					serve: (host) => {
 						host.serve(
@@ -580,6 +628,11 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 									revision: self.derive([rev], ([r]) => r),
 									settings: async () => settings,
 									configure: async (patch) => {
+										calls.push(patch);
+										if (patch.defaultTimezone !== undefined && !isValidIanaTimezone(patch.defaultTimezone)) {
+											throw invalid("args", "Invalid IANA timezone");
+										}
+										if (patch.defaultTimeoutSec === 180) await releaseSave.promise;
 										settings = {
 											...settings,
 											...(patch.defaultExecutionKind !== undefined
@@ -642,26 +695,73 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 	);
 	page.render(<PreferencesProbe />);
 
-	await waitFor(() => {
-		assert.ok(document.querySelector('[data-scheduler-default-input="system-prompt"]') !== null);
-		assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "menu");
+	const { user } = page;
+	const promptBox = (await waitFor(() => textBox("Default agent instructions"))) as HTMLTextAreaElement;
+	const timezoneBox = textBox("Default IANA timezone");
+	const timeoutBox = spinButton("Default script timeout (seconds)");
+	assert.equal(document.querySelector("[data-scheduler-opens]")?.getAttribute("data-scheduler-opens"), "menu");
+	assert.equal(promptBox.maxLength, 8192);
+	assert.equal(promptBox.value, DEFAULT_SCHEDULER_SYSTEM_PROMPT);
+	assert.equal(timezoneBox.value, "UTC");
+	assert.equal(timeoutBox.value, String(DEFAULT_SCRIPT_TIMEOUT_SEC));
+	const model = await waitFor(() => {
+		const trigger = document.querySelector<HTMLElement>(
+			"[data-scheduler-default-model-rows] [data-providers-model-trigger]",
+		);
+		assert.ok(trigger !== null);
+		return trigger;
 	});
+	assert.ok(model.closest("label") === null);
 
-	// Edit default instructions & timeout and save.
-	const promptBox = document.querySelector<HTMLTextAreaElement>('[data-scheduler-default-input="system-prompt"]')!;
-	fireEvent.change(promptBox, { target: { value: "Summarise failures only." } });
-	const timeoutBox = document.querySelector<HTMLInputElement>('[data-scheduler-default-input="timeout"]')!;
-	fireEvent.change(timeoutBox, { target: { value: "180" } });
+	setValue(promptBox, "  Summarise failures only.  ");
+	const canSave = () => waitFor(() => assert.ok(!button("Save defaults").disabled));
+	await canSave();
+	assert.deepEqual(calls, []);
+	setValue(timeoutBox, "3601");
+	assert.ok(timeoutBox.validity.rangeOverflow);
+	await user.click(button("Save defaults"));
+	assert.deepEqual(calls, []);
 
+	setValue(timeoutBox, "180");
+	setValue(timezoneBox, "No/Such_Zone");
+	await user.click(button("Save defaults"));
+	await waitFor(() => assert.match(document.body.textContent ?? "", /Invalid IANA timezone/));
+	assert.equal(timezoneBox.value, "No/Such_Zone");
+	assert.equal(promptBox.value, "  Summarise failures only.  ");
+	assert.equal(settings.defaultSystemPrompt, DEFAULT_SCHEDULER_SYSTEM_PROMPT);
+	assert.equal(calls.length, 1);
+
+	setValue(timezoneBox, "Europe/Lisbon");
+	await user.click(button("Save defaults"));
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-scheduler-save-defaults]") !== null);
+		assert.ok(promptBox.disabled && timezoneBox.disabled && timeoutBox.disabled);
+		assert.ok(button("Save defaults").disabled);
 	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-scheduler-save-defaults] button")!);
-
+	releaseSave.resolve();
 	await waitFor(() => {
 		assert.equal(settings.defaultSystemPrompt, "Summarise failures only.");
 		assert.equal(settings.defaultTimeoutSec, 180);
+		assert.equal(settings.defaultTimezone, "Europe/Lisbon");
+		assert.ok(!promptBox.disabled);
 	});
+	assert.equal(calls.length, 2);
+
+	await user.click(button("Reset default"));
+	await waitFor(() => assert.equal(promptBox.value, DEFAULT_SCHEDULER_SYSTEM_PROMPT));
+	assert.deepEqual(calls[2], { defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT });
+	assert.equal(settings.defaultTimezone, "Europe/Lisbon");
+	assert.equal(settings.defaultTimeoutSec, 180);
+
+	await waitFor(() => assert.ok(!promptBox.disabled));
+	await user.clear(promptBox);
+	await canSave();
+	await user.clear(timezoneBox);
+	await user.clear(timeoutBox);
+	await user.click(button("Save defaults"));
+	await waitFor(() => assert.equal(timeoutBox.value, String(DEFAULT_SCRIPT_TIMEOUT_SEC)));
+	assert.equal(settings.defaultSystemPrompt, "");
+	assert.equal(settings.defaultTimezone, "UTC");
+	assert.equal(settings.defaultTimeoutSec, DEFAULT_SCRIPT_TIMEOUT_SEC);
 
 	// Toggle Enable scheduler pane off.
 	const checkbox = document.querySelector<HTMLElement>(
@@ -721,6 +821,7 @@ it("displays refusal cleanly when SchedulerService denies non-owner access", asy
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-scheduler-pane="unavailable"]') !== null);
 		assert.match(document.body.textContent ?? "", /Scheduler is unavailable/);
+		assert.ok(queryByRole(document.body, "textbox", { name: "Default agent instructions" }) === null);
 	});
 
 	assert.deepEqual(page.errors, []);

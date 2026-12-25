@@ -3,7 +3,7 @@
 // - `ProxmoxClusterStatus` & `ProxmoxClusterSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` token management, and Test Connection.
 // - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and node CPU history.
 
-import { Button, IconButton, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -291,52 +291,46 @@ export function ProxmoxClusterMake({ onState, blocked, prefill }: MakeProps<Prox
 	return (
 		<div className={styles.settingsWrap} data-proxmox-make="">
 			<div className={styles.fieldGrid}>
-				<label className={styles.fieldLabel}>
-					<span>{t("hostOrUrlLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("hostOrUrlLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-proxmox-input="make-url"
-						disabled={busy}
-						onChange={(e) => {
-							setHostInput(e.target.value);
+						onValueChange={(next) => {
+							setHostInput(next);
 							invalidateDraftTest();
 						}}
 						placeholder={t("hostOrUrlPlaceholder")}
 						value={hostInput}
 					/>
-				</label>
-				<label className={styles.fieldLabel}>
-					<span>{t("tokenIdLabel")}</span>
-					<input
+				</Field.Root>
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("tokenIdLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-proxmox-input="make-token-id"
-						disabled={busy}
-						onChange={(e) => {
-							setTokenIdInput(e.target.value);
+						onValueChange={(next) => {
+							setTokenIdInput(next);
 							invalidateDraftTest();
 						}}
 						placeholder={t("tokenIdPlaceholder")}
 						value={tokenIdInput}
 					/>
-				</label>
-				<label className={styles.fieldLabel}>
-					<span>{t("tokenSecretLabel")}</span>
-					<input
+				</Field.Root>
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("tokenSecretLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-proxmox-input="make-secret"
-						disabled={busy}
-						onChange={(e) => {
-							setSecretInput(e.target.value);
+						onValueChange={(next) => {
+							setSecretInput(next);
 							invalidateDraftTest();
 						}}
 						placeholder={t("tokenSecretPlaceholder")}
 						type="password"
 						value={secretInput}
 					/>
-				</label>
+				</Field.Root>
 			</div>
 
 			{normalizedUrl ? (
@@ -617,36 +611,32 @@ export function ProxmoxClusterSettings({
 					<span className={styles.mutedBadge}>{extractProxmoxHostLabel(config.baseUrl)}</span>
 				</h3>
 				<div className={styles.fieldGrid}>
-					<label className={styles.fieldLabel}>
-						<span>{t("hostOrUrlLabel")}</span>
-						<input
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("hostOrUrlLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-proxmox-input="settings-url"
-							disabled={busy}
-							onChange={(e) => {
-								setBaseUrlInput(e.target.value);
+							onValueChange={(next) => {
+								setBaseUrlInput(next);
 								setDirtyConn(true);
 							}}
 							placeholder={t("hostOrUrlPlaceholder")}
 							value={baseUrlInput}
 						/>
-					</label>
-					<label className={styles.fieldLabel}>
-						<span>{t("tokenIdLabel")}</span>
-						<input
+					</Field.Root>
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("tokenIdLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-proxmox-input="settings-token-id"
-							disabled={busy}
-							onChange={(e) => {
-								setTokenIdInput(e.target.value);
+							onValueChange={(next) => {
+								setTokenIdInput(next);
 								setDirtyConn(true);
 							}}
 							placeholder={t("tokenIdPlaceholder")}
 							value={tokenIdInput}
 						/>
-					</label>
+					</Field.Root>
 				</div>
 				{previewNormalizedUrl ? <p className={styles.urlPreview}>{previewNormalizedUrl}</p> : null}
 				{originChanging ? <RowNote>{t("tokenRequiredForNewOrigin")}</RowNote> : null}
@@ -689,21 +679,17 @@ export function ProxmoxClusterSettings({
 						<span className={styles.warnBadge}>{t("tokenMissing")}</span>
 					)}
 				</h3>
-				<label className={styles.fieldLabel}>
-					<span>{t("tokenSecretLabel")}</span>
-					<input
+				<Field.Root disabled={busy}>
+					<Field.Label>{t("tokenSecretLabel")}</Field.Label>
+					<Input
 						autoComplete="off"
-						className={styles.input}
 						data-proxmox-input="settings-secret"
-						disabled={busy}
-						onChange={(e) => setSecretInput(e.target.value)}
-						placeholder={
-							config.tokenConfigured ? "•••••••• (enter new secret to replace)" : t("tokenSecretPlaceholder")
-						}
+						onValueChange={(next) => setSecretInput(next)}
+						placeholder={config.tokenConfigured ? t("replaceTokenPlaceholder") : t("tokenSecretPlaceholder")}
 						type="password"
 						value={secretInput}
 					/>
-				</label>
+				</Field.Root>
 				<div className={styles.rowActions}>
 					{config.tokenConfigured ? (
 						<span data-proxmox-clear-token="" style={{ display: "contents" }}>

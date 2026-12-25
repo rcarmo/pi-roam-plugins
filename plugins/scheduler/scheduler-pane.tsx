@@ -1,7 +1,7 @@
 // Splittable session Scheduler side-pane (`~side/rcarmo.scheduler.pane`) and
 // `SchedulerSettingsPanel` (`Your preferences -> Scheduler`) for `rcarmo.scheduler`.
 
-import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
@@ -425,7 +425,7 @@ export function SchedulerConnectedView({
 						<div className={styles.segmentedRow}>
 							{editingId === null ? (
 								<SegmentedControl.Root<ScheduleKind>
-									aria-label="Schedule kind"
+									aria-label={t("scheduleKindLabel")}
 									density="compact"
 									onValueChange={([next]) => {
 										if (next) setKind(next);
@@ -438,7 +438,7 @@ export function SchedulerConnectedView({
 							) : null}
 
 							<SegmentedControl.Root<TaskExecutionKind>
-								aria-label="Execution mode"
+								aria-label={t("executionModeLabel")}
 								density="compact"
 								onValueChange={([next]) => {
 									if (next && next !== execKind) {
@@ -458,40 +458,37 @@ export function SchedulerConnectedView({
 						</div>
 
 						<div className={styles.fieldGrid}>
-							<label className={styles.fieldLabel}>
-								<span>Name</span>
-								<input
-									className={styles.input}
+							<Field.Root>
+								<Field.Label>{t("nameLabel")}</Field.Label>
+								<Input
 									data-scheduler-input="name"
-									onChange={(e) => setName(e.target.value)}
+									onValueChange={setName}
 									placeholder={t("namePlaceholder")}
 									required
 									value={name}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>{kind === "cron" ? "Cron (5-field)" : "Run at (ISO)"}</span>
-								<input
-									className={`${styles.input} ${styles.codeInput}`}
+							</Field.Root>
+							<Field.Root>
+								<Field.Label>{kind === "cron" ? t("cronLabel") : t("runAtLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
 									data-scheduler-input="spec"
-									onChange={(e) =>
-										kind === "cron" ? setCronExpr(e.target.value) : setRunAtIso(e.target.value)
-									}
+									onValueChange={kind === "cron" ? setCronExpr : setRunAtIso}
 									placeholder={kind === "cron" ? t("cronPlaceholder") : t("runAtPlaceholder")}
 									required
 									value={kind === "cron" ? cronExpr : runAtIso}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>IANA timezone</span>
-								<input
-									className={`${styles.input} ${styles.codeInput}`}
+							</Field.Root>
+							<Field.Root>
+								<Field.Label>{t("timezoneLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
 									data-scheduler-input="timezone"
-									onChange={(e) => setTimezone(e.target.value)}
+									onValueChange={setTimezone}
 									placeholder={t("timezonePlaceholder")}
 									value={timezone}
 								/>
-							</label>
+							</Field.Root>
 						</div>
 
 						{execKind === "agent" ? (
@@ -508,90 +505,91 @@ export function SchedulerConnectedView({
 									</RowList>
 								</div>
 
-								<label className={styles.fieldLabel}>
-									<span>Prompt</span>
-									<textarea
-										className={styles.textarea}
+								<Field.Root>
+									<Field.Label>{t("promptLabel")}</Field.Label>
+									<TextArea
 										data-scheduler-input="prompt"
-										onChange={(e) => setPrompt(e.target.value)}
+										onValueChange={setPrompt}
 										placeholder={t("promptPlaceholder")}
 										required
+										rows={3}
 										value={prompt}
 									/>
-								</label>
+								</Field.Root>
 
-								<label className={styles.fieldLabel}>
-									<span>Instructions override (optional)</span>
-									<input
-										className={styles.input}
+								<Field.Root>
+									<Field.Label>{t("systemPromptOverrideLabel")}</Field.Label>
+									<Input
 										data-scheduler-input="system-prompt"
-										onChange={(e) => setSystemPromptOverride(e.target.value)}
+										onValueChange={setSystemPromptOverride}
 										placeholder={t("systemPromptOverridePlaceholder")}
 										value={systemPromptOverride}
 									/>
-								</label>
+								</Field.Root>
 							</>
 						) : (
 							<>
-								<label className={styles.fieldLabel}>
-									<span>Shell script / command</span>
-									<textarea
-										className={`${styles.textarea} ${styles.codeInput}`}
+								<Field.Root>
+									<Field.Label>{t("commandLabel")}</Field.Label>
+									<TextArea
 										data-scheduler-input="command"
-										onChange={(e) => setPrompt(e.target.value)}
+										monospace
+										onValueChange={setPrompt}
 										placeholder={t("commandPlaceholder")}
 										required
+										rows={3}
 										value={prompt}
 									/>
-								</label>
+								</Field.Root>
 
 								<div className={styles.fieldGrid}>
-									<label className={styles.fieldLabel}>
-										<span>Working directory (optional)</span>
-										<input
-											className={`${styles.input} ${styles.codeInput}`}
+									<Field.Root>
+										<Field.Label>{t("cwdLabel")}</Field.Label>
+										<Input
+											className={styles.codeInput}
 											data-scheduler-input="cwd"
-											onChange={(e) => setCwd(e.target.value)}
+											onValueChange={setCwd}
 											placeholder={t("cwdPlaceholder")}
 											value={cwd}
 										/>
-									</label>
-									<label className={styles.fieldLabel}>
-										<span>Timeout (seconds)</span>
-										<input
-											className={`${styles.input} ${styles.codeInput}`}
+									</Field.Root>
+									<Field.Root>
+										<Field.Label>{t("timeoutLabel")}</Field.Label>
+										{/* Elanor Input is text-only; retain native number validation. */}
+										<Field.Control
+											className={styles.timeoutInput}
 											data-scheduler-input="timeout"
 											min={1}
 											max={3600}
-											onChange={(e) => setTimeoutSecStr(e.target.value)}
+											onValueChange={setTimeoutSecStr}
 											placeholder={String(defaults?.defaultTimeoutSec ?? DEFAULT_SCRIPT_TIMEOUT_SEC)}
 											type="number"
 											value={timeoutSecStr}
 										/>
-									</label>
+									</Field.Root>
 								</div>
 							</>
 						)}
 
 						<div className={styles.fieldGrid}>
-							<label className={styles.fieldLabel}>
-								<span>Quiet start (optional)</span>
-								<input
-									className={`${styles.input} ${styles.codeInput}`}
-									onChange={(e) => setQuietStart(e.target.value)}
+							<Field.Root>
+								<Field.Label>{t("quietStartLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
+									onValueChange={setQuietStart}
 									placeholder={t("quietStartPlaceholder")}
 									value={quietStart}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>Quiet end (optional)</span>
-								<input
-									className={`${styles.input} ${styles.codeInput}`}
-									onChange={(e) => setQuietEnd(e.target.value)}
+							</Field.Root>
+							<Field.Root>
+								<Field.Label>{t("quietEndLabel")}</Field.Label>
+								<Input
+									className={styles.codeInput}
+									onValueChange={setQuietEnd}
 									placeholder={t("quietEndPlaceholder")}
 									value={quietEnd}
 								/>
-							</label>
+							</Field.Root>
 						</div>
 
 						<div className={styles.formActions}>
@@ -900,7 +898,7 @@ function SchedulerConnectedSettings({
 						<span>{t("defaultsHeading")}</span>
 					</h3>
 
-					<div className={styles.fieldLabel}>
+					<div className={styles.defaultMode}>
 						<span>{t("defaultExecLabel")}</span>
 						<SegmentedControl.Root<TaskExecutionKind>
 							aria-label={t("defaultExecLabel")}
@@ -931,52 +929,51 @@ function SchedulerConnectedSettings({
 						/>
 					</RowList>
 
-					<label className={styles.fieldLabel}>
-						<span>{t("defaultPromptLabel")}</span>
-						<textarea
-							className={styles.textarea}
+					<Field.Root>
+						<Field.Label>{t("defaultPromptLabel")}</Field.Label>
+						<TextArea
 							data-scheduler-default-input="system-prompt"
 							disabled={busy}
 							maxLength={8192}
-							onChange={(e) => {
-								setSystemPrompt(e.target.value);
+							onValueChange={(next) => {
+								setSystemPrompt(next);
 								setFieldsEdited(true);
 							}}
 							rows={3}
 							value={systemPrompt}
 						/>
-					</label>
+					</Field.Root>
 
 					<div className={styles.fieldGrid}>
-						<label className={styles.fieldLabel}>
-							<span>{t("defaultTimezoneLabel")}</span>
-							<input
-								className={`${styles.input} ${styles.codeInput}`}
+						<Field.Root>
+							<Field.Label>{t("defaultTimezoneLabel")}</Field.Label>
+							<Input
+								className={styles.codeInput}
 								data-scheduler-default-input="timezone"
 								disabled={busy}
-								onChange={(e) => {
-									setTimezone(e.target.value);
+								onValueChange={(next) => {
+									setTimezone(next);
 									setFieldsEdited(true);
 								}}
 								value={timezone}
 							/>
-						</label>
-						<label className={styles.fieldLabel}>
-							<span>{t("defaultTimeoutLabel")}</span>
-							<input
-								className={`${styles.input} ${styles.codeInput}`}
+						</Field.Root>
+						<Field.Root>
+							<Field.Label>{t("defaultTimeoutLabel")}</Field.Label>
+							<Field.Control
+								className={styles.timeoutInput}
 								data-scheduler-default-input="timeout"
 								disabled={busy}
 								max={3600}
 								min={1}
-								onChange={(e) => {
-									setTimeoutStr(e.target.value);
+								onValueChange={(next) => {
+									setTimeoutStr(next);
 									setFieldsEdited(true);
 								}}
 								type="number"
 								value={timeoutStr}
 							/>
-						</label>
+						</Field.Root>
 					</div>
 
 					{differsFromDefaultPrompt || dirty ? (

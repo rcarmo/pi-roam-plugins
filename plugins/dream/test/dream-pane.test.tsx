@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
@@ -12,6 +12,7 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
 	DEFAULT_DREAM_PROMPT,
 	DEFAULT_DREAM_SYNTHESIZER,
+	type DreamChunkCitation,
 	DreamLogFormatPreference,
 	DreamPanePreference,
 	DreamService,
@@ -84,7 +85,24 @@ afterEach(async () => {
 const resultText = (query: string) =>
 	`# Raft\n## Raft Quorum\n### الانتخابات\n#### Votes\n##### Terms\n###### Timeouts\n\nMatched **${query}** note.\nSecond line.\n\n- Leader\n- Follower`;
 
-async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
+const matchedChunks = (query: string): DreamChunkCitation[] => [
+	{
+		chunkId: "daily/2026-12-24.md#L1-L4@abc123",
+		sourceRevision: "deadbeef12345678",
+		path: "daily/2026-12-24.md",
+		startLine: 1,
+		endLine: 4,
+		text: resultText(query),
+	},
+];
+
+async function openViewer({
+	onStatus = NOOP,
+	search = async ({ query }) => matchedChunks(query),
+}: {
+	onStatus?: () => void;
+	search?: (args: { query: string; limit?: number }) => Promise<DreamChunkCitation[]>;
+} = {}): Promise<PageStandIns> {
 	const currentStatus: DreamStatus = {
 		piWorkspace: pi,
 		notesDir: "/data/dream/notes",
@@ -153,18 +171,7 @@ async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
 									rebuildIndex: async () => {
 										throw new Error("viewer pane must never call rebuildIndex");
 									},
-									queryNotes: async ({ query }) => ({
-										results: [
-											{
-												chunkId: "daily/2026-12-24.md#L1-L4@abc123",
-												sourceRevision: "deadbeef12345678",
-												path: "daily/2026-12-24.md",
-												startLine: 1,
-												endLine: 4,
-												text: resultText(query),
-											},
-										],
-									}),
+									queryNotes: async (args) => ({ results: await search(args) }),
 									getNoteChunk: async () => {
 										throw new Error("unused");
 									},
@@ -189,7 +196,7 @@ async function openViewer(onStatus: () => void = NOOP): Promise<PageStandIns> {
 
 it("renders DreamSidePane as a pure search & recall viewer with compact Markdown/Plaintext toggle", async () => {
 	let statusReads = 0;
-	page = await openViewer(() => statusReads++);
+	page = await openViewer({ onStatus: () => statusReads++ });
 	const renderViewer = (key = "initial") => {
 		page!.render(
 			<>
@@ -213,10 +220,8 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	assert.ok(paneRoot.querySelector("[data-dream-open-settings] button") !== null);
 
 	// Search notes and verify compact Markdown rendering in the hit body.
-	fireEvent.change(document.querySelector<HTMLInputElement>("[data-dream-search-input]")!, {
-		target: { value: "failover" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-search-submit] button")!);
+	await page.user.type(within(paneRoot).getByRole("searchbox", { name: "Search notes" }), "failover");
+	await page.user.click(within(paneRoot).getByRole("button", { name: "Search" }));
 	await waitFor(() => {
 		const results = document.querySelector("[data-dream-results]");
 		assert.ok(results !== null);
@@ -271,7 +276,7 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 		await page.user.keyboard("{Enter}"); // Activating the pressed item offers an empty selection; ignore it.
 		assertPlain();
 		assert.equal(page.frames.held().filter((frame) => frame.kind === "call").length, 1);
-		assert.equal(writes().length, 0);
+		assert.equal(writes.length, 0);
 
 		await page.user.keyboard("{ArrowLeft} ");
 		assert.ok(document.activeElement === markdownButton, "Expected focus on the active control");
@@ -323,6 +328,86 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	assert.deepEqual(page.errors, []);
 });
 
+it("submits notes searches explicitly, retries a failure, and clears results without a request", async () => {
+	let refuse = true;
+	const queries: { query: string; limit?: number }[] = [];
+	const refusedResponse = Promise.withResolvers<void>();
+	page = await openViewer({
+		search: async (args) => {
+			queries.push(args);
+			const { query } = args;
+			if (query === "missing") return [];
+			if (refuse) {
+				await refusedResponse.promise;
+				throw invalid("args", "Note index temporarily unavailable");
+			}
+			return matchedChunks(query);
+		},
+	});
+	page.render(<StandaloneDreamPane />);
+	const viewer = within(await page.screen.findByRole("region", { name: "Dream" }));
+	await viewer.findByText("3 files · 14 chunks");
+	const query = viewer.getByRole<HTMLInputElement>("searchbox", { name: "Search notes" });
+	const submit = viewer.getByRole("button", { name: "Search" });
+	const noHits = "No matching note chunks.";
+	const citation = "daily/2026-12-24.md:L1–L4";
+
+	await page.user.click(submit);
+	await page.user.type(query, "   {Enter}");
+	assert.equal(queries.length, 0);
+	assert.ok(viewer.queryByText(noHits) === null);
+
+	await page.user.type(query, "missing  ");
+	assert.equal(queries.length, 0);
+	await page.user.keyboard("{Enter}");
+	await viewer.findByText(noHits);
+	assert.deepEqual(queries, [{ query: "missing", limit: 12 }]);
+	assert.ok(document.activeElement === query);
+
+	// Blanking the draft does not change results until submitted (or explicitly cleared).
+	await page.user.clear(query);
+	viewer.getByText(noHits);
+	await page.user.keyboard("{Enter}");
+	assert.ok(viewer.queryByText(noHits) === null);
+	assert.equal(queries.length, 1);
+
+	await page.user.type(query, "failover");
+	assert.equal(queries.length, 1);
+	try {
+		await page.user.click(submit);
+		await waitFor(() => assert.equal(submit.getAttribute("aria-busy"), "true"));
+		await page.user.click(submit);
+		assert.equal(queries.length, 2);
+	} finally {
+		refusedResponse.resolve();
+	}
+	assert.match((await viewer.findByRole("alert")).textContent ?? "", /Note index temporarily unavailable/);
+	assert.equal(query.value, "failover");
+	assert.ok(viewer.queryByText(citation) === null);
+	assert.ok(viewer.queryByText(noHits) === null);
+
+	refuse = false;
+	await page.user.click(submit);
+	await viewer.findByText(citation);
+	viewer.getByText("rev deadbeef12345678");
+	assert.ok(viewer.queryByRole("alert") === null);
+	assert.deepEqual(queries.slice(1), [
+		{ query: "failover", limit: 12 },
+		{ query: "failover", limit: 12 },
+	]);
+
+	await page.user.click(viewer.getByRole("button", { name: "Clear notes search" }));
+	assert.equal(query.value, "");
+	assert.ok(document.activeElement === query);
+	assert.ok(viewer.queryByText(citation) === null);
+	assert.ok(viewer.queryByRole("button", { name: "Clear notes search" }) === null);
+	await page.user.keyboard("unsent{Escape}");
+	assert.equal(query.value, "");
+	assert.ok(document.activeElement === query);
+	assert.equal(queries.length, 3);
+	assert.deepEqual(page.errors, []);
+});
+
 it("keeps a refused format choice local to the Dream viewer", async () => {
 	page = await openViewer();
 	page.behavior.failHolds(MyPreferences, "Preferences unavailable");
@@ -346,7 +431,10 @@ it("keeps a refused format choice local to the Dream viewer", async () => {
 	assert.deepEqual(page.errors, []);
 });
 
-it("configures Dream synthesis (default off + prompt editor), schedule, rebuild, and manual consolidation in Preferences", async () => {
+it("edits labelled Dream settings, retains refused drafts, and saves through Preferences", async () => {
+	let refuseStorage = true;
+	const writes: { notesDir?: string; autoDreamCron?: string }[] = [];
+	const refusedSave = Promise.withResolvers<void>();
 	let currentStatus: DreamStatus = {
 		piWorkspace: pi,
 		notesDir: "/data/dream/notes",
@@ -387,6 +475,11 @@ it("configures Dream synthesis (default off + prompt editor), schedule, rebuild,
 									revision: self.derive([rev], ([r]) => r),
 									status: async () => currentStatus,
 									configure: async (opts) => {
+										writes.push(opts);
+										if (opts.notesDir && refuseStorage) {
+											await refusedSave.promise;
+											throw invalid("args", "Notes directory is unavailable");
+										}
 										currentStatus = {
 											...currentStatus,
 											...(opts.notesDir ? { notesDir: opts.notesDir } : {}),
@@ -452,33 +545,85 @@ it("configures Dream synthesis (default off + prompt editor), schedule, rebuild,
 		'[data-dream-synthesizer-enabled][role="checkbox"], [data-dream-synthesizer-enabled] [role="checkbox"]',
 	)!;
 	assert.equal(synthCheckbox.getAttribute("aria-checked"), "false");
-	const promptInput = document.querySelector<HTMLTextAreaElement>('[data-dream-input="dream-prompt"]')!;
+	const settings = within(document.querySelector<HTMLElement>('[data-dream-settings-panel="ready"]')!);
+	const promptInput = settings.getByRole<HTMLTextAreaElement>("textbox", { name: "Consolidation prompt" });
+	const notesDir = settings.getByRole<HTMLInputElement>("textbox", { name: "Notes directory" });
+	const schedule = settings.getByRole<HTMLInputElement>("textbox", { name: "Schedule cron (UTC)" });
+	const promptSave = () => settings.queryByRole<HTMLButtonElement>("button", { name: "Save prompt" });
+	const storageSave = () => settings.queryByRole<HTMLButtonElement>("button", { name: "Save storage & schedule" });
 	assert.equal(promptInput.value, DEFAULT_DREAM_PROMPT);
+	assert.equal(promptInput.maxLength, 4000);
+	assert.equal(notesDir.type, "text");
+	assert.equal(notesDir.value, "/data/dream/notes");
+	assert.equal(schedule.value, "0 3 * * *");
+	assert.ok(promptSave() === null);
+	assert.ok(storageSave() === null);
+	assert.ok(document.querySelector("[data-dream-synthesizer-rows] [data-providers-picker]") !== null);
 
+	await page.user.click(settings.getByText("Consolidation prompt"));
+	assert.ok(document.activeElement === promptInput);
 	await page.user.click(synthCheckbox);
 	await waitFor(() => {
 		assert.equal(currentStatus.synthesizer.enabled, true);
 	});
 
-	fireEvent.change(promptInput, { target: { value: "Group bullets by subsystem." } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-save-prompt] button")!);
+	const writesBeforePrompt = writes.length;
+	fireEvent.change(promptInput, { target: { value: " " } });
+	assert.equal(promptSave()?.disabled, true);
+	assert.equal(writes.length, writesBeforePrompt);
+	await waitFor(() => assert.equal(promptInput.disabled, false));
+	fireEvent.change(promptInput, { target: { value: "  Group bullets by subsystem.  " } });
+	assert.equal(writes.length, writesBeforePrompt);
+	await page.user.click(promptSave()!);
 	await waitFor(() => {
-		assert.equal(currentStatus.synthesizer.prompt, "Group bullets by subsystem.");
+		assert.equal(promptInput.value, "Group bullets by subsystem.");
+		assert.ok(promptSave() === null);
 	});
+	assert.equal(currentStatus.synthesizer.prompt, "Group bullets by subsystem.");
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-reset-prompt] button")!);
-	await waitFor(() => {
-		assert.equal(currentStatus.synthesizer.prompt, DEFAULT_DREAM_PROMPT);
-	});
+	await page.user.click(settings.getByRole("button", { name: "Reset default prompt" }));
+	await waitFor(() => assert.equal(promptInput.value, DEFAULT_DREAM_PROMPT));
+	assert.equal(currentStatus.synthesizer.prompt, DEFAULT_DREAM_PROMPT);
 
-	// Edit cron schedule, trigger Consolidate now, and verify feedback.
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-dream-input="auto-cron"]')!, {
-		target: { value: "30 2 * * *" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-save-config] button")!);
+	// Both storage fields are local drafts; neither writes until the form is submitted.
+	const writesBeforeStorage = writes.length;
+	await page.user.click(settings.getByText("Notes directory"));
+	assert.ok(document.activeElement === notesDir);
+	fireEvent.change(notesDir, { target: { value: " " } });
+	assert.equal(storageSave()?.disabled, true);
+	await waitFor(() => assert.equal(notesDir.disabled, false));
+	fireEvent.change(notesDir, { target: { value: "  /fixture/new-notes  " } });
+	fireEvent.change(schedule, { target: { value: "  30 2 * * *  " } });
+	assert.equal(writes.length, writesBeforeStorage);
+	assert.equal(storageSave()?.disabled, false);
+	try {
+		await page.user.click(storageSave()!);
+		await waitFor(() => assert.equal(writes.length, writesBeforeStorage + 1));
+		assert.equal(storageSave()?.disabled, true);
+		assert.equal(notesDir.disabled, true);
+		assert.equal(schedule.disabled, true);
+		assert.equal(promptInput.disabled, true);
+	} finally {
+		refusedSave.resolve();
+	}
+	assert.match((await settings.findByRole("alert")).textContent ?? "", /Notes directory is unavailable/);
+	assert.equal(currentStatus.notesDir, "/data/dream/notes");
+	assert.equal(notesDir.value, "  /fixture/new-notes  ");
+	assert.equal(schedule.value, "  30 2 * * *  ");
+	assert.equal(storageSave()?.disabled, false);
+
+	refuseStorage = false;
+	await page.user.click(settings.getByText("Schedule cron (UTC)"));
+	assert.ok(document.activeElement === schedule);
+	await page.user.keyboard("{Enter}");
 	await waitFor(() => {
-		assert.equal(currentStatus.autoDreamCron, "30 2 * * *");
+		assert.equal(notesDir.value, "/fixture/new-notes");
+		assert.equal(schedule.value, "30 2 * * *");
+		assert.ok(storageSave() === null);
 	});
+	assert.equal(currentStatus.autoDreamCron, "30 2 * * *");
+	assert.deepEqual(writes.at(-1), { notesDir: "/fixture/new-notes", autoDreamCron: "30 2 * * *" });
+	assert.ok(settings.queryByRole("alert") === null);
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-dream-run] button")!);
 	await waitFor(() => {
@@ -536,6 +681,10 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 		assert.equal(document.querySelector("[data-dream-opens]")?.getAttribute("data-dream-opens"), "menu");
 	});
 
+	assert.ok(page.screen.queryByRole("searchbox", { name: "Search notes" }) === null);
+	assert.ok(page.screen.queryByRole("textbox", { name: "Consolidation prompt" }) === null);
+	assert.ok(page.screen.queryByRole("textbox", { name: "Notes directory" }) === null);
+	assert.ok(page.screen.queryByRole("textbox", { name: "Schedule cron (UTC)" }) === null);
 	const checkbox = document.querySelector<HTMLElement>(
 		'[data-dream-pane-checkbox][role="checkbox"], [data-dream-pane-checkbox] [role="checkbox"]',
 	)!;

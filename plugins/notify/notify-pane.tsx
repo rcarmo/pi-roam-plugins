@@ -1,7 +1,7 @@
 // Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
-import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
+import { Button, Field, IconButton, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -369,7 +369,7 @@ export function NotifyConnectedSettings({
 
 	const handleSavePushover = async (e: FormEvent) => {
 		e.preventDefault();
-		if (!appToken.trim() || !userKey.trim()) return;
+		if (busy || !appToken.trim() || !userKey.trim()) return;
 		setBusy(true);
 		setError(undefined);
 		setTestFeedback(null);
@@ -397,7 +397,7 @@ export function NotifyConnectedSettings({
 
 	const handleSaveWebhook = async (e: FormEvent) => {
 		e.preventDefault();
-		if (!webhookUrl.trim()) return;
+		if (busy || !webhookUrl.trim()) return;
 		setBusy(true);
 		setError(undefined);
 		setTestFeedback(null);
@@ -492,7 +492,7 @@ export function NotifyConnectedSettings({
 	};
 
 	const updateSummarizer = async (patch: Partial<NotifySummarizerConfig>) => {
-		if (!status) return;
+		if (busy || !status) return;
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -513,6 +513,7 @@ export function NotifyConnectedSettings({
 	};
 
 	const saveQuietHours = async (enabled: boolean) => {
+		if (busy) return;
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -585,7 +586,7 @@ export function NotifyConnectedSettings({
 			{/* 1. Pushover channel */}
 			<form className={styles.section} onSubmit={(e) => void handleSavePushover(e)}>
 				<h3 className={styles.sectionHeading}>
-					<span>Pushover (pi.secrets)</span>
+					<span>{t("pushoverHeading")}</span>
 					{status?.pushoverHint ? (
 						<span className={styles.hintBadge} data-notify-pushover-hint="">
 							{status.pushoverHint}
@@ -593,41 +594,36 @@ export function NotifyConnectedSettings({
 					) : null}
 				</h3>
 				<div className={styles.fieldGrid}>
-					<label className={styles.fieldLabel}>
-						<span>App token</span>
-						<input
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("pushoverTokenLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-notify-input="pushover-token"
-							onChange={(e) => setAppToken(e.target.value)}
-							placeholder="azGDORePK8gMaC0Q…"
+							onValueChange={setAppToken}
 							type="password"
 							value={appToken}
 						/>
-					</label>
-					<label className={styles.fieldLabel}>
-						<span>User key</span>
-						<input
+					</Field.Root>
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("pushoverUserLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-notify-input="pushover-user"
-							onChange={(e) => setUserKey(e.target.value)}
-							placeholder="uQiRzpo4DXghDmr9…"
+							onValueChange={setUserKey}
 							type="password"
 							value={userKey}
 						/>
-					</label>
-					<label className={styles.fieldLabel}>
-						<span>Device (optional)</span>
-						<input
+					</Field.Root>
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("pushoverDeviceLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-notify-input="pushover-device"
-							onChange={(e) => setPushoverDevice(e.target.value)}
+							onValueChange={setPushoverDevice}
 							placeholder="iphone"
 							value={pushoverDevice}
 						/>
-					</label>
+					</Field.Root>
 				</div>
 				<div className={styles.rowActions}>
 					{status?.pushoverConfigured ? (
@@ -649,7 +645,7 @@ export function NotifyConnectedSettings({
 							hierarchy="secondary"
 							type="submit"
 						>
-							Seal Pushover
+							{t("savePushoverButton")}
 						</Button>
 					</span>
 				</div>
@@ -658,7 +654,7 @@ export function NotifyConnectedSettings({
 			{/* 2. HTTPS Web Push / Webhook channel */}
 			<form className={styles.section} onSubmit={(e) => void handleSaveWebhook(e)}>
 				<h3 className={styles.sectionHeading}>
-					<span>HTTPS Web Push / webhook (pi.secrets)</span>
+					<span>{t("webhookHeading")}</span>
 					{status?.webhookHostHint ? (
 						<span className={styles.hintBadge} data-notify-webhook-hint="">
 							{status.webhookHostHint}
@@ -666,28 +662,26 @@ export function NotifyConnectedSettings({
 					) : null}
 				</h3>
 				<div className={styles.fieldGrid}>
-					<label className={styles.fieldLabel}>
-						<span>HTTPS endpoint URL</span>
-						<input
-							className={styles.input}
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("webhookUrlLabel")}</Field.Label>
+						<Input
 							data-notify-input="webhook-url"
-							onChange={(e) => setWebhookUrl(e.target.value)}
-							placeholder="https://notify.example.com/hook"
+							inputMode="url"
+							onValueChange={setWebhookUrl}
+							placeholder="https://notify.example.invalid/hook"
 							value={webhookUrl}
 						/>
-					</label>
-					<label className={styles.fieldLabel}>
-						<span>HMAC signing secret (optional)</span>
-						<input
+					</Field.Root>
+					<Field.Root disabled={busy}>
+						<Field.Label>{t("webhookSecretLabel")}</Field.Label>
+						<Input
 							autoComplete="off"
-							className={styles.input}
 							data-notify-input="webhook-secret"
-							onChange={(e) => setSigningSecret(e.target.value)}
-							placeholder="whsec_…"
+							onValueChange={setSigningSecret}
 							type="password"
 							value={signingSecret}
 						/>
-					</label>
+					</Field.Root>
 				</div>
 				<div className={styles.rowActions}>
 					{status?.webhookConfigured ? (
@@ -704,7 +698,7 @@ export function NotifyConnectedSettings({
 					) : null}
 					<span data-notify-save-webhook="" style={{ display: "contents" }}>
 						<Button density="compact" disabled={busy || !webhookUrl.trim()} hierarchy="secondary" type="submit">
-							Seal endpoint
+							{t("saveWebhookButton")}
 						</Button>
 					</span>
 				</div>
@@ -718,7 +712,7 @@ export function NotifyConnectedSettings({
 						data-notify-summarizer-section=""
 						onSubmit={(e) => {
 							e.preventDefault();
-							void updateSummarizer({ prompt: summarizerPrompt });
+							if (summarizerPrompt.trim()) void updateSummarizer({ prompt: summarizerPrompt });
 						}}
 					>
 						<h3 className={styles.sectionHeading}>
@@ -738,27 +732,25 @@ export function NotifyConnectedSettings({
 							/>
 							<ModelPicker
 								models={models}
-								onChange={(choice) => void updateSummarizer({ model: choice })}
-								onNone={() => void updateSummarizer({ model: null })}
+								onChange={busy ? undefined : (choice) => void updateSummarizer({ model: choice })}
+								onNone={busy ? undefined : () => void updateSummarizer({ model: null })}
 								value={status.summarizer.model}
 								variant="rows"
 							/>
 						</RowList>
-						<label className={styles.fieldLabel}>
-							<span>{t("summarizerPromptLabel")}</span>
-							<textarea
-								className={styles.textarea}
+						<Field.Root disabled={busy}>
+							<Field.Label>{t("summarizerPromptLabel")}</Field.Label>
+							<TextArea
 								data-notify-input="summarizer-prompt"
-								disabled={busy}
 								maxLength={4000}
-								onChange={(e) => {
-									setSummarizerPrompt(e.target.value);
+								onValueChange={(next) => {
+									setSummarizerPrompt(next);
 									setPromptEdited(true);
 								}}
 								rows={3}
 								value={summarizerPrompt}
 							/>
-						</label>
+						</Field.Root>
 						{promptDiffersFromDefault || promptDirty ? (
 							<div className={styles.rowActions}>
 								{promptDiffersFromDefault ? (
@@ -836,46 +828,45 @@ export function NotifyConnectedSettings({
 							<CheckRow
 								checked={status.quietHours.enabled}
 								data={{ "data-notify-quiet-enabled": "" }}
-								description={`${status.quietHours.start}–${status.quietHours.end} (${status.quietHours.timezone}) — high-priority alerts still deliver.`}
+								description={t(
+									"quietHoursDescription",
+									status.quietHours.start,
+									status.quietHours.end,
+									status.quietHours.timezone,
+								)}
 								disabled={busy}
 								label={t("quietHoursLabel")}
 								onChange={(next) => void saveQuietHours(next)}
 							/>
 						</RowList>
 						<div className={styles.fieldGrid}>
-							<label className={styles.fieldLabel}>
-								<span>Start (HH:MM)</span>
-								<input
-									className={styles.input}
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("quietStartLabel")}</Field.Label>
+								<Input
 									data-notify-input="quiet-start"
-									disabled={busy}
-									onChange={(e) => setQuietStart(e.target.value)}
+									onValueChange={setQuietStart}
 									placeholder="23:00"
 									value={quietStart}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>End (HH:MM)</span>
-								<input
-									className={styles.input}
+							</Field.Root>
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("quietEndLabel")}</Field.Label>
+								<Input
 									data-notify-input="quiet-end"
-									disabled={busy}
-									onChange={(e) => setQuietEnd(e.target.value)}
+									onValueChange={setQuietEnd}
 									placeholder="07:00"
 									value={quietEnd}
 								/>
-							</label>
-							<label className={styles.fieldLabel}>
-								<span>Timezone</span>
-								<input
-									className={styles.input}
+							</Field.Root>
+							<Field.Root disabled={busy}>
+								<Field.Label>{t("quietTimezoneLabel")}</Field.Label>
+								<Input
 									data-notify-input="quiet-tz"
-									disabled={busy}
-									onChange={(e) => setQuietTz(e.target.value)}
+									onValueChange={setQuietTz}
 									placeholder="UTC"
 									value={quietTz}
 								/>
-							</label>
+							</Field.Root>
 						</div>
 						{quietDirty ? (
 							<div className={styles.rowActions}>

@@ -53,6 +53,7 @@ export const messages = proxmoxPlugin.messages({
 		tokenIdPlaceholder: "root@pam!piroam",
 		tokenSecretLabel: "Token secret",
 		tokenSecretPlaceholder: "Paste UUID secret or user@realm!id=secret",
+		replaceTokenPlaceholder: "•••••••• (enter new secret to replace)",
 		allowInsecureTlsLabel: "Allow self-signed TLS",
 		allowInsecureTlsDescription: "Accept self-signed certificates on port 8006 for lab clusters.",
 		readOnlyModeLabel: "Read-only mode",

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2026-12-25
+
+- Use labelled objective, rubric, and budget fields. Budget inputs retain native number validation.
+
 ## [0.2.0] - 2026-12-24
 
 - The owner can set a default continuation model in **Your preferences → Goals**. Set a per-goal override in the **Goals** pane or through `rcarmo__goals__goal__set`. Both pickers respect the PowerToys allowlist when enabled.

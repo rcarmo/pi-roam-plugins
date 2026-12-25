@@ -3,6 +3,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -10,6 +11,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
+	type ConfigureNotifyInput,
 	DEFAULT_NOTIFY_SUMMARIZER,
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
 	EMPTY_NOTIFY_SUMMARIZER_USAGE,
@@ -19,6 +21,7 @@ import {
 	type NotifyPublicStatus,
 } from "../contract.ts";
 import { notifyPaneRoute } from "../contract.web.ts";
+import { parseNotifyClockMinutes, shouldSuppressAlert, validateHttpsDestinationUrl } from "../policy.ts";
 import notifyWeb, { NotifyIcon, NotifySidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -353,7 +356,17 @@ it("keeps a refused format choice local to the Notify viewer", async () => {
 	assert.deepEqual(page.errors, []);
 });
 
-async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void>) {
+async function openSettings({
+	address = "/?modal=pi.chrome.me/notify",
+	viewport = DESKTOP,
+	beforeClear,
+	beforeConfigure,
+}: {
+	address?: string;
+	viewport?: typeof DESKTOP;
+	beforeClear?: () => Promise<void>;
+	beforeConfigure?: (input: ConfigureNotifyInput) => void | Promise<void>;
+} = {}) {
 	let currentStatus: NotifyPublicStatus = {
 		piWorkspace: pi,
 		pushoverConfigured: false,
@@ -386,6 +399,20 @@ async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void
 								),
 						});
 						host.serve(
+							SessionModels,
+							() => ({
+								complete: constant(true),
+								providers: constant([]),
+								listed: constant({ rows: [], moreAfter: false }),
+								definition: async () => {
+									throw new Error("No fixture models are offered");
+								},
+								list: async () => [],
+								typed: async () => [],
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+						host.serve(
 							NotifyAdmin,
 							(_params, _principal, _admitted, self) => {
 								const rev = self.writable(1);
@@ -393,12 +420,25 @@ async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void
 									revision: self.derive([rev], ([r]) => r),
 									status: async () => currentStatus,
 									configure: async (input) => {
+										await beforeConfigure?.(input);
 										if (input.pushover) {
 											currentStatus = {
 												...currentStatus,
 												pushoverConfigured: true,
 												pushoverHint: `user ••••${input.pushover.userKey.slice(-4)}`,
 											};
+										}
+										if (input.webhook) {
+											try {
+												const url = validateHttpsDestinationUrl(input.webhook.url);
+												currentStatus = {
+													...currentStatus,
+													webhookConfigured: true,
+													webhookHostHint: url.origin,
+												};
+											} catch {
+												throw invalid("args", "Enter a valid HTTPS destination URL.");
+											}
 										}
 										if (input.stripMarkdown !== undefined) {
 											currentStatus = { ...currentStatus, stripMarkdown: input.stripMarkdown };
@@ -407,6 +447,13 @@ async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void
 											currentStatus = { ...currentStatus, triggers: input.triggers };
 										}
 										if (input.quietHours) {
+											try {
+												parseNotifyClockMinutes(input.quietHours.start);
+												parseNotifyClockMinutes(input.quietHours.end);
+												new Intl.DateTimeFormat("en-US", { timeZone: input.quietHours.timezone });
+											} catch {
+												throw invalid("args", "Enter valid quiet hours and timezone.");
+											}
 											currentStatus = { ...currentStatus, quietHours: input.quietHours };
 										}
 										if (input.summarizer) {
@@ -446,7 +493,7 @@ async function openSettings(viewport = DESKTOP, beforeClear?: () => Promise<void
 			],
 			builtIns: [...BUILT_INS],
 			facets: [{ name: "rcarmo.notify", facet: notifyWeb }],
-			address: "/?modal=pi.chrome.me/notify",
+			address,
 			viewport,
 		},
 		context,
@@ -458,7 +505,7 @@ const dialogName = "Clear the local notification log?";
 const countText = () => document.querySelector("[data-notify-log-count]")?.textContent;
 const notice = () => document.querySelector("[data-notify-test-result]")?.textContent;
 
-it("configures Pushover, summarization, Markdown stripping and quiet hours in Preferences", async () => {
+it("configures summarization, Markdown stripping and overnight quiet hours in Preferences", async () => {
 	const { settings, status } = await openSettings();
 	page = settings;
 	page.render(<PreferencesProbe />);
@@ -476,8 +523,13 @@ it("configures Pushover, summarization, Markdown stripping and quiet hours in Pr
 		'[data-notify-summarizer-enabled][role="checkbox"], [data-notify-summarizer-enabled] [role="checkbox"]',
 	)!;
 	assert.equal(sumCheckbox.getAttribute("aria-checked"), "false");
-	const promptInput = document.querySelector<HTMLTextAreaElement>('[data-notify-input="summarizer-prompt"]')!;
+	const promptInput = page.screen.getByLabelText<HTMLTextAreaElement>("Summarizer prompt");
 	assert.equal(promptInput.value, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
+	assert.equal(promptInput.maxLength, 4000);
+	await waitFor(() => {
+		const modelTrigger = document.querySelector("[data-notify-summarizer-rows] [data-providers-model-trigger]");
+		assert.ok(modelTrigger !== null && modelTrigger.closest("label") === null);
+	});
 
 	// Enable summarizer, customize prompt, save, and reset to default prompt.
 	await page.user.click(sumCheckbox);
@@ -485,8 +537,12 @@ it("configures Pushover, summarization, Markdown stripping and quiet hours in Pr
 		assert.equal(status().summarizer.enabled, true);
 	});
 
+	fireEvent.change(promptInput, { target: { value: "   " } });
+	const savePrompt = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save prompt" });
+	await waitFor(() => assert.equal(promptInput.disabled, false));
+	assert.equal(savePrompt.disabled, true);
 	fireEvent.change(promptInput, { target: { value: "Summarize in under 100 characters." } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-prompt] button")!);
+	await page.user.click(savePrompt);
 	await waitFor(() => {
 		assert.equal(status().summarizer.prompt, "Summarize in under 100 characters.");
 	});
@@ -496,52 +552,205 @@ it("configures Pushover, summarization, Markdown stripping and quiet hours in Pr
 		assert.equal(status().summarizer.prompt, DEFAULT_NOTIFY_SUMMARIZER_PROMPT);
 	});
 
-	// Seal Pushover, toggle Markdown stripping, edit quiet hours, exercise the fixture’s test notification.
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-token"]')!, {
-		target: { value: "azGDORePK8gMaC0Q" },
-	});
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="pushover-user"]')!, {
-		target: { value: "uQiRzpo4DXgh4321" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-pushover] button")!);
-
-	await waitFor(() => {
-		assert.equal(document.querySelector("[data-notify-summary]")?.textContent, "1 channel sealed");
-		assert.equal(document.querySelector("[data-notify-pushover-hint]")?.textContent, "user ••••4321");
-	});
-
-	const stripCheckbox = document.querySelector<HTMLElement>(
-		'[data-notify-strip-markdown][role="checkbox"], [data-notify-strip-markdown] [role="checkbox"]',
-	)!;
+	// Save an overnight period in the chosen zone; test delivery stays inside the page fixture.
+	const stripCheckbox = page.screen.getByRole("checkbox", { name: "Strip Markdown from notifications" });
 	await page.user.click(stripCheckbox);
-	await waitFor(() => {
-		assert.equal(status().stripMarkdown, true);
-	});
+	await waitFor(() => assert.equal(status().stripMarkdown, true));
 
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-notify-input="quiet-start"]')!, {
-		target: { value: "22:30" },
-	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-save-quiet] button")!);
-	await waitFor(() => {
-		assert.equal(status().quietHours.start, "22:30");
-	});
+	const quietStart = page.screen.getByLabelText<HTMLInputElement>("Start (HH:MM)");
+	const quietEnd = page.screen.getByLabelText<HTMLInputElement>("End (HH:MM)");
+	const quietTimezone = page.screen.getByLabelText<HTMLInputElement>("Timezone");
+	const enter = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } });
+	enter(quietStart, "22:30");
+	enter(quietEnd, "26:45");
+	enter(quietTimezone, "America/New_York");
+	const quietToggle = page.screen.getByRole("checkbox", { name: "Suppress low and normal alerts during quiet hours" });
+	assert.equal(quietToggle.getAttribute("aria-checked"), "false");
+	assert.equal(status().quietHours.start, "23:00", "editing alone does not save");
+	const saveQuiet = page.screen.getByRole("button", { name: "Save quiet hours" });
+	await page.user.click(saveQuiet);
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Enter valid quiet hours and timezone/);
+	assert.equal(quietEnd.value, "26:45", "input stays editable after a refusal");
+	assert.equal(status().quietHours.end, "07:00");
+	enter(quietEnd, "06:45");
+	await page.user.click(saveQuiet);
+	await waitFor(() =>
+		assert.deepEqual(status().quietHours, {
+			enabled: false,
+			start: "22:30",
+			end: "06:45",
+			timezone: "America/New_York",
+		}),
+	);
+	await page.user.click(quietToggle);
+	await waitFor(() => assert.equal(quietToggle.getAttribute("aria-checked"), "true"));
+	page.screen.getByText("22:30–06:45 (America/New_York) — high-priority alerts still deliver.");
+	for (const hour of ["03:30", "09:30"]) {
+		const time = Date.parse(`2026-12-24T${hour}:00Z`);
+		assert.equal(shouldSuppressAlert(time, status().quietHours, "normal"), true);
+		assert.equal(shouldSuppressAlert(time, status().quietHours, "low"), true);
+		assert.equal(shouldSuppressAlert(time, status().quietHours, "high"), false);
+	}
+	assert.equal(shouldSuppressAlert(Date.parse("2026-12-24T11:45:00Z"), status().quietHours, "normal"), false);
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-notify-test] button")!);
+	await page.user.click(page.screen.getByRole("button", { name: "Send test notification" }));
 	await waitFor(() => {
-		assert.match(document.querySelector("[data-notify-test-result]")?.textContent ?? "", /Test notification sent/);
-		assert.equal(document.querySelector("[data-notify-log-count]")?.textContent, "1 stored");
+		assert.match(notice() ?? "", /Test notification sent/);
+		assert.equal(countText(), "1 stored");
 	});
 
 	assert.deepEqual(page.errors, []);
 });
 
+it("labels and masks channel fields, locks pending writes and retains drafts on refusal", async () => {
+	const failFirstWrite = Promise.withResolvers<void>();
+	let attempts = 0;
+	const { settings } = await openSettings({
+		beforeConfigure: async (input) => {
+			attempts++;
+			assert.ok(input.pushover?.device === "fixture-phone", "optional device was trimmed and sent");
+			if (attempts === 1) {
+				await failFirstWrite.promise;
+				throw invalid("args", "Could not seal the fixture credentials.");
+			}
+		},
+	});
+	page = settings;
+	page.render(<PreferencesProbe />);
+	const label = (name: string) => page!.screen.getByLabelText<HTMLInputElement>(name);
+	const token = await page.screen.findByLabelText<HTMLInputElement>("App token");
+	const user = label("User key");
+	const device = label("Device (optional)");
+	const url = label("HTTPS endpoint URL");
+	const secret = label("HMAC signing secret (optional)");
+	const seal = page.screen.getByRole<HTMLButtonElement>("button", { name: "Seal Pushover" });
+	const sealEndpoint = page.screen.getByRole<HTMLButtonElement>("button", { name: "Seal endpoint" });
+	assert.equal(seal.disabled, true);
+	assert.equal(sealEndpoint.disabled, true);
+	assert.equal(url.getAttribute("autocomplete"), null);
+	for (const field of [token, user, secret]) assert.equal(field.type, "password");
+	for (const field of [token, user, device, secret]) assert.equal(field.autocomplete, "off");
+
+	await waitFor(() => assert.equal(token.disabled, false));
+	await page.user.click(page.screen.getByText("App token", { selector: "label" }));
+	assert.ok(document.activeElement === token);
+	await page.user.keyboard("fixture-app-token");
+	await page.user.tab();
+	assert.ok(document.activeElement === user);
+	assert.equal(seal.disabled, true, "both Pushover credentials are required");
+	await page.user.keyboard("fixture-user-4321");
+	await page.user.tab();
+	assert.ok(document.activeElement === device);
+	await page.user.keyboard(" fixture-phone ");
+	const prompt = page.screen.getByLabelText<HTMLTextAreaElement>("Summarizer prompt");
+	const quietStart = label("Start (HH:MM)");
+	const quietEnd = label("End (HH:MM)");
+	const quietTimezone = label("Timezone");
+	const testButton = page.screen.getByRole<HTMLButtonElement>("button", { name: "Send test notification" });
+	try {
+		await page.user.dblClick(seal);
+		await waitFor(() => assert.equal(attempts, 1));
+		for (const field of [token, user, device, url, secret, prompt, quietStart, quietEnd, quietTimezone]) {
+			assert.equal(field.disabled, true);
+		}
+		for (const button of [seal, sealEndpoint, testButton]) assert.equal(button.disabled, true);
+	} finally {
+		failFirstWrite.resolve();
+	}
+
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Could not seal the fixture credentials/);
+	assert.ok(token.value === "fixture-app-token" && user.value === "fixture-user-4321", "refused drafts survive");
+	assert.equal(seal.disabled, false);
+	seal.focus();
+	await page.user.keyboard("{Enter}");
+	await page.screen.findByText("1 channel sealed");
+	assert.equal(attempts, 2);
+	assert.ok(
+		[token, user, device].every((field) => field.value === ""),
+		"successful seal clears live drafts",
+	);
+	assert.equal(seal.disabled, true);
+	assert.deepEqual(page.errors, []);
+});
+
+it("discards cancelled edits and only replaces a webhook secret when sealing the endpoint", async () => {
+	const secretDrafts: boolean[] = [];
+	let writes = 0;
+	const { settings, status } = await openSettings({
+		address: "/",
+		viewport: PHONE,
+		beforeConfigure: (input) => {
+			writes++;
+			if (input.webhook) secretDrafts.push(Object.hasOwn(input.webhook, "signingSecret"));
+		},
+	});
+	page = settings;
+	page.render(
+		<>
+			<PreferencesProbe />
+			<StandaloneNotifyPane />
+		</>,
+	);
+	const showSettings = async () =>
+		settings.user.click(await settings.screen.findByRole("button", { name: "Open notify settings…" }));
+	const urlField = () => settings.screen.getByLabelText<HTMLInputElement>("HTTPS endpoint URL");
+	const secretField = () => settings.screen.getByLabelText<HTMLInputElement>("HMAC signing secret (optional)");
+	const change = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
+		fireEvent.change(field, { target: { value } });
+	const seal = () => settings.screen.getByRole<HTMLButtonElement>("button", { name: "Seal endpoint" });
+	await showSettings();
+	await settings.screen.findByText("0 channels sealed");
+	change(urlField(), "http://notify.example.invalid/hook");
+	change(secretField(), "fixture-signing-secret");
+	await settings.user.click(seal());
+	assert.match((await settings.screen.findByRole("alert")).textContent ?? "", /valid HTTPS destination/);
+	assert.ok(urlField().value !== "" && secretField().value !== "");
+	assert.equal(status().webhookConfigured, false);
+
+	change(urlField(), "https://notify.example.invalid/hook");
+	await settings.user.click(seal());
+	await settings.screen.findByText("1 channel sealed");
+	assert.ok(urlField().value === "" && secretField().value === "");
+	assert.equal(seal().disabled, true, "an untouched endpoint cannot be resealed");
+	assert.deepEqual(secretDrafts, [true, true]);
+
+	const prompt = settings.screen.getByLabelText<HTMLTextAreaElement>("Summarizer prompt");
+	change(prompt, "A prompt to discard.");
+	await waitFor(() => assert.equal(prompt.disabled, false));
+	change(settings.screen.getByLabelText<HTMLInputElement>("End (HH:MM)"), "06:00");
+	change(secretField(), "fixture-discarded-secret");
+	assert.equal(seal().disabled, true, "a new secret alone cannot replace the endpoint");
+	settings.back();
+	await waitFor(() => assert.ok(settings.screen.queryByLabelText("HTTPS endpoint URL") === null));
+	assert.equal(writes, 2, "closing preferences must not submit any draft");
+	await showSettings();
+	await settings.screen.findByText("1 channel sealed");
+	assert.ok(urlField().value === "" && secretField().value === "");
+	assert.equal(
+		settings.screen.getByLabelText<HTMLTextAreaElement>("Summarizer prompt").value,
+		DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
+	);
+	assert.equal(settings.screen.getByLabelText<HTMLInputElement>("End (HH:MM)").value, "07:00");
+
+	change(urlField(), "https://another.example.invalid/hook");
+	change(secretField(), "   ");
+	await settings.user.click(seal());
+	await settings.screen.findByText("https://another.example.invalid");
+	assert.deepEqual(secretDrafts, [true, true, false], "a blank signing secret is omitted when explicitly resealing");
+	assert.equal(writes, 3);
+	assert.ok(secretField().value === "");
+	assert.deepEqual(settings.errors, []);
+});
+
 it("asks before clearing the log, honours Back and retries a refusal without a double write", async () => {
 	let clearCalls = 0;
 	const finishClear = Promise.withResolvers<void>();
-	const { settings } = await openSettings(DESKTOP, async () => {
-		clearCalls++;
-		if (clearCalls === 1) throw invalid("args", "The local log could not be cleared.");
-		await finishClear.promise;
+	const { settings } = await openSettings({
+		beforeClear: async () => {
+			clearCalls++;
+			if (clearCalls === 1) throw invalid("args", "The local log could not be cleared.");
+			await finishClear.promise;
+		},
 	});
 	page = settings;
 	page.render(<PreferencesProbe />);
@@ -625,8 +834,11 @@ it("asks before clearing the log, honours Back and retries a refusal without a d
 
 it("cancels the clear-log drawer on a phone without changing the log or its notice", async () => {
 	let clearCalls = 0;
-	const { settings } = await openSettings(PHONE, async () => {
-		clearCalls++;
+	const { settings } = await openSettings({
+		viewport: PHONE,
+		beforeClear: async () => {
+			clearCalls++;
+		},
 	});
 	page = settings;
 	page.render(<PreferencesProbe />);
@@ -690,6 +902,8 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 	await waitFor(() => {
 		assert.ok(document.querySelector('[data-notify-settings-panel="unavailable"]') !== null);
 		assert.ok(page!.screen.queryByRole("button", { name: "Clear local log" }) === null);
+		assert.equal(document.querySelectorAll("[data-notify-input]").length, 0);
+		assert.ok(page!.screen.queryByRole("button", { name: "Send test notification" }) === null);
 		assert.equal(document.querySelector("[data-notify-opens]")?.getAttribute("data-notify-opens"), "menu");
 	});
 

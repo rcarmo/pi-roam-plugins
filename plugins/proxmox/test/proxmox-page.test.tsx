@@ -19,6 +19,7 @@ import {
 	ClusterKind,
 	ClusterView,
 	EMPTY_PROXMOX_HEALTH_STATUS,
+	extractProxmoxOrigin,
 	type ProxmoxClusterConfig,
 	type ProxmoxClusterInput,
 	type ProxmoxClusterOverview,
@@ -27,6 +28,7 @@ import {
 	ProxmoxDraft,
 	ProxmoxPanePreference,
 	type ProxmoxWorkflowCall,
+	tryNormalizeProxmoxBaseUrl,
 } from "../contract.ts";
 import { proxmoxPaneRoute } from "../contract.web.ts";
 import proxmoxWeb, { ProxmoxClusterMake, ProxmoxIcon, ProxmoxSidePane } from "../web.tsx";
@@ -519,7 +521,8 @@ it("renders live dashboards with guest filtering, timeframe-specific CPU history
 it("renders editable ClusterSettings with Edit tick, surfaces refusals, and falls back to read-only with Use alone", async () => {
 	const summaryCell = standInValue(SAMPLE_SUMMARY);
 	const configCell = standInValue(SAMPLE_CONFIG);
-	let refuseConnectionSave = false;
+	let stagedTokens = 0;
+	let lastConnectionTokenHandle: string | undefined;
 
 	page = await pageStandIns(
 		{
@@ -545,11 +548,14 @@ it("renders editable ClusterSettings with Edit tick, surfaces refusals, and fall
 						host.serve(
 							ProxmoxDraft,
 							() => ({
-								stageToken: async ({ tokenId }) => ({
-									tokenHandle: "0123456789abcdef0123456789abcdef",
-									tokenId: tokenId || "root@pam!piroam",
-									tokenHint: `${tokenId || "root@pam!piroam"} · ••••5555`,
-								}),
+								stageToken: async ({ tokenId }) => {
+									stagedTokens += 1;
+									return {
+										tokenHandle: "0123456789abcdef0123456789abcdef",
+										tokenId: tokenId || SAMPLE_CONFIG.tokenId,
+										tokenHint: `${tokenId || SAMPLE_CONFIG.tokenId} · ••••5555`,
+									};
+								},
 								dropToken: async () => ({ dropped: true }),
 								testDraft: async () => ({
 									ok: true,
@@ -578,13 +584,16 @@ it("renders editable ClusterSettings with Edit tick, surfaces refusals, and fall
 						ok: true as const,
 						response: { status: 200, method: "GET" as const, path: "/version", body: {} },
 					}),
-					setConnection: async ({ baseUrl, tokenId, allowInsecureTls }) => {
-						if (refuseConnectionSave) {
+					setConnection: async ({ baseUrl, tokenId, allowInsecureTls, tokenHandle }) => {
+						lastConnectionTokenHandle = tokenHandle;
+						const normalized = tryNormalizeProxmoxBaseUrl(baseUrl ?? configCell.value.baseUrl);
+						if (!normalized) throw invalid("args", "Invalid Proxmox URL.");
+						if (extractProxmoxOrigin(normalized) !== configCell.value.origin && !tokenHandle) {
 							throw invalid("args", "Changing the Proxmox host requires entering the API token secret again.");
 						}
 						const next = {
 							...configCell.value,
-							...(baseUrl ? { baseUrl } : {}),
+							baseUrl: normalized,
 							...(tokenId ? { tokenId } : {}),
 							...(allowInsecureTls !== undefined ? { allowInsecureTls } : {}),
 						};
@@ -654,23 +663,62 @@ it("renders editable ClusterSettings with Edit tick, surfaces refusals, and fall
 		assert.match(document.querySelector('[data-proxmox-settings-notice="ok"]')?.textContent ?? "", /PVE 8\.3\.2/);
 	});
 
-	// Replacing token stages via ProxmoxDraft, updates masked hint, and clears password field immediately
-	const secretField = document.querySelector<HTMLInputElement>('[data-proxmox-input="settings-secret"]')!;
-	fireEvent.change(secretField, { target: { value: "new-secret-value-5555" } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-proxmox-seal-token] button")!);
-	await waitFor(() => {
-		assert.equal(secretField.value, "");
-		assert.equal(document.querySelector("[data-proxmox-token-hint]")?.textContent, "root@pam!piroam · ••••5555");
-	});
+	const { screen, user } = page;
+	const urlField = screen.getByRole<HTMLInputElement>("textbox", { name: "Host or API URL" });
+	const tokenField = screen.getByRole<HTMLInputElement>("textbox", { name: "Token ID" });
+	const secretField = screen.getByLabelText<HTMLInputElement>("Token secret");
+	const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save connection" });
+	const replace = screen.getByRole<HTMLButtonElement>("button", { name: "Replace token" });
+	assert.equal(urlField.autocomplete, "off");
+	assert.equal(tokenField.autocomplete, "off");
+	assert.equal(secretField.autocomplete, "off");
+	assert.equal(secretField.type, "password");
+	assert.equal(secretField.value, "");
+	assert.equal(replace.disabled, true);
 
-	// Refused connection change surfaces on `[data-error-line]`
-	refuseConnectionSave = true;
-	const urlField = document.querySelector<HTMLInputElement>('[data-proxmox-input="settings-url"]')!;
+	fireEvent.change(tokenField, { target: { value: "" } });
+	assert.equal(save.disabled, true);
+	fireEvent.change(tokenField, { target: { value: SAMPLE_CONFIG.tokenId } });
+	fireEvent.change(urlField, { target: { value: "https://[" } });
+	assert.ok(!screen.queryByText(SAMPLE_CONFIG.baseUrl));
+	await user.click(save);
+	await waitFor(() => assert.match(screen.getByRole("alert").textContent ?? "", /Invalid Proxmox URL/));
+	assert.equal(urlField.value, "https://[");
+	assert.equal(configCell.value.baseUrl, SAMPLE_CONFIG.baseUrl);
+
+	fireEvent.change(urlField, { target: { value: "pve.lan" } });
+	assert.ok(screen.getByText(SAMPLE_CONFIG.baseUrl));
+	await user.click(screen.getByRole("checkbox", { name: "Allow self-signed TLS" }));
+	tokenField.focus();
+	await user.keyboard("{Enter}");
+	await screen.findByText("Connection settings saved.");
+	assert.equal(configCell.value.allowInsecureTls, false);
+	assert.equal(configCell.value.tokenHint, SAMPLE_CONFIG.tokenHint);
+	assert.equal(lastConnectionTokenHandle, undefined);
+	assert.equal(stagedTokens, 0);
+
+	const rotatedTokenId = "fixture@pam!replacement";
+	fireEvent.change(tokenField, { target: { value: rotatedTokenId } });
+	await user.click(screen.getByText("Token secret", { selector: "label" }));
+	assert.ok(document.activeElement === secretField);
+	await user.keyboard("fixture-new-5555");
+	await user.click(replace);
+	await screen.findByText("API token sealed in pi.secrets.");
+	assert.equal(secretField.value, "");
+	assert.equal(document.querySelector("[data-proxmox-token-hint]")?.textContent, `${rotatedTokenId} · ••••5555`);
+	assert.equal(configCell.value.tokenId, rotatedTokenId);
+	assert.equal(stagedTokens, 1);
+
 	fireEvent.change(urlField, { target: { value: "https://other.example:8006/api2/json" } });
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-proxmox-save-connection] button")!);
+	await screen.findByText(/so saved credentials are never sent to another destination/);
+	await user.click(save);
 	await waitFor(() => {
-		assert.ok(document.querySelector("[data-error-line]") !== null);
+		assert.match(screen.getByRole("alert").textContent ?? "", /requires entering the API token secret again/);
 	});
+	assert.equal(urlField.value, "https://other.example:8006/api2/json");
+	assert.equal(configCell.value.baseUrl, SAMPLE_CONFIG.baseUrl);
+	assert.equal(lastConnectionTokenHandle, undefined);
+	assert.equal(stagedTokens, 1);
 
 	// Downgrading ticks to `Use` only hides all secret inputs and edit actions
 	page.behavior.setTicks(cluster, ["use"]);
@@ -682,9 +730,10 @@ it("renders editable ClusterSettings with Edit tick, surfaces refusals, and fall
 	assert.deepEqual(page.errors, []);
 });
 
-it("stages secrets in KindMake before Make and wires Your preferences -> Proxmox", async () => {
+it("validates Cluster Make fields, tests the staged token, and wires Your preferences -> Proxmox", async () => {
 	let latestMakeState: MakeState<ProxmoxClusterInput> | undefined;
-	let failNextDraftTest = true;
+	const firstProbe = Promise.withResolvers<void>();
+	const testTlsChoices: boolean[] = [];
 
 	page = await pageStandIns(
 		{
@@ -714,38 +763,32 @@ it("stages secrets in KindMake before Make and wires Your preferences -> Proxmox
 						host.serve(
 							ProxmoxDraft,
 							() => ({
-								stageToken: async ({ secret }) => ({
-									tokenHandle: "abcdef0123456789abcdef0123456789",
-									tokenId: secret.includes("=") ? "root@pam!piroam" : "root@pam!piroam",
-									tokenHint: "root@pam!piroam · ••••1234",
-								}),
+								stageToken: async ({ tokenId }) => {
+									if (!tokenId) throw invalid("args", "Expected a token ID for the fixture.");
+									return {
+										tokenHandle: "abcdef0123456789abcdef0123456789",
+										tokenId,
+										tokenHint: `${tokenId} · ••••1234`,
+									};
+								},
 								dropToken: async () => ({ dropped: true }),
-								testDraft: async () =>
-									failNextDraftTest
-										? {
-												ok: false,
-												checkedAt: Date.now(),
-												latencyMs: 8,
-												pveVersion: null,
-												release: null,
-												clusterName: null,
-												quorum: null,
-												nodeCount: 0,
-												guestCount: 0,
-												error: "ECONNREFUSED",
-											}
-										: {
-												ok: true,
-												checkedAt: Date.now(),
-												latencyMs: 9,
-												pveVersion: "8.3.2",
-												release: "8.3",
-												clusterName: "homelab",
-												quorum: true,
-												nodeCount: 1,
-												guestCount: 2,
-												error: null,
-											},
+								testDraft: async ({ allowInsecureTls }) => {
+									const ok = testTlsChoices.length > 0;
+									testTlsChoices.push(allowInsecureTls ?? false);
+									if (!ok) await firstProbe.promise;
+									return {
+										ok,
+										checkedAt: Date.now(),
+										latencyMs: 8,
+										pveVersion: ok ? "8.3.2" : null,
+										release: ok ? "8.3" : null,
+										clusterName: ok ? "homelab" : null,
+										quorum: ok ? true : null,
+										nodeCount: ok ? 1 : 0,
+										guestCount: ok ? 2 : 0,
+										error: ok ? null : "ECONNREFUSED",
+									};
+								},
 							}),
 							{ admit: () => constant(allow({})) },
 						);
@@ -775,44 +818,76 @@ it("stages secrets in KindMake before Make and wires Your preferences -> Proxmox
 		assert.equal(latestMakeState?.kind, "missing");
 	});
 
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-proxmox-input="make-url"]')!, {
-		target: { value: "pve.lan" },
-	});
-	fireEvent.change(document.querySelector<HTMLInputElement>('[data-proxmox-input="make-secret"]')!, {
-		target: { value: "PVEAPIToken=root@pam!piroam=raw-secret-1234" },
-	});
+	const { screen, user } = page;
+	const urlField = screen.getByRole<HTMLInputElement>("textbox", { name: "Host or API URL" });
+	const tokenField = screen.getByRole<HTMLInputElement>("textbox", { name: "Token ID" });
+	const secretField = screen.getByLabelText<HTMLInputElement>("Token secret");
+	const test = screen.getByRole<HTMLButtonElement>("button", { name: "Test connection" });
+	const missingLine = () => (latestMakeState?.kind === "missing" ? latestMakeState.line : undefined);
+	const fixtureSecret = "fixture-make-1234";
+	assert.equal(urlField.autocomplete, "off");
+	assert.equal(tokenField.autocomplete, "off");
+	assert.equal(secretField.autocomplete, "off");
+	assert.equal(secretField.type, "password");
+	assert.equal(secretField.value, "");
 
-	await waitFor(() => {
-		assert.equal(
-			document.querySelector("[data-proxmox-normalized-url]")?.textContent,
-			"https://pve.lan:8006/api2/json",
-		);
-	});
+	fireEvent.change(urlField, { target: { value: "pve.lan" } });
+	assert.ok(screen.getByText(SAMPLE_CONFIG.baseUrl));
+	await waitFor(() => assert.match(missingLine() ?? "", /Enter a Proxmox API token ID/));
+	assert.equal(test.disabled, true);
 
-	// Failed connection test holds Make until "Save anyway" is chosen
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-proxmox-make-test] button")!);
-	await waitFor(() => {
-		assert.ok(document.querySelector('[data-proxmox-test-result="error"]') !== null);
-		assert.equal(latestMakeState?.kind, "missing");
-	});
+	fireEvent.change(tokenField, { target: { value: SAMPLE_CONFIG.tokenId } });
+	await waitFor(() => assert.equal(missingLine(), "Enter the Proxmox API token secret, then test the connection."));
+	assert.equal(test.disabled, true);
 
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-proxmox-save-anyway] button")!);
+	fireEvent.change(tokenField, { target: { value: "" } });
+	fireEvent.change(secretField, { target: { value: `PVEAPIToken=${SAMPLE_CONFIG.tokenId}=${fixtureSecret}` } });
+	fireEvent.change(urlField, { target: { value: "https://[" } });
+	await waitFor(() => assert.equal(missingLine(), "Enter a Proxmox host or API URL."));
+	assert.equal(test.disabled, true);
+	assert.ok(!screen.queryByText(SAMPLE_CONFIG.baseUrl));
+	assert.deepEqual(testTlsChoices, []);
+
+	fireEvent.change(urlField, { target: { value: "pve.lan" } });
+	try {
+		await user.click(test);
+		await screen.findByRole("button", { name: "Testing…" });
+		assert.equal(urlField.disabled, true);
+		assert.equal(tokenField.disabled, true);
+		assert.equal(secretField.disabled, true);
+		await waitFor(() => assert.equal(latestMakeState?.kind, "waiting"));
+	} finally {
+		firstProbe.resolve();
+	}
+	// Failed connection test holds Make until "Save anyway" is chosen.
+	await screen.findByText(/Connection test failed — ECONNREFUSED/);
+	assert.equal(tokenField.value, SAMPLE_CONFIG.tokenId);
+	await waitFor(() => assert.equal(latestMakeState?.kind, "missing"));
+	await user.click(screen.getByRole("button", { name: "Save anyway" }));
 	await waitFor(() => {
 		assert.equal(latestMakeState?.kind, "ready");
 		if (latestMakeState?.kind === "ready") {
-			const input = latestMakeState.input as ProxmoxClusterInput;
+			const { input } = latestMakeState;
 			assert.equal(input.baseUrl, "https://pve.lan:8006/api2/json");
 			assert.equal(input.tokenId, "root@pam!piroam");
 			assert.equal(input.tokenHandle, "abcdef0123456789abcdef0123456789");
 			assert.equal(input.allowInsecureTls, false);
 			assert.equal(input.readOnly, true);
 			assert.equal(input.allowDestructive, false);
-			assert.equal(JSON.stringify(input).includes("raw-secret-1234"), false);
+			assert.equal(JSON.stringify(input).includes(fixtureSecret), false);
 		}
 	});
 
+	// Changing TLS policy invalidates the accepted draft; retesting makes it ready again.
+	await user.click(screen.getByRole("checkbox", { name: "Allow self-signed TLS" }));
+	await waitFor(() => assert.equal(latestMakeState?.kind, "missing"));
+	assert.ok(!screen.queryByText(/Connection test failed/));
+	await user.click(test);
+	await screen.findByText(/Connected .*PVE 8\.3\.2/);
+	await waitFor(() => assert.ok(latestMakeState?.kind === "ready" && latestMakeState.input.allowInsecureTls === true));
+	assert.deepEqual(testTlsChoices, [false, true]);
+
 	// 2. Verify `Your preferences -> Proxmox` toggles `ProxmoxPanePreference` and lists Global clusters
-	failNextDraftTest = false;
 	page.render(<PreferencesProbe />);
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-proxmox-preferences]") !== null);

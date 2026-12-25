@@ -84,42 +84,54 @@
 
 .fieldGrid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-.fieldLabel {
+.defaultMode {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.input,
-.textarea {
-	box-sizing: border-box;
-	inline-size: 100%;
-	padding: 6px 8px;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-small);
-	background-color: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.codeInput {
+input.codeInput,
+.timeoutInput {
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
 }
 
-.textarea {
-	min-block-size: 68px;
-	resize: vertical;
+/* Field.Control is unstyled; number inputs use the same tokens as Elanor Input. */
+.timeoutInput {
+	box-sizing: border-box;
+	inline-size: 100%;
+	padding-block: calc(
+		var(--semantic-dimension-space-control-padding-block-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	padding-inline: calc(
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
 }
 
-.input:focus-visible,
-.textarea:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+.timeoutInput::placeholder {
+	color: var(--semantic-color-text-secondary);
+}
+
+.timeoutInput:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.timeoutInput:disabled {
+	cursor: not-allowed;
+	opacity: var(--semantic-number-opacity-disabled);
 }
 
 .formActions {

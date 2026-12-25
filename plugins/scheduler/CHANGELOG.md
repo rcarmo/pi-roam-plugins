@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.4] - 2026-12-25
+
+- Use labelled task and default settings fields, with native validation for script timeouts.
+
 ## [0.2.3] - 2026-12-25
 
 - Ask for confirmation before removing a scheduled task. After removal, move keyboard focus to the next task or to the list heading.

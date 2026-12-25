@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25
+
+- Use labelled address and token fields. Connection checks and secret rotation are unchanged.
+
 ## [0.1.2] - 2026-12-25
 
 - Use Pi Roam’s search field for guests. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.4] - 2026-12-25
+
+- Use labelled settings fields. Clear the notes query with the clear button or Escape; searches still require Search or Enter.
+
 ## [0.2.3] - 2026-12-25
 
 - Switch search result formats with the standard keyboard-operable Markdown and Plaintext selector.
