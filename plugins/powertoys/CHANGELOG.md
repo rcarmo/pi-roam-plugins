@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.6] - 2026-12-25
+
+- Reduce the width and height of timeline thumbnails and Open Graph artwork by 20%. The full-size viewer is unchanged.
+
 ## [0.7.5] - 2026-12-25
 
 - Share the System meters’ theme palette with Proxmox. Meter colours and warning thresholds are unchanged.

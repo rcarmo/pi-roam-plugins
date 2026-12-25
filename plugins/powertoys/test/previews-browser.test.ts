@@ -70,8 +70,9 @@ it(
 				}
 			}, ctx);
 			const folder = join(server.home, "drawing");
+			const file = join(folder, "local.png");
 			await mkdir(folder);
-			await writeFile(join(folder, "local.png"), Buffer.from(pixel, "base64"));
+			await writeFile(file, Buffer.from(pixel, "base64"));
 			const provider = await testModelProvider(
 				server,
 				{ workspace: pi, by: as, script: ["See `local.png` and ![remote](https://img.example.org/image)."] },
@@ -107,7 +108,7 @@ it(
 							{
 								kind: "mention",
 								type: "pi.files.file" as MentionTypeName,
-								subject: { machine, path: join(folder, "local.png") },
+								subject: { machine, path: file },
 								label: "sent.png",
 							},
 						],
@@ -145,34 +146,51 @@ it(
 				for (const scheme of ["light", "dark"] as const) {
 					await browser.colorScheme(scheme);
 					await browser.wait(`${loaded} && ${remote}.length===2`);
-					const sizes = await browser.evaluate<{ cover: number[]; fit: string; compact: number[][] }>(`(() => {
- const images = [...document.querySelectorAll('${group} img')];
- const hero = images.find(img => img.naturalWidth === 1200);
- const others = images.filter(img => img !== hero);
- return {cover:[hero.naturalWidth, hero.naturalHeight, hero.offsetWidth, hero.offsetHeight], fit:getComputedStyle(hero).objectFit, compact:others.map(img=>[img.offsetWidth,img.offsetHeight])};
+					const sizes = await browser.evaluate<{
+						cover: number[];
+						fit: string;
+						direct: number[];
+						files: number[][];
+						narrow: { card: number; width: number; height: number };
+					}>(`(() => {
+ const [hero, direct] = [...${remote}].sort((a, b) => b.naturalWidth - a.naturalWidth);
+ // offsetWidth and offsetHeight round fractional CSS pixels.
+ const size = img => [img.offsetWidth, img.offsetHeight];
+ const cover = [hero.naturalWidth, hero.naturalHeight, ...size(hero)];
+ const fit = getComputedStyle(hero).objectFit;
+ const directSize = size(direct);
+ const files = [...${local}].map(size);
+ // A narrow split should reduce the card and preserve the artwork's aspect ratio.
+ const wrapper = hero.closest('${group}');
+ wrapper.style.maxInlineSize = '160px';
+ const narrow = {card:hero.closest('a').offsetWidth,width:hero.offsetWidth,height:hero.offsetHeight};
+ wrapper.style.removeProperty('max-inline-size');
+ return {cover, fit, direct:directSize, files, narrow};
  })()`);
-					const [naturalWidth, naturalHeight, width, height] = sizes.cover;
-					assert.deepEqual([naturalWidth, naturalHeight, sizes.fit], [1200, 630, "contain"]);
-					assert.deepEqual([width, height], [240, 126], `cover size at viewport ${viewport.width}`);
-					assert.deepEqual(sizes.compact, [
-						[96, 64],
-						[96, 64],
-						[96, 64],
-					]);
+					const mode = `${viewport.width}px, ${scheme}`;
+					assert.deepEqual(sizes.cover, [1200, 630, 192, 101], `Open Graph artwork at ${mode}`);
+					assert.equal(sizes.fit, "contain", `Open Graph image fit at ${mode}`);
+					assert.deepEqual(sizes.direct, [77, 51], `direct remote thumbnail at ${mode}`);
+					assert.deepEqual(
+						sizes.files,
+						[
+							[77, 51],
+							[77, 51],
+						],
+						`local thumbnails at ${mode}`,
+					);
+					const { card, width, height } = sizes.narrow;
+					assert.ok(width > 0 && width < card && card <= 160, `narrow card at ${mode}`);
+					assert.ok(Math.abs(height - (width * 630) / 1200) <= 1, `narrow artwork ratio at ${mode}`);
 				}
 			}
-			// Check that a narrow split can reduce the card rather than overflowing or clipping it.
-			const narrow = await browser.evaluate<{ width: number; height: number; fit: string }>(`(() => {
- const img = [...${remote}].find(img => img.naturalWidth === 1200);
- const wrapper = img.closest('${group}');
- wrapper.style.maxInlineSize = '160px';
- const size = {width:img.offsetWidth,height:img.offsetHeight,fit:getComputedStyle(img).objectFit};
- wrapper.style.removeProperty('max-inline-size');
- return size;
- })()`);
-			assert.ok(narrow.width > 0 && narrow.width <= 160);
-			assert.ok(Math.abs(narrow.height - (narrow.width * 630) / 1200) <= 1);
-			assert.equal(narrow.fit, "contain");
+			// The sent thumbnail's label differs from the original file name.
+			await browser.size(DESKTOP);
+			await browser.click(`${group} button:has(img[alt="sent.png"])`);
+			await browser.click("[data-files-viewer-open]");
+			await browser.wait(
+				`document.querySelector('[data-files-pane-file]')?.getAttribute('data-files-pane-file') === ${JSON.stringify(file)}`,
+			);
 			await toggle(LinkPreviewsPreference, false);
 			await browser.wait(`${remote}.length===0 && ${loaded}`);
 			await toggle(LocalImagesPreference, false);
