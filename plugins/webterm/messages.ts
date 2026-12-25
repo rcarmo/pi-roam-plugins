@@ -28,6 +28,7 @@ export const messages = webtermPlugin.messages({
 		prefBidiLabel: "Enable row-local RTL / BiDi ordering",
 		prefBidiNote: "Reorders right-to-left runs per terminal row while keeping copied text in logical order.",
 		newButton: "New",
+		terminalArea: "Terminal area",
 		terminalWindows: "Terminal windows",
 		loadingTerminals: "Loading terminals…",
 		unavailableTerminals: "Terminals are not available in this session.",

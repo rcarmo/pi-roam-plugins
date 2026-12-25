@@ -160,6 +160,7 @@
 .rcarmo-webterm-paused-banner {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	justify-content: space-between;
 	gap: 10px;
 	padding: 6px 12px;
@@ -173,6 +174,13 @@
 	flex-shrink: 0;
 }
 
+.rcarmo-webterm-paused-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
 .rcarmo-webterm-body {
 	position: relative;
 	display: flex;
@@ -181,6 +189,11 @@
 	min-block-size: 0;
 	min-inline-size: 0;
 	overflow: hidden;
+}
+
+.rcarmo-webterm-body:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
 }
 
 .rcarmo-webterm-body[data-drop-active="true"] {

@@ -5,7 +5,7 @@
 //   clipboard image / file drag-drop upload (`<= 16 MiB` × 8 files, quoted path without `Enter`),
 //   single-driver `BroadcastChannel` Resume / Take over banner, and `Read`-only `"Watching only"` mode.
 
-import { IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { AddIcon, ErrorLine, useCommand, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
@@ -109,7 +109,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	}, [sessionTerminals, route.value]);
 
 	const rootRef = useRef<HTMLDivElement>(null);
-	const bodyRef = useRef<HTMLDivElement>(null);
+	const bodyRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const handleRef = useRef<MountedWebtermHandle | undefined>(undefined);
 	const coordinatorRef = useRef<TerminalDriverCoordinator | undefined>(undefined);
@@ -361,9 +361,16 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 	const closeSearchBar = useCallback(() => {
 		setSearchOpen(false);
-		handleRef.current?.clearSearch();
-		handleRef.current?.focus();
-	}, []);
+		const handle = handleRef.current;
+		handle?.clearSearch();
+		if (handle && accessMode === "use") handle.focus();
+		else bodyRef.current?.focus({ preventScroll: true });
+	}, [accessMode]);
+
+	// These actions can remove their own button. Keep focus in the pane without focusing PTY input.
+	const focusTerminalArea = (trigger: HTMLButtonElement) => {
+		if (trigger.ownerDocument.activeElement === trigger) bodyRef.current?.focus({ preventScroll: true });
+	};
 
 	const stepSearch = useCallback(
 		(older: boolean) => {
@@ -577,22 +584,24 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 			{paused && activeTerminal ? (
 				<div className="rcarmo-webterm-paused-banner" data-webterm-paused="">
 					<span>{t("pausedBanner")}</span>
-					<div style={{ display: "flex", gap: "6px" }}>
-						<button
-							className="rcarmo-webterm-btn"
+					<div className="rcarmo-webterm-paused-actions">
+						<Button
 							data-webterm-resume=""
-							onClick={() => {
+							density="compact"
+							hierarchy="secondary"
+							onClick={(event) => {
+								focusTerminalArea(event.currentTarget);
 								setPaused(false);
 								setAttachGeneration((g) => g + 1);
 							}}
-							type="button"
 						>
 							{t("resumeHere")}
-						</button>
+						</Button>
 						<button
 							className="rcarmo-webterm-btn"
 							data-webterm-takeover=""
-							onClick={() => {
+							onClick={(event) => {
+								focusTerminalArea(event.currentTarget);
 								takeoverNextRef.current = true;
 								setPaused(false);
 								setAttachGeneration((g) => g + 1);
@@ -609,19 +618,28 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 				<div className="rcarmo-webterm-notice">
 					<ErrorLine text={errorText} />
 					{activeTerminal && connection === "failed" ? (
-						<button
-							className="rcarmo-webterm-btn"
-							onClick={() => setAttachGeneration((g) => g + 1)}
-							type="button"
+						<Button
+							density="compact"
+							hierarchy="secondary"
+							onClick={(event) => {
+								focusTerminalArea(event.currentTarget);
+								setAttachGeneration((g) => g + 1);
+							}}
 						>
 							{t("retryConnection")}
-						</button>
+						</Button>
 					) : null}
 				</div>
 			) : null}
 
 			<div className="rcarmo-webterm-work">
-				<div className="rcarmo-webterm-body" data-drop-active={dropActive ? "true" : undefined} ref={bodyRef}>
+				<section
+					aria-label={t("terminalArea")}
+					className="rcarmo-webterm-body"
+					data-drop-active={dropActive ? "true" : undefined}
+					ref={bodyRef}
+					tabIndex={-1}
+				>
 					{hold.kind !== "ready" ? (
 						<output className="rcarmo-webterm-empty">
 							{hold.kind === "loading"
@@ -635,14 +653,17 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 							<strong>{t("emptyHeading")}</strong>
 							<p>{t("emptyDetail")}</p>
 							{accessMode === "use" ? (
-								<button
-									className="rcarmo-webterm-btn"
+								<Button
 									data-webterm-empty-open=""
-									onClick={() => void handleOpenNew()}
-									type="button"
+									density="compact"
+									iconStart={<AddIcon />}
+									onClick={(event) => {
+										focusTerminalArea(event.currentTarget);
+										void handleOpenNew();
+									}}
 								>
-									+ {t("newButton")}
-								</button>
+									{t("newButton")}
+								</Button>
 							) : null}
 						</div>
 					) : (
@@ -658,7 +679,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 							) : null}
 						</>
 					)}
-				</div>
+				</section>
 				{activeTerminal ? (
 					<aside aria-label={t("terminalWindows")} className="rcarmo-webterm-list" data-webterm-list="">
 						{accessMode === "use" ? (
