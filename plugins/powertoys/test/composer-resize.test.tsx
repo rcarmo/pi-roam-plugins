@@ -594,18 +594,24 @@ it("renders the Timing waterfall pane with per-chart zoom, inline subagent work,
 		assert.match(tip.textContent ?? "", /Streaming/);
 	});
 
-	// Verify sticky axis overlay + inline tool argument hint + tool tooltip codePreview.
+	// Old previews and free-text labels must not reach bars, tooltips or accessible names.
 	assert.ok(document.querySelector("[data-timing-sticky-axis]") !== null);
 	assert.ok(document.querySelector("[data-timing-axis-svg]") !== null);
 	const argHints = [...document.querySelectorAll("[data-timing-arg-hint]")].map((el) => el.textContent ?? "");
-	assert.ok(argHints.some((txt) => txt.includes("plugins/powertoys/timing.ts:200")));
+	assert.ok(argHints.includes("2 arguments"));
+	assert.ok(!document.body.textContent?.includes("plugins/powertoys/timing.ts"));
+	assert.equal(
+		document.querySelector('[title*="plugins/powertoys/timing.ts"], [aria-label*="plugins/powertoys/timing.ts"]'),
+		null,
+	);
 
 	const firstToolRow = document.querySelector<HTMLElement>('[data-timing-row="tool"]')!;
 	firstToolRow.focus();
 	await waitFor(() => {
 		const tip = document.querySelector("[data-timing-tooltip]");
 		assert.ok(tip !== null);
-		assert.match(tip.textContent ?? "", /plugins\/powertoys\/timing\.ts/);
+		assert.match(tip.textContent ?? "", /2 arguments/);
+		assert.doesNotMatch(tip.textContent ?? "", /plugins\/powertoys\/timing\.ts/);
 	});
 
 	assert.deepEqual(activePage.errors, []);

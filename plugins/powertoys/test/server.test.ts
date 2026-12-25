@@ -61,34 +61,26 @@ const preferencesStub = defineFacet((host) => {
 	});
 });
 
-it("summarizes and scrubs tool arguments and builds horizontal zigzag middle-elision breaks", () => {
-	assert.equal(
-		summarizeToolArgs("bash", { command: "git status -sb\n&& bun run check" }),
-		"git status -sb && bun run check",
-	);
-	assert.equal(
-		summarizeToolArgs("read", { path: "plugins/powertoys/timing.ts", offset: 120 }),
-		"plugins/powertoys/timing.ts:120",
-	);
-	assert.equal(
-		summarizeToolArgs("edit", {
-			path: "plugins/powertoys/timing.ts",
-			edits: [
-				{ oldText: "a", newText: "b" },
-				{ oldText: "c", newText: "d" },
-			],
-		}),
-		"plugins/powertoys/timing.ts (2 edits)",
-	);
-	assert.equal(
-		summarizeToolArgs("codemode", { code: "// @options: {}\nawait tools.rcarmo__plan__patch({ patches: [] });" }),
-		"plan.patch",
-	);
-	const scrubbed = formatToolArgsPreview({ apiKey: "sk-supersecret1234567890", note: "Bearer tok_abcdef1234567890" })!;
-	assert.ok(!scrubbed.includes("sk-supersecret"));
-	assert.ok(!scrubbed.includes("tok_abcdef"));
-	assert.ok(scrubbed.includes("[redacted]"));
+it("keeps structural argument counts without command, path, query, code or field names", () => {
+	for (const field of ["command", "path", "query", "code", "url", "customField"]) {
+		const args = { [field]: "private fixture value" };
+		assert.equal(summarizeToolArgs("tool", args), "1 argument");
+		assert.equal(formatToolArgsPreview(JSON.stringify(args)), "1 argument");
+	}
+	const edits = [
+		{ oldText: "a", newText: "b" },
+		{ oldText: "c", newText: "d" },
+	];
+	assert.equal(summarizeToolArgs("edit", { path: "private fixture", edits }), "2 edits");
+	assert.equal(formatToolArgsPreview({ apiKey: "fixture", note: "fixture" }), "2 arguments");
+	assert.equal(formatToolArgsPreview("legacy free text"), null);
+	assert.equal(formatToolArgsPreview("2 edits"), "2 edits");
+	assert.equal(formatToolArgsPreview("2 edits\n"), null);
+	assert.equal(formatToolArgsPreview("2 edits from a private file"), null);
+	assert.equal(formatToolArgsPreview({}), null);
+});
 
+it("builds horizontal zigzag middle-elision breaks", () => {
 	const hPath = horizontalSawtoothBandPath(0, 320, 40, 20);
 	assert.match(hPath, /^M0,40L.*Z$/);
 });
@@ -696,10 +688,10 @@ it("builds server & worker facets, registers preferences, and captures live work
 			assert.equal(page.turns[0]?.calls.length, 2);
 			assert.equal(page.turns[0]?.tools.length, 2);
 			assert.equal(page.turns[0]?.tools[1]?.nested.length, 1, "records nested timing__close call inside codemode");
-			assert.ok(
-				(page.turns[0]?.tools[1]?.argsSummary ?? "").includes("powertoys.timing.close"),
-				"summarizes codemode tool call targets cleanly",
-			);
+			const codeCall = page.turns[0]?.tools[1];
+			assert.equal(codeCall?.nested[0]?.name, "rcarmo__powertoys__timing__close");
+			assert.equal(codeCall?.argsSummary, "1 argument");
+			assert.equal(codeCall?.argsPreview, "1 argument");
 			assert.equal(page.turns[0]?.tools[0]?.call, 1);
 			assert.equal(page.turns[0]?.tools[0]?.returnsTo, 2);
 			assert.ok((page.turns[0]?.calls[0]?.requestBytes ?? 0) > 0, "captures live provider payload size");
