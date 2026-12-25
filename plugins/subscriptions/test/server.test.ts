@@ -44,6 +44,30 @@ function jsonResponse(body: unknown, status = 200, headers?: Record<string, stri
 	});
 }
 
+it("keeps Radius credentials on the configured HTTPS gateway and rejects invalid destinations before dispatch", async () => {
+	const calls: string[] = [];
+	const fetcher = async (url: string, init: RequestInit) => {
+		calls.push(url);
+		assert.equal(init.redirect, "error");
+		return jsonResponse({
+			currency: "USD",
+			balance: { available: 2 },
+			current_period: { ends_at: "", actual_charged: 0 },
+		});
+	};
+	for (const raw of [
+		"http://gateway.example",
+		"https://invalid host",
+		"ftp://gateway.example",
+		"https://user@gateway.example",
+	]) {
+		await assert.rejects(fetchRadiusUsage("fixture", fetcher, raw), /HTTPS Radius gateway/);
+	}
+	assert.equal(calls.length, 0);
+	await fetchRadiusUsage("fixture", fetcher, "gateway.example:9443/v1");
+	assert.deepEqual(calls, ["https://gateway.example:9443/v1/billing"]);
+});
+
 it("normalises payloads across all eleven Pi Roam subscription and credit usage adapters", async () => {
 	const anthropic = await fetchAnthropicSubscriptionUsage("tok-ant", async () =>
 		jsonResponse({
