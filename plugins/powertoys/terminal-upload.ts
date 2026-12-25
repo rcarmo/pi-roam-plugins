@@ -1,12 +1,14 @@
 // Terminal drag-and-drop & clipboard-image paste uploader for `rcarmo.powertoys`.
-// Saves up to 8 files (`<= 16 MiB` each) into `<uploads>/<session>/` on the active `pi-env`
-// machine (requiring `Use` tick) and pastes POSIX/Windows shell-quoted paths into
+// Saves up to 8 files (16 MiB each, 32 MiB total) into `<uploads>/<session>/` on a `pi-env`
+// machine (requiring `Use` tick) and pastes POSIX/PowerShell-quoted paths into
 // `[data-terminal] textarea` without appending `Enter`.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 
 export const MAX_TERMINAL_UPLOAD_FILES = 8;
 export const MAX_TERMINAL_UPLOAD_BYTES = 16 * 1024 * 1024;
+export const MAX_TERMINAL_UPLOAD_BATCH_BYTES = 32 * 1024 * 1024;
+export const MAX_TERMINAL_UPLOAD_BASE64_LENGTH = Math.ceil(MAX_TERMINAL_UPLOAD_BYTES / 3) * 4;
 
 export interface TerminalUploadPayloadFile {
 	readonly name: string;
@@ -21,33 +23,47 @@ export interface TerminalUploader {
 	}): Promise<{ readonly paths: readonly string[]; readonly quotedText: string }>;
 }
 
-export function sanitizeUploadFilename(rawName: string, fallbackExt = "png"): string {
+export function uploadExtensionForMime(mime: string): string {
+	return /^[\w!#$&^.+-]+\/([a-z0-9]{1,16})(?:\+[a-z0-9-]+)?$/i.exec(mime)?.[1]?.toLowerCase() ?? "bin";
+}
+
+export function sanitizeUploadFilename(
+	rawName: string,
+	fallbackExt = "png",
+	platform: "posix" | "windows" = "posix",
+): string {
+	const ext = fallbackExt.replace(/^\./, "");
+	const fallback = `clipboard.${/^[a-z0-9]{1,16}$/i.test(ext) ? ext : "bin"}`;
+	const windows = platform === "windows";
 	let buf = "";
 	for (const ch of rawName) {
 		const code = ch.charCodeAt(0);
-		if (ch === "/" || ch === "\\" || ch === ":" || code === 0) {
+		if (ch === "/" || ch === "\\" || ch === ":" || code === 0 || (windows && '<>"|?*'.includes(ch))) {
 			if (!buf.endsWith("_")) buf += "_";
-		} else if (code >= 32 && code !== 127) {
+		} else if (
+			code >= 32 &&
+			code !== 127 &&
+			(!windows || !((code >= 128 && code <= 159) || code === 0x2028 || code === 0x2029))
+		) {
 			buf += ch;
 		}
 	}
-	const cleaned = buf.trim();
-	if (!cleaned || cleaned === "." || cleaned === "..") {
-		return `clipboard.${fallbackExt.replace(/^\./, "") || "bin"}`;
-	}
+	const cleaned = windows ? buf.trim().replace(/[. ]+$/, "") : buf.trim();
+	if (!cleaned || cleaned === "." || cleaned === "..") return fallback;
 	if (cleaned.length <= 120) return cleaned;
 	const dot = cleaned.lastIndexOf(".");
 	if (dot > 0 && cleaned.length - dot <= 16) {
-		const ext = cleaned.slice(dot);
-		return `${cleaned.slice(0, 120 - ext.length)}${ext}`;
+		const ending = cleaned.slice(dot);
+		return `${cleaned.slice(0, 120 - ending.length)}${ending}`;
 	}
-	return cleaned.slice(0, 120);
+	const bounded = cleaned.slice(0, 120);
+	return windows ? bounded.replace(/[. ]+$/, "") || fallback : bounded;
 }
 
 export function quoteShellPath(filePath: string, platform: "posix" | "windows"): string {
 	if (platform === "windows") {
-		if (/^[A-Za-z0-9_./\\:-]+$/.test(filePath)) return filePath;
-		return `"${filePath.replace(/"/g, '""')}"`;
+		// PowerShell literal strings do not interpolate. Typographic single quotes are delimiters too.
+		return `'${filePath.replace(/['‘’‚‛]/g, "$&$&")}'`;
 	}
 	if (/^[A-Za-z0-9_./:@+-]+$/.test(filePath)) return filePath;
 	return `'${filePath.replace(/'/g, "'\\''")}'`;
@@ -136,14 +152,21 @@ function findInteractiveTerminalField(target: EventTarget | null): {
 }
 
 async function prepareFilesForUpload(rawFiles: readonly File[]): Promise<TerminalUploadPayloadFile[]> {
-	const slice = rawFiles.slice(0, MAX_TERMINAL_UPLOAD_FILES);
-	const out: TerminalUploadPayloadFile[] = [];
-	for (const file of slice) {
+	if (rawFiles.length > MAX_TERMINAL_UPLOAD_FILES) {
+		throw new Error(`At most ${MAX_TERMINAL_UPLOAD_FILES} files may be uploaded at once.`);
+	}
+	let total = 0;
+	for (const file of rawFiles) {
 		if (file.size > MAX_TERMINAL_UPLOAD_BYTES) {
 			throw new Error(`File "${file.name || "clipboard"}" exceeds 16 MiB terminal upload limit.`);
 		}
-		const extFromMime = file.type.split("/")[1]?.split("+")[0] ?? "png";
-		const name = sanitizeUploadFilename(file.name, extFromMime);
+		total += file.size;
+	}
+	if (total > MAX_TERMINAL_UPLOAD_BATCH_BYTES) throw new Error("Terminal uploads are limited to 32 MiB per batch.");
+
+	const out: TerminalUploadPayloadFile[] = [];
+	for (const file of rawFiles) {
+		const name = sanitizeUploadFilename(file.name, file.type ? uploadExtensionForMime(file.type) : "png");
 		const buf = await file.arrayBuffer();
 		out.push({
 			name,

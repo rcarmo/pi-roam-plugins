@@ -20,6 +20,7 @@ import {
 	FocusTitlePreference,
 	HideInvitePreference,
 	isShiftModEnter,
+	MAX_TERMINAL_UPLOAD_BYTES,
 	PaneControlsPreference,
 	PowertoysTerminalUpload,
 	quoteShellPath,
@@ -95,7 +96,7 @@ it("sanitizes filenames, quotes POSIX and Windows shell paths, and matches Shift
 	assert.equal(quoteShellPath("/tmp/my folder/it's.png", "posix"), "'/tmp/my folder/it'\\''s.png'");
 	assert.equal(
 		quoteTerminalUploadPaths(["C:\\Users\\pi\\My Uploads\\a.png", "C:\\plain.png"], "windows"),
-		'"C:\\Users\\pi\\My Uploads\\a.png" C:\\plain.png',
+		"'C:\\Users\\pi\\My Uploads\\a.png' 'C:\\plain.png'",
 	);
 
 	assert.equal(isShiftModEnter({ key: "Enter", shiftKey: true, metaKey: true, ctrlKey: false, altKey: false }), true);
@@ -224,6 +225,22 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 		assert.equal(pastedIntoPty, `'/uploads/${testSession}/a1b2-my shot.png'`);
 		assert.equal(pastedIntoPty.endsWith("\n"), false, "never appends Enter");
 	});
+
+	// An oversized second file must not cause the first file to be read or the batch to be sent.
+	const first = new File(["notes"], "notes.txt", { type: "text/plain" });
+	let readFirst = false;
+	Object.defineProperty(first, "arrayBuffer", {
+		value: async () => {
+			readFirst = true;
+			return new ArrayBuffer(0);
+		},
+	});
+	const big = new File([], "large.txt", { type: "text/plain" });
+	Object.defineProperty(big, "size", { value: MAX_TERMINAL_UPLOAD_BYTES + 1 });
+	fireEvent.drop(termEl, { dataTransfer: { files: [first, big], types: ["Files"] } });
+	await waitFor(() => assert.match(termEl.getAttribute("data-powertoys-upload-error") ?? "", /16 MiB/));
+	assert.equal(readFirst, false);
+	assert.equal(uploadedBatches.length, 1);
 
 	// Direct helper verification
 	dispatchPasteToTerminalField(termField, "'/tmp/second file.png'");
