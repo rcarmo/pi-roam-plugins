@@ -189,11 +189,20 @@ it(
 					const hasCurrentPage = (name: string) =>
 						`${picker}?.textContent.trim() === ${JSON.stringify(name)} && ${picker}.getAttribute('aria-expanded') === 'false'`;
 					const selected = `document.querySelector('[role="listbox"] [role="option"][aria-selected="true"]')`;
+					const focusedOption = "document.activeElement?.closest('[role=listbox] [role=option]')";
 					async function openPicker(current: string) {
 						await browser.enter();
 						await browser.wait(
 							`${picker}.getAttribute('aria-expanded') === 'true' && ${selected}?.textContent === ${JSON.stringify(current)}`,
 						);
+						// The selected option may be mounted before the keyboard focus moves into the popup.
+						await browser.wait(`document.activeElement === ${selected}`);
+					}
+					async function choosePage(target: string, navigationKey: "Home" | "End", code: number) {
+						await key(navigationKey, navigationKey, code);
+						await browser.wait(`${focusedOption}?.textContent === ${JSON.stringify(target)}`);
+						await browser.enter();
+						await browser.wait(`${hasCurrentPage(target)} && document.activeElement === ${picker}`);
 					}
 					await browser.wait(hasCurrentPage("Overview"));
 					// The child is an opaque frame and Chromium may move it out of process. Wait out any
@@ -217,11 +226,11 @@ it(
 						["Overview", "Review <draft>"],
 					);
 					await browser.escape();
-					await browser.wait(`${hasCurrentPage("Overview")} && document.activeElement === ${picker}`);
+					await browser.wait(
+						`/* after Escape */ ${hasCurrentPage("Overview")} && document.activeElement === ${picker}`,
+					);
 					await openPicker("Overview");
-					await key("End", "End", 35);
-					await browser.enter();
-					await browser.wait(`${hasCurrentPage("Review <draft>")} && document.activeElement === ${picker}`);
+					await choosePage("Review <draft>", "End", 35);
 					const second = await preview();
 					assert.notEqual(second, first, "the diagram canvas should change, not just the picker");
 					if (name.endsWith(".svg")) {
@@ -248,9 +257,7 @@ it(
 					}
 
 					await openPicker("Review <draft>");
-					await key("Home", "Home", 36);
-					await browser.enter();
-					await browser.wait(`${hasCurrentPage("Overview")} && document.activeElement === ${picker}`);
+					await choosePage("Overview", "Home", 36);
 					assert.notEqual(await preview(), second);
 					assert.equal(
 						await browser.evaluate("document.querySelector('.drawio-view').dataset.drawioStatus"),
