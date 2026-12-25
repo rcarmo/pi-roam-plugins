@@ -584,13 +584,18 @@ it("dismisses the question and moves focus if a refresh takes the task away", as
 	const task = fixtureTask("gone", "Outgoing digest");
 	const next = fixtureTask("next", "Next digest");
 	const { user, errors, scenario } = await removalFixture([task, next]);
-	await askToRemove(user, task);
+	const { dialog } = await askToRemove(user, task);
+	// The dialog can render before ConfirmPopover moves focus into it. Trigger the refresh once focus is there.
+	const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+	await waitFor(() => assert.ok(document.activeElement === cancel, "focus reaches the open confirmation"));
+	const initialLoads = scenario.listCalls;
 	scenario.externalRemoval(task.id);
 	await waitFor(() => {
+		assert.equal(scenario.listCalls, initialLoads + 1, "refreshes once for the external removal");
 		assert.ok(removeDialog() === null);
 		assert.ok(document.querySelector('[data-scheduler-task="gone"]') === null);
-		assert.equal(document.activeElement?.getAttribute("data-scheduler-task"), next.id);
 	});
+	await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-scheduler-task"), next.id));
 	assert.deepEqual(scenario.calls, []);
 	assert.deepEqual(errors, []);
 });
