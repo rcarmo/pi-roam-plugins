@@ -552,11 +552,11 @@ it("selects and persists the rendered typeface without repeating a pending write
 	});
 	assert.deepEqual(writes(), []);
 
-	frames.gate("");
+	// Start the gate at the Serif write, so earlier frames (including heartbeats) still reach the host.
+	frames.gate('"serif"');
 	try {
 		await user.keyboard("{Enter}");
-		await screen.findByRole("option", { name: "Sans-serif", selected: true });
-		await user.keyboard("{ArrowDown}{Enter}");
+		await user.click(await screen.findByRole("option", { name: "Serif", selected: false }));
 		await waitFor(() => {
 			assert.equal(frames.held().filter(({ kind }) => kind === "call").length, 1);
 			assert.equal(trigger.getAttribute("aria-readonly"), "true");
