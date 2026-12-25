@@ -14,6 +14,7 @@ import {
 	useState,
 } from "react";
 import { PresenceCursor } from "../presence-cursor/presence-cursor.tsx";
+import { placeNote } from "./callouts.ts";
 import {
 	applySystemMapFocus,
 	buildChevronArrowPath,
@@ -42,6 +43,7 @@ export interface MapCursor {
 	x: number;
 	y: number;
 	glide?: boolean;
+	shape?: "arrow" | "dot";
 	pulseKey?: string | number;
 }
 export interface MapHandle {
@@ -206,22 +208,56 @@ export function SystemMap({
 	const layoutSizeRef = useRef({ width: baseLayout.width, height: baseLayout.height });
 	layoutSizeRef.current = { width: baseLayout.width, height: baseLayout.height };
 
-	const computeFit = useCallback((w: number, h: number): ViewportTransform | null => {
-		if (w < 20 || h < 20) return null;
-		const measured = (diagramRef.current ?? worldRef.current)?.getBBox?.();
-		const box =
-			measured && measured.width > 0 && measured.height > 0
-				? { x: measured.x, y: measured.y, width: measured.width, height: measured.height }
-				: { x: 0, y: 0, width: layoutSizeRef.current.width, height: layoutSizeRef.current.height };
-		if (!box.width || !box.height) return null;
-		const pad = Math.min(24, Math.max(10, Math.min(w, h) * 0.04));
-		const scale = Math.max(MIN_SCALE, Math.min(FIT_MAX_SCALE, (w - pad * 2) / box.width, (h - pad * 2) / box.height));
-		return {
-			x: w / 2 - (box.x + box.width / 2) * scale,
-			y: h / 2 - (box.y + box.height / 2) * scale,
-			scale,
-		};
-	}, []);
+	const notesRef = useRef<HTMLDivElement>(null);
+	const [noteSizes, setNoteSizes] = useState<{ width: number; height: number }[]>([]);
+	// Use actual wrapped Niphra text bounds, including after a font load or pane resize.
+	useLayoutEffect(() => {
+		const layer = notesRef.current;
+		if (!layer || !callouts.length) return;
+		const labels = [...layer.querySelectorAll<HTMLElement>("[data-callout]")];
+		function measure() {
+			const next = labels.map((el) => ({ width: el.offsetWidth, height: el.offsetHeight }));
+			setNoteSizes((old) =>
+				next.length === old.length && next.every((n, i) => n.width === old[i]?.width && n.height === old[i]?.height)
+					? old
+					: next,
+			);
+		}
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		for (const el of labels) observer.observe(el);
+		return () => observer.disconnect();
+	}, [callouts]);
+	const lastRow = Math.max(...baseLayout.nodes.map((n) => n.y + n.h));
+	const bottomNotes = callouts.reduce((reserve, c, i) => {
+		const n = baseLayout.nodeById.get(c.node);
+		return n && n.y + n.h >= lastRow - 1 ? Math.max(reserve, noteSizes[i]?.height ?? 0) : reserve;
+	}, 0);
+	const computeFit = useCallback(
+		(w: number, h: number): ViewportTransform | null => {
+			if (w < 20 || h < 20) return null;
+			const measured = (diagramRef.current ?? worldRef.current)?.getBBox?.();
+			const box =
+				measured && measured.width > 0 && measured.height > 0
+					? { x: measured.x, y: measured.y, width: measured.width, height: measured.height }
+					: { x: 0, y: 0, width: layoutSizeRef.current.width, height: layoutSizeRef.current.height };
+			if (!box.width || !box.height) return null;
+			const pad = Math.min(24, Math.max(10, Math.min(w, h) * 0.04));
+			// Make space for a pinned note without shrinking a map that already has room below it.
+			const footer = bottomNotes ? Math.min(h * 0.32, bottomNotes + 22) : pad;
+			const scale = Math.max(
+				MIN_SCALE,
+				Math.min(FIT_MAX_SCALE, (w - pad * 2) / box.width, (h - pad - footer) / box.height),
+			);
+			return {
+				x: w / 2 - (box.x + box.width / 2) * scale,
+				y: Math.min(h / 2 - (box.y + box.height / 2) * scale, h - footer - (box.y + box.height) * scale),
+				scale,
+			};
+		},
+		[bottomNotes],
+	);
 
 	const fitToViewport = useCallback(() => {
 		autoFitRef.current = true;
@@ -373,6 +409,10 @@ export function SystemMap({
 			exitingNodes: reducedMotionPreferred() ? [] : exitingNodes,
 			exitingEdges: reducedMotionPreferred() ? [] : exitingEdges,
 		});
+	}, [baseLayout, spec.id]);
+	useEffect(() => {
+		const seq = animBurst.seq;
+		if (!seq) return;
 		const exitTimer = setTimeout(() => {
 			setAnimBurst((cur) => (cur.seq === seq ? { ...cur, exitingNodes: [], exitingEdges: [] } : cur));
 		}, 200);
@@ -383,7 +423,7 @@ export function SystemMap({
 			clearTimeout(exitTimer);
 			clearTimeout(doneTimer);
 		};
-	}, [baseLayout, spec.id]);
+	}, [animBurst.seq]);
 
 	// Re-fit when the diagram's dimensions or map identity change while in auto-fit mode.
 	useLayoutEffect(() => {
@@ -621,6 +661,7 @@ export function SystemMap({
 						x: target.x + target.w - 8,
 						y: target.y + 3,
 						glide: true,
+						shape: "arrow",
 						pulseKey: animBurst.seq || pointAt || undefined,
 					},
 				]
@@ -629,83 +670,26 @@ export function SystemMap({
 	const dimmedEdges = useMemo(() => layout.edges.filter((e) => e.dimmed), [layout.edges]);
 	const activeEdges = useMemo(() => layout.edges.filter((e) => !e.dimmed), [layout.edges]);
 	const placedCallouts = useMemo(() => {
-		if (!callouts.length || bounds.width < 40 || bounds.height < 40) return [];
-		const placed: {
-			key: string;
-			node: string;
-			text: string;
-			tone: MapCalloutTone;
-			left: number;
-			top: number;
-			width: number;
-			height: number;
-			anchorX: number;
-			anchorY: number;
-			boxAnchorX: number;
-			boxAnchorY: number;
-		}[] = [];
-		const maxBoxW = Math.min(272, Math.max(120, bounds.width - 16));
-		for (let i = 0; i < callouts.length; i++) {
-			const c = callouts[i]!;
-			const n = layout.nodeById.get(c.node);
-			if (!n) continue;
-			const sx = transform.x + n.x * transform.scale;
-			const sy = transform.y + n.y * transform.scale;
-			const sw = n.w * transform.scale;
-			const sh = n.h * transform.scale;
-			if (sx + sw < 0 || sy + sh < 0 || sx > bounds.width || sy > bounds.height) continue;
-			const width = Math.min(maxBoxW, Math.max(116, Math.round(c.text.length * 6.8 + 34)));
-			const charsPerLine = Math.max(14, Math.floor((width - 28) / 6.8));
-			const lines = Math.max(1, Math.ceil(c.text.length / charsPerLine));
-			const height = lines * 17 + 16;
-			const centerX = sx + sw / 2;
-			const left = Math.max(8, Math.min(bounds.width - width - 8, Math.round(centerX - width / 2)));
-			const zone = layout.zones.find((z) => z.id === n.zoneId);
-			const nearZoneHeader = zone !== undefined && n.y - zone.y < 56;
-			const fitsBelow = sy + sh + 12 + height <= bounds.height - 8;
-			const fitsAbove = sy - height - 12 >= 8;
-			let above = nearZoneHeader && fitsBelow ? false : fitsAbove;
-			let top = above ? Math.round(sy - height - 12) : Math.round(sy + sh + 12);
-			top = Math.max(8, Math.min(bounds.height - height - 8, top));
-			for (let pass = 0; pass < placed.length; pass++) {
-				const other = placed[pass]!;
-				const overlapsX = left < other.left + other.width + 6 && left + width + 6 > other.left;
-				const overlapsY = top < other.top + other.height + 6 && top + height + 6 > other.top;
-				if (overlapsX && overlapsY) {
-					const altBelow = Math.round(sy + sh + 12);
-					const altAbove = Math.round(other.top - height - 6);
-					const altDown = Math.round(other.top + other.height + 6);
-					if (above && altBelow + height <= bounds.height - 8) {
-						top = altBelow;
-						above = false;
-					} else if (altAbove >= 8) {
-						top = altAbove;
-					} else if (altDown + height <= bounds.height - 8) {
-						top = altDown;
-					}
-				}
-			}
-			const anchorX = Math.max(8, Math.min(bounds.width - 8, Math.round(centerX)));
-			const anchorY = top + height <= sy + sh / 2 ? Math.round(sy) : Math.round(sy + sh);
-			const boxAnchorX = Math.max(left + 10, Math.min(left + width - 10, anchorX));
-			const boxAnchorY = top + height <= anchorY ? top + height : top;
-			placed.push({
-				key: `${c.node}:${i}`,
-				node: c.node,
-				text: c.text,
-				tone: c.tone ?? "info",
-				left,
-				top,
-				width,
-				height,
-				anchorX,
-				anchorY,
-				boxAnchorX,
-				boxAnchorY,
-			});
-		}
-		return placed;
-	}, [callouts, layout.nodeById, layout.zones, transform, bounds]);
+		if (!callouts.length) return [];
+		const screen = (r: SystemMapRect) => ({
+			x: transform.x + r.x * transform.scale,
+			y: transform.y + r.y * transform.scale,
+			w: r.w * transform.scale,
+			h: r.h * transform.scale,
+		});
+		const obstacles = [...layout.nodes.map(screen), ...layout.zones.map((z) => screen({ ...z, y: z.y + 10, h: 20 }))];
+		const notes: SystemMapRect[] = [];
+		return callouts.map((c, i) => {
+			const node = layout.nodeById.get(c.node);
+			const size = noteSizes[i];
+			if (!node || !size?.height) return null;
+			const card = screen(node);
+			if (card.x + card.w < 0 || card.x > bounds.width || card.y + card.h < 0 || card.y > bounds.height) return null;
+			const result = placeNote(card, size, bounds, obstacles, notes, callouts.length === 2);
+			notes.push(result.box);
+			return result;
+		});
+	}, [callouts, layout, transform, bounds, noteSizes]);
 
 	return (
 		<div ref={rootRef} className={rootClass} data-color-scheme={theme === "auto" ? undefined : theme}>
@@ -887,60 +871,60 @@ export function SystemMap({
 								<rect
 									data-highlight={n.id}
 									key={n.id}
-									className={styles.highlight}
-									x={n.x - 3}
-									y={n.y - 3}
-									width={n.w + 6}
-									height={n.h + 6}
-									rx={10}
+									className={`${styles.highlight} ${styles.annotation}`}
+									data-tone={callouts.find((c) => c.node === n.id)?.tone}
+									x={n.x}
+									y={n.y}
+									width={n.w}
+									height={n.h}
+									rx={8}
 								/>
 							))}
-						{callouts.map((c, i) => {
-							const n = layout.nodeById.get(c.node);
-							if (!n) return null;
-							return (
-								<rect
-									data-callout-ring={n.id}
-									data-tone={c.tone ?? "info"}
-									key={`${n.id}:${i}`}
-									className={styles.calloutRing}
-									x={n.x - 5}
-									y={n.y - 5}
-									width={n.w + 10}
-									height={n.h + 10}
-									rx={12}
-								/>
-							);
-						})}
 					</g>
 				</svg>
-				{placedCallouts.length > 0 && (
-					<div className={styles.calloutLayer} aria-hidden="true">
+				{callouts.length > 0 && (
+					<div ref={notesRef} className={styles.calloutLayer}>
 						<svg className={styles.calloutLeader} width={bounds.width} height={bounds.height} aria-hidden="true">
-							{placedCallouts.map((c) => (
-								<line
-									key={c.key}
-									x1={c.boxAnchorX}
-									y1={c.boxAnchorY}
-									x2={c.anchorX}
-									y2={c.anchorY}
-									data-tone={c.tone}
-									className={styles.calloutLeaderLine}
-								/>
-							))}
+							{placedCallouts.map((p, i) => {
+								const c = callouts[i]!;
+								return (
+									p && (
+										<g
+											key={`${c.node}:${i}`}
+											className={styles.annotation}
+											data-tone={c.tone ?? "info"}
+											data-leader={c.node}
+										>
+											<path d={p.path} stroke="var(--sm-bg)" strokeWidth={5} />
+											<path d={p.path} stroke="currentColor" strokeWidth={2} />
+											<circle
+												cx={p.pin.x}
+												cy={p.pin.y}
+												r={4.5}
+												fill="currentColor"
+												stroke="var(--sm-bg)"
+												strokeWidth={1.75}
+											/>
+										</g>
+									)
+								);
+							})}
 						</svg>
-						{placedCallouts.map((c) => (
-							<div
-								key={c.key}
-								data-callout={c.node}
-								data-tone={c.tone}
-								className={styles.callout}
-								style={{ left: c.left, top: c.top, maxWidth: c.width }}
-							>
-								<span className={styles.calloutDot} />
-								<span>{c.text}</span>
-							</div>
-						))}
+						{callouts.map((c, i) => {
+							const box = placedCallouts[i]?.box;
+							return (
+								<div
+									key={`${c.node}:${i}`}
+									data-callout={c.node}
+									data-tone={c.tone ?? "info"}
+									className={`${styles.annotation} ${styles.callout}`}
+									style={{ left: box?.x, top: box?.y, visibility: box ? "visible" : "hidden" }}
+								>
+									<strong>{layout.nodeById.get(c.node)?.title}</strong>
+									<span>{c.text}</span>
+								</div>
+							);
+						})}
 					</div>
 				)}
 				{pointers.map((p) => (
@@ -952,6 +936,7 @@ export function SystemMap({
 						y={transform.y + p.y * transform.scale}
 						bounds={bounds}
 						glide={p.glide}
+						shape={p.shape}
 						pulseKey={p.pulseKey}
 					/>
 				))}

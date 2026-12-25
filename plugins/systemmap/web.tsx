@@ -113,7 +113,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 				focus: v.revision === revision ? v.focus : null,
 				identity,
 				key: `${identity}/${v.tab}`,
-				name: v.name || t("agent"),
+				name: v.by.kind === "agent" ? t("agent") : v.name || t("agent"),
 			};
 		});
 	// Exclude our own other tabs and keep one active view per remote participant, matching Canvas.
@@ -133,7 +133,13 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 		const pos = live !== undefined ? live.cursor : v.cursor;
 		if (pos) {
 			cursorIdentities.add(v.identity);
-			remoteCursors.push({ key: v.identity, identity: v.identity, name: v.name, ...pos });
+			remoteCursors.push({
+				key: v.identity,
+				identity: v.identity,
+				name: v.name,
+				shape: v.by.kind === "agent" ? "arrow" : "dot",
+				...pos,
+			});
 		}
 	}
 	// Render live streamed agent cursors on the first frame even before the 80ms `here` look flush arrives.
@@ -143,7 +149,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 			streamedAgentIdentity ??= identity;
 			if (!cursorIdentities.has(identity) && live.cursor) {
 				cursorIdentities.add(identity);
-				remoteCursors.push({ key: identity, identity, name: t("agent"), ...live.cursor });
+				remoteCursors.push({ key: identity, identity, name: t("agent"), shape: "arrow", ...live.cursor });
 			}
 		}
 	}

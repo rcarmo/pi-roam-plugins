@@ -1,6 +1,6 @@
 # Presence cursor
 
-`PresenceCursor` renders the eight-pixel dot and name badge used on Pi Roam boards, and [`motion.ts`](motion.ts) plans natural curved trajectories for live agent cursor walks. Both respect reduced motion and keep facets separate so worker code never imports React or DOM modules.
+`PresenceCursor` renders a labelled pointer. Pass `shape="arrow"` for an agent or use the default eight-pixel dot for other viewers. The coordinates mark the arrow tip or dot centre. The overlay disables transitions and touch rings for reduced motion. Workers can import [`motion.ts`](motion.ts) without React or the DOM.
 
 ## Render in a web facet
 
@@ -11,10 +11,10 @@ import { PresenceCursor } from "../../shared/presence-cursor/presence-cursor.tsx
 
 <PresenceCursor identity={callerKeyOf(caller)} name={name || t("agent")}
   x={offsetX + point.x * zoom} y={offsetY + point.y * zoom}
-  bounds={{width, height}} pulseKey={changeSeq} />
+  shape={caller.kind === "agent" ? "arrow" : "dot"} bounds={{width, height}} pulseKey={changeSeq} />
 ```
 
-Pass CSS pixels relative to the overlay. With `bounds`, the badge flips near the right edge and the cursor disappears outside the viewport. Keep one stable React key per participant (`identity`) for smooth transitions and consistent Elanor sender colours. Pass `glide` when jumping between discrete targets without ~30 fps streamed frames, and bump `pulseKey` when an edit or annotation lands under the dot to show a brief touch ring.
+Pass CSS pixels relative to the overlay. With `bounds`, the badge flips near the right edge and the cursor disappears outside the viewport. Keep one stable React key per participant (`identity`) for smooth transitions and consistent Elanor sender colours. Pass `glide` when jumping between discrete targets without ~30 fps streamed frames, and bump `pulseKey` when an edit or annotation lands under the pointer to show a brief touch ring.
 
 The consumer checks access, publishes and receives coordinates, excludes the local view, and removes stale cursors. Send a separate accessible status message for meaningful actions.
 
@@ -27,6 +27,6 @@ import { createCursorMemory, enclosingCursorRegion, walkCursorTargets } from "..
 ```
 
 - `sampleCursorArc(from, to, steps, bendSign)` samples a quadratic Bezier arc with Flash & Hogan minimum-jerk velocity (`0` velocity and acceleration at both endpoints).
-- `walkCursorTargets({ targets, from, move, onTarget, signal })` streams ~30 fps frames across targets within a bounded time budget (`1600 ms` default) and invokes `onTarget` as the cursor lands on each item so staged changes animate in live.
+- `walkCursorTargets({ targets, from, move, onTarget, signal })` streams ~30 fps frames across targets and invokes `onTarget` at each landing. Travel normally takes 480–900 ms, followed by a 520 ms pause. Longer walks compress to fit an 8.4 s animation budget. After 12 animated targets the remaining callbacks run without motion.
 - `enclosingCursorRegion(targets, padding)` returns `{ x, y, w, h }` around the walked boxes so viewers following the agent frame the active region.
 - `createCursorMemory(ttlMs)` remembers the last resting coordinate per surface so consecutive tool calls glide smoothly from the previous position.

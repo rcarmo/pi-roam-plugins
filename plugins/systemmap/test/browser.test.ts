@@ -154,7 +154,7 @@ it(
 				);
 				await map.point({ x: 310, y: 260 }, c);
 				await browser.wait(
-					`document.querySelector('[data-presence-cursor]')?.style.left !== ${JSON.stringify(beforeLeft)}`,
+					`document.querySelector('[data-presence-cursor][data-shape="dot"]') && document.querySelector('[data-presence-cursor]').style.left !== ${JSON.stringify(beforeLeft)}`,
 				);
 				await browser.click("[data-systemmap-present]");
 				await map.leave({ tab: "remote" }, c);
@@ -175,7 +175,30 @@ it(
 					await browser.wait(
 						`document.querySelector('[data-presence-cursor]') && document.querySelector('[data-callout="worker"]')?.textContent?.includes('12 previews queued') && document.querySelectorAll('[data-highlight]').length===3 && !document.querySelector('[data-systemmap-present]')`,
 					);
+					await browser.wait(
+						`document.querySelector('[data-presence-cursor][data-shape="arrow"] svg path') && document.querySelector('[data-leader="worker"] circle')`,
+					);
+					await sleep(450);
+					// Check both ends in actual CSS pixels, not just the presence of a leader element.
+					assert.ok(
+						await browser.evaluate(`(() => {
+						const line = document.querySelector('[data-leader="worker"] path:last-of-type');
+						const card = document.querySelector('[data-node-id="worker"]').getBoundingClientRect();
+						const note = document.querySelector('[data-callout="worker"]').getBoundingClientRect();
+						const nearEdge = (pt,r) => pt.x >= r.left-2 && pt.x <= r.right+2 && pt.y >= r.top-2 && pt.y <= r.bottom+2 &&
+							Math.min(Math.abs(pt.y-r.top),Math.abs(pt.y-r.bottom),Math.abs(pt.x-r.left),Math.abs(pt.x-r.right)) < 2;
+						const screen = d => line.getPointAtLength(d).matrixTransform(line.getScreenCTM());
+						return line.getTotalLength() >= 24 && nearEdge(screen(0),card) && nearEdge(screen(line.getTotalLength()),note);
+					})()`),
+					);
 					if (shots) await browser.screenshot(join(shots, "systemmap-photos.png"));
+					await browser.call("Emulation.setEmulatedMedia", {
+						features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+					});
+					await browser.wait(
+						`getComputedStyle(document.querySelector('[data-presence-cursor]')).transitionDuration === '0s' && getComputedStyle(document.querySelector('[data-callout]')).animationName === 'none'`,
+					);
+					await browser.call("Emulation.setEmulatedMedia", { features: [] });
 					await browser.click("[data-systemmap-send]");
 					await browser.wait(`document.querySelector('[aria-label="Note for the agent"]')`);
 					await browser.type('[aria-label="Note for the agent"]', "Trace this path");
@@ -219,8 +242,11 @@ it(
 						{ targetNodeId: "api", spec: step1 },
 						{ targetNodeId: "dlq", spec: step2 },
 					]);
+					const begin = Date.now();
 					const editRun = walkMapEdit(photo, map, 3, targets, () => map.write({ revision: 3, spec: step2 }, c), c);
-					await browser.wait(`document.querySelector('[data-presence-cursor]')?.textContent?.trim() === 'Agent'`);
+					await browser.wait(
+						`document.querySelector('[data-presence-cursor][data-shape="arrow"]')?.textContent?.trim() === 'Agent'`,
+					);
 					const firstAgentPos = await browser.evaluate<string>(
 						`(() => { const el = document.querySelector('[data-presence-cursor]'); return el ? el.style.left + ',' + el.style.top : ''; })()`,
 					);
@@ -229,6 +255,8 @@ it(
 					);
 					await browser.wait(`document.querySelector('[data-node-id="dlq"][data-change="added"]') !== null`);
 					assert.equal(await editRun, 4);
+					assert.ok(Date.now() - begin >= 1800);
+					await browser.wait(`!document.querySelector('[data-change]')`);
 					await browser.wait(
 						`document.querySelector('[data-node-id="dlq"]') !== null && document.querySelector('[data-systemmap-present]') === null`,
 					);

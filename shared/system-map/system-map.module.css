@@ -281,94 +281,62 @@
 	margin-inline-start: auto;
 }
 .highlight {
-	fill: var(--semantic-color-background-fill-ghost-information-hover);
-	stroke: var(--semantic-color-border-information);
+	fill: color-mix(in srgb, currentColor 6%, transparent);
+	stroke: currentColor;
 	stroke-width: 2;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
-	animation: smEdgeFadeIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.calloutRing {
-	fill: none;
-	stroke: var(--semantic-color-border-information);
-	stroke-width: 2;
-	stroke-dasharray: 5 3;
-	vector-effect: non-scaling-stroke;
-	pointer-events: none;
-	animation: smEdgeFadeIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.calloutRing[data-tone="warning"] {
-	stroke: var(--semantic-color-border-warning);
-}
-.calloutRing[data-tone="critical"] {
-	stroke: var(--semantic-color-border-negative);
-}
-.calloutRing[data-tone="positive"] {
-	stroke: var(--semantic-color-border-positive);
-}
-.calloutLayer {
-	position: absolute;
-	inset: 0;
-	overflow: hidden;
-	pointer-events: none;
-}
-.callout {
-	--callout-accent: var(--semantic-color-border-information);
-	position: absolute;
-	display: flex;
-	align-items: flex-start;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	max-width: min(17rem, calc(100% - 16px));
-	padding: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-small);
-	border: 1px solid var(--callout-accent);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	line-height: 1.35;
-	box-shadow: 0 2px 8px color-mix(in srgb, var(--semantic-color-text-primary) 12%, transparent);
-	pointer-events: none;
-	overflow-wrap: anywhere;
-	animation: smCalloutIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.callout[data-tone="warning"] {
-	--callout-accent: var(--semantic-color-border-warning);
-}
-.callout[data-tone="critical"] {
-	--callout-accent: var(--semantic-color-border-negative);
-}
-.callout[data-tone="positive"] {
-	--callout-accent: var(--semantic-color-border-positive);
-}
-.calloutDot {
-	flex: none;
-	width: 7px;
-	height: 7px;
-	margin-top: 0.35em;
-	border-radius: 50%;
-	background: var(--callout-accent);
-}
+.calloutLayer,
 .calloutLeader {
 	position: absolute;
 	inset: 0;
 	width: 100%;
 	height: 100%;
+	overflow: hidden;
 	pointer-events: none;
 }
-.calloutLeaderLine {
-	stroke: var(--semantic-color-border-information);
-	stroke-width: 1.5;
-	stroke-dasharray: 3 2;
+.calloutLeader {
 	fill: none;
 }
-.calloutLeaderLine[data-tone="warning"] {
-	stroke: var(--semantic-color-border-warning);
+.annotation {
+	color: var(--semantic-color-text-information, var(--semantic-color-border-information));
+	animation: smEdgeFadeIn 180ms ease-out both;
 }
-.calloutLeaderLine[data-tone="critical"] {
-	stroke: var(--semantic-color-border-negative);
+.annotation[data-tone="warning"] {
+	color: var(--semantic-color-text-warning);
 }
-.calloutLeaderLine[data-tone="positive"] {
-	stroke: var(--semantic-color-border-positive);
+.annotation[data-tone="critical"] {
+	color: var(--semantic-color-text-negative);
+}
+.annotation[data-tone="positive"] {
+	color: var(--semantic-color-text-positive);
+}
+.callout {
+	position: absolute;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(242px, calc(100% - 16px));
+	padding: 6px 11px 7px;
+	border: 1px solid color-mix(in srgb, currentColor 65%, var(--sm-zone-bg));
+	border-radius: 9px;
+	background: color-mix(in srgb, currentColor 6%, var(--sm-zone-bg));
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 13px;
+	line-height: 17px;
+	box-shadow: 0 2px 6px color-mix(in srgb, var(--sm-text-strong) 9%, transparent);
+	overflow-wrap: anywhere;
+	animation-name: smCalloutIn;
+}
+.calloutLayer:has(.callout + .callout) .callout {
+	max-width: min(242px, calc(50% - 12px));
+}
+.callout strong {
+	display: block;
+	font-weight: 600;
+}
+.callout span {
+	color: var(--sm-text-strong);
 }
 .exitingLayer {
 	pointer-events: none;
@@ -473,6 +441,12 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
+	.edgeEnterSolid {
+		stroke-dashoffset: 0;
+	}
+	.changeFlash {
+		display: none;
+	}
 	.nodeInteractive,
 	.zoneRect,
 	.cardRect,
@@ -488,8 +462,7 @@
 	.edgeEnterSolid,
 	.edgeEnter,
 	.edgeArrowEnter,
-	.highlight,
-	.calloutRing,
+	.annotation,
 	.callout {
 		animation: none;
 	}
