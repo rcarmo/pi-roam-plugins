@@ -221,7 +221,15 @@ it("seals secrets, defaults summarizer to off, skips LLM spend on suppressed ale
 	}
 });
 
-it("synthesizes notifications with a selected ModelProvider and tracks spent tokens in rcarmo.usage", async () => {
+it("synthesizes notifications with a selected ModelProvider and tracks spent tokens in rcarmo.usage", async (test) => {
+	const fetch = globalThis.fetch;
+	const fixtureWebhook = "https://notify.invalid/hook";
+	let webhookRequests = 0;
+	test.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+		if (args[0] !== fixtureWebhook) return fetch(...args);
+		webhookRequests++;
+		return new Response("ok");
+	});
 	const isolated = await mkdtemp(join(tmpdir(), "notify-isolated-"));
 	await cp(ROOT, join(isolated, "notify"), { recursive: true });
 	await cp(USAGE_ROOT, join(isolated, "usage"), { recursive: true });
@@ -251,7 +259,7 @@ it("synthesizes notifications with a selected ModelProvider and tracks spent tok
 					assert.equal(initial.summarizer.enabled, false);
 					await admin.configure(
 						{
-							webhook: { url: "https://notify.invalid/hook" },
+							webhook: { url: fixtureWebhook },
 							summarizer: {
 								enabled: true,
 								model: {
@@ -309,6 +317,7 @@ it("synthesizes notifications with a selected ModelProvider and tracks spent tok
 			assert.match(toolOutput, /Synthesized alert: production deploy awaits approval\./);
 			assert.match(toolOutput, /\\"summarized\\":true/);
 			assert.match(toolOutput, /\\"calls\\":1/);
+			assert.equal(webhookRequests, 1);
 
 			// Confirm summarizer token spend was recorded in `rcarmo.usage`'s 30-day ledger!
 			const usageReport = await server.host.root(
