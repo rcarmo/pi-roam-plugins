@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	type PiRoamPrincipal,
 	until,
+	type WithTicks,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -118,6 +121,15 @@ it("saves disabled feeds, tests without writing, runs on the clock and rejects s
 					),
 				context,
 			);
+			function asAgent<T>(
+				fn: (agent: WithTicks<typeof MapKind.contract, ["edit"]>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+			) {
+				return server.host.root(
+					async (ctx) => fn(withTicks(await ctx.get(MapKind.contract, { thing, workspace }), "edit")!, ctx),
+					context,
+					{ principal: { kind: "worker", session: harness.session } },
+				);
+			}
 			const participant = await person(
 				server,
 				{ name: "Participant", in: [workspace], role: "participant" },
@@ -173,29 +185,97 @@ it("saves disabled feeds, tests without writing, runs on the clock and rejects s
 					);
 					assert.equal(sealed?.items[0]?.hasToken, true);
 					assert.ok(!JSON.stringify(sealed).includes("private-test-bearer"));
+					await asAgent(async (agent, c) => {
+						const linked = {
+							...script,
+							name: "linked",
+							tokenFrom: name,
+							...(process.platform === "linux" ? { path: "depth.json" } : {}),
+						};
+						await assert.rejects(
+							agent.propose(
+								{ revision: 1, script: { ...linked, url: "https://metrics.example.test/other" } },
+								c,
+							),
+						);
+						await assert.rejects(agent.propose({ revision: 1, script: { ...linked, path: "../outside" } }, c));
+						await assert.rejects(
+							agent.propose({ revision: 1, script: { ...linked, url: "http://metrics.example.test/" } }, c),
+						);
+						await agent.propose({ revision: 1, script: linked }, c);
+						const metadata = await agent.sources({ revision: 1 }, c);
+						assert.doesNotMatch(
+							JSON.stringify(metadata),
+							/private-test-bearer|metrics.example|depth.json|JSON.parse/,
+						);
+						const source = metadata.scripts.find((s) => s.name === "linked")!;
+						assert.equal(source.tokenFrom, name);
+						assert.ok(source.hasUrl && source.hasToken && !source.enabled);
+						assert.equal(await agent.feeds({ action: "list" }, c), null);
+						await assert.rejects(
+							agent.sources(
+								{
+									revision: 1,
+									set: { name, version: sealed!.items[0]!.version, url: "https://metrics.example.test/v2" },
+								},
+								c,
+							),
+						);
+						await assert.rejects(
+							agent.sources(
+								{ revision: 1, set: { name: "linked", version: source.version, path: "a/../outside" } },
+								c,
+							),
+						);
+					});
+					const linked = (await list()).find((row) => row.name === "linked")!;
+					assert.ok(linked.proposed && linked.hasToken);
+					assert.equal(linked.url, endpoint.url);
+					if (process.platform === "linux") assert.equal(linked.path, "depth.json");
 					const moved = await editor.feeds(
 						{ ...endpoint, version: sealed!.items[0]!.version, url: "https://metrics.example.test/v2" },
 						ctx,
 					);
-					assert.equal(moved?.items[0]?.hasToken, false);
-					const saved = await editor.feeds(
-						{
-							action: "save",
-							...script,
-							path: process.platform === "linux" ? "depth.json" : "",
-							url: "",
-							version: moved!.items[0]!.version,
-						},
-						ctx,
+					const changed = moved!.items.find((row) => row.name === name)!;
+					assert.equal(changed.hasToken, false);
+					await assert.rejects(editor.feeds({ action: "enable", name: "linked", version: linked.version }, ctx));
+					await editor.feeds({ action: "remove", name: "linked", version: linked.version }, ctx);
+					const changedSource = await asAgent((agent, c) =>
+						agent.sources(
+							{
+								revision: 1,
+								set: {
+									name,
+									version: changed.version,
+									url: "",
+									path: process.platform === "linux" ? "depth.json" : "",
+								},
+							},
+							c,
+						),
 					);
-					if (process.platform === "linux") assert.equal(saved!.items[0]!.folder, folder);
-					const version = saved!.items[0]!.version;
+					const saved = (await list())[0]!;
+					assert.equal(saved.proposed, true);
+					if (process.platform === "linux") assert.equal(saved.folder, folder);
+					const version = changedSource.scripts[0]!.version;
+					assert.equal(saved.version, version);
 					await assert.rejects(editor.feeds({ action: "enable", name, version: draft.version }, ctx));
 					const preview = await editor.feeds({ action: "test", name, version }, ctx);
 					assert.equal(preview!.preview, '[{"node":"worker","append":[33]}]');
 					assert.equal((await editor.readMap({}, ctx)).revision, 1);
 					const enabled = await editor.feeds({ action: "enable", name, version }, ctx);
 					assert.ok(enabled!.items[0]?.enabled);
+					await assert.rejects(
+						asAgent((agent, c) =>
+							agent.sources(
+								{
+									revision: 1,
+									set: { name, version: enabled!.items[0]!.version, url: "https://metrics.example.test" },
+								},
+								c,
+							),
+						),
+					);
 					const snapshot = await until(
 						editor.snapshot,
 						(x) => x.revision === 2,

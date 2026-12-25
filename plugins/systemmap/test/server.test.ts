@@ -140,7 +140,7 @@ it("viewers can follow and point, but cannot edit or send to an unrelated worksp
 	await host.role(host.pi, host.pi, { kind: "person", person: reader.person }, "viewer");
 	const granted = await host.granted(reader, host.pi, map);
 	assert.ok(granted.includes("look") && granted.includes("point") && granted.includes("motion"));
-	assert.ok(!granted.includes("propose") && !granted.includes("feeds"));
+	assert.ok(!granted.includes("propose") && !granted.includes("feeds") && !granted.includes("sources"));
 	assert.ok(!granted.includes("write") && !granted.includes("stage") && !granted.includes("guide"));
 	await host.holding(reader, host.pi, map, async (ref, c) => {
 		const read = withTicks(ref, "read")!;

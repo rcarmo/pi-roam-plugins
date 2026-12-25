@@ -25,6 +25,7 @@ const empty: ReviewedFeed = {
 	path: "",
 	code: "",
 	folder: "",
+	proposed: false,
 	seconds: 60,
 	enabled: false,
 	hasToken: false,
@@ -40,7 +41,7 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 	const [token, setToken] = useState("");
 	const [forget, setForget] = useState(false);
 	const [preview, setPreview] = useState("");
-	const [confirm, setConfirm] = useState<"remove" | "enable" | "close">();
+	const [confirm, setConfirm] = useState<"remove" | "enable" | "test" | "close">();
 	useEffect(() => {
 		let ignore = false;
 		void run((ctx) => edit.feeds({ action: "list" }, ctx)).then((result) => {
@@ -85,6 +86,13 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 		}
 	}
 	const controls = version && !dirty;
+	const review = t("sourceReview", url, path ? `${saved.folder}/${path}` : "", saved.tokenFrom ?? "");
+	const confirmation = {
+		close: { title: t("discard"), text: t("lose"), act: t("discardScript") },
+		test: { title: t("testScript"), text: t("testText") + review, act: t("test") },
+		enable: { title: t("enableScript"), text: t("approve", seconds) + review, act: t("enable") },
+		remove: { title: t("removeScript"), text: t("removeText"), act: t("remove") },
+	};
 	return (
 		<aside
 			className={`${styles.panel} ${styles.scripts}`}
@@ -162,6 +170,7 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 						/>
 					</Field.Root>
 					<RowNote>{t("inputs")}</RowNote>
+					{saved.proposed && <RowNote>{t("proposed")}</RowNote>}
 					<Field.Root>
 						<Field.Label>{t("url")}</Field.Label>
 						<Input
@@ -185,11 +194,14 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 							onValueChange={setToken}
 						/>
 					</Field.Root>
+					{saved.tokenFrom && saved.url === url && !forget && !token && (
+						<RowNote>{t("tokenFrom", saved.tokenFrom)}</RowNote>
+					)}
 					{saved.hasToken &&
 						(saved.url === url ? (
 							<RowList>
 								<CheckRow
-									label={t("forget")}
+									label={saved.tokenFrom ? t("unlink") : t("forget")}
 									checked={forget}
 									onChange={(next) => {
 										setForget(next);
@@ -235,7 +247,11 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 						<Button
 							density="compact"
 							data-feed-test=""
-							onClick={() => void act({ action: "test", name, version })}
+							onClick={() =>
+								saved.proposed && (url || path)
+									? setConfirm("test")
+									: void act({ action: "test", name, version })
+							}
 						>
 							{t("test")}
 						</Button>
@@ -280,15 +296,7 @@ export function FeedPanel({ edit, onClose }: { edit: Access<typeof MapKind.contr
 			</div>
 			{confirm && (
 				<ConfirmSheet
-					title={confirm === "close" ? t("discard") : confirm === "remove" ? t("removeScript") : t("enableScript")}
-					text={
-						confirm === "close"
-							? t("lose")
-							: confirm === "remove"
-								? t("removeText")
-								: t("approve", seconds, url, path ? `${saved.folder}/${path}` : "")
-					}
-					act={confirm === "close" ? t("discardScript") : confirm === "remove" ? t("remove") : t("enable")}
+					{...confirmation[confirm]}
 					onConfirm={async () => {
 						if (confirm === "close") onClose();
 						else await act({ action: confirm, name, version });

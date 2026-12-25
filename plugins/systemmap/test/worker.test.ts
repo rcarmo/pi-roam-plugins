@@ -55,9 +55,23 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 				const { map, views } = JSON.parse(made.slice(made.indexOf("{")));
 				assert.equal(views[0]?.point, "worker", made);
 				const proposal = await script(
-					`return await tools.rcarmo__systemmap__map__script({map:${JSON.stringify(map)},revision:1,name:"queue",seconds:60,code:'return [{node:"worker",append:[api.depth]}]'})`,
+					`return await tools.rcarmo__systemmap__map__script({map:${JSON.stringify(map)},revision:1,name:"queue",seconds:60,url:"https://metrics.example.test/v1",code:'return [{node:"worker",append:[api.depth]}]'})`,
 				);
 				assert.match(proposal, /"name":"queue"/);
+				const sourceResult = await script(`
+ const base={map:${JSON.stringify(map)},revision:1};
+ const sources=tools.rcarmo__systemmap__map__sources;
+ const {scripts:[before]}=await sources(base);
+ const set={name:before.name,version:before.version,url:"https://metrics.example.test/v2"};
+ const {scripts:[after]}=await sources({...base,set});
+ let stale=false;try{await sources({...base,set})}catch{stale=true}
+ return {after,stale,changed:before.version!==after.version};`);
+				const sourceData = JSON.parse(sourceResult.slice(sourceResult.indexOf("{")));
+				assert.equal(sourceData.stale, true);
+				assert.equal(sourceData.changed, true);
+				assert.equal(sourceData.after.hasUrl, true);
+				assert.equal(sourceData.after.enabled, false);
+				assert.doesNotMatch(sourceResult, /metrics.example|api.depth/);
 				const principal = await owner(server, context);
 				const output = await server.host.root(
 					async (ctx) => {
@@ -199,6 +213,10 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 					`return await tools.rcarmo__systemmap__map__sample({map:${JSON.stringify(map)},revision:1,samples:[{node:"queue",append:[1]}]});`,
 				);
 				assert.match(refusedSample, /you may read .* but not edit/);
+				const refusedSource = await script(
+					`return await tools.rcarmo__systemmap__map__sources({map:${JSON.stringify(map)},revision:1})`,
+				);
+				assert.match(refusedSource, /you may read .* but not edit/);
 			} finally {
 				await harness.close(context);
 			}

@@ -5,10 +5,29 @@ export const scriptFields = {
 	code: str({ min: 1, max: 8192 }),
 	seconds: int({ min: 10, max: 86400 }),
 };
-export const Proposal = obj(scriptFields);
+
 const version = str({ max: 64 });
 const sources = { url: str({ max: 2048 }), path: str({ max: 512 }) };
+const sourceFields = { url: opt(sources.url), path: opt(sources.path), tokenFrom: opt(str({ max: 48 })) };
+export const proposalFields = { ...scriptFields, ...sourceFields };
+export const Proposal = obj(proposalFields);
+export const SourceChange = obj({ name: scriptFields.name, version, ...sourceFields });
+export type SourceChange = Static<typeof SourceChange>;
+export const SourceList = obj({
+	scripts: arr(
+		obj({
+			name: scriptFields.name,
+			version,
+			enabled: bool(),
+			hasUrl: bool(),
+			hasFile: bool(),
+			hasToken: bool(),
+			tokenFrom: opt(scriptFields.name),
+		}),
+	),
+});
 const config = {
+	tokenFrom: opt(scriptFields.name),
 	...scriptFields,
 	...sources,
 	version,
@@ -18,7 +37,7 @@ const config = {
 	status: oneOf("idle", "ok", "failed", "paused"),
 };
 export const FeedConfig = obj(config);
-const ReviewedFeed = obj({ ...config, folder: str() });
+const ReviewedFeed = obj({ ...config, folder: str(), proposed: bool() });
 export type ReviewedFeed = Static<typeof ReviewedFeed>;
 const key = { name: scriptFields.name, version };
 export const FeedAction = union([

@@ -20,7 +20,7 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { SystemMapSpecSchema } from "../../shared/system-map/schema.ts";
-import { FeedAction, FeedReply, Proposal } from "./feed.ts";
+import { FeedAction, FeedReply, Proposal, SourceChange, SourceList } from "./feed.ts";
 import { messages } from "./messages.ts";
 import { systemmapPlugin } from "./plugin.ts";
 import { SendArgs } from "./send.contract.ts";
@@ -75,6 +75,7 @@ export const MapKind = systemmapPlugin.thing("map", {
 	events: { motion: Motion },
 	methods: {
 		feeds: method(FeedAction, FeedReply),
+		sources: method(obj({ revision: Revision, set: opt(SourceChange) }), SourceList),
 		propose: method(obj({ revision: Revision, script: Proposal })),
 		readMap: method(obj({}), Snapshot),
 		write: method(Snapshot, Revision),
@@ -93,7 +94,7 @@ export const MapKind = systemmapPlugin.thing("map", {
 		},
 		edit: {
 			label: messages.message("tickEdit"),
-			gives: ["read", "write", "stage", "guide", "feeds", "propose"],
+			gives: ["read", "write", "stage", "guide", "feeds", "propose", "sources"],
 			atLeast: participant,
 		},
 	},

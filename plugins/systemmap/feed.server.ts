@@ -21,7 +21,7 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { cards } from "../../shared/system-map/interaction.ts";
 import { MapId, type Snapshot } from "./contract.ts";
 import { FeedBridge } from "./feed.bridge.ts";
-import { type FeedAction, FeedConfig } from "./feed.ts";
+import { type FeedAction, FeedConfig, type SourceChange } from "./feed.ts";
 import { systemmapPlugin } from "./plugin.ts";
 import { sampleCharts } from "./sample.ts";
 import { endpoint, fileParts, pinFolder, readEndpoint, readWorkspaceFile } from "./sources.server.ts";
@@ -56,15 +56,59 @@ export async function localMap({ map, workspace, by }: Pick<Job, "map" | "worksp
 		throw forbidden("Chart scripts require a map in its own session.");
 	return by.kind === "person" && (await ctx.get(OwnerAccess, { callerKey })).owner.value;
 }
-async function folderOf(job: Job, ctx: Context) {
+async function folderOf(job: Pick<Job, "by" | "workspace">, ctx: Context) {
 	const machine = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
 	const answers = (await ctx.get(Gives, { workspace: job.workspace, callerKey: callerKeyOf(job.by) })).answers.value;
-	if (!machine || !answers[machine]?.ticks.includes("use"))
+	if (!machine || !answers[machine]?.ticks.includes(job.by.kind === "agent" ? "work" : "use"))
 		throw forbidden("Choose a workspace on This device with Use access.");
 	const folders = await foldersNow(await ctx.get(PlaceFoldersOf, { workspace: job.workspace, machine }), ctx);
 	const folder = folders[0];
 	if (folders.length !== 1 || !folder) throw forbidden("A single local session folder is required.");
 	return folder;
+}
+
+/** Resolve only a direct vault binding, never another reference. A changed or removed endpoint fails closed. */
+export function tokenSource(jobs: readonly Job[], job: Pick<Job, "map" | "workspace" | "config">, inherit = false) {
+	const { tokenFrom, url, name } = job.config;
+	if (!tokenFrom) return undefined;
+	const source = jobs.find((j) => j.map === job.map && j.workspace === job.workspace && j.config.name === tokenFrom);
+	if (
+		name === tokenFrom ||
+		!source?.credential ||
+		!source.config.url ||
+		(!(inherit && !url) && source.config.url !== url)
+	)
+		throw invalid("args", "Use a script with its own token on this map and the identical HTTPS URL.");
+	return source;
+}
+
+/** Pin a reference by URL now, then compare it again on every run. Only the owner sees the resolved URL. */
+export function bindToken(jobs: readonly Job[], job: Job, inherit: boolean) {
+	const donor = tokenSource(jobs, job, inherit);
+	if (donor) job.config.url = donor.config.url;
+}
+
+/** A proposal binds a folder, never opens the file or contacts the endpoint. */
+export async function draftSources(
+	scope: Pick<Job, "map" | "workspace" | "by">,
+	fields: Pick<SourceChange, "url" | "path" | "tokenFrom">,
+	ctx: Context,
+	previous?: Job,
+) {
+	const url = fields.url === undefined ? (previous?.config.url ?? "") : fields.url ? endpoint(fields.url) : "";
+	const path = fields.path ?? previous?.config.path ?? "";
+	const same = url === (previous?.config.url ?? "");
+	if (previous?.credential && (!same || fields.tokenFrom !== undefined))
+		throw forbidden("Only the owner can change a saved token or its endpoint.");
+	const tokenFrom = fields.tokenFrom ?? (same ? previous?.config.tokenFrom : undefined);
+	if (path) fileParts(path);
+	const folder = path ? await folderOf(scope, ctx) : "";
+	const pin = folder ? await pinFolder(folder) : "";
+	return {
+		folder,
+		pin,
+		config: { url, path, hasToken: !!(previous?.credential || tokenFrom), ...(tokenFrom ? { tokenFrom } : {}) },
+	};
 }
 
 export async function prepare(job: Job, action: Extract<FeedAction, { action: "save" }>, ctx: Context) {
@@ -74,7 +118,9 @@ export async function prepare(job: Job, action: Extract<FeedAction, { action: "s
 	const folder = path ? await folderOf(job, ctx) : "";
 	const pin = path ? await pinFolder(folder) : "";
 	// A credential can only be kept on the identical endpoint of the same script.
-	let credential = url === job.config.url && action.token === undefined ? job.credential : "";
+	const keep = url === job.config.url && action.token === undefined;
+	const { tokenFrom, ...config } = job.config;
+	let credential = keep ? job.credential : "";
 	if (action.token) {
 		if (!url || !/^[\x21-\x7e]+$/.test(action.token))
 			throw invalid("args", "A bearer token needs an HTTPS endpoint and cannot contain spaces.");
@@ -90,7 +136,15 @@ export async function prepare(job: Job, action: Extract<FeedAction, { action: "s
 		folder,
 		pin,
 		credential,
-		config: { ...job.config, code: action.code, seconds: action.seconds, url, path, hasToken: !!credential },
+		config: {
+			...config,
+			...(keep && tokenFrom ? { tokenFrom } : {}),
+			code: action.code,
+			seconds: action.seconds,
+			url,
+			path,
+			hasToken: !!credential || !!(keep && tokenFrom),
+		},
 	};
 }
 

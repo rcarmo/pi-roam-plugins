@@ -2,7 +2,7 @@
 
 ## [0.1.4]
 
-- Schedule JavaScript chart updates on a session map. Agents can propose disabled scripts. Pi owners can test and enable them with an optional HTTPS source, vault-backed bearer token and read-only workspace file.
+- Schedule JavaScript chart updates on a session map. Agents can configure an HTTPS source, reference a saved token and choose a read-only workspace file. Pi owners review, test and enable each script.
 - Keep the Agent arrow visible between successive edits. Move the pointer and badge together and remove the SVG shadow filter to reduce trails.
 - Append or replace live chart readings with `sample` without moving the cursor. Show the first sparkline reading as a single point on the map and in SVG exports.
 - Point at the affected card when a full map edit changes only chart data.

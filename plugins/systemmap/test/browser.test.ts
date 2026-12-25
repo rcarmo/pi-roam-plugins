@@ -106,6 +106,47 @@ it(
 			);
 			assert.equal(await browser.evaluate(`document.querySelector('[data-systemmap-present]') === null`), true);
 			if (shots) await browser.screenshot(join(shots, "systemmap-billing.png"));
+			// The agent can set a URL, but no request is made merely by opening or reviewing the proposal.
+			await server.host.root(
+				async (c) => {
+					const editor = withTicks(await c.get(MapKind.contract, { workspace, thing: billing }), "edit")!;
+					await editor.propose(
+						{
+							revision: 1,
+							script: {
+								name: "delivery",
+								code: 'return [{node:"workers.webhooks",append:[api.count]}]',
+								url: "https://metrics.example.test/v1",
+								seconds: 60,
+							},
+						},
+						c,
+					);
+				},
+				ctx,
+				{ principal: { kind: "worker", session: sessionOf(workspace) } },
+			);
+			await browser.click('button[aria-label="Chart scripts"]');
+			await browser.wait(
+				`document.querySelector('[data-feed-test]')&&document.querySelector('input[type="url"]')?.value==='https://metrics.example.test/v1'`,
+			);
+			await browser.click("[data-feed-test]");
+			await browser.wait(
+				`document.body.innerText.includes('Read the proposed sources?')&&document.body.innerText.includes('GET: https://metrics.example.test/v1')`,
+			);
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyDown",
+				key: "Escape",
+				code: "Escape",
+				windowsVirtualKeyCode: 27,
+			});
+			await browser.call("Input.dispatchKeyEvent", {
+				type: "keyUp",
+				key: "Escape",
+				code: "Escape",
+				windowsVirtualKeyCode: 27,
+			});
+			await browser.wait(`!document.body.innerText.includes('Read the proposed sources?')`);
 			await browser.colorScheme("dark");
 			await browser.size({ width: 750, height: 950, phone: false });
 			await show(photo);

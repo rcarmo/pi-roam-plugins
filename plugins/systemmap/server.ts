@@ -5,11 +5,14 @@ import {
 	callerKeyOf,
 	contribute,
 	defineFacet,
+	forbidden,
 	invalid,
 	keyed,
 	method,
 	obj,
+	opt,
 	type PiRoamPrincipal,
+	sessionOf,
 	until,
 	uuidv7,
 	withAbortSignal,
@@ -19,8 +22,18 @@ import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { PHOTO_MAP_SPEC } from "../../shared/system-map/examples.ts";
 import { SystemMapSpecSchema } from "../../shared/system-map/schema.ts";
 import { MapId, MapKind, Revision, Snapshot } from "./contract.ts";
-import { evaluate, Feeds, type Job, localMap, prepare, scope } from "./feed.server.ts";
-import { FeedAction, FeedReply, Proposal } from "./feed.ts";
+import {
+	bindToken,
+	draftSources,
+	evaluate,
+	Feeds,
+	type Job,
+	localMap,
+	prepare,
+	scope,
+	tokenSource,
+} from "./feed.server.ts";
+import { FeedAction, FeedReply, Proposal, SourceChange, SourceList } from "./feed.ts";
 import { Live, serveLive } from "./live.ts";
 import { systemmapPlugin } from "./plugin.ts";
 import { sent } from "./send.server.ts";
@@ -42,6 +55,7 @@ const Store = systemmapPlugin.local("store", {
 	members: {
 		maps: keyed(Snapshot),
 		manage: method(obj({ ...scope, action: FeedAction }), FeedReply),
+		sources: method(obj({ ...scope, revision: Revision, set: opt(SourceChange) }), SourceList),
 		suggest: method(obj({ ...scope, revision: Revision, script: Proposal })),
 		scheduled: bool(),
 		tick: method(obj({})),
@@ -80,7 +94,10 @@ export default defineFacet((host) => {
 				const signals = [abort.signal, AbortSignal.timeout(15000)];
 				if (ctx.abortSignal) signals.push(ctx.abortSignal);
 				const result = await runtime.value.host.root(
-					(root) => evaluate(job, snapshot, root),
+					(root) => {
+						const source = tokenSource(feeds.value.items, job);
+						return evaluate(source ? { ...job, credential: source.credential } : job, snapshot, root);
+					},
 					withAbortSignal(AbortSignal.any(signals), ctx),
 				);
 				return { ...result, revision: snapshot.revision };
@@ -92,7 +109,12 @@ export default defineFacet((host) => {
 		return {
 			maps,
 			suggest: async ({ map, workspace, by, revision, script }, ctx) => {
-				await localMap({ map, workspace, by }, ctx);
+				const owner = await localMap({ map, workspace, by }, ctx);
+				if (by.kind === "person" && !owner)
+					throw forbidden("Only an owner or the session’s agents can configure sources.");
+				if (by.kind === "agent" && by.session !== sessionOf(workspace))
+					throw forbidden("Configure scripts from the map’s own session.");
+				const source = await draftSources({ map, workspace, by }, script, ctx);
 				return self.tx(async (tx) => {
 					const snapshot = await tx.draft(maps, map);
 					checkRevision(snapshot.revision, revision);
@@ -100,33 +122,89 @@ export default defineFacet((host) => {
 					const existing = items.filter((j) => j.map === map);
 					if (existing.length >= 8 || existing.some((j) => j.config.name === script.name))
 						throw invalid("args", "Use a new name (up to eight scripts per map).");
-					items.push({
+					const job: Job = {
 						map,
 						workspace,
 						by,
 						credential: "",
-						folder: "",
-						pin: "",
+						folder: source.folder,
+						pin: source.pin,
 						due: 0,
 						failures: 0,
 						config: {
-							...script,
+							name: script.name,
+							code: script.code,
+							seconds: script.seconds,
+							...source.config,
 							version: uuidv7(),
-							url: "",
-							path: "",
-							hasToken: false,
 							enabled: false,
 							status: "idle",
 							last: 0,
 						},
-					});
+					};
+					bindToken(items, job, script.url === undefined);
+					items.push(job);
 					return null;
 				}, ctx);
+			},
+			sources: async ({ map, workspace, by, revision, set }, ctx) => {
+				if (by.kind !== "agent" || by.session !== sessionOf(workspace))
+					throw forbidden("Only the map session’s agents can configure sources here.");
+				await localMap({ map, workspace, by }, ctx);
+				const current = await maps.get(map, ctx);
+				checkRevision(current?.revision ?? 1, revision);
+				const local = (j: Job) => j.map === map && j.workspace === workspace;
+				if (set) {
+					const previous = feeds.value.items.find((j) => local(j) && j.config.name === set.name);
+					if (!previous || previous.config.version !== set.version) throw stale();
+					if (previous.config.enabled)
+						throw forbidden("The owner must disable this script before its sources change.");
+					if (set.path === undefined && set.url === undefined && set.tokenFrom === undefined)
+						throw invalid("args", "Specify a source change.");
+					const source = await draftSources({ map, workspace, by }, set, ctx, previous);
+					await self.tx(async (tx) => {
+						const snapshot = await tx.draft(maps, map);
+						checkRevision(snapshot.revision, revision);
+						const { items } = await tx.draft(feeds);
+						const job = items.find((j) => local(j) && j.config.version === set.version);
+						if (!job || job.config.enabled) throw stale();
+						job.by = by;
+						job.pin = source.pin;
+						job.folder = source.folder;
+						const { name, code, seconds } = job.config;
+						job.config = {
+							name,
+							code,
+							seconds,
+							...source.config,
+							version: uuidv7(),
+							enabled: false,
+							status: "idle",
+							last: 0,
+						};
+						bindToken(items, job, set.url === undefined);
+						return null;
+					}, ctx);
+					active.get(set.version)?.abort();
+				}
+				return {
+					scripts: feeds.value.items.filter(local).map(({ config: c }) => ({
+						name: c.name,
+						version: c.version,
+						enabled: c.enabled,
+						hasUrl: !!c.url,
+						hasFile: !!c.path,
+						hasToken: c.hasToken,
+						...(c.tokenFrom ? { tokenFrom: c.tokenFrom } : {}),
+					})),
+				};
 			},
 			manage: async ({ map, workspace, by, action }, ctx) => {
 				if (by.kind !== "person" || !(await localMap({ map, workspace, by }, ctx))) return null;
 				const list = () =>
-					feeds.value.items.filter((j) => j.map === map).map((j) => ({ ...j.config, folder: j.folder }));
+					feeds.value.items
+						.filter((j) => j.map === map)
+						.map((j) => ({ ...j.config, folder: j.folder, proposed: j.by.kind === "agent" }));
 				if (action.action === "list") return { items: list() };
 				const previous = feeds.value.items.find((j) => j.map === map && j.config.name === action.name);
 				if ((previous?.config.version ?? "") !== action.version) throw stale();
@@ -160,6 +238,7 @@ export default defineFacet((host) => {
 							seconds: action.seconds,
 							code: action.code,
 							url: previous?.config.url ?? "",
+							...(previous?.config.tokenFrom ? { tokenFrom: previous.config.tokenFrom } : {}),
 							path: "",
 							enabled: false,
 							hasToken: false,
@@ -186,6 +265,7 @@ export default defineFacet((host) => {
 						if ((items[index]?.config.version ?? "") !== action.version) throw stale();
 						if (index >= 0) items.splice(index, 1);
 						if (next) {
+							if (next.config.enabled) tokenSource(items, next);
 							if (items.filter((j) => j.map === map).length >= 8)
 								throw invalid("args", "Eight scripts per map.");
 							items.push(next);
@@ -302,6 +382,8 @@ export default defineFacet((host) => {
 			});
 			return {
 				snapshot: () => snapshot,
+				sources: ({ revision, set }, ctx) =>
+					store.sources({ map: thing, workspace, by: caller, revision, ...(set ? { set } : {}) }, ctx),
 				feeds: (action, ctx) => store.manage({ map: thing, workspace, by: caller, action }, ctx),
 				propose: ({ revision, script }, ctx) =>
 					store.suggest({ map: thing, workspace, by: caller, revision, script }, ctx),

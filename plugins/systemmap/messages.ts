@@ -22,6 +22,9 @@ export const messages = systemmapPlugin.messages({
 		url: "HTTPS JSON URL (optional)",
 		token: "Bearer token (optional)",
 		forget: "Remove saved token",
+		unlink: "Stop using the linked token",
+		tokenFrom: (name: string) => `Uses the saved token from ${name} for this exact URL.`,
+		proposed: "The agent configured this script. Review the sources before testing or enabling it.",
 		newUrl: "Changing the URL removes the saved token.",
 		file: "Workspace file (optional, read only)",
 		review:
@@ -39,8 +42,12 @@ export const messages = systemmapPlugin.messages({
 		reset: "Reset",
 		saveDisabled: "Save disabled",
 		enableScript: "Enable chart script?",
-		approve: (seconds: number, url: string, path: string) =>
-			`Run every ${formatNumber(seconds)} seconds, even when the map is closed. Everyone with map access can see the chart results.${url ? ` GET: ${url}` : ""}${path ? ` File: ${path}` : ""}`,
+		testScript: "Read the proposed sources?",
+		testText: "Read these sources once and preview the script’s results without changing the map.",
+		sourceReview: (url: string, path: string, tokenFrom: string) =>
+			`${url ? ` GET: ${url}` : ""}${path ? ` File: ${path}` : ""}${tokenFrom ? ` Token from: ${tokenFrom}` : ""}`,
+		approve: (seconds: number) =>
+			`Run every ${formatNumber(seconds)} seconds, even when the map is closed. Everyone with map access can see the chart results.`,
 		removeScript: "Remove chart script?",
 		removeText: "This stops the schedule and deletes the script and its saved token.",
 		lose: "Your script changes will be lost.",
