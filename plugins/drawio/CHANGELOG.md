@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] - 2026-12-25
+
+- Use standard buttons for reload, save, and export, plus a keyboard-operable picker for read-only pages.
+
 ## [0.1.4]
 
 - Download a standalone PNG or SVG of the current diagram page. Export works offline and leaves the diagram unchanged, including in read-only previews.
