@@ -193,7 +193,16 @@ function handleMockPveRequest(
 			status: 200,
 			bodyText: JSON.stringify({
 				data: [
-					{ time: 1_700_000_000, cpu: 0.18 },
+					{
+						time: 1_700_000_000,
+						cpu: 0.18,
+						memused: 3,
+						memtotal: 4,
+						rootused: 1,
+						roottotal: 2,
+						iowait: 0.02,
+						netin: 100,
+					},
 					{ time: 1_700_000_060, cpu: 0 },
 					{ time: 1_700_000_180, cpu: 0.42 },
 				],
@@ -1039,6 +1048,7 @@ it(
 			);
 			const slider = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] input[type="range"]';
 			const svg = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] svg path';
+			const guide = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] [data-proxmox-crosshair]';
 			const tip = '[role="tooltip"]:not([data-ending-style])';
 			const query = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 			const show = (part: string) => browser.wait(`${query(tip)}?.textContent?.includes(${JSON.stringify(part)})`);
@@ -1052,6 +1062,10 @@ it(
 					});
 			};
 			await browser.wait(`${query(slider)}?.value === '3'`);
+			const tones = await browser.evaluate(
+				`Object.fromEntries([...document.querySelectorAll('[data-proxmox-node="pve1"] [data-proxmox-series]')].flatMap(row => { const tone = row.querySelector('svg')?.dataset.meterTone; return tone ? [[row.dataset.proxmoxSeries, tone]] : []; }))`,
+			);
+			assert.deepEqual(tones, { cpu: "cpu", ram: "ram", rootDisk: "storage", ioWait: "io", netIn: "neutral" });
 			// Use the browser's computed colours; CSS tokens must stay legible on the card in both schemes.
 			const colour = `(() => {
 			const path=${query(svg)};
@@ -1078,11 +1092,15 @@ it(
 				x: box.x + box.width / 3,
 				y: box.y + box.height / 2,
 			});
+			await browser.wait(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') != null`);
+			assert.equal(await browser.evaluate(`getComputedStyle(${query(slider)}).cursor`), "crosshair");
+			assert.equal(await browser.evaluate(`${query(guide)}.getBoundingClientRect().width`), 2);
 			await show("CPU · 0%");
 			await key("Tab", 9);
 			await browser.evaluate(`${query(slider)}.focus()`);
 			await key("ArrowRight", 39);
 			await show("CPU · No sample");
+			assert.ok(await browser.evaluate(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') == null`));
 			assert.match(await browser.evaluate<string>(`${query(slider)}.getAttribute('aria-valuetext')`), /No sample$/);
 			assert.equal(await browser.evaluate(`${query(slider)}.matches(':focus-visible')`), true);
 			await browser.escape();

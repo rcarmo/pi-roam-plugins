@@ -130,9 +130,6 @@
 }
 
 .row {
-	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-primary) 62%, var(--semantic-color-text-secondary));
-	--meter-fill: color-mix(in oklch, var(--meter-stroke) 16%, transparent);
-
 	display: grid;
 	grid-template-columns: 2.6rem minmax(40px, 1fr) 3.55rem;
 	align-items: center;
@@ -140,35 +137,6 @@
 	min-block-size: 20px;
 	padding-inline-start: var(--meters-row-start);
 	padding-inline-end: var(--meters-row-end);
-}
-
-.row[data-kind="cpu"] {
-	--meter-stroke: var(--semantic-color-icon-information, var(--semantic-color-text-primary));
-}
-
-.row[data-kind="ram"],
-.row[data-kind="rss"] {
-	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-positive) 72%, var(--semantic-color-icon-information));
-}
-
-.row[data-kind="storage"] {
-	--meter-stroke: var(--semantic-color-icon-positive);
-}
-
-.row[data-kind="io"] {
-	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-warning) 78%, var(--semantic-color-text-secondary));
-}
-
-.row[data-kind="gpu"] {
-	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-information) 55%, var(--semantic-color-text-warning));
-}
-
-.row[data-severity="warning"] {
-	--meter-stroke: var(--semantic-color-text-warning);
-}
-
-.row[data-severity="critical"] {
-	--meter-stroke: var(--semantic-color-text-negative);
 }
 
 .label {

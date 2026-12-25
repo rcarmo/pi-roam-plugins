@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.5] - 2026-12-25
+
+- Share the System meters’ theme palette with Proxmox. Meter colours and warning thresholds are unchanged.
+
 ## [0.7.4] - 2026-12-25
 
 - Check terminal upload names, destinations and batch sizes before writing. Drop up to eight files, at most 16 MiB each and 32 MiB in total.

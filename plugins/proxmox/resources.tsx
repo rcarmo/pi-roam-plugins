@@ -12,7 +12,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type PointerEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
+import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
 	messages,
@@ -110,6 +110,17 @@ const bucketTime = new Intl.DateTimeFormat(undefined, {
 
 type HistoryLine = ReturnType<typeof buildHistory>["usage"][number];
 
+const chartTones = {
+	cpu: "cpu",
+	ram: "ram",
+	rootDisk: "storage",
+	ioWait: "io",
+	diskRead: "io",
+	diskWrite: "io",
+	netIn: "neutral",
+	netOut: "neutral",
+} as const satisfies Record<HistoryLine["label"], MeterTone>;
+
 // A native range provides keyboard, touch and AT access to the same readings as pointer hover.
 function HistoryInspector({
 	line,
@@ -131,6 +142,7 @@ function HistoryInspector({
 		),
 	);
 	const [open, setOpen] = useState(false);
+	const [hovering, setHovering] = useState(false);
 	const time = times[bucket] ?? times[0] ?? 0;
 	const reading = line.values[bucket];
 	const date = new Date(time * 1000);
@@ -139,15 +151,26 @@ function HistoryInspector({
 	const first = times[0] ?? time;
 	const span = (times.at(-1) ?? time) - first;
 	const position = span ? (time - first) / span : 0;
+	// Use the sparkline's 1px vertical inset and clamp to its displayed scale.
+	const y = reading == null ? null : (1 + (HEIGHT - 2) * (1 - Math.min(1, reading / line.max))) / HEIGHT;
 	const pointAt = (event: PointerEvent<HTMLElement>) => {
 		const { left, width } = event.currentTarget.getBoundingClientRect();
 		if (width > 0) setBucket(nearestBucket(times, (event.clientX - left) / width));
 	};
 	return (
 		<span className={styles.chartTrack} data-proxmox-chart="">
-			<Sparkline width={WIDTH} height={HEIGHT} strokePath={line.path} />
-			{open ? (
-				<span aria-hidden="true" className={styles.chartCrosshair} style={{ left: `${position * 100}%` }} />
+			<Sparkline tone={chartTones[line.label]} width={WIDTH} height={HEIGHT} strokePath={line.path} />
+			{hovering || open ? (
+				<span
+					aria-hidden="true"
+					className={styles.chartCrosshair}
+					data-proxmox-crosshair=""
+					style={{ left: `${position * 100}%` }}
+				>
+					{y === null ? null : (
+						<span className={styles.chartPoint} data-proxmox-chart-point="" style={{ top: `${y * 100}%` }} />
+					)}
+				</span>
 			) : null}
 			<Tooltip.Root onOpenChange={setOpen} open={open} triggerId={id}>
 				<Tooltip.Trigger
@@ -166,6 +189,13 @@ function HistoryInspector({
 								setBucket(event.currentTarget.valueAsNumber);
 								setOpen(true);
 							}}
+							onPointerEnter={(event) => {
+								if (event.pointerType === "touch") return;
+								pointAt(event);
+								setHovering(true);
+							}}
+							onPointerLeave={() => setHovering(false)}
+							onPointerCancel={() => setHovering(false)}
 							onPointerMove={(event) => {
 								if (event.pointerType !== "touch") pointAt(event);
 							}}
