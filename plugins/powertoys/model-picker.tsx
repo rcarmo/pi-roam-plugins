@@ -8,6 +8,7 @@ import {
 	Dropdown,
 	type DropdownRootChangeEventReason,
 	type DropdownTriggerProps,
+	IconButton,
 	SearchableDropdown,
 	type SearchableDropdownRootChangeEventDetails,
 	type SearchableDropdownRootChangeEventReason,
@@ -1156,9 +1157,8 @@ export function ModelAllowlistSection() {
 				/>
 
 				<div className={styles.transferControls} data-powertoys-allowlist-controls="">
-					<Button
+					<IconButton
 						aria-label={t("modelAllowlistAddSelected")}
-						className={styles.transferBtn}
 						data-powertoys-allowlist-add=""
 						density="compact"
 						disabled={action.pending || atLimit || selectedAvailable.length === 0}
@@ -1168,23 +1168,9 @@ export function ModelAllowlistSection() {
 						type="button"
 					>
 						<ChevronRightIcon />
-					</Button>
-					<Button
-						aria-label={t("modelAllowlistAddAll")}
-						className={styles.transferBtn}
-						data-powertoys-allowlist-add-all=""
-						density="compact"
-						disabled={action.pending || atLimit || availableFound.length === 0}
-						hierarchy="tertiary"
-						onClick={() => handleAddModels(availableFound)}
-						title={t("modelAllowlistAddAll")}
-						type="button"
-					>
-						»
-					</Button>
-					<Button
+					</IconButton>
+					<IconButton
 						aria-label={t("modelAllowlistRemoveSelected")}
-						className={styles.transferBtn}
 						data-powertoys-allowlist-remove=""
 						density="compact"
 						disabled={action.pending || selectedAllowed.length === 0}
@@ -1194,20 +1180,7 @@ export function ModelAllowlistSection() {
 						type="button"
 					>
 						<ChevronLeftIcon />
-					</Button>
-					<Button
-						aria-label={t("modelAllowlistClearAll")}
-						className={styles.transferBtn}
-						data-powertoys-allowlist-clear=""
-						density="compact"
-						disabled={action.pending || allowedAll.length === 0}
-						hierarchy="tertiary"
-						onClick={() => handleRemoveModels(allowedAll)}
-						title={t("modelAllowlistClearAll")}
-						type="button"
-					>
-						«
-					</Button>
+					</IconButton>
 				</div>
 
 				<InlineModelTransferPane

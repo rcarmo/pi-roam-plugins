@@ -35,6 +35,9 @@ import { LinkPreviewsPreference, LocalImagesPreference } from "../contract.ts";
 import { stagePowertoys } from "./stage.ts";
 
 const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+// A standard 1200 × 630 Open Graph image with a visible border on all sides.
+const poster =
+	"iVBORw0KGgoAAAANSUhEUgAABLAAAAJ2AQAAAABnO0bxAAABkElEQVR42u3OMQ0AAAgDsPk3DQr4F9IqaKZStLS0tO5WCmlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWn9aVXS0tLSOi1CVx6nxAGCTwAAAABJRU5ErkJggg==";
 it(
 	"shows matching local file and remote image thumbnails on real Coding messages",
 	{ skip: BROWSER_SKIP, timeout: 90000 },
@@ -45,7 +48,7 @@ it(
 		// Replace only the HTTP transport in the staged copy. No public traffic.
 		await writeFile(
 			join(plugin, "preview-fetch.ts"),
-			`export async function fetchPreviewPayload(url){if(url.pathname==='/page')return {url,mime:'text/html',bytes:Buffer.from('<meta property="og:title" content="A page"><meta property="og:image" content="/poster.png">')};return {url,mime:'image/png',bytes:Buffer.from('${pixel}','base64')}}`,
+			`export async function fetchPreviewPayload(url){if(url.pathname==='/page')return {url,mime:'text/html',bytes:Buffer.from('<meta property="og:title" content="A page"><meta property="og:image" content="/poster.png">')};return {url,mime:'image/png',bytes:Buffer.from(url.pathname==='/poster.png'?'${poster}':'${pixel}','base64')}}`,
 		);
 		await rename(join(plugin, "node_modules"), join(root, "node_modules"));
 		const opened = await openPage(
@@ -136,24 +139,28 @@ it(
 			await browser.wait(`${loaded}`);
 			assert.equal(await browser.evaluate(`${remote}.length`), 0);
 			await toggle(LinkPreviewsPreference, true);
-			await browser.wait(`${remote}.length===2 && [...${remote}].every(img=>img.naturalWidth===1)`);
+			await browser.wait(`${remote}.length===2 && [...${remote}].every(img=>img.naturalWidth>0)`);
 			assert.equal(await browser.evaluate(`document.querySelector('${group} a strong')?.textContent`), "A page");
 			for (const viewport of [DESKTOP, PHONE]) {
 				await browser.size(viewport);
 				for (const scheme of ["light", "dark"] as const) {
 					await browser.colorScheme(scheme);
 					await browser.wait(`${loaded} && ${remote}.length===2`);
-					assert.deepEqual(
-						await browser.evaluate(
-							`Array.from(document.querySelectorAll('${group} img'), img=>[img.offsetWidth,img.offsetHeight])`,
-						),
-						[
-							[96, 64],
-							[96, 64],
-							[96, 64],
-							[96, 64],
-						],
-					);
+					const sizes = await browser.evaluate<{ cover: number[]; fit: string; compact: number[][] }>(`(() => {
+ const images = [...document.querySelectorAll('${group} img')];
+ const hero = images.find(img => img.naturalWidth === 1200);
+ const others = images.filter(img => img !== hero);
+ return {cover:[hero.naturalWidth, hero.naturalHeight, hero.offsetWidth, hero.offsetHeight], fit:getComputedStyle(hero).objectFit, compact:others.map(img=>[img.offsetWidth,img.offsetHeight])};
+ })()`);
+					const [naturalWidth, naturalHeight, width, height] = sizes.cover;
+					assert.deepEqual([naturalWidth, naturalHeight, sizes.fit], [1200, 630, "contain"]);
+					assert.ok(width >= 240 && width <= 600, `cover width ${width} at viewport ${viewport.width}`);
+					assert.ok(Math.abs(height - (width * 9) / 16) <= 1, `16:9 cover measured ${width} × ${height}`);
+					assert.deepEqual(sizes.compact, [
+						[96, 64],
+						[96, 64],
+						[96, 64],
+					]);
 				}
 			}
 			await toggle(LinkPreviewsPreference, false);

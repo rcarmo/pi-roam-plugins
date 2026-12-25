@@ -155,6 +155,34 @@ it("searches the catalog in two panes, checks items without clearing the query, 
 	assert.deepEqual(activePage.errors, []);
 });
 
+it("keeps one transfer action per direction and moves all matching models via Select visible", async () => {
+	const activePage = await mount({ settings: true, pref: { enabled: true, models: [gptItem] } });
+	const controls = await waitFor(() => required("[data-powertoys-allowlist-controls]"));
+	assert.deepEqual(
+		[...controls.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
+		["Add selected models to allowlist", "Remove selected models from allowlist"],
+	);
+	const add = required<HTMLButtonElement>("[data-powertoys-allowlist-add]", controls);
+	const remove = required<HTMLButtonElement>("[data-powertoys-allowlist-remove]", controls);
+	assert.ok(add.disabled && remove.disabled);
+	await waitFor(() => assert.deepEqual(groupIds(pane("available")), [anthropic]));
+	const available = pane("available");
+	await activePage.user.type(required("[data-powertoys-model-search]", available), "haiku");
+	const select = required('[data-powertoys-allowlist-select-toggle="available"]', available);
+	select.focus();
+	await activePage.user.keyboard("{Enter}");
+	assert.ok(!add.disabled && remove.disabled);
+	add.focus();
+	await activePage.user.keyboard("{Enter}");
+	await waitFor(() => assert.deepEqual(modelIds(pane("allowed")), [haiku.model, gpt.model]));
+	expectLastWrite(activePage, { enabled: true, models: [gptItem, haikuItem] });
+	const allowed = pane("allowed");
+	await activePage.user.click(required('[data-powertoys-allowlist-select-toggle="allowed"]', allowed));
+	await activePage.user.click(remove);
+	await waitFor(() => assert.deepEqual(modelIds(allowed), []));
+	expectLastWrite(activePage, { enabled: true, models: [] });
+});
+
 it("filters the shared ModelPicker and preserves the existing non-allowlisted choice while preferences change", async () => {
 	const changes: ModelChoice[] = [];
 	const activePage = await mount({
@@ -197,9 +225,13 @@ it("filters the shared ModelPicker and preserves the existing non-allowlisted ch
 	);
 	await activePage.user.click(remountedCheckbox);
 	await waitFor(() => assert.equal(remountedCheckbox.getAttribute("aria-checked"), "true"));
-	await activePage.user.type(required("[data-powertoys-model-search]", pane("allowed")), "not present");
+	const allowedSearch = required("[data-powertoys-model-search]", pane("allowed"));
+	await activePage.user.type(allowedSearch, "not present");
 	assert.deepEqual(modelIds(pane("allowed")), []);
-	await activePage.user.click(required("[data-powertoys-allowlist-clear]"));
+	assert.ok(required<HTMLButtonElement>("[data-powertoys-allowlist-remove]").disabled);
+	await activePage.user.clear(allowedSearch);
+	await activePage.user.click(required('[data-powertoys-allowlist-select-toggle="allowed"]'));
+	await activePage.user.click(required("[data-powertoys-allowlist-remove]"));
 	await waitFor(() => expectLastWrite(activePage, { enabled: true, models: [] }));
 	await waitFor(() => assert.ok(pane("allowed").querySelector('[data-powertoys-allowlist-empty="allowed"]') !== null));
 	await activePage.user.keyboard("{Escape}");
