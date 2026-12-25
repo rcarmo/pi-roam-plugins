@@ -8,9 +8,6 @@
 	min-inline-size: 0;
 	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
-.group:has(> .coverCard) {
-	inline-size: min(100%, 600px);
-}
 .group:empty,
 .group:has(> .files:only-child:empty) {
 	display: none;
@@ -24,7 +21,8 @@
 	align-items: center;
 	min-inline-size: 0;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-small);
+	--preview-card-padding: var(--semantic-dimension-space-padding-small);
+	padding: var(--preview-card-padding);
 	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 	text-decoration: none;
@@ -45,14 +43,20 @@
 	object-fit: cover;
 	border-radius: var(--semantic-dimension-radius-small);
 }
-/* Use PiClaw’s 16:9 height limit and 600px reference width. */
+/* Fit the standard 1200 × 630 Open Graph image at a fifth of its width. */
 .coverCard {
+	justify-self: start;
+	inline-size: 100%;
+	max-inline-size: calc(240px + 2 * var(--preview-card-padding) + 2px);
 	flex-direction: column;
 	align-items: stretch;
 }
+[data-transcript-user="own"] > .group > .coverCard {
+	justify-self: end;
+}
 .coverImage {
 	inline-size: 100%;
-	aspect-ratio: 16 / 9;
+	aspect-ratio: 40 / 21;
 	object-fit: contain;
 	border-radius: var(--semantic-dimension-radius-small);
 }

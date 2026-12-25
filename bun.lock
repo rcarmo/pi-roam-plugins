@@ -133,7 +133,7 @@
     },
     "plugins/powertoys": {
       "name": "@rcarmo/pi-roam-plugin-powertoys",
-      "version": "0.7.1",
+      "version": "0.7.3",
       "dependencies": {
         "htmlparser2": "12.0.0",
         "image-size": "2.4.0",
@@ -148,7 +148,7 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
-      "version": "0.1.4",
+      "version": "0.2.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
