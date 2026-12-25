@@ -434,7 +434,7 @@ export const PowertoysTerminalUpload = powertoysPlugin.remote("terminal-upload",
 		uploadFiles: method(
 			obj({
 				session: SessionId,
-				machine: opt(MachineId),
+				machine: MachineId,
 				files: arr(TerminalUploadItemSchema, { min: 1, max: MAX_TERMINAL_UPLOAD_FILES }),
 			}),
 			obj({

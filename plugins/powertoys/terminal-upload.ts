@@ -3,7 +3,8 @@
 // machine (requiring `Use` tick) and pastes POSIX/PowerShell-quoted paths into
 // `[data-terminal] textarea` without appending `Enter`.
 
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { checkValue, SessionId } from "@earendil-works/pi-roam/v1";
+import type { MachineAccess, MachineId } from "@earendil-works/pi-roam/v1/environments";
 
 export const MAX_TERMINAL_UPLOAD_FILES = 8;
 export const MAX_TERMINAL_UPLOAD_BYTES = 16 * 1024 * 1024;
@@ -19,8 +20,9 @@ export interface TerminalUploadPayloadFile {
 export interface TerminalUploader {
 	upload(args: {
 		readonly session: SessionId;
+		readonly machine: MachineId;
 		readonly files: readonly TerminalUploadPayloadFile[];
-	}): Promise<{ readonly paths: readonly string[]; readonly quotedText: string }>;
+	}): Promise<{ readonly machine: MachineId; readonly paths: readonly string[]; readonly quotedText: string }>;
 }
 
 export function uploadExtensionForMime(mime: string): string {
@@ -86,7 +88,7 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 	return btoa(bin);
 }
 
-export function dispatchPasteToTerminalField(field: HTMLTextAreaElement, text: string): void {
+export function dispatchPasteToTerminalField(field: HTMLTextAreaElement, text: string, focus = true): void {
 	if (!text) return;
 	const doc = field.ownerDocument;
 	const win = doc.defaultView as (Window & { ClipboardEvent?: typeof ClipboardEvent; Event?: typeof Event }) | null;
@@ -104,7 +106,7 @@ export function dispatchPasteToTerminalField(field: HTMLTextAreaElement, text: s
 			types: ["text/plain"],
 		},
 	});
-	field.focus({ preventScroll: true });
+	if (focus) field.focus({ preventScroll: true });
 	const cancelled = !field.dispatchEvent(event);
 	if (!cancelled) {
 		// Fallback for plain textareas that did not call `event.preventDefault()` on `paste`.
@@ -113,42 +115,73 @@ export function dispatchPasteToTerminalField(field: HTMLTextAreaElement, text: s
 	}
 }
 
-function resolveTerminalSessionId(terminalEl: HTMLElement): SessionId | undefined {
-	const fromAncestor = terminalEl.closest<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim();
-	if (fromAncestor) return fromAncestor as SessionId;
-	if (typeof window !== "undefined") {
-		const m = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(window.location.pathname);
-		if (m?.[1]) return m[1] as SessionId;
-	}
-	const fallback = terminalEl.ownerDocument
-		.querySelector<HTMLElement>("[data-coding-session]")
-		?.dataset.codingSession?.trim();
-	return fallback ? (fallback as SessionId) : undefined;
+const TERMINAL_PANE = "[data-terminals-pane]";
+const TERMINAL_VIEW = "[data-terminal]";
+const CODING_SESSION = "[data-coding-session]";
+
+function sessionOf(terminal: Element): SessionId | undefined {
+	const session = terminal.closest(CODING_SESSION)?.getAttribute("data-coding-session");
+	return session && checkValue(SessionId, session) === undefined ? (session as SessionId) : undefined;
+}
+
+/** Only hold Machines for sessions with a mounted host terminal pane. Never use the page route. */
+export function watchTerminalUploadSessions(
+	root: HTMLElement,
+	onSessions: (sessions: SessionId[]) => void,
+): () => void {
+	let previous: string | undefined;
+	const scan = () => {
+		const sessions = new Set<SessionId>();
+		for (const pane of root.querySelectorAll(TERMINAL_PANE)) {
+			const session = sessionOf(pane);
+			if (session !== undefined) sessions.add(session);
+		}
+		const list = [...sessions].sort();
+		const key = JSON.stringify(list);
+		if (key === previous) return;
+		previous = key;
+		onSessions(list);
+	};
+	const observer = new MutationObserver((records) => {
+		// Screen redraws can be frequent. Only rescan on changes that can add/remove a pane or session.
+		const includesPane = (node: Node) =>
+			node instanceof Element && (node.matches(TERMINAL_PANE) || node.querySelector(TERMINAL_PANE) !== null);
+		if (
+			records.some(
+				(record) =>
+					record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some(includesPane),
+			)
+		)
+			scan();
+	});
+	observer.observe(root, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: ["data-coding-session"],
+	});
+	scan();
+	return () => observer.disconnect();
+}
+
+/** The host authorizes typing against this same session's Machines projection. Never filter to the first usable row. */
+export function soleTerminalUploadMachine(
+	rows: readonly { machine: MachineId; access: MachineAccess }[],
+): MachineId | undefined {
+	return rows.length === 1 && rows[0]?.access === "use" ? rows[0].machine : undefined;
 }
 
 function asElement(value: unknown): Element | null {
-	if (typeof value === "object" && value !== null && (value as Node).nodeType === 1) {
-		return value as Element;
-	}
+	if (typeof value === "object" && value !== null && (value as Node).nodeType === 1) return value as Element;
 	return null;
 }
 
-function findInteractiveTerminalField(target: EventTarget | null): {
-	readonly terminalEl: HTMLElement;
-	readonly field: HTMLTextAreaElement;
-	readonly session: SessionId;
-} | null {
-	const el = asElement(target);
-	if (!el) return null;
-	const terminalEl = el.closest<HTMLElement>("[data-terminal]");
-	if (!terminalEl) return null;
-	const state = terminalEl.getAttribute("data-terminal-state");
-	if (state === "ended" || state === "failed") return null;
-	const field = terminalEl.querySelector<HTMLTextAreaElement>("textarea");
-	if (!field || field.disabled || field.readOnly) return null;
-	const session = resolveTerminalSessionId(terminalEl);
-	if (!session) return null;
-	return { terminalEl, field, session };
+function findInteractiveTerminal(terminalEl: HTMLElement) {
+	const terminal = terminalEl.getAttribute("data-terminal");
+	if (!terminal || terminalEl.getAttribute("data-terminal-state") !== "connected") return;
+	const field = terminalEl.querySelector<HTMLTextAreaElement>("textarea[data-terminal-input]");
+	if (!field || field.disabled || field.readOnly || field.closest(TERMINAL_VIEW) !== terminalEl) return;
+	return { terminal, field };
 }
 
 async function prepareFilesForUpload(rawFiles: readonly File[]): Promise<TerminalUploadPayloadFile[]> {
@@ -179,120 +212,156 @@ async function prepareFilesForUpload(rawFiles: readonly File[]): Promise<Termina
 
 const activeTerminalUploadRoots = new WeakSet<HTMLElement>();
 
-export function mountTerminalDropPasteController(root: HTMLElement, uploader: TerminalUploader): () => void {
+export function mountTerminalDropPasteController(
+	root: HTMLElement,
+	uploader: TerminalUploader,
+	options: {
+		readonly machineFor: (session: SessionId) => MachineId | undefined;
+		readonly unknownTarget: string;
+		readonly inactiveTarget: string;
+		readonly targetChanged: string;
+		readonly errorText: (error: unknown) => string;
+	},
+): () => void {
 	if (activeTerminalUploadRoots.has(root)) return () => {};
 	activeTerminalUploadRoots.add(root);
+	let mounted = true;
 	let activeDropTerminal: HTMLElement | null = null;
-
-	const clearDropHighlight = () => {
-		if (activeDropTerminal) {
-			activeDropTerminal.removeAttribute("data-powertoys-drop-active");
-			activeDropTerminal = null;
-		}
+	let notice: { target: HTMLElement; line: HTMLElement } | undefined;
+	const clearNotice = () => {
+		notice?.target.removeAttribute("data-powertoys-upload-error");
+		notice?.line.remove();
+		notice = undefined;
 	};
-
-	const hasFilesInTransfer = (dt: DataTransfer | null | undefined): boolean => {
-		if (!dt) return false;
-		if (dt.files && dt.files.length > 0) return true;
-		return Array.from(dt.types ?? []).includes("Files");
+	const refuse = (target: HTMLElement, message: string) => {
+		if (!mounted || !root.contains(target)) return;
+		clearNotice();
+		const line = root.ownerDocument.createElement("div");
+		line.setAttribute("role", "alert");
+		line.setAttribute("data-powertoys-upload-note", "");
+		line.textContent = message;
+		target.setAttribute("data-powertoys-upload-error", message);
+		target.append(line);
+		notice = { target, line };
+	};
+	const clearDropHighlight = () => {
+		activeDropTerminal?.removeAttribute("data-powertoys-drop-active");
+		activeDropTerminal = null;
+	};
+	const paneAt = (target: EventTarget | null) => asElement(target)?.closest<HTMLElement>(TERMINAL_PANE);
+	const terminalAt = (target: EventTarget | null, pane: HTMLElement) => {
+		const view = asElement(target)?.closest<HTMLElement>(TERMINAL_VIEW);
+		return view?.closest(TERMINAL_PANE) === pane ? view : undefined;
+	};
+	const transfer = (ev: Event, files: readonly File[], pane: HTMLElement) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		const view = terminalAt(ev.target, pane);
+		const input = view && findInteractiveTerminal(view);
+		if (!view || !input) {
+			refuse(view ?? pane, options.inactiveTarget);
+			return;
+		}
+		const session = sessionOf(view);
+		const machine = session && options.machineFor(session);
+		if (!session || !machine || sessionOf(pane) !== session) {
+			refuse(view, options.unknownTarget);
+			return;
+		}
+		clearNotice();
+		const stillCurrent = () => {
+			const current = findInteractiveTerminal(view);
+			return (
+				mounted &&
+				root.contains(view) &&
+				view.closest(TERMINAL_PANE) === pane &&
+				current?.terminal === input.terminal &&
+				current.field === input.field &&
+				sessionOf(view) === session &&
+				sessionOf(pane) === session &&
+				options.machineFor(session) === machine
+			);
+		};
+		void (async () => {
+			try {
+				const prepared = await prepareFilesForUpload(files);
+				if (!stillCurrent()) return refuse(pane, options.targetChanged);
+				const result = await uploader.upload({ session, machine, files: prepared });
+				if (result.machine !== machine || !stillCurrent()) return refuse(pane, options.targetChanged);
+				// The host handles this on the captured field. Don't steal focus/selection after an upload.
+				dispatchPasteToTerminalField(input.field, result.quotedText, false);
+			} catch (error) {
+				if (stillCurrent()) refuse(view, options.errorText(error));
+				else refuse(pane, options.targetChanged);
+			}
+		})();
 	};
 
 	const onDragOver = (ev: DragEvent) => {
-		if (!hasFilesInTransfer(ev.dataTransfer)) return;
-		const resolved = findInteractiveTerminalField(ev.target);
-		if (!resolved) {
-			clearDropHighlight();
-			return;
+		const dt = ev.dataTransfer;
+		if (!dt || (!dt.files?.length && !Array.from(dt.types ?? []).includes("Files"))) return;
+		const pane = paneAt(ev.target);
+		const view = pane && terminalAt(ev.target, pane);
+		const session = view && sessionOf(view);
+		const allowed = !!(
+			pane &&
+			view &&
+			session &&
+			sessionOf(pane) === session &&
+			options.machineFor(session) &&
+			findInteractiveTerminal(view)
+		);
+		if (pane) {
+			ev.preventDefault();
+			// Accept the drop event even when refusing the upload; otherwise the user gets no explanation.
+			dt.dropEffect = "copy";
 		}
-		ev.preventDefault();
-		if (ev.dataTransfer) ev.dataTransfer.dropEffect = "copy";
-		if (activeDropTerminal !== resolved.terminalEl) {
-			clearDropHighlight();
-			activeDropTerminal = resolved.terminalEl;
-			activeDropTerminal.setAttribute("data-powertoys-drop-active", "true");
+		if (activeDropTerminal !== view || !allowed) clearDropHighlight();
+		if (allowed && view) {
+			activeDropTerminal = view;
+			view.setAttribute("data-powertoys-drop-active", "true");
 		}
 	};
-
 	const onDragLeave = (ev: DragEvent) => {
-		if (!activeDropTerminal) return;
-		const next = ev.relatedTarget;
-		if (next instanceof Node && activeDropTerminal.contains(next)) return;
+		if (ev.relatedTarget instanceof Node && activeDropTerminal?.contains(ev.relatedTarget)) return;
 		clearDropHighlight();
 	};
-
 	const onDrop = (ev: DragEvent) => {
-		const files = Array.from(ev.dataTransfer?.files ?? []);
-		const resolved = findInteractiveTerminalField(ev.target);
 		clearDropHighlight();
-		if (!resolved || files.length === 0) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-
-		void (async () => {
-			try {
-				const prepared = await prepareFilesForUpload(files);
-				if (prepared.length === 0) return;
-				const result = await uploader.upload({ session: resolved.session, files: prepared });
-				resolved.terminalEl.removeAttribute("data-powertoys-upload-error");
-				dispatchPasteToTerminalField(resolved.field, result.quotedText);
-			} catch (err) {
-				resolved.terminalEl.setAttribute(
-					"data-powertoys-upload-error",
-					err instanceof Error ? err.message : String(err),
-				);
-			}
-		})();
+		const dt = ev.dataTransfer;
+		const pane = paneAt(ev.target);
+		if (!dt || !pane) return;
+		const files = Array.from(dt.files ?? []);
+		if (files.length > 0) transfer(ev, files, pane);
+		else if (Array.from(dt.types ?? []).includes("Files")) ev.preventDefault();
 	};
-
 	const onPaste = (ev: ClipboardEvent) => {
 		const dt = ev.clipboardData;
-		if (!dt) return;
-		// Leave plain text pastes untouched so normal Cmd+V / Ctrl+Shift+V text works natively.
-		const plainText = dt.getData("text/plain");
-		if (plainText && plainText.length > 0) return;
-
-		const files: File[] = [];
-		if (dt.files && dt.files.length > 0) {
-			files.push(...Array.from(dt.files));
-		} else if (dt.items) {
-			for (const item of Array.from(dt.items)) {
-				if (item.kind === "file") {
-					const f = item.getAsFile();
-					if (f) files.push(f);
-				}
+		const pane = paneAt(ev.target);
+		// Leave normal text pastes (including the quoted paths) untouched.
+		if (!dt || !pane || dt.getData("text/plain")) return;
+		const files = Array.from(dt.files ?? []);
+		if (files.length === 0) {
+			for (const item of Array.from(dt.items ?? [])) {
+				const file = item.kind === "file" ? item.getAsFile() : null;
+				if (file) files.push(file);
 			}
 		}
-		if (files.length === 0) return;
-
-		const resolved = findInteractiveTerminalField(ev.target);
-		if (!resolved) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-
-		void (async () => {
-			try {
-				const prepared = await prepareFilesForUpload(files);
-				if (prepared.length === 0) return;
-				const result = await uploader.upload({ session: resolved.session, files: prepared });
-				dispatchPasteToTerminalField(resolved.field, result.quotedText);
-			} catch {
-				// Ignore transient upload refusal.
-			}
-		})();
+		if (files.length > 0) transfer(ev, files, pane);
 	};
 
 	const docRoot = root.ownerDocument.documentElement;
-	if (docRoot) docRoot.dataset.powertoysTerminalDrop = "ready";
-
+	docRoot.dataset.powertoysTerminalDrop = "ready";
 	root.addEventListener("dragover", onDragOver, true);
 	root.addEventListener("dragleave", onDragLeave, true);
 	root.addEventListener("drop", onDrop, true);
 	root.addEventListener("paste", onPaste, true);
-
 	return () => {
+		mounted = false;
 		activeTerminalUploadRoots.delete(root);
+		clearNotice();
 		clearDropHighlight();
-		if (docRoot) delete docRoot.dataset.powertoysTerminalDrop;
+		delete docRoot.dataset.powertoysTerminalDrop;
 		root.removeEventListener("dragover", onDragOver, true);
 		root.removeEventListener("dragleave", onDragLeave, true);
 		root.removeEventListener("drop", onDrop, true);

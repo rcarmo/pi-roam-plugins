@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { posix, win32 } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { FileError } from "@earendil-works/pi-roam/v1/server";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { saveTerminalUploads } from "../terminal-upload.server.ts";
 import {
 	MAX_TERMINAL_UPLOAD_BASE64_LENGTH,
 	quoteShellPath,
 	sanitizeUploadFilename,
+	soleTerminalUploadMachine,
 	uploadExtensionForMime,
 } from "../terminal-upload.ts";
 
@@ -58,6 +61,16 @@ function machineFixture(platform: "windows" | "posix", uploads: string, sessionA
 		},
 	};
 }
+
+it("accepts only a single usable row from the terminal session's whole Machines projection", () => {
+	const use = { machine: ids.thing("first", Machine), access: "use" } as const;
+	const watching = { machine: ids.thing("second", Machine), access: "read" } as const;
+	assert.equal(soleTerminalUploadMachine([use]), use.machine);
+	assert.equal(soleTerminalUploadMachine([]), undefined);
+	assert.equal(soleTerminalUploadMachine([watching]), undefined);
+	assert.equal(soleTerminalUploadMachine([use, watching]), undefined);
+	assert.equal(soleTerminalUploadMachine([{ ...watching, access: "use" }, use]), undefined);
+});
 
 it("uses literal PowerShell arguments for ordinary dollars, spaces, and straight and typographic apostrophes", () => {
 	assert.equal(
