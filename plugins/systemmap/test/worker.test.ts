@@ -9,6 +9,7 @@ import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendi
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { PHOTO_MAP_SPEC } from "../../../shared/system-map/examples.ts";
 import { MapKind } from "../contract.ts";
+import { sampleCharts } from "../sample.ts";
 import { mapMention } from "../worker.ts";
 
 it("keeps mentions inside the text budget without emitting partial JSON, markup or pictures", () => {
@@ -82,11 +83,35 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 							if (ev.value.who.kind === "agent" && ev.value.stage) stagedSeen++;
 						}, ctx);
 						try {
+							const sampled = await script(`
+								const map=${JSON.stringify(map)};
+								const {revision}=await tools.rcarmo__systemmap__map__read({map});
+								const push=(samples)=>tools.rcarmo__systemmap__map__sample({map,revision,samples});
+								let invalid=false,stale=false;
+								try{await push([{node:"worker",append:[99]},{node:"api",append:[5]}])}catch(e){invalid=String(e).includes("Missing chart")}
+								const saved=await push([{node:"worker",append:[4,0],keep:4}]);
+								try{await push([{node:"worker",append:[4]}])}catch(e){stale=String(e).includes("Map changed")}
+								return {invalid,stale,revision:saved.revision};
+							`);
+							assert.deepEqual(JSON.parse(sampled.slice(sampled.indexOf("{"))), {
+								invalid: true,
+								stale: true,
+								revision: 2,
+							});
+							const fresh = await until(viewer.snapshot, (v) => v.revision === 2, ctx);
+							assert.deepEqual(fresh.spec.zones[2]?.nodes?.[1]?.chart, {
+								type: "sparkline",
+								values: [13, 12, 4, 0],
+								height: 22,
+							});
+							assert.equal(stagedSeen, 0);
+							assert.equal(agentMoves.length, 0);
 							const out = await script(`
 							const map = ${JSON.stringify(map)};
 							const { revision } = await tools.rcarmo__systemmap__map__read({map});
 							const view = await tools.rcarmo__systemmap__map__view({map, focus: {node:"worker"}});
 							const worker = view.nodes.find(n => n.id === "worker");
+							await tools.rcarmo__systemmap__map__point({map,revision,node:"worker"});
 							await tools.rcarmo__systemmap__map__highlight({map, revision, nodes:["api"], focus:{loop:"generate"}});
 							await tools.rcarmo__systemmap__map__annotate({map, revision, callouts:[{node:"worker", text:"Backlog growing", tone:"warning"}]});
 							const { views } = await tools.rcarmo__systemmap__map__read({map});
@@ -166,6 +191,10 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 					return await tools.rcarmo__systemmap__map__point({map, revision, node:"queue"});
 				`);
 				assert.match(denied, /you may read .* but not edit/);
+				const refusedSample = await script(
+					`return await tools.rcarmo__systemmap__map__sample({map:${JSON.stringify(map)},revision:1,samples:[{node:"queue",append:[1]}]});`,
+				);
+				assert.match(refusedSample, /you may read .* but not edit/);
 			} finally {
 				await harness.close(context);
 			}
@@ -175,4 +204,49 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
+});
+
+it("updates bounded chart data in sections without changing layout or accepting invalid batches", () => {
+	const spec = {
+		zones: [
+			{
+				id: "z",
+				title: "Services",
+				sections: [
+					{
+						nodes: [
+							{ id: "jobs", title: "Jobs", chart: { type: "bars" as const, height: 26, values: [0, 1] } },
+							{ id: "load", title: "Load", chart: { type: "threshold" as const, level: 0.5 } },
+						],
+					},
+				],
+			},
+		],
+		edges: [],
+	};
+	const result = sampleCharts(spec, [
+		{ node: "jobs", values: [5, 0] },
+		{ node: "load", level: 0.8 },
+	]);
+	const updated = result.zones[0]?.sections?.[0]?.nodes;
+	assert.deepEqual(updated?.[0]?.chart, { type: "bars", height: 26, values: [5, 0] });
+	assert.equal(updated?.[1]?.chart?.level, 0.8);
+	assert.deepEqual(spec.zones[0]?.sections[0]?.nodes[0]?.chart.values, [0, 1]);
+	const rolled = sampleCharts(spec, [{ node: "jobs", append: Array(512).fill(2) }]);
+	assert.equal(rolled.zones[0]?.sections?.[0]?.nodes[0]?.chart?.values?.length, 512);
+	for (const bad of [
+		{ node: "jobs", level: 1 },
+		{ node: "jobs", append: [1], values: [2] },
+		{ node: "load", append: [1] },
+		{ node: "load", level: 2 },
+		{ node: "jobs", append: [Infinity] },
+		{ node: "jobs", keep: 4 },
+	])
+		assert.throws(() => sampleCharts(spec, [bad]));
+	assert.throws(() =>
+		sampleCharts(spec, [
+			{ node: "jobs", values: [2, 3] },
+			{ node: "jobs", append: [4] },
+		]),
+	);
 });

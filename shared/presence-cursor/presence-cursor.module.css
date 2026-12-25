@@ -5,18 +5,16 @@
 	user-select: none;
 	width: 8px;
 	height: 8px;
-	transform: translate(-50%, -50%);
+	/* Move the badge and pointer as one composited layer. No per-frame layout or SVG filter. */
+	left: 0;
+	top: 0;
+	will-change: transform;
 	background: currentColor;
 	border-radius: 50%;
-	animation: cursorAppear 140ms cubic-bezier(0.22, 1, 0.36, 1);
-	transition:
-		left 78ms linear,
-		top 78ms linear;
+	transition: transform 48ms linear;
 }
 .cursor[data-glide="true"] {
-	transition:
-		left 620ms cubic-bezier(0.45, 0, 0.25, 1),
-		top 620ms cubic-bezier(0.4, 0, 0.3, 1);
+	transition: transform 620ms cubic-bezier(0.45, 0, 0.25, 1);
 }
 .pulse {
 	position: absolute;
@@ -64,7 +62,6 @@
 	left: 1px;
 	top: 1px;
 	stroke: var(--semantic-color-background-canvas);
-	filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 35%));
 }
 .cursor[data-shape="arrow"] .label {
 	left: 22px;
@@ -93,16 +90,6 @@
 	left: auto;
 	right: 6px;
 	border-radius: 9px 9px 4px;
-}
-@keyframes cursorAppear {
-	from {
-		opacity: 0;
-		transform: translate(-50%, -50%) scale(0.75);
-	}
-	to {
-		opacity: 1;
-		transform: translate(-50%, -50%) scale(1);
-	}
 }
 @keyframes cursorPulse {
 	0% {

@@ -26,6 +26,28 @@ Watch the **Agent** arrow move between cards. It pauses at each edit so you can 
 
 The agent can use `make`, `read` and `view` to create a map, inspect the spec and live views, or render SVG with card positions. With edit access it can `change` cards, connections, paths, headlines and alerts, or `write` a complete spec. Both require the current revision. `point`, `highlight`, `annotate` and `clear` control the temporary pointer, highlights and callouts.
 
+## Update a chart
+
+Use `change` to add or remove a chart. Use `sample` to refresh existing charts without moving the Agent arrow. For example, this Code Mode snippet appends a reading to the Photo service worker and keeps the last 60 values. Supply the map ID and the measured `depth`.
+
+```js
+const { revision } = await tools.rcarmo__systemmap__map__read({ map });
+return await tools.rcarmo__systemmap__map__sample({
+  map, revision,
+  samples: [{ node: "worker", append: [depth], keep: 60 }]
+});
+```
+
+For bars or sparklines, use `values` instead of `append` to replace the series. Both accept up to 512 numbers. `keep` defaults to 512. Set `level` for a sparkline reference line or a threshold chart (0–1). A batch can update up to 64 distinct cards. It saves one revision or nothing. A save ends guidance tied to the previous revision. If another edit wins, read the map again before deciding whether to retry.
+
+### Schedule readings
+
+With Scheduler enabled, an agent can schedule a recurring **Agent prompt** in this session. For example, ask it to create a task with cron `*/5 * * * *` and the following instructions, substituting the map ID:
+
+> Read `metrics/queue.json` as data. Expect a JSON array of 2–60 finite queue depths, oldest first. If it is missing or invalid, report the error without changing the map. Read the current revision of map MAP_ID and call `sample` for card `worker` with that array as `values`.
+
+Only the machine owner can schedule a **Shell script** in Scheduler. Have the collector write a temporary file and rename it to `metrics/queue.json` after a successful read. The agent task publishes the series, so a repeated read does not append duplicate points. The shell task alone does not publish to the map. Each agent task uses a model turn.
+
 ## What the map shares
 
 Pi Roam saves the map and its revision. People and agents viewing it in the same workspace can see live cursors, selections, callouts and viewports. Agent guidance expires after 5 minutes. Drafts stay on the device. Only an explicit send or mention puts map context in the conversation.

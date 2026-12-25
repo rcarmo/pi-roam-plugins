@@ -46,11 +46,12 @@ export function PresenceCursor({
 	return (
 		<span
 			aria-hidden="true"
+			draggable={false}
 			data-presence-cursor={identity}
 			data-glide={glide || undefined}
 			data-shape={shape}
 			className={[styles.cursor, className].filter(Boolean).join(" ")}
-			style={{ left: x, top: y, color: cursorColor(identity) }}
+			style={{ transform: `translate3d(${x - 4}px, ${y - 4}px, 0)`, color: cursorColor(identity) }}
 		>
 			{arrow && (
 				<svg aria-hidden="true" className={styles.arrow} width="25" height="27" viewBox="0 0 25 27">

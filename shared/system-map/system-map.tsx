@@ -1204,7 +1204,14 @@ function NodeChart({
 	}
 
 	const vals = chart.values;
-	if (!vals || vals.length < 2) return null;
+	if (!vals?.length) return null;
+	// The first reading is a point, not a trend. Do not invent a previous sample.
+	if (vals.length === 1 && chart.type === "sparkline")
+		return (
+			<circle data-sample="" cx={rect.x + rect.w - 2} cy={rect.y + rect.h / 2} r={2} fill={stroke}>
+				<title>{vals[0]}</title>
+			</circle>
+		);
 	let min = Number.POSITIVE_INFINITY;
 	let max = Number.NEGATIVE_INFINITY;
 	for (const v of vals) {

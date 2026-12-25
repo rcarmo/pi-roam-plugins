@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.4]
+
+- Keep the Agent arrow visible between successive edits. Move the pointer and badge together and remove the SVG shadow filter to reduce trails.
+- Append or replace live chart readings with `sample` without moving the cursor. Show the first sparkline reading as a single point on the map and in SVG exports.
+- Point at the affected card when a full map edit changes only chart data.
+
 ## [0.1.3]
 
 - The Agent cursor is now an arrow. It moves more slowly and pauses on each edit or annotation. Other viewers still appear as dots.
