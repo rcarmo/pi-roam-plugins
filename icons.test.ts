@@ -11,7 +11,7 @@ import {
 
 describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 	test("every generated adaptive, light, and dark icon passes structural and palette rules", () => {
-		expect(ICON_ITEMS.length).toBe(27);
+		expect(ICON_ITEMS.length).toBe(28);
 		for (const item of ICON_ITEMS) {
 			const adaptive = renderMosaicIcon(item.slug, "adaptive");
 			const light = renderMosaicIcon(item.slug, "light");
@@ -55,6 +55,11 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		expect(tsx).toContain("--semantic-color-background-surface");
 		expect(tsx).toContain("currentColor");
 		expect(tsx).not.toContain("stroke-linecap=");
+	});
+
+	test("preserves the System Map component name and dedicated glyph on regeneration", () => {
+		expect(renderPluginIconTsx("systemmap")).toContain("export function SystemMapIcon(");
+		expect(renderMosaicIcon("systemmap")).not.toBe(renderMosaicIcon("_default"));
 	});
 
 	test("repository icons and shipped plugin icons satisfy checkRepoIcons", () => {

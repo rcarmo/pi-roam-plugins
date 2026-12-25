@@ -1,0 +1,278 @@
+.viewport {
+	position: relative;
+	flex: 1;
+	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+	background-color: var(--sm-bg);
+	background-image: radial-gradient(circle, var(--sm-dot) 1px, transparent 1px);
+	background-size: 18px 18px;
+}
+
+.viewportDragging {
+	cursor: grabbing;
+}
+
+.canvasSvg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	user-select: none;
+}
+
+.nodeInteractive {
+	cursor: pointer;
+	outline-offset: 3px;
+}
+
+.zoneRect {
+	fill: var(--sm-zone-bg);
+	stroke: var(--sm-zone-border);
+	stroke-width: 1;
+}
+
+.zoneOffline {
+	stroke-dasharray: 4 4;
+}
+
+.zoneDim {
+	opacity: 0.55;
+}
+
+.dim {
+	opacity: 0.52;
+}
+
+.zoneTitle {
+	fill: var(--sm-text-strong);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.zoneMeta {
+	fill: var(--sm-text-muted);
+	font-size: 11.5px;
+	font-weight: 450;
+}
+
+.secLabel {
+	fill: var(--sm-text-muted);
+	font-size: 11px;
+	font-weight: 450;
+}
+
+.cardRect {
+	fill: var(--sm-card-bg);
+	stroke: var(--sm-card-border);
+	stroke-width: 1;
+	transition:
+		stroke 120ms ease,
+		fill 120ms ease;
+}
+
+.cardActive {
+	fill: var(--sm-card-active-bg);
+}
+
+.cardWarn {
+	stroke: var(--sm-warn-border);
+	stroke-width: 1.15;
+}
+
+.nodeInteractive:hover .cardRect,
+.nodeInteractive:focus-visible .cardRect {
+	stroke: var(--sm-card-hover-border);
+}
+
+.cardSelected,
+.nodeInteractive:hover .cardSelected,
+.nodeInteractive:focus-visible .cardSelected {
+	fill: var(--sm-card-active-bg);
+	stroke: var(--sm-card-selected-border);
+	stroke-width: 1.35;
+}
+
+.cardTitle {
+	fill: var(--sm-text-strong);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.cardSub {
+	fill: var(--sm-text-body);
+	font-size: 11px;
+	font-weight: 450;
+}
+
+.cardNote {
+	fill: var(--sm-text-note);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+
+.edge {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.edgeSolidStrong {
+	stroke: var(--sm-edge-strong);
+	stroke-width: 1.95;
+}
+
+.edgeSolidThin {
+	stroke: var(--sm-edge-thin);
+	stroke-width: 1.15;
+}
+
+.edgeDashed {
+	stroke: var(--sm-edge-signal);
+	stroke-width: 1.45;
+	stroke-dasharray: 5.5 3.8;
+}
+
+.edgeDotted {
+	stroke: var(--sm-edge-request);
+	stroke-width: 1.5;
+	stroke-dasharray: 1.5 3.2;
+}
+
+.edgeDim {
+	stroke: var(--sm-edge-dim);
+	opacity: 0.58;
+}
+
+.root {
+	--sm-bg: var(--semantic-color-background-canvas);
+	--sm-dot: var(--semantic-color-border-edge);
+	--sm-zone-bg: var(--semantic-color-background-surface);
+	--sm-zone-border: var(--semantic-color-border-secondary);
+	--sm-card-bg: var(--semantic-color-background-canvas);
+	--sm-card-active-bg: var(--semantic-color-background-canvas);
+	--sm-card-border: var(--semantic-color-border-secondary);
+	--sm-card-hover-border: var(--semantic-color-border-primary);
+	--sm-card-selected-border: var(--semantic-color-border-information);
+	--sm-text-strong: var(--semantic-color-text-primary);
+	--sm-text-body: var(--semantic-color-text-secondary);
+	--sm-text-muted: var(--semantic-color-text-secondary);
+	--sm-text-note: var(--semantic-color-text-primary);
+	--sm-edge-strong: var(--semantic-color-text-primary);
+	--sm-edge-thin: var(--semantic-color-text-secondary);
+	--sm-edge-signal: var(--semantic-color-text-primary);
+	--sm-edge-request: var(--semantic-color-text-primary);
+	--sm-edge-dim: var(--semantic-color-border-primary);
+	--sm-chart-base: var(--semantic-color-border-secondary);
+	--sm-chart-line: var(--semantic-color-text-secondary);
+	--sm-chart-line-active: var(--semantic-color-text-primary);
+	--sm-warn: var(--semantic-color-text-warning);
+	--sm-warn-border: var(--semantic-color-border-warning);
+	--sm-offline: var(--semantic-color-text-negative);
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	min-width: 0;
+	color: var(--sm-text-strong);
+	background: var(--sm-bg);
+	font: var(--semantic-typography-ui-primary);
+	overflow: hidden;
+}
+.root[data-color-scheme="dark"] {
+	color-scheme: dark;
+}
+.root[data-color-scheme="light"] {
+	color-scheme: light;
+}
+.header {
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	background: var(--semantic-color-background-surface);
+	container-type: inline-size;
+	border-bottom: 1px solid var(--sm-zone-border);
+	max-height: 40%;
+	overflow: auto;
+	flex: none;
+}
+.headlineRow,
+.loopList,
+.legendPill,
+.legendEntry,
+.zoomPill,
+.hud {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.hud,
+.legendPill {
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+.headlineRow {
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+.alert {
+	margin-inline-start: auto;
+	max-width: 100%;
+}
+@container (width < 25rem) {
+	.alert {
+		order: 1;
+		margin-inline-start: 0;
+	}
+}
+.headline {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-heading-app-6);
+}
+.alertDot {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--sm-warn);
+}
+.alertDot[data-status="offline"] {
+	background: var(--sm-offline);
+}
+.alertDot[data-status="active"] {
+	background: var(--sm-text-strong);
+}
+.loopList {
+	overflow-y: hidden;
+	overflow-x: auto;
+	padding-block: var(--semantic-dimension-space-gap-x-small);
+	white-space: nowrap;
+	scrollbar-width: thin;
+}
+.loopList > * {
+	flex: none;
+}
+.viewport {
+	min-height: 0;
+	isolation: isolate;
+}
+.hud {
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	border-top: 1px solid var(--sm-zone-border);
+	flex: none;
+}
+.legendPill {
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--sm-text-body);
+}
+.zoomPill {
+	margin-inline-start: auto;
+}
+.highlight {
+	fill: var(--semantic-color-background-fill-ghost-information-hover);
+	stroke: var(--semantic-color-border-information);
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+}

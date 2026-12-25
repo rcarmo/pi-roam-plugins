@@ -181,6 +181,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/systemmap": {
+      "name": "@rcarmo/pi-roam-plugin-systemmap",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/telemetry": {
       "name": "@rcarmo/pi-roam-plugin-telemetry",
       "version": "0.3.1",
@@ -492,6 +502,8 @@
     "@rcarmo/pi-roam-plugin-scheduler": ["@rcarmo/pi-roam-plugin-scheduler@workspace:plugins/scheduler"],
 
     "@rcarmo/pi-roam-plugin-subscriptions": ["@rcarmo/pi-roam-plugin-subscriptions@workspace:plugins/subscriptions"],
+
+    "@rcarmo/pi-roam-plugin-systemmap": ["@rcarmo/pi-roam-plugin-systemmap@workspace:plugins/systemmap"],
 
     "@rcarmo/pi-roam-plugin-telemetry": ["@rcarmo/pi-roam-plugin-telemetry@workspace:plugins/telemetry"],
 

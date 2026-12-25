@@ -150,6 +150,7 @@ When implementing `plugins/<slug>/`:
 | Shipped | `powertoys` | `rcarmo.powertoys` | `STUDIO` | `assets/icons/{light,dark}/powertoys.svg` | `"build"` |
 | #67 | `viewer` | `rcarmo.viewer` | `STUDIO` | `assets/icons/{light,dark}/viewer.svg` | `"open_in_full"` |
 | #70 | `webterm` | `rcarmo.webterm` | `STUDIO` | `assets/icons/{light,dark}/webterm.svg` | `"terminal"` |
+| Shipped | `systemmap` | `rcarmo.systemmap` | `STUDIO` | `assets/icons/{light,dark}/systemmap.svg` | `"lan"` |
 | #11 | `proxmox` | `rcarmo.proxmox` | `INFRA` | `assets/icons/{light,dark}/proxmox.svg` | `"computer"` |
 | #12 | `portainer` | `rcarmo.portainer` | `INFRA` | `assets/icons/{light,dark}/portainer.svg` | `"layers"` |
 | #13 | `restic` | `rcarmo.restic` | `INFRA` | `assets/icons/{light,dark}/restic.svg` | `"archive"` |

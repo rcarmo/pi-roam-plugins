@@ -1,0 +1,113 @@
+/* The sandbox cannot inherit Pi Roam's page.css override of the Pi brand font. */
+:root {
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+	background: var(--semantic-color-background-canvas);
+	text-size-adjust: 100%;
+}
+@layer reset {
+	*,
+	*::before,
+	*::after {
+		box-sizing: border-box;
+	}
+	html,
+	body {
+		height: 100%;
+		overscroll-behavior-y: none;
+	}
+	body {
+		user-select: none;
+	}
+	textarea,
+	output {
+		user-select: text;
+	}
+}
+body {
+	margin: 0;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-primary);
+}
+#app {
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+}
+footer,
+.actions {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.actions {
+	margin-inline-start: auto;
+	flex: none;
+}
+footer {
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	background: var(--semantic-color-background-surface);
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+main {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+}
+footer {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+	flex-wrap: nowrap;
+}
+footer output {
+	flex: 1;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+aside {
+	display: flex;
+	flex-direction: column;
+	width: 35%;
+	flex: none;
+	gap: 6px;
+	min-height: 0;
+	box-sizing: border-box;
+	padding: 10px;
+	border-inline-start: 1px solid var(--semantic-color-border-edge);
+}
+aside strong {
+	margin-inline-end: auto;
+}
+aside .actions {
+	margin: 0;
+}
+aside textarea {
+	width: 100%;
+	height: 100%;
+	flex: 1;
+	min-height: 0;
+	resize: none;
+	box-sizing: border-box;
+}
+aside output {
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	max-height: 3em;
+	overflow: auto;
+}
+[data-error="true"] {
+	color: var(--semantic-color-text-negative);
+}
+@media (max-width: 850px) {
+	main {
+		flex-direction: column;
+	}
+	aside {
+		width: 100%;
+		height: 45%;
+		border-inline: 0;
+		border-top: 1px solid var(--semantic-color-border-edge);
+	}
+}
