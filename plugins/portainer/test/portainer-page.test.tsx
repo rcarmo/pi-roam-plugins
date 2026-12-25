@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import {
@@ -259,6 +260,16 @@ it("renders EndpointView and PortainerSidePane with environment switching, Segme
 				[PortainerDefaultFilterPreference, "all"],
 			],
 			serve: [
+				{
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+					},
+				},
 				standIn(EndpointKind, ({ self, thing }) => ({
 					summary: () => (thing === endpointA ? summaryCell : edgeSummaryCell).watch(self),
 					config: () => configCell.watch(self),
@@ -413,6 +424,16 @@ it("renders editable EndpointSettings with Edit tick, surfaces refusals, and fal
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+					},
+				},
+				{
+					serve: (host) => {
 						host.serve(
 							PortainerDraft,
 							() => ({
@@ -563,6 +584,16 @@ it("enforces safe defaults in KindMake before Make and wires Your preferences ->
 				[PortainerDefaultFilterPreference, "all"],
 			],
 			serve: [
+				{
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+					},
+				},
 				{
 					serve: (host) => {
 						host.serve(
