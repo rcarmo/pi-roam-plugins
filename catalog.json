@@ -736,7 +736,7 @@
       "pluginName": "rcarmo.usage",
       "packageName": "@rcarmo/pi-roam-plugin-usage",
       "title": "Usage",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Local 30-day token and cost ledger, prompt-cache re-bill diagnostics, and Usage charts pane for Pi Roam.",
       "icon": "monitoring",
       "iconSvg": "plugins/usage/icon.svg",
