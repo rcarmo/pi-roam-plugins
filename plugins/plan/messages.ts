@@ -16,6 +16,8 @@ export const messages = planPlugin.messages({
 		unavailable: "Plan is unavailable for this session.",
 		readOnlyNotice: "Read-only view (participants with Send access can edit and submit the plan).",
 		progressLabel: "Plan progress",
+		progressCount: (completed: number, total: number) => `${completed} of ${total} completed`,
+		progressText: (completed: number, total: number, percent: number) => `${completed}/${total} · ${percent}%`,
 		emptyItems: "No checklist items yet. Click Edit to add items, or ask the agent to draft a plan.",
 		markdownLabel: "Plan Markdown",
 		statusPending: "Pending",
