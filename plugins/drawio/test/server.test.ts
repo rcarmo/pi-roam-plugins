@@ -32,9 +32,9 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 		if (oldWar === undefined) delete process.env.RCARMO_DRAWIO_WAR;
 		else process.env.RCARMO_DRAWIO_WAR = oldWar;
 	});
-	const { plugin, close } = await stageDrawio();
+	const { root, plugin, close } = await stageDrawio();
 	test.after(close);
-	const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER, TEST_PLACES] }, ctx);
+	const server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER, TEST_PLACES] }, ctx);
 	try {
 		const admin = await server.client(await owner(server, ctx), ctx);
 		const machine = await admin.root(async (call) => {
@@ -63,7 +63,7 @@ it("uses real machine ticks and environment I/O, detects conflicts and exposes t
 		const harness = await testHarness(
 			server,
 			{
-				plugins: [plugin, TEST_PLACES, builtInPlugin("environments")],
+				plugins: [root, TEST_PLACES, builtInPlugin("environments")],
 				settings: "agent thing",
 				location: { machine, folder: folder as FolderPath },
 			},

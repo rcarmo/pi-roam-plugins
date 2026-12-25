@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as ctx, forbidden } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as ctx, deny, forbidden } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import { type DiagramSnapshot, type DiagramTarget, DrawioService, FRAME_ROUTE, MAX_EXPORT_BYTES } from "../contract.ts";
 import { filesTarget, framePages, imageExportResult } from "../protocol.ts";
 import web from "../web.tsx";
@@ -56,7 +57,13 @@ function pageFor(
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			serve: [
 				{
-					serve: (host) =>
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DrawioService,
 							() => ({
@@ -69,7 +76,8 @@ function pageFor(
 								},
 							}),
 							{ admit: () => constant(allow({})) },
-						),
+						);
+					},
 				},
 			],
 			builtIns: [
@@ -139,7 +147,9 @@ async function connect(loadDetails?: Record<string, unknown>) {
 it("binds one opaque iframe, saves, and blocks further writes after a conflict", async () => {
 	const writes: { content: string; expected: string }[] = [];
 	const file = fileNamed("test.drawio");
+	let opens = 0;
 	const page = await pageFor(async (requested) => {
+		opens++;
 		assert.deepEqual(requested, { workspace, machine, path: file.path });
 		return { writable: true, xml, revision, frame };
 	}, writes);
@@ -155,6 +165,9 @@ it("binds one opaque iframe, saves, and blocks further writes after a conflict",
 			port.send({ event: "autosave", xml });
 			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="unsaved"]')));
 			assert.deepEqual(writes, []);
+			const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+			await page.user.click(save);
+			await waitFor(() => assert.deepEqual(port.all[1], { action: "invokeAction", actionName: "save" }));
 			port.send({ event: "save", xml });
 			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="saved"]')));
 			assert.deepEqual(writes[0], { content: xml, expected: revision });
@@ -163,9 +176,20 @@ it("binds one opaque iframe, saves, and blocks further writes after a conflict",
 				assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /changed on disk/),
 			);
 			assert.deepEqual(writes[1], { content: xml, expected: "c".repeat(64) });
+			assert.ok(save.disabled);
 			port.send({ event: "save", xml });
 			await new Promise((resolve) => setTimeout(resolve, 30));
 			assert.equal(writes.length, 2);
+			const previousFrame = document.querySelector("iframe");
+			const opensBeforeReload = opens;
+			await page.user.click(page.screen.getByRole("button", { name: "Reload from disk" }));
+			await waitFor(() => {
+				assert.ok(opens > opensBeforeReload);
+				const nextFrame = document.querySelector("iframe");
+				assert.ok(nextFrame && nextFrame !== previousFrame);
+				assert.ok(!page.screen.queryByRole("alert"));
+			});
+			assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled);
 			assert.deepEqual(page.errors, []);
 		} finally {
 			port.close();
@@ -191,6 +215,7 @@ it("regenerates native SVG with a correlated export response; read-only frames c
 						return req;
 					});
 					assert.equal(request.format, "xmlsvg");
+					assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled);
 					port.send({ event: "export", format: "svg", message: { piSaveId: 99 }, data: "ignored" });
 					assert.deepEqual(writes, []);
 					port.send({ event: "autosave", xml }); // A new edit while the SVG snapshot was rendering.
@@ -223,19 +248,34 @@ it("lists decoded pages as text and selects them without requesting a save", asy
 		page.render(<Viewer file={fileNamed("test.drawio")} />);
 		const port = await connect({ piPages: ["Overview", "<b>Draft</b>", ""], currentPage: 0 });
 		try {
-			const select = document.querySelector("select");
-			assert.ok(select);
+			const picker = page.screen.getByRole("combobox", { name: "Page" });
+			assert.match(picker.textContent ?? "", /Overview/);
+			assert.ok(!page.screen.queryByRole("button", { name: "Save" }));
+			picker.focus();
+			await page.user.keyboard("{Enter}");
+			const list = within(await page.screen.findByRole("listbox"));
 			assert.deepEqual(
-				[...select.options].map((option) => option.text),
+				list.getAllByRole("option").map((option) => option.textContent),
 				["Overview", "<b>Draft</b>", "Page 3"],
 			);
-			assert.equal(select.value, "0");
-			fireEvent.change(select, { target: { value: "1" } });
+			assert.equal(list.getByRole("option", { name: "Overview", selected: true }).textContent, "Overview");
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => {
+				assert.ok(!page.screen.queryByRole("listbox"));
+				assert.ok(document.activeElement === picker);
+			});
+			assert.equal(port.all.length, 1);
+			await page.user.keyboard("{Enter}");
+			await page.user.click(await page.screen.findByRole("option", { name: "<b>Draft</b>" }));
 			await waitFor(() => assert.deepEqual(port.all[1], { action: "drawio-select-page", index: 1 }));
+			assert.match(picker.textContent ?? "", /Overview/, "selection waits for the frame to acknowledge it");
 			port.send({ event: "drawio-page", index: 99 });
 			port.send({ event: "drawio-page", index: 1 });
 			port.send({ event: "save", xml });
-			await waitFor(() => assert.equal(select.value, "1"));
+			await waitFor(() => {
+				assert.match(picker.textContent ?? "", /<b>Draft<\/b>/);
+				assert.ok(document.activeElement === picker);
+			});
 			assert.ok(document.querySelector('[data-drawio-status="ready"]'));
 			assert.deepEqual(writes, []);
 			assert.deepEqual(page.errors, []);
@@ -268,10 +308,9 @@ it("downloads only a correlated image and leaves read-only save state unchanged"
 		page.render(<Viewer file={fileNamed("test.drawio.svg")} />);
 		const port = await connect();
 		try {
-			const svg = document.querySelector<HTMLButtonElement>(".drawio-export-svg");
-			const png = document.querySelector<HTMLButtonElement>(".drawio-export-png");
-			assert.ok(svg && png);
-			fireEvent.click(svg);
+			const svg = page.screen.getByRole<HTMLButtonElement>("button", { name: "Export SVG" });
+			const png = page.screen.getByRole<HTMLButtonElement>("button", { name: "Export PNG" });
+			await page.user.click(svg);
 			await waitFor(() => assert.deepEqual(port.all[1], { action: "drawio-export-image", id: 1, format: "svg" }));
 			assert.ok(svg.disabled && png.disabled);
 			const blob = new Blob(["<svg/>"], { type: "image/svg+xml" });
@@ -282,12 +321,10 @@ it("downloads only a correlated image and leaves read-only save state unchanged"
 				assert.ok(!png.disabled);
 			});
 			assert.equal(url.mock.callCount(), 1);
-			fireEvent.click(png);
+			await page.user.click(png);
 			await waitFor(() => assert.deepEqual(port.all[2], { action: "drawio-export-image", id: 2, format: "png" }));
 			port.image({ event: "drawio-image", id: 2, format: "png" });
-			await waitFor(() =>
-				assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Could not export/),
-			);
+			await waitFor(() => assert.match(page.screen.getByRole("alert").textContent ?? "", /Could not export/));
 			assert.equal(url.mock.callCount(), 1);
 			assert.ok(!png.disabled && document.querySelector('[data-drawio-status="ready"]'));
 			assert.deepEqual(writes, []);

@@ -65,10 +65,10 @@ it(
 		timeout: 105_000,
 	},
 	async (test) => {
-		const { plugin, close } = await stageDrawio();
+		const { root, close } = await stageDrawio();
 		test.after(close);
 		const opened = await openPage(
-			{ plugins: [plugin, TEST_MODEL_PROVIDER, TEST_PLACES], as: owner, viewport: DESKTOP },
+			{ plugins: [root, TEST_MODEL_PROVIDER, TEST_PLACES], as: owner, viewport: DESKTOP },
 			ctx,
 		);
 		try {
@@ -91,7 +91,7 @@ it(
 			const harness = await testHarness(
 				server,
 				{
-					plugins: [plugin, TEST_PLACES, builtInPlugin("environments")],
+					plugins: [root, TEST_PLACES, builtInPlugin("environments")],
 					settings: "agent thing",
 					location: { machine, folder: folder as FolderPath },
 				},
@@ -169,7 +169,8 @@ it(
 					"document.querySelector('[data-drawio-status=ready]')?.textContent.includes('Read only')",
 				);
 				assert.equal(await browser.evaluate("document.querySelector('.drawio-save') === null"), true);
-				assert.equal(await browser.evaluate("document.querySelector('.drawio-navigation select') === null"), true);
+				const picker = `document.querySelector('.drawio-view [role="combobox"][aria-label="Page"]')`;
+				assert.equal(await browser.evaluate(`${picker} === null`), true);
 				const downloadPath = join(server.home, "browser-downloads");
 				await mkdir(downloadPath);
 				await browser.call("Browser.setDownloadBehavior", {
@@ -185,15 +186,20 @@ it(
 					const path = join(folder, name);
 					await writeFile(path, content);
 					await opened.open(urlFor(path));
-					const select = ".drawio-navigation select";
-					await browser.wait(`document.querySelector('${select}')?.value === '0'`);
-					const names = await browser.evaluate(
-						`Array.from(document.querySelector('${select}').options, o => o.text)`,
-					);
-					assert.deepEqual(names, ["Overview", "Review <draft>"]);
-					// The child is an opaque frame and Chromium may move it out of process. Capture only its
-					// canvas, so the changed parent picker cannot account for differing pixels.
+					const hasCurrentPage = (name: string) =>
+						`${picker}?.textContent.trim() === ${JSON.stringify(name)} && ${picker}.getAttribute('aria-expanded') === 'false'`;
+					const selected = `document.querySelector('[role="listbox"] [role="option"][aria-selected="true"]')`;
+					async function openPicker(current: string) {
+						await browser.enter();
+						await browser.wait(
+							`${picker}.getAttribute('aria-expanded') === 'true' && ${selected}?.textContent === ${JSON.stringify(current)}`,
+						);
+					}
+					await browser.wait(hasCurrentPage("Overview"));
+					// The child is an opaque frame and Chromium may move it out of process. Wait out any
+					// closing dropdown animation, then clip to the canvas below the parent controls.
 					const preview = async () => {
+						await browser.wait(`!document.querySelector('[role="listbox"]')?.getClientRects().length`);
 						const box = await browser.box(".drawio-view iframe");
 						const clip = { x: box.x + 3, y: box.y + 3, width: box.width - 6, height: box.height - 6, scale: 1 };
 						const { data } = (await browser.call("Page.captureScreenshot", { format: "png", clip })) as {
@@ -202,15 +208,22 @@ it(
 						return data;
 					};
 					const first = await preview();
-					await browser.evaluate(`document.querySelector('${select}').focus()`);
-					await key("ArrowDown", "ArrowDown", 40);
-					await browser.wait(`document.querySelector('${select}').value === '1'`);
+					await browser.evaluate(`${picker}.focus()`);
+					await openPicker("Overview");
+					assert.deepEqual(
+						await browser.evaluate(
+							`Array.from(document.querySelectorAll('[role="listbox"] [role="option"]'), option => option.textContent)`,
+						),
+						["Overview", "Review <draft>"],
+					);
+					await browser.escape();
+					await browser.wait(`${hasCurrentPage("Overview")} && document.activeElement === ${picker}`);
+					await openPicker("Overview");
+					await key("End", "End", 35);
+					await browser.enter();
+					await browser.wait(`${hasCurrentPage("Review <draft>")} && document.activeElement === ${picker}`);
 					const second = await preview();
 					assert.notEqual(second, first, "the diagram canvas should change, not just the picker");
-					assert.equal(
-						await browser.evaluate(`document.activeElement === document.querySelector('${select}')`),
-						true,
-					);
 					if (name.endsWith(".svg")) {
 						await browser.click(".drawio-export-svg");
 						const vector = (await readDownload(join(downloadPath, "pages-export.svg"))).toString("utf8");
@@ -231,11 +244,13 @@ it(
 						await browser.wait(
 							"document.querySelector('.drawio-view [role=alert]')?.textContent.includes('Could not export')",
 						);
-						await browser.evaluate(`document.querySelector('${select}').focus()`);
+						await browser.evaluate(`${picker}.focus()`);
 					}
 
-					await key("ArrowUp", "ArrowUp", 38);
-					await browser.wait(`document.querySelector('${select}').value === '0'`);
+					await openPicker("Review <draft>");
+					await key("Home", "Home", 36);
+					await browser.enter();
+					await browser.wait(`${hasCurrentPage("Overview")} && document.activeElement === ${picker}`);
 					assert.notEqual(await preview(), second);
 					assert.equal(
 						await browser.evaluate("document.querySelector('.drawio-view').dataset.drawioStatus"),

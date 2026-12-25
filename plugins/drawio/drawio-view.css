@@ -23,31 +23,22 @@
 	margin-inline: auto;
 	object-fit: contain;
 }
-.drawio-navigation,
-.drawio-navigation label {
+.drawio-toolbar,
+.drawio-page-picker {
 	display: flex;
 	align-items: center;
-	gap: 0.5rem;
+	gap: var(--semantic-dimension-space-gap-small);
 }
-.drawio-navigation {
+.drawio-toolbar {
 	flex-wrap: wrap;
+	padding-inline: var(--semantic-dimension-space-padding-small);
 }
-.drawio-navigation label {
-	min-width: 0;
-	padding-inline-end: 0.75rem;
+.drawio-toolbar > .drawio-note {
+	padding-inline: 0;
 }
-.drawio-navigation select {
-	min-width: 0;
-	font: inherit;
-	color: var(--semantic-color-text-primary);
-	background: var(--semantic-color-background-surface);
-}
-.drawio-status {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem;
-	padding-inline: 0.75rem;
+.drawio-page-picker,
+.drawio-page-picker [role="combobox"] {
+	min-inline-size: 0;
 }
 .drawio-status output:empty {
 	display: none;
