@@ -1,21 +1,36 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
-import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
+	collectedByKey,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Host,
+	type PiRoamPrincipal,
+	sessionOf,
+	until,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	owner,
+	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
 	testPlugin,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
+	type CacheRebillEvent,
 	DAY_MS,
 	detectPromptCacheRebills,
 	RETENTION_DAYS,
@@ -23,6 +38,7 @@ import {
 	UsagePanePreference,
 	type UsageReport,
 } from "../contract.ts";
+import { SessionUsageFeed } from "../own.ts";
 import { LocalUsageStore, MAX_RETENTION_MS } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -200,5 +216,168 @@ it("records live worker turns and exposes rcarmo__usage__ledger__read in Code Mo
 	assert.equal(sub.status, "done");
 	assert.match(harness.results()[0]?.text ?? "", /30:true/);
 	assert.deepEqual(harness.errors, []);
+	assert.deepEqual(server.errors, []);
+});
+
+it("enforces live session read access in UsageAdmin and keeps aggregate details private across both services", async () => {
+	const isolated = await mkdtemp(join(tmpdir(), "usage-access-"));
+	cleanups.push(() => rm(isolated, { recursive: true, force: true }));
+	const pluginDir = join(isolated, "usage");
+	await cp(ROOT, pluginDir, { recursive: true });
+	// Use an in-process exporter with known aggregate totals and a remote-only diagnostic. No external backend.
+	await rename(join(pluginDir, "server.ts"), join(pluginDir, "usage-server.ts"));
+	await writeFile(
+		join(pluginDir, "server.ts"),
+		`
+		import { defineFacet } from "@earendil-works/pi-roam/v1";
+		import { UsageExporters } from "./contract.server.ts";
+		import { emptyUsageReport } from "./contract.ts";
+		import usage from "./usage-server.ts";
+		export default defineFacet((host, self) => {
+			usage.setup(host, self);
+			self.contribute(UsageExporters, [{
+				id: "fixture",
+				status: async () => ({ configured: true, label: "Fixture" }),
+				recordDeltas: async () => {},
+				queryRemote: async ({ scope, windowDays }) => {
+					const report = emptyUsageReport({ scope, windowDays, source: "graphite", targetLabel: "Fixture fleet" });
+					report.days.at(-1).observed = true;
+					report.days.at(-1).total = 900;
+					report.totals.total = 900;
+					report.cacheRebills.push({
+						id: "remote-only", session: "remote-session", conversation: "remote-conversation", entryId: 3,
+						timestamp: Date.now(), provider: "fixture", model: "model", prevPromptTokens: 4096,
+						reBilledTokens: 2300, cacheReadTokens: 0, estimatedExtraCost: 0,
+					});
+					return report;
+				},
+			}]);
+		});
+	`,
+	);
+	const server = await testServer({ plugins: [pluginDir] }, context);
+	cleanups.push(() => server.close(context));
+	const ownerPrincipal = await owner(server, context);
+	const ownerClient = await server.client(ownerPrincipal, context);
+	const makeSession = (name: string) =>
+		server.host.root(async (call) => {
+			const things = await call.get(Things, {});
+			return (
+				await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: await things.pi({}, call),
+						name,
+						by: { kind: "person", person: ownerPrincipal.person },
+						input: { model: null, location: null, shared: true },
+					},
+					call,
+				)
+			).workspace;
+		}, context);
+	const workspace = await makeSession("First fixture");
+	const otherWorkspace = await makeSession("Second fixture");
+	const session = sessionOf(workspace);
+	const otherSession = sessionOf(otherWorkspace);
+	const readerPrincipal = await person(server, { name: "Reader", in: [workspace], role: "viewer" }, context);
+	const reader = await server.client(readerPrincipal, context);
+	const unrelatedReader = await server.client(
+		await person(server, { name: "Unrelated reader", in: [otherWorkspace], role: "viewer" }, context),
+		context,
+	);
+	const worker = await server.client({ kind: "worker", session }, context);
+	const otherWorker = await server.client({ kind: "worker", session: otherSession }, context);
+	const seed = (as: Host<PiRoamPrincipal>, target: string, total: number) =>
+		as.root(async (call) => {
+			const feed = await call.get(SessionUsageFeed, {});
+			const rebill: CacheRebillEvent = {
+				id: `${target}:fixture-conversation:1`,
+				session: target,
+				conversation: "fixture-conversation",
+				entryId: 1,
+				timestamp: Date.now(),
+				provider: "unattributed",
+				model: "fixture-model",
+				prevPromptTokens: 4096,
+				reBilledTokens: 2300,
+				cacheReadTokens: 0,
+				estimatedExtraCost: 0,
+			};
+			await feed.report(
+				{
+					counters: [
+						{
+							id: "fixture-counter",
+							providerRef: "unattributed",
+							model: "fixture-model",
+							usage: { input: total, output: 0, total },
+						},
+					],
+					rebills: [rebill],
+				},
+				call,
+			);
+			return rebill;
+		}, context);
+	const first = await seed(worker, session, 40);
+	const second = await seed(otherWorker, otherSession, 60);
+	const aggregate = { scope: "instance", windowDays: 7 } as const;
+	const detail = { ...aggregate, session };
+	const remote = { ...aggregate, scope: "all" } as const;
+	const query = (as: Host<PiRoamPrincipal>, args: typeof aggregate | typeof detail | typeof remote) =>
+		as.root(async (call) => (await call.get(UsageAdmin, {})).queryUsage!(args, call), context);
+	const ledger = (as: Host<PiRoamPrincipal>, sessionOnly = false) =>
+		as.root(async (call) => (await call.get(SessionUsageFeed, {})).readLedger({ sessionOnly }, call), context);
+
+	await ownerClient.root(async (call) => {
+		const service = await call.get(UsageAdmin, {});
+		await until(service.status!, (state) => state.remoteConfigured, within("fixture exporter", call));
+	}, context);
+	await assert.rejects(query(unrelatedReader, detail), /session read access required/);
+	await assert.rejects(query(worker, detail), /signed-in readers only/);
+	await assert.rejects(ledger(reader, true), /session workers only/);
+	assert.deepEqual((await query(ownerClient, detail)).cacheRebills, [first]);
+	assert.deepEqual((await query(server.host, detail)).cacheRebills, [first]);
+
+	for (const report of [
+		await query(reader, aggregate),
+		await query(unrelatedReader, aggregate),
+		await ledger(worker),
+	]) {
+		assert.equal(report.totals.total, 100);
+		assert.deepEqual(report.cacheRebills, []);
+		assert.equal(report.observedLast, `${report.endDate}T00:00:00.000Z`);
+	}
+	const ownWorkerReport = await ledger(worker, true);
+	assert.equal(ownWorkerReport.totals.total, 40);
+	assert.deepEqual(ownWorkerReport.cacheRebills, [first]);
+	assert.deepEqual((await ledger(otherWorker, true)).cacheRebills, [second]);
+	assert.equal((await ledger(server.host)).cacheRebills.length, 2);
+	const publicRemote = await query(unrelatedReader, remote);
+	assert.equal(publicRemote.source, "graphite");
+	assert.equal(publicRemote.totals.total, 900);
+	assert.deepEqual(publicRemote.cacheRebills, []);
+	const ownerRemote = await query(ownerClient, remote);
+	assert.equal(ownerRemote.totals.total, 900);
+	assert.deepEqual(new Set(ownerRemote.cacheRebills.map((event) => event.id)), new Set([first.id, second.id]));
+
+	// Reuse the same service reference after the grant is removed: admission alone is not enough.
+	await reader.root(async (call) => {
+		const service = await call.get(UsageAdmin, {});
+		const scoped = await service.queryUsage!(detail, call);
+		assert.equal(scoped.totals.total, 40);
+		assert.deepEqual(scoped.cacheRebills, [first]);
+		await server.host.root(async (root) => {
+			await (await root.get(Workspace, { workspace })).unsetRole!(
+				{
+					party: { kind: "person", person: readerPrincipal.person },
+				},
+				root,
+			);
+		}, context);
+		await assert.rejects(service.queryUsage!(detail, call), /session read access required/);
+		assert.equal((await service.queryUsage!(aggregate, call)).totals.total, 100);
+	}, context);
 	assert.deepEqual(server.errors, []);
 });

@@ -6,16 +6,21 @@ import { join } from "node:path";
 import {
 	allow,
 	BACKGROUND_CONTEXT,
+	type Ctx,
+	checkValue,
 	collectedByKey,
 	constant,
 	contribute,
 	defineFacet,
 	deny,
+	forbidden,
 	type Host,
 	type PiRoamPrincipal,
+	type SessionId,
 	type ThingId,
+	until,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { callerKey, OwnerAccess, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { type UsageExporter, UsageExporters } from "./contract.server.ts";
 import {
@@ -24,6 +29,8 @@ import {
 	UsageAdmin,
 	type UsageLiveStatus,
 	UsagePanePreference,
+	type UsageReport,
+	UsageReportSchema,
 } from "./contract.ts";
 import { SessionUsageFeed, type WorkerUsageCounter } from "./own.ts";
 import { usagePlugin } from "./plugin.ts";
@@ -83,6 +90,45 @@ async function resolveProviderSlug(
 	const finalSlug = resolved ?? normalizeUsageSlug(counter.providerRef);
 	store.saveProviderSlug(counter.providerRef, finalSlug);
 	return finalSlug;
+}
+
+async function mayReadAllDetails(ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const { principal } = ctx;
+	// An unscoped local call and the server principal are trusted internal callers.
+	if (principal === undefined || principal.kind === "server") return true;
+	if (principal.kind !== "person") return false;
+	try {
+		const { owner } = await ctx.get(OwnerAccess, { callerKey: callerKey(principal) });
+		return owner.value === true;
+	} catch {
+		ctx.abortSignal?.throwIfAborted();
+		return false;
+	}
+}
+
+async function mayReadSession(session: string, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
+	const { principal } = ctx;
+	if (principal?.kind !== "person") return false;
+	try {
+		const { answer } = await ctx.get(SessionAccess, {
+			session: session as SessionId,
+			callerKey: callerKey(principal),
+		});
+		return (await until(answer, (given) => given !== undefined, ctx))?.ticks.includes("read") === true;
+	} catch {
+		ctx.abortSignal?.throwIfAborted();
+		return false;
+	}
+}
+
+function aggregateObservationBounds(days: UsageReport["days"]) {
+	// Unscoped readers need day-level coverage, not the timestamp of a contributing turn.
+	const first = days.find((day) => day.observed);
+	const last = days.findLast((day) => day.observed);
+	return {
+		observedFirst: first ? `${first.day}T00:00:00.000Z` : null,
+		observedLast: last ? `${last.day}T00:00:00.000Z` : null,
+	};
 }
 
 export default defineFacet((host, self) => {
@@ -220,38 +266,56 @@ export default defineFacet((host, self) => {
 
 			return {
 				status: adminSelf.derive([statusCell], ([s]) => s),
-				queryUsage: async ({ scope, windowDays, session }) => {
+				queryUsage: async ({ scope, windowDays, session }, ctx) => {
+					const primaryExporter = currentExporters[0];
+					// A session query is always local. Fetch aggregate remote data before the live owner check.
+					const remote =
+						session === undefined && scope === "all" && primaryExporter && liveState.status.remoteConfigured
+							? await primaryExporter.queryRemote({ scope, windowDays })
+							: null;
+					const readAllDetails = await mayReadAllDetails(ctx);
+					if (session !== undefined && !readAllDetails && !(await mayReadSession(session, ctx))) {
+						throw forbidden("usage: session read access required");
+					}
+
 					const { dataDir, machine } = runtime.value;
 					const store = ensureStore(dataDir, machine.hostname);
-					const primaryExporter = currentExporters[0];
-
-					const localReport = store.queryReport({
+					const local = store.queryReport({
 						windowDays,
 						...(session !== undefined ? { session } : {}),
+						includeAggregateRebills: readAllDetails,
 						targetLabel: session ? `Session ${session.slice(0, 8)}` : activeHostname,
 						remoteAvailable: liveState.status.remoteAvailable,
 						remoteConfigured: liveState.status.remoteConfigured,
 						remoteLabel: liveState.status.remoteLabel,
 					});
-
-					// Delegate to remote exporter when installed & configured and no single-session filter is active
-					// (always for `scope === "all"`, or when remote backend has multi-day history).
-					if (primaryExporter && liveState.status.remoteConfigured && !session) {
-						if (scope === "all") {
-							const remote = await primaryExporter.queryRemote({ scope, windowDays });
-							if (remote) {
-								return {
-									...remote,
-									remoteAvailable: true,
-									remoteConfigured: true,
-									remoteLabel: liveState.status.remoteLabel,
-									cacheRebills: localReport.cacheRebills,
-								};
+					// Consume only aggregate fields from the exporter. Rebill details always come from the local policy above.
+					const report = remote
+						? {
+								...local,
+								scope,
+								source: remote.source,
+								remoteAvailable: true,
+								remoteConfigured: true,
+								targetLabel: remote.targetLabel,
+								startDate: remote.startDate,
+								endDate: remote.endDate,
+								generatedAt: remote.generatedAt,
+								observedFirst: remote.observedFirst,
+								observedLast: remote.observedLast,
+								days: remote.days,
+								series: remote.series,
+								instances: remote.instances,
+								totals: remote.totals,
 							}
-						}
+						: local;
+					// Chord checks arguments, not method results. Refuse non-contract fields nested in the aggregate.
+					if (remote && checkValue(UsageReportSchema, report)) {
+						throw new Error("usage: invalid remote aggregate report");
 					}
-
-					return localReport;
+					return session === undefined && !readAllDetails
+						? { ...report, ...aggregateObservationBounds(report.days) }
+						: report;
 				},
 			};
 		},
@@ -266,7 +330,7 @@ export default defineFacet((host, self) => {
 	// Serve `SessionUsageFeed` to session workers (`principal.kind === "worker"`).
 	host.serve(
 		SessionUsageFeed,
-		(_params, _principal, { session }, feedSelf) => {
+		(_params, principal, { session }, feedSelf) => {
 			const runtime = feedSelf.registry(ServerRuntime);
 			const epochCell = feedSelf.writable(1);
 
@@ -312,14 +376,18 @@ export default defineFacet((host, self) => {
 				readLedger: async ({ windowDays, sessionOnly }) => {
 					const { dataDir, machine } = runtime.value;
 					const store = ensureStore(dataDir, machine.hostname);
-					return store.queryReport({
+					const report = store.queryReport({
 						windowDays: windowDays ?? DEFAULT_WINDOW_DAYS,
+						includeAggregateRebills: principal.kind === "server",
 						...(sessionOnly ? { session } : {}),
 						targetLabel: sessionOnly ? `Session ${session.slice(0, 8)}` : activeHostname,
 						remoteAvailable: liveState.status.remoteAvailable,
 						remoteConfigured: liveState.status.remoteConfigured,
 						remoteLabel: liveState.status.remoteLabel,
 					});
+					return !sessionOnly && principal.kind !== "server"
+						? { ...report, ...aggregateObservationBounds(report.days) }
+						: report;
 				},
 			};
 		},
