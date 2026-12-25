@@ -404,16 +404,12 @@ it("serves fuzzy and step search, confines Read, and exposes Code Mode tools", a
 			try {
 				await browser.open(sceneUrl);
 				await browser.wait('document.querySelector("output")?.textContent === "Studio:4:null"');
-				assert.equal(
-					await browser.evaluate('getComputedStyle(document.querySelector("output")).color'),
-					"rgb(1, 2, 3)",
-				);
+				const color = await browser.evaluate('getComputedStyle(document.querySelector("output")).color');
+				assert.equal(color, "rgb(1, 2, 3)");
 				await browser.open(svgUrl.href);
 				assert.equal(await browser.evaluate("self.origin"), "null");
-				assert.equal(
-					await browser.evaluate('getComputedStyle(document.querySelector("rect")).fill'),
-					"rgb(4, 5, 6)",
-				);
+				const fill = await browser.evaluate('getComputedStyle(document.querySelector("rect")).fill');
+				assert.equal(fill, "rgb(4, 5, 6)");
 			} finally {
 				await browser.close();
 			}
