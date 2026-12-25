@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.3] - 2026-12-25
+
+- Use labelled endpoint and API key fields. Connection checks and secret rotation are unchanged.
+
 ## [0.1.2] - 2026-12-25
 
 - Use Pi Roam’s search field for containers. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.

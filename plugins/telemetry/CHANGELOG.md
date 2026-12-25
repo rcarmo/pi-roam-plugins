@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.2] - 2026-12-25
+
+- Use labelled shipping fields with native numeric validation. Remove styles left over from the old chart pane.
+
 ## [0.3.1] - 2026-12-24
 
 - Added `rcarmo__telemetry__status` in Code Mode so session agents can introspect remote exporter configuration, pending Carbon series, queued batches, and delivery health.
