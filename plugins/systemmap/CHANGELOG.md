@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2]
+
+- Walk an `Agent`-labelled cursor along curved minimum-jerk trajectories to each card or connection being edited or annotated, using shared `presence-cursor` motion helpers.
+- Stream live staged edit previews as the agent cursor lands on each target so multi-part `change` and `write` updates unfold in real time and viewers can follow `Agent` while it works.
+- Animate added cards, updated cards, shifted card/zone positions, drawn connections, callouts and removed items quickly in `SystemMap`, respecting `prefers-reduced-motion: reduce`.
+- Keep remote human viewer chips and cursors steady across map revision saves instead of blinking between heartbeats.
+
 ## [0.1.1]
 
 - Fill the full session split pane height and automatically re-fit the map when resizing panes or toggling the JSON editor, while preserving manual zoom and pan.

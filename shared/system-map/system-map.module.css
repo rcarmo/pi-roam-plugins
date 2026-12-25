@@ -28,12 +28,16 @@
 .nodeInteractive {
 	cursor: pointer;
 	outline-offset: 3px;
+	transition: opacity 160ms ease;
 }
 
 .zoneRect {
 	fill: var(--sm-zone-bg);
 	stroke: var(--sm-zone-border);
 	stroke-width: 1;
+	transition:
+		opacity 160ms ease,
+		stroke 160ms ease;
 }
 
 .zoneOffline {
@@ -120,6 +124,9 @@
 	stroke-linecap: round;
 	stroke-linejoin: round;
 	pointer-events: none;
+	transition:
+		opacity 160ms ease,
+		stroke 160ms ease;
 }
 
 .edgeSolidStrong {
@@ -279,6 +286,7 @@
 	stroke-width: 2;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
+	animation: smEdgeFadeIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .calloutRing {
 	fill: none;
@@ -287,6 +295,7 @@
 	stroke-dasharray: 5 3;
 	vector-effect: non-scaling-stroke;
 	pointer-events: none;
+	animation: smEdgeFadeIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .calloutRing[data-tone="warning"] {
 	stroke: var(--semantic-color-border-warning);
@@ -320,6 +329,7 @@
 	box-shadow: 0 2px 8px color-mix(in srgb, var(--semantic-color-text-primary) 12%, transparent);
 	pointer-events: none;
 	overflow-wrap: anywhere;
+	animation: smCalloutIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .callout[data-tone="warning"] {
 	--callout-accent: var(--semantic-color-border-warning);
@@ -359,4 +369,128 @@
 }
 .calloutLeaderLine[data-tone="positive"] {
 	stroke: var(--semantic-color-border-positive);
+}
+.exitingLayer {
+	pointer-events: none;
+}
+.zoneEnter,
+.nodeEnter {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: smFadeScaleIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.nodeUpdate {
+	animation: smCardSettle 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nodeExit,
+.edgeExit {
+	transform-box: fill-box;
+	transform-origin: center;
+	pointer-events: none;
+	animation: smFadeOut 180ms ease-out forwards;
+}
+.changeFlash {
+	fill: var(--semantic-color-background-fill-ghost-information-hover);
+	stroke: var(--semantic-color-border-information);
+	stroke-width: 1.8;
+	vector-effect: non-scaling-stroke;
+	pointer-events: none;
+	animation: smChangeFlash 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.edgeEnterSolid {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+	animation: smEdgeDraw 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.edgeEnter {
+	animation: smEdgeFadeIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.edgeArrowEnter {
+	animation: smEdgeFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes smFadeScaleIn {
+	from {
+		opacity: 0;
+		transform: translateY(5px) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+@keyframes smCardSettle {
+	0% {
+		opacity: 0.78;
+	}
+	100% {
+		opacity: 1;
+	}
+}
+@keyframes smFadeOut {
+	from {
+		opacity: 0.85;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@keyframes smChangeFlash {
+	0% {
+		opacity: 0.92;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+@keyframes smEdgeDraw {
+	0% {
+		opacity: 0.25;
+		stroke-dashoffset: 1;
+	}
+	100% {
+		opacity: 1;
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes smEdgeFadeIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes smCalloutIn {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.nodeInteractive,
+	.zoneRect,
+	.cardRect,
+	.edge {
+		transition: none;
+	}
+	.zoneEnter,
+	.nodeEnter,
+	.nodeUpdate,
+	.nodeExit,
+	.edgeExit,
+	.changeFlash,
+	.edgeEnterSolid,
+	.edgeEnter,
+	.edgeArrowEnter,
+	.highlight,
+	.calloutRing,
+	.callout {
+		animation: none;
+	}
 }

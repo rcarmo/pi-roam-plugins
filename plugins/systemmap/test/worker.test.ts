@@ -75,7 +75,14 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 							ctx,
 						);
 						await until(viewer.here, (rows) => rows.some((row) => row.tab === "browser"), ctx);
-						return script(`
+						const agentMoves: { x: number; y: number }[] = [];
+						let stagedSeen = 0;
+						const motionSub = await viewer.motion.on((ev) => {
+							if (ev.value.who.kind === "agent" && ev.value.at) agentMoves.push(ev.value.at);
+							if (ev.value.who.kind === "agent" && ev.value.stage) stagedSeen++;
+						}, ctx);
+						try {
+							const out = await script(`
 							const map = ${JSON.stringify(map)};
 							const { revision } = await tools.rcarmo__systemmap__map__read({map});
 							const view = await tools.rcarmo__systemmap__map__view({map, focus: {node:"worker"}});
@@ -115,6 +122,12 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 								updated: pruned.revision === final.revision && final.revision === revision + 4,
 								rendered: view.svg.startsWith("<svg") && worker.w > 0 && worker.h > 0 && view.revision === revision};
 						`);
+							assert.ok(agentMoves.length >= 6, `expected streamed agent cursor path, got ${agentMoves.length}`);
+							assert.ok(stagedSeen >= 2, `expected live staged edit previews, got ${stagedSeen}`);
+							return out;
+						} finally {
+							motionSub.stop();
+						}
 					},
 					context,
 					{ principal },

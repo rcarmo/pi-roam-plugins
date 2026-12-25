@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { EDGE_BILLING_PIPELINE_SPEC, PHOTO_MAP_SPEC } from "../../../shared/system-map/examples.ts";
+import { planEditTargets, walkMapEdit } from "../agent-cursor.ts";
 import { MapKind } from "../contract.ts";
 
 it(
@@ -200,6 +201,36 @@ it(
 						await browser.evaluate(
 							`document.querySelector('textarea[aria-label="Map JSON"]').value.includes('My draft')`,
 						),
+					);
+					await browser.click('[aria-label="Close panel"]');
+					// Verify live animated agent edits: "Agent" cursor glides across targets while cards/edges animate in.
+					const step1 = structuredClone(PHOTO_MAP_SPEC);
+					step1.title = "Changed";
+					step1.zones[1]!.nodes![0]!.status = "warning";
+					const step2 = structuredClone(step1);
+					step2.zones[2]!.nodes!.push({
+						id: "dlq",
+						title: "Retry queue",
+						subtitle: "Backoff",
+						status: "warning",
+					});
+					step2.edges.push({ id: "worker-dlq", from: "worker", to: "dlq", kind: "job" });
+					const targets = planEditTargets({ ...PHOTO_MAP_SPEC, title: "Changed" }, [
+						{ targetNodeId: "api", spec: step1 },
+						{ targetNodeId: "dlq", spec: step2 },
+					]);
+					const editRun = walkMapEdit(photo, map, 3, targets, () => map.write({ revision: 3, spec: step2 }, c), c);
+					await browser.wait(`document.querySelector('[data-presence-cursor]')?.textContent?.trim() === 'Agent'`);
+					const firstAgentPos = await browser.evaluate<string>(
+						`(() => { const el = document.querySelector('[data-presence-cursor]'); return el ? el.style.left + ',' + el.style.top : ''; })()`,
+					);
+					await browser.wait(
+						`(() => { const el = document.querySelector('[data-presence-cursor]'); return Boolean(el && (el.style.left + ',' + el.style.top) !== ${JSON.stringify(firstAgentPos)}); })()`,
+					);
+					await browser.wait(`document.querySelector('[data-node-id="dlq"][data-change="added"]') !== null`);
+					assert.equal(await editRun, 4);
+					await browser.wait(
+						`document.querySelector('[data-node-id="dlq"]') !== null && document.querySelector('[data-systemmap-present]') === null`,
 					);
 				},
 				ctx,

@@ -19,6 +19,7 @@ import {
 	buildChevronArrowPath,
 	layoutSystemMap,
 	type SystemMapEdgeLayout,
+	type SystemMapLayout,
 	type SystemMapNodeLayout,
 	type SystemMapRect,
 } from "./layout.ts";
@@ -40,6 +41,8 @@ export interface MapCursor {
 	name: string;
 	x: number;
 	y: number;
+	glide?: boolean;
+	pulseKey?: string | number;
 }
 export interface MapHandle {
 	fit(): void;
@@ -82,6 +85,35 @@ const MAX_SCALE = 4;
 const FIT_MAX_SCALE = 1.8;
 const DRAG_THRESHOLD_PX = 4;
 
+interface AnimBurst {
+	readonly seq: number;
+	readonly addedNodes: ReadonlySet<string>;
+	readonly updatedNodes: ReadonlySet<string>;
+	readonly addedEdges: ReadonlySet<string>;
+	readonly addedZones: ReadonlySet<string>;
+	readonly exitingNodes: readonly SystemMapNodeLayout[];
+	readonly exitingEdges: readonly SystemMapEdgeLayout[];
+}
+
+const EMPTY_SET: ReadonlySet<string> = new Set();
+const EMPTY_BURST: AnimBurst = {
+	seq: 0,
+	addedNodes: EMPTY_SET,
+	updatedNodes: EMPTY_SET,
+	addedEdges: EMPTY_SET,
+	addedZones: EMPTY_SET,
+	exitingNodes: [],
+	exitingEdges: [],
+};
+
+function nodeSignature(node: SystemMapNodeLayout): string {
+	return `${node.title}\0${node.restingSubtitle}\0${node.noteLines.join("\n")}\0${node.status}\0${node.kind}\0${node.chart ? JSON.stringify(node.chart) : ""}`;
+}
+
+function reducedMotionPreferred(): boolean {
+	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
 /** Interactive operational system map canvas with loop slicing, pan/zoom, and theme support. */
 export function SystemMap({
 	spec,
@@ -117,7 +149,11 @@ export function SystemMap({
 	const suppressClickRef = useRef(false);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const worldRef = useRef<SVGGElement>(null);
+	const diagramRef = useRef<SVGGElement>(null);
 	const viewportRef = useRef<HTMLDivElement>(null);
+	const prevLayoutRef = useRef<{ specId: string | undefined; layout: SystemMapLayout } | null>(null);
+	const burstSeqRef = useRef(0);
+	const [animBurst, setAnimBurst] = useState<AnimBurst>(EMPTY_BURST);
 	const dragOriginRef = useRef<{
 		pointerId: number;
 		startX: number;
@@ -172,7 +208,7 @@ export function SystemMap({
 
 	const computeFit = useCallback((w: number, h: number): ViewportTransform | null => {
 		if (w < 20 || h < 20) return null;
-		const measured = worldRef.current?.getBBox?.();
+		const measured = (diagramRef.current ?? worldRef.current)?.getBBox?.();
 		const box =
 			measured && measured.width > 0 && measured.height > 0
 				? { x: measured.x, y: measured.y, width: measured.width, height: measured.height }
@@ -243,6 +279,111 @@ export function SystemMap({
 			ro.disconnect();
 		};
 	}, [computeFit]);
+
+	// Detect in-place live edits before browser paint so added/updated/removed items animate smoothly.
+	useLayoutEffect(() => {
+		const prev = prevLayoutRef.current;
+		prevLayoutRef.current = { specId: spec.id, layout: baseLayout };
+		if (!prev) return;
+		if (prev.layout === baseLayout) return;
+
+		const switchedId = Boolean(prev.specId && spec.id && prev.specId !== spec.id);
+		const prevZoneIds = new Set(prev.layout.zones.map((z) => z.id));
+		const hasOverlap =
+			baseLayout.zones.some((z) => prevZoneIds.has(z.id)) ||
+			baseLayout.nodes.some((n) => prev.layout.nodeById.has(n.id));
+		if (switchedId || (!hasOverlap && prev.specId !== spec.id)) {
+			setAnimBurst(EMPTY_BURST);
+			return;
+		}
+
+		const addedNodes = new Set<string>();
+		const updatedNodes = new Set<string>();
+		const movedNodes = new Map<string, { dx: number; dy: number }>();
+		for (const node of baseLayout.nodes) {
+			const old = prev.layout.nodeById.get(node.id);
+			if (!old) {
+				addedNodes.add(node.id);
+				continue;
+			}
+			if (nodeSignature(old) !== nodeSignature(node)) {
+				updatedNodes.add(node.id);
+			}
+			const dx = old.x - node.x;
+			const dy = old.y - node.y;
+			if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+				movedNodes.set(node.id, { dx, dy });
+			}
+		}
+		const exitingNodes = prev.layout.nodes.filter((old) => !baseLayout.nodeById.has(old.id));
+
+		const prevEdges = new Map(prev.layout.edges.map((e) => [e.id, e]));
+		const nextEdgeIds = new Set(baseLayout.edges.map((e) => e.id));
+		const addedEdges = new Set<string>();
+		for (const edge of baseLayout.edges) {
+			if (!prevEdges.has(edge.id)) addedEdges.add(edge.id);
+		}
+		const exitingEdges = prev.layout.edges.filter((old) => !nextEdgeIds.has(old.id));
+
+		const prevZones = new Map(prev.layout.zones.map((z) => [z.id, z]));
+		const addedZones = new Set<string>();
+		const movedZones = new Map<string, { dx: number; dy: number }>();
+		for (const zone of baseLayout.zones) {
+			const old = prevZones.get(zone.id);
+			if (!old) {
+				addedZones.add(zone.id);
+			} else if (Math.abs(old.x - zone.x) > 0.5 || Math.abs(old.y - zone.y) > 0.5) {
+				movedZones.set(zone.id, { dx: old.x - zone.x, dy: old.y - zone.y });
+			}
+		}
+
+		if (!reducedMotionPreferred() && diagramRef.current) {
+			for (const [id, { dx, dy }] of movedNodes) {
+				const el = diagramRef.current.querySelector(`[data-node-id="${CSS.escape(id)}"]`);
+				el?.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }], {
+					duration: 220,
+					easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+				});
+			}
+			for (const [id, { dx, dy }] of movedZones) {
+				const el = diagramRef.current.querySelector(`[data-zone-id="${CSS.escape(id)}"]`);
+				el?.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0px, 0px)" }], {
+					duration: 220,
+					easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+				});
+			}
+		}
+
+		const hasChanges =
+			addedNodes.size > 0 ||
+			updatedNodes.size > 0 ||
+			addedEdges.size > 0 ||
+			addedZones.size > 0 ||
+			exitingNodes.length > 0 ||
+			exitingEdges.length > 0;
+		if (!hasChanges) return;
+
+		const seq = ++burstSeqRef.current;
+		setAnimBurst({
+			seq,
+			addedNodes,
+			updatedNodes,
+			addedEdges,
+			addedZones,
+			exitingNodes: reducedMotionPreferred() ? [] : exitingNodes,
+			exitingEdges: reducedMotionPreferred() ? [] : exitingEdges,
+		});
+		const exitTimer = setTimeout(() => {
+			setAnimBurst((cur) => (cur.seq === seq ? { ...cur, exitingNodes: [], exitingEdges: [] } : cur));
+		}, 200);
+		const doneTimer = setTimeout(() => {
+			setAnimBurst((cur) => (cur.seq === seq ? EMPTY_BURST : cur));
+		}, 520);
+		return () => {
+			clearTimeout(exitTimer);
+			clearTimeout(doneTimer);
+		};
+	}, [baseLayout, spec.id]);
 
 	// Re-fit when the diagram's dimensions or map identity change while in auto-fit mode.
 	useLayoutEffect(() => {
@@ -464,18 +605,26 @@ export function SystemMap({
 	}, [layout.alert, toggleLoopFocus, toggleNodeFocus]);
 
 	const target = pointAt ? layout.nodeById.get(pointAt) : undefined;
-	const pointers = target
-		? [
-				...cursors,
-				{
-					identity: agentIdentity,
-					key: agentIdentity,
-					name: labels.agent ?? "Pi",
-					x: target.x + target.w - 8,
-					y: target.y + 3,
-				},
-			]
-		: cursors;
+	const hasStreamedAgent = cursors.some((c) => (c.identity ?? c.key) === agentIdentity);
+	const basePointers =
+		animBurst.seq > 0
+			? cursors.map((c) => ((c.identity ?? c.key) === agentIdentity ? { ...c, pulseKey: animBurst.seq } : c))
+			: cursors;
+	const pointers: readonly MapCursor[] =
+		target && !hasStreamedAgent
+			? [
+					...basePointers,
+					{
+						identity: agentIdentity,
+						key: agentIdentity,
+						name: labels.agent ?? "Agent",
+						x: target.x + target.w - 8,
+						y: target.y + 3,
+						glide: true,
+						pulseKey: animBurst.seq || pointAt || undefined,
+					},
+				]
+			: basePointers;
 	const rootClass = [styles.root, className].filter(Boolean).join(" ");
 	const dimmedEdges = useMemo(() => layout.edges.filter((e) => e.dimmed), [layout.edges]);
 	const activeEdges = useMemo(() => layout.edges.filter((e) => !e.dimmed), [layout.edges]);
@@ -620,69 +769,118 @@ export function SystemMap({
 				<svg className={styles.canvasSvg} aria-label={layout.headline ?? spec.title ?? labels.map ?? "System Map"}>
 					<title>{layout.headline ?? spec.title ?? labels.map ?? "System Map"}</title>
 					<g ref={worldRef} transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
-						{layout.zones.map((zone) => (
-							<g key={zone.id} data-zone-id={zone.id}>
-								<rect
-									x={zone.x}
-									y={zone.y}
-									width={zone.w}
-									height={zone.h}
-									rx={12}
-									className={[
-										styles.zoneRect,
-										zone.status === "offline" ? styles.zoneOffline : "",
-										zone.dimmed ? styles.zoneDim : "",
-									]
-										.filter(Boolean)
-										.join(" ")}
-								/>
-								<text
-									x={zone.x + 15}
-									y={zone.y + 25}
-									className={[styles.zoneTitle, zone.dimmed ? styles.dim : ""].filter(Boolean).join(" ")}
+						<g ref={diagramRef}>
+							{layout.zones.map((zone) => (
+								<g
+									key={zone.id}
+									data-zone-id={zone.id}
+									data-change={animBurst.addedZones.has(zone.id) ? "added" : undefined}
+									className={animBurst.addedZones.has(zone.id) ? styles.zoneEnter : undefined}
 								>
-									{zone.title}
-								</text>
-								{zone.meta && (
-									<text x={zone.x + zone.w - 15} y={zone.y + 25} textAnchor="end" className={styles.zoneMeta}>
-										{zone.meta}
+									<rect
+										x={zone.x}
+										y={zone.y}
+										width={zone.w}
+										height={zone.h}
+										rx={12}
+										className={[
+											styles.zoneRect,
+											zone.status === "offline" ? styles.zoneOffline : "",
+											zone.dimmed ? styles.zoneDim : "",
+										]
+											.filter(Boolean)
+											.join(" ")}
+									/>
+									<text
+										x={zone.x + 15}
+										y={zone.y + 25}
+										className={[styles.zoneTitle, zone.dimmed ? styles.dim : ""].filter(Boolean).join(" ")}
+									>
+										{zone.title}
 									</text>
-								)}
-								{zone.sections.map(
-									(sec) =>
-										sec.label && (
-											<text
-												key={sec.id}
-												x={sec.labelX}
-												y={sec.labelY}
-												className={[styles.secLabel, zone.dimmed ? styles.dim : ""]
-													.filter(Boolean)
-													.join(" ")}
-											>
-												{sec.label}
-											</text>
-										),
-								)}
+									{zone.meta && (
+										<text
+											x={zone.x + zone.w - 15}
+											y={zone.y + 25}
+											textAnchor="end"
+											className={styles.zoneMeta}
+										>
+											{zone.meta}
+										</text>
+									)}
+									{zone.sections.map(
+										(sec) =>
+											sec.label && (
+												<text
+													key={sec.id}
+													x={sec.labelX}
+													y={sec.labelY}
+													className={[styles.secLabel, zone.dimmed ? styles.dim : ""]
+														.filter(Boolean)
+														.join(" ")}
+												>
+													{sec.label}
+												</text>
+											),
+									)}
+								</g>
+							))}
+
+							<g data-layer="edges-dim">
+								{dimmedEdges.map((edge) => (
+									<EdgeGraphic
+										key={edge.id}
+										edge={edge}
+										change={animBurst.addedEdges.has(edge.id) ? "added" : undefined}
+									/>
+								))}
 							</g>
-						))}
 
-						<g data-layer="edges-dim">
-							{dimmedEdges.map((edge) => (
-								<EdgeGraphic key={edge.id} edge={edge} />
-							))}
-						</g>
+							<g data-layer="nodes">
+								{layout.nodes.map((node) => (
+									<NodeGraphic
+										key={node.id}
+										node={node}
+										change={
+											animBurst.addedNodes.has(node.id)
+												? "added"
+												: animBurst.updatedNodes.has(node.id)
+													? "updated"
+													: undefined
+										}
+										changeSeq={animBurst.seq}
+										onSelect={toggleNodeFocus}
+										onHover={setHoverNodeId}
+									/>
+								))}
+							</g>
 
-						<g data-layer="nodes">
-							{layout.nodes.map((node) => (
-								<NodeGraphic key={node.id} node={node} onSelect={toggleNodeFocus} onHover={setHoverNodeId} />
-							))}
+							<g data-layer="edges-active">
+								{activeEdges.map((edge) => (
+									<EdgeGraphic
+										key={edge.id}
+										edge={edge}
+										change={animBurst.addedEdges.has(edge.id) ? "added" : undefined}
+									/>
+								))}
+							</g>
 						</g>
-
-						<g data-layer="edges-active">
-							{activeEdges.map((edge) => (
-								<EdgeGraphic key={edge.id} edge={edge} />
-							))}
-						</g>
+						{(animBurst.exitingEdges.length > 0 || animBurst.exitingNodes.length > 0) && (
+							<g data-layer="exiting" className={styles.exitingLayer}>
+								{animBurst.exitingEdges.map((edge) => (
+									<EdgeGraphic key={`exit-${edge.id}`} edge={edge} change="exiting" />
+								))}
+								{animBurst.exitingNodes.map((node) => (
+									<NodeGraphic
+										key={`exit-${node.id}`}
+										node={node}
+										ghost
+										onSelect={toggleNodeFocus}
+										onHover={setHoverNodeId}
+									/>
+								))}
+							</g>
+						)}
 						{layout.nodes
 							.filter((n) => highlights.includes(n.id) || n.id === pointAt)
 							.map((n) => (
@@ -753,6 +951,8 @@ export function SystemMap({
 						x={transform.x + p.x * transform.scale}
 						y={transform.y + p.y * transform.scale}
 						bounds={bounds}
+						glide={p.glide}
+						pulseKey={p.pulseKey}
 					/>
 				))}
 			</div>
@@ -813,11 +1013,14 @@ export function SystemMap({
 
 interface NodeGraphicProps {
 	readonly node: SystemMapNodeLayout;
+	readonly change?: "added" | "updated";
+	readonly changeSeq?: number;
+	readonly ghost?: boolean;
 	readonly onSelect: (id: string) => void;
 	readonly onHover: (id: string | null) => void;
 }
 
-function NodeGraphic({ node, onSelect, onHover }: NodeGraphicProps) {
+function NodeGraphic({ node, change, changeSeq, ghost, onSelect, onHover }: NodeGraphicProps) {
 	const handleClick = (event: MouseEvent<SVGGElement>) => {
 		event.stopPropagation();
 		onSelect(node.id);
@@ -866,24 +1069,20 @@ function NodeGraphic({ node, onSelect, onHover }: NodeGraphicProps) {
 		}
 	}
 
-	return (
-		// biome-ignore lint/a11y/useSemanticElements: SVG node groups cannot use HTML <button>.
-		<g
-			role="button"
-			tabIndex={0}
-			aria-pressed={node.selected}
-			aria-label={`${node.title}${node.activeSubtitle ? `: ${node.activeSubtitle}` : ""}`}
-			data-node-id={node.id}
-			data-node-interactive="true"
-			className={[styles.nodeInteractive, node.dimmed ? styles.dim : ""].filter(Boolean).join(" ")}
-			onClick={handleClick}
-			onKeyDown={handleKeyDown}
-			onPointerEnter={(e) => {
-				if (e.pointerType === "mouse" && e.buttons === 0) onHover(node.id);
-			}}
-			onPointerLeave={() => onHover(null)}
-		>
+	const body = (
+		<>
 			<rect x={node.x} y={node.y} width={node.w} height={node.h} rx={8} className={rectClass} />
+			{change && (
+				<rect
+					key={`${node.id}-flash-${changeSeq ?? 0}`}
+					x={node.x - 2}
+					y={node.y - 2}
+					width={node.w + 4}
+					height={node.h + 4}
+					rx={9.5}
+					className={styles.changeFlash}
+				/>
+			)}
 			<NodeGlyph node={node} cx={node.x + 16} cy={node.y + 18.5} />
 			{titleRows.map((row) => (
 				<text key={row.key} x={node.x + 26} y={row.y} className={styles.cardTitle}>
@@ -908,6 +1107,38 @@ function NodeGraphic({ node, onSelect, onHover }: NodeGraphicProps) {
 					status={node.status}
 				/>
 			)}
+		</>
+	);
+
+	if (ghost) {
+		return <g className={styles.nodeExit}>{body}</g>;
+	}
+
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: SVG node groups cannot use HTML <button>.
+		<g
+			role="button"
+			tabIndex={0}
+			aria-pressed={node.selected}
+			aria-label={`${node.title}${node.activeSubtitle ? `: ${node.activeSubtitle}` : ""}`}
+			data-node-id={node.id}
+			data-node-interactive="true"
+			data-change={change}
+			className={[
+				styles.nodeInteractive,
+				node.dimmed ? styles.dim : "",
+				change === "added" ? styles.nodeEnter : change === "updated" ? styles.nodeUpdate : "",
+			]
+				.filter(Boolean)
+				.join(" ")}
+			onClick={handleClick}
+			onKeyDown={handleKeyDown}
+			onPointerEnter={(e) => {
+				if (e.pointerType === "mouse" && e.buttons === 0) onHover(node.id);
+			}}
+			onPointerLeave={() => onHover(null)}
+		>
+			{body}
 		</g>
 	);
 }
@@ -1066,8 +1297,16 @@ function NodeChart({
 	);
 }
 
-function EdgeGraphic({ edge }: { readonly edge: SystemMapEdgeLayout }) {
-	const cls = [styles.edge, edgeStyleClass(edge.style), edge.dimmed ? styles.edgeDim : ""].filter(Boolean).join(" ");
+function EdgeGraphic({ edge, change }: { readonly edge: SystemMapEdgeLayout; readonly change?: "added" | "exiting" }) {
+	const isSolid = edge.style === "solid-strong" || edge.style === "solid-thin";
+	const cls = [
+		styles.edge,
+		edgeStyleClass(edge.style),
+		edge.dimmed ? styles.edgeDim : "",
+		change === "added" ? (isSolid ? styles.edgeEnterSolid : styles.edgeEnter) : "",
+	]
+		.filter(Boolean)
+		.join(" ");
 	const arrowCls = [
 		styles.edge,
 		edge.style === "solid-strong"
@@ -1076,6 +1315,7 @@ function EdgeGraphic({ edge }: { readonly edge: SystemMapEdgeLayout }) {
 				? styles.edgeSolidThin
 				: styles.edgeDashed,
 		edge.dimmed ? styles.edgeDim : "",
+		change === "added" ? styles.edgeArrowEnter : "",
 	]
 		.filter(Boolean)
 		.join(" ");
@@ -1090,8 +1330,14 @@ function EdgeGraphic({ edge }: { readonly edge: SystemMapEdgeLayout }) {
 	}
 
 	return (
-		<g data-edge-id={edge.id}>
-			{edge.pathD && <path d={edge.pathD} className={cls} />}
+		<g
+			data-edge-id={change === "exiting" ? undefined : edge.id}
+			data-change={change === "added" ? "added" : undefined}
+			className={change === "exiting" ? styles.edgeExit : undefined}
+		>
+			{edge.pathD && (
+				<path d={edge.pathD} pathLength={change === "added" && isSolid ? 1 : undefined} className={cls} />
+			)}
 			{endArrow && <path d={endArrow} className={arrowCls} style={{ strokeDasharray: "none" }} />}
 			{startArrow && <path d={startArrow} className={arrowCls} style={{ strokeDasharray: "none" }} />}
 		</g>

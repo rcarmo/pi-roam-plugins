@@ -1,6 +1,7 @@
-import { callerKeyOf } from "@earendil-works/pi-roam/v1";
+import { type Caller, callerKeyOf } from "@earendil-works/pi-roam/v1";
 import { type Access, PageConnection, useAction, useEvents, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import type { SystemMapSpec } from "../../shared/system-map/schema.ts";
 import type { Look, MapKind, Point } from "./contract.ts";
 
 export type MapRead = Access<typeof MapKind.contract, "read">;
@@ -11,29 +12,47 @@ const LOOK_MS = 250;
 const MOTION_MS = 33;
 /** How long another viewer's streamed cursor stays without updates before falling back. */
 const STALE_MS = 10_000;
+/** How long an uncommitted staged edit preview remains visible if a walk disconnects mid-flight. */
+const STAGE_STALE_MS = 4_000;
 
-type HeardCursor = { readonly cursor: Point | null; readonly at: number };
+export type HeardCursor = { readonly who: Caller; readonly cursor: Point | null; readonly at: number };
+export type StagedMap = {
+	readonly by: string;
+	readonly revision: number;
+	readonly spec: SystemMapSpec;
+	readonly at: number;
+};
 
-/** Stream live cursor coordinates at ~30 fps via the map's ephemeral `motion` event channel (matching Canvas). */
+/** Stream live cursor coordinates and staged edit previews via the map's ephemeral `motion` channel. */
 export function useLiveCursors(read: MapRead | undefined, myIdentity: string | undefined) {
 	const connection = useRegistry(PageConnection);
 	const motion = useAction(read);
 	const [heard, setHeard] = useState<ReadonlyMap<string, HeardCursor>>(() => new Map());
+	const [staged, setStaged] = useState<StagedMap | null>(null);
 
 	useEvents(read?.motion, ({ value }) => {
 		const key = callerKeyOf(value.who);
-		if (key === myIdentity) return;
+		if (value.stage !== undefined) {
+			if (value.stage === null) {
+				setStaged((cur) => (cur && cur.by === key ? null : cur));
+			} else {
+				setStaged({ by: key, revision: value.stage.revision, spec: value.stage.spec, at: Date.now() });
+			}
+		}
+		if (value.at === undefined || key === myIdentity) return;
+		const cursor = value.at;
 		setHeard((now) => {
 			const next = new Map(now);
-			next.set(key, { cursor: value.at, at: Date.now() });
+			next.set(key, { who: value.who, cursor, at: Date.now() });
 			return next;
 		});
 	});
 
 	useEffect(() => {
 		const timer = setInterval(() => {
+			const nowTime = Date.now();
 			setHeard((now) => {
-				const cutoff = Date.now() - STALE_MS;
+				const cutoff = nowTime - STALE_MS;
 				let expired = false;
 				for (const one of now.values()) {
 					if (one.at < cutoff) {
@@ -48,7 +67,8 @@ export function useLiveCursors(read: MapRead | undefined, myIdentity: string | u
 				}
 				return kept;
 			});
-		}, STALE_MS / 2);
+			setStaged((cur) => (cur && nowTime - cur.at > STAGE_STALE_MS ? null : cur));
+		}, 1_000);
 		return () => clearInterval(timer);
 	}, []);
 
@@ -83,7 +103,7 @@ export function useLiveCursors(read: MapRead | undefined, myIdentity: string | u
 		}
 	}, []);
 
-	return { heard, pointAt };
+	return { heard, staged, pointAt };
 }
 
 /** Keep look/viewport heartbeats (and the action's pending renders) separate from the map and its editor. */

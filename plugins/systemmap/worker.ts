@@ -44,6 +44,7 @@ import {
 	SystemMapStatusSchema,
 } from "../../shared/system-map/schema.ts";
 import { renderSystemMapLayoutSvg } from "../../shared/system-map/svg.ts";
+import { planEditTargets, planWriteTargets, type RawEditStep, walkMapEdit, walkMapGuide } from "./agent-cursor.ts";
 import {
 	Callouts,
 	Focus,
@@ -57,7 +58,7 @@ import {
 	Target,
 	Viewer,
 } from "./contract.ts";
-import { checkRevision } from "./validate.ts";
+import { checkRevision, validateSpec } from "./validate.ts";
 
 const MAP_FROM = `\`map\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 const BASE = { map: MapId, revision: Revision };
@@ -180,10 +181,20 @@ function write() {
 		subject: onMap,
 		execute: async ({ map, ...snapshot }, _api, context) =>
 			answered({
-				revision: await chord(
-					async (ctx) => (await getThingWith(MapKind, map, "edit", ctx)).write(snapshot, ctx),
-					context,
-				),
+				revision: await chord(async (ctx) => {
+					const ref = await getThingWith(MapKind, map, "edit", ctx);
+					const current = await ref.readMap({}, ctx);
+					checkRevision(current.revision, snapshot.revision);
+					validateSpec(snapshot.spec);
+					return walkMapEdit(
+						map,
+						ref,
+						snapshot.revision,
+						planWriteTargets(current.spec, snapshot.spec),
+						() => ref.write(snapshot, ctx),
+						ctx,
+					);
+				}, context),
 			}),
 	});
 }
@@ -259,6 +270,8 @@ function change() {
 				const current = await ref.readMap({}, ctx);
 				checkRevision(current.revision, revision);
 				const spec = structuredClone(current.spec);
+				const steps: RawEditStep[] = [];
+				const pendingEdges = addEdges ? [...addEdges] : [];
 
 				if (removeNodes) {
 					const removeSet = new Set(removeNodes);
@@ -266,25 +279,26 @@ function change() {
 					for (const id of removeSet) {
 						if (!existing.has(id)) throw invalid("args", `Unknown node: ${id}`);
 					}
-					for (const zone of spec.zones) {
-						if (zone.nodes) zone.nodes = zone.nodes.filter((n) => !removeSet.has(n.id));
-						if (zone.sections) {
-							for (const section of zone.sections) {
-								section.nodes = section.nodes.filter((n) => !removeSet.has(n.id));
+					for (const id of removeSet) {
+						for (const zone of spec.zones) {
+							if (zone.nodes) zone.nodes = zone.nodes.filter((n) => n.id !== id);
+							if (zone.sections) {
+								for (const section of zone.sections) {
+									section.nodes = section.nodes.filter((n) => n.id !== id);
+								}
 							}
 						}
-					}
-					spec.edges = spec.edges.filter((e) => !removeSet.has(e.from) && !removeSet.has(e.to));
-					if (spec.loops) {
-						for (const loop of spec.loops) {
-							if (loop.nodes) loop.nodes = loop.nodes.filter((id) => !removeSet.has(id));
-							if (loop.captions) {
-								for (const id of removeSet) delete loop.captions[id];
+						spec.edges = spec.edges.filter((e) => e.from !== id && e.to !== id);
+						if (spec.loops) {
+							for (const loop of spec.loops) {
+								if (loop.nodes) loop.nodes = loop.nodes.filter((nid) => nid !== id);
+								if (loop.captions) delete loop.captions[id];
 							}
 						}
+						if (spec.alert?.focusNode === id) delete spec.alert.focusNode;
+						if (spec.defaultFocus?.node === id) delete spec.defaultFocus;
+						steps.push({ removedNodeId: id, spec: structuredClone(spec) });
 					}
-					if (spec.alert?.focusNode && removeSet.has(spec.alert.focusNode)) delete spec.alert.focusNode;
-					if (spec.defaultFocus?.node && removeSet.has(spec.defaultFocus.node)) delete spec.defaultFocus;
 				}
 
 				if (addNodes) {
@@ -301,6 +315,17 @@ function change() {
 						} else {
 							throw invalid("args", `Zone ${zoneId} has no card list.`);
 						}
+						if (pendingEdges.length > 0) {
+							const present = new Set(cards(spec).map((n) => n.id));
+							for (let i = pendingEdges.length - 1; i >= 0; i--) {
+								const edge = pendingEdges[i]!;
+								if (present.has(edge.from) && present.has(edge.to)) {
+									spec.edges.push(edge);
+									pendingEdges.splice(i, 1);
+								}
+							}
+						}
+						steps.push({ targetNodeId: node.id, spec: structuredClone(spec) });
 					}
 				}
 
@@ -319,21 +344,29 @@ function change() {
 							}
 						}
 						nodes.delete(id);
+						steps.push({ targetNodeId: id, spec: structuredClone(spec) });
 					}
 				}
 
 				if (removeEdges) {
 					const edgeIds = new Set(removeEdges);
 					const before = spec.edges.length;
+					let removedTarget: string | undefined;
 					spec.edges = spec.edges.filter((e) => {
 						const key = `${e.from}->${e.to}`;
-						return !(e.id && edgeIds.has(e.id)) && !edgeIds.has(key);
+						const drop = Boolean((e.id && edgeIds.has(e.id)) || edgeIds.has(key));
+						if (drop && !removedTarget) removedTarget = e.to;
+						return !drop;
 					});
 					if (spec.edges.length === before) throw invalid("args", "No matching edges to remove.");
+					steps.push({ targetNodeId: removedTarget, spec: structuredClone(spec) });
 				}
 
-				if (addEdges) {
-					spec.edges.push(...addEdges);
+				if (pendingEdges.length > 0) {
+					for (const edge of pendingEdges) {
+						spec.edges.push(edge);
+						steps.push({ targetNodeId: edge.to, spec: structuredClone(spec) });
+					}
 				}
 
 				if (removeLoops) {
@@ -363,8 +396,23 @@ function change() {
 					else spec.alert = alert;
 				}
 
+				validateSpec(spec);
+				if (steps.length > 0) {
+					steps[steps.length - 1] = { ...steps[steps.length - 1]!, spec: structuredClone(spec) };
+				} else {
+					const fallbackNode = spec.alert?.focusNode ?? upsertLoops?.[0]?.nodes?.[0] ?? cards(spec)[0]?.id;
+					steps.push({ targetNodeId: fallbackNode, spec: structuredClone(spec) });
+				}
+
 				// Use the caller's revision even if another editor writes after our read.
-				return ref.write({ revision, spec }, ctx);
+				return walkMapEdit(
+					map,
+					ref,
+					revision,
+					planEditTargets(current.spec, steps),
+					() => ref.write({ revision, spec }, ctx),
+					ctx,
+				);
 			}, context);
 			return answered({ revision: saved });
 		},
@@ -372,7 +420,11 @@ function change() {
 }
 
 async function guide(map: MapId, update: Guide, context: Context) {
-	await chord(async (ctx) => (await getThingWith(MapKind, map, "edit", ctx)).guide(update, ctx), context);
+	await chord(async (ctx) => {
+		const ref = await getThingWith(MapKind, map, "edit", ctx);
+		const snapshot = await ref.readMap({}, ctx);
+		await walkMapGuide(map, ref, snapshot, update, ctx);
+	}, context);
 	return answered({});
 }
 
