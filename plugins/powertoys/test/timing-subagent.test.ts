@@ -13,7 +13,7 @@ import {
 } from "../timing.ts";
 
 const spawn = "pi__subagents__tools__spawn";
-const call = (timestamp: number, tool?: string): RawStepMessage => ({
+const call = (timestamp: number, tool?: string): Extract<RawStepMessage, { role: "assistant" }> => ({
 	role: "assistant",
 	timestamp,
 	durationMs: 1_000,
@@ -48,7 +48,7 @@ function fixture() {
 	const target = readSubagentToolTarget(spawn, args);
 	assert.equal(target, "scout");
 	const preview = formatToolArgsPreview(args)!;
-	assert.ok(!preview.includes("scout"), "provenance survives truncation of the tool argument preview");
+	assert.equal(preview, "2 arguments", "attribution is independent of preview text");
 	const recorded = emptyRecordedTimingState();
 	recorded.nestedByParent["launch-code"] = [
 		{
@@ -57,7 +57,7 @@ function fixture() {
 			name: spawn,
 			startMs: 102_550,
 			endMs: 102_700,
-			argsPreview: preview,
+			argsPreview: JSON.stringify(args), // Legacy observation, before count-only storage.
 			...(target !== undefined ? { subagentTarget: target } : {}),
 		},
 	];
@@ -79,6 +79,9 @@ function fixture() {
 		recorded,
 		liveSnapshot: null,
 	});
+	assert.ok(parent);
+	assert.equal(parent.tools[1]?.nested[0]?.argsPreview, "2 arguments");
+	assert.ok(!JSON.stringify(parent.tools).includes("Inspect the input"));
 	const [child] = buildTimingTurns({
 		entries: [
 			{
@@ -97,6 +100,76 @@ function fixture() {
 	// The child's execution timestamp can land during a later model call's tool work.
 	return { parent, child: { ...child, start: child.calls[0]!.start } };
 }
+
+it("reduces legacy arguments for live and queued calls without changing nested status or timing", () => {
+	const recorded = emptyRecordedTimingState();
+	recorded.tools.live = { callId: "live", name: "codemode", startMs: 102_000 };
+	recorded.nestedByParent.live = [
+		{ callId: "nested", parentCallId: "live", name: "edit", startMs: 102_100, endMs: 102_400 },
+	];
+	const [turn] = buildTimingTurns({
+		entries: [
+			{ id: 1, kind: "pi.user", messages: [{ role: "user", timestamp: 99_900, text: "Run the steps" }] },
+			{
+				id: 2,
+				kind: "pi.assistant",
+				messages: [
+					{
+						...call(100_000),
+						calls: [
+							{
+								id: "live",
+								name: "codemode",
+								argBytes: 120,
+								argsPreview: '{"code":"fixture private source"}',
+								argsSummary: "fixture private source",
+							},
+							{
+								id: "queued",
+								name: "read",
+								argBytes: 90,
+								argsPreview: "fixture private path",
+								argsSummary: "fixture private path",
+							},
+						],
+					},
+				],
+			},
+		],
+		recorded,
+		liveSnapshot: {
+			busy: true,
+			runFailure: null,
+			generation: null,
+			tools: [{ callId: "live", name: "codemode", status: "running" }],
+			nestedTools: [
+				{
+					callId: "nested",
+					parentCallId: "live",
+					name: "edit",
+					status: "done",
+					durationMs: 300,
+					isError: true,
+					error: "fixture private path",
+					argsPreview: '{"path":"fixture private path","edits":[{},{}]}',
+				},
+			],
+			compactions: [],
+		},
+	});
+	const [live, queued] = turn?.tools ?? [];
+	assert.equal(live?.name, "codemode");
+	assert.equal(live?.argsSummary, "1 argument");
+	assert.equal(live?.end, null);
+	assert.equal(queued?.name, "read");
+	assert.equal(queued?.argsSummary, null);
+	const nested = live?.nested[0];
+	assert.equal(nested?.argsPreview, "2 edits");
+	assert.equal(nested?.status, "error");
+	assert.equal(nested?.start, 102.1);
+	assert.equal(nested?.end, 102.4);
+	assert.ok(!JSON.stringify(turn?.tools).includes("fixture private"));
+});
 
 function chartFor(parent: TimingTurn, child: TimingTurn) {
 	const attached = attachSubagentTurns(

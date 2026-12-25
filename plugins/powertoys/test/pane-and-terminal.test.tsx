@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import {
@@ -20,6 +20,7 @@ import {
 	FocusTitlePreference,
 	HideInvitePreference,
 	isShiftModEnter,
+	MAX_TERMINAL_UPLOAD_BYTES,
 	PaneControlsPreference,
 	PowertoysTerminalUpload,
 	quoteShellPath,
@@ -34,7 +35,10 @@ import powertoysWeb, { PowertoysHold } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const testSession = ids.session("pt-panes-demo");
+const unrelatedSession = ids.session("pt-another-session");
 const testMachine = ids.thing("dev-host", Machine);
+
+const secondMachine = ids.thing("other-host", Machine);
 
 const PANE_A = "transcript" as PaneId;
 const PANE_B = "side:files" as PaneId;
@@ -68,8 +72,17 @@ function SplitGridHarness() {
 					tree={tree}
 				/>
 			</div>
-			<div data-terminal="term_1" data-terminal-state="connected">
-				<textarea aria-label="Terminal input" data-test-term-field="" />
+			<section data-terminals-pane="">
+				<div data-terminal="term_1" data-terminal-state="connected">
+					<textarea aria-label="Terminal input" data-terminal-input="" data-test-term-field="" />
+				</div>
+			</section>
+			<div data-coding-session={unrelatedSession}>
+				<section data-terminals-pane="">
+					<div data-terminal="term_2" data-terminal-state="connected">
+						<textarea aria-label="Other terminal input" data-terminal-input="" />
+					</div>
+				</section>
 			</div>
 		</div>
 	);
@@ -95,7 +108,7 @@ it("sanitizes filenames, quotes POSIX and Windows shell paths, and matches Shift
 	assert.equal(quoteShellPath("/tmp/my folder/it's.png", "posix"), "'/tmp/my folder/it'\\''s.png'");
 	assert.equal(
 		quoteTerminalUploadPaths(["C:\\Users\\pi\\My Uploads\\a.png", "C:\\plain.png"], "windows"),
-		'"C:\\Users\\pi\\My Uploads\\a.png" C:\\plain.png',
+		"'C:\\Users\\pi\\My Uploads\\a.png' 'C:\\plain.png'",
 	);
 
 	assert.equal(isShiftModEnter({ key: "Enter", shiftKey: true, metaKey: true, ctrlKey: false, altKey: false }), true);
@@ -107,7 +120,7 @@ it("sanitizes filenames, quotes POSIX and Windows shell paths, and matches Shift
 });
 
 it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped terminal files as quoted paths", async () => {
-	const uploadedBatches: Array<{ session: string; names: string[] }> = [];
+	const uploadedBatches: Array<{ session: string; machine: string; names: string[] }> = [];
 
 	// Force wide viewport (`>= 48rem`) so `PaneLayout` mounts `PaneSplits` (`data-form="split"`).
 	Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1280 });
@@ -119,7 +132,10 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
-				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "PT Panes" }],
+				children: [
+					{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "PT Panes" },
+					{ workspace: unrelatedSession, kind: ids.kind("pi.sessions.session"), name: "Other panes" },
+				],
 			},
 			preferences: [
 				[TimingPanePreference, true],
@@ -134,10 +150,29 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 				{
 					serve: (host) => {
 						host.serve(
+							Machines,
+							({ workspace }) => ({
+								machines: constant({
+									rows: (workspace === testSession ? [testMachine] : [testMachine, secondMachine]).map(
+										(machine) => ({
+											machine,
+											name: machine,
+											sortName: machine,
+											access: "use" as const,
+											agentsWork: true,
+											status: "ready" as const,
+										}),
+									),
+									moreAfter: false,
+								}),
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+						host.serve(
 							PowertoysTerminalUpload,
 							() => ({
-								uploadFiles: async ({ session, files }) => {
-									uploadedBatches.push({ session, names: files.map((f) => f.name) });
+								uploadFiles: async ({ session, machine, files }) => {
+									uploadedBatches.push({ session, machine, names: files.map((f) => f.name) });
 									const paths = files.map((f) => `/uploads/${session}/a1b2-${f.name}`);
 									return {
 										machine: testMachine,
@@ -210,6 +245,10 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 
 	const termEl = document.querySelector<HTMLElement>("[data-terminal]")!;
 	const fakeFile = new File([new Uint8Array([137, 80, 78, 71])], "my shot.png", { type: "image/png" });
+	await waitFor(() => {
+		fireEvent.dragOver(termEl, { dataTransfer: { files: [fakeFile], types: ["Files"] } });
+		assert.equal(termEl.getAttribute("data-powertoys-drop-active"), "true");
+	});
 	fireEvent.drop(termEl, {
 		dataTransfer: {
 			files: [fakeFile],
@@ -220,9 +259,54 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 	await waitFor(() => {
 		assert.equal(termEl.getAttribute("data-powertoys-upload-error"), null);
 		assert.equal(uploadedBatches.length, 1);
-		assert.deepEqual(uploadedBatches[0]?.names, ["my shot.png"]);
+		assert.deepEqual(uploadedBatches[0], { session: testSession, machine: testMachine, names: ["my shot.png"] });
 		assert.equal(pastedIntoPty, `'/uploads/${testSession}/a1b2-my shot.png'`);
 		assert.equal(pastedIntoPty.endsWith("\n"), false, "never appends Enter");
+	});
+
+	const otherField = document.querySelector<HTMLTextAreaElement>("[data-terminal='term_2'] textarea")!;
+	assert.equal(fireEvent.paste(otherField, { clipboardData: { files: [fakeFile], getData: () => "" } }), false);
+	assert.match(otherField.parentElement?.querySelector('[role="alert"]')?.textContent ?? "", /Upload via Files/);
+	assert.equal(uploadedBatches.length, 1);
+	assert.equal(otherField.value, "");
+
+	assert.equal(
+		fireEvent.paste(otherField, {
+			clipboardData: { files: [], getData: () => "ordinary text" },
+		}),
+		true,
+		"plain text paste remains native",
+	);
+
+	// An oversized second file must not cause the first file to be read or the batch to be sent.
+	const first = new File(["notes"], "notes.txt", { type: "text/plain" });
+	let readFirst = false;
+	Object.defineProperty(first, "arrayBuffer", {
+		value: async () => {
+			readFirst = true;
+			return new ArrayBuffer(0);
+		},
+	});
+	const big = new File([], "large.txt", { type: "text/plain" });
+	Object.defineProperty(big, "size", { value: MAX_TERMINAL_UPLOAD_BYTES + 1 });
+	fireEvent.drop(termEl, { dataTransfer: { files: [first, big], types: ["Files"] } });
+	await waitFor(() => assert.match(termEl.getAttribute("data-powertoys-upload-error") ?? "", /16 MiB/));
+	assert.equal(readFirst, false);
+	assert.equal(uploadedBatches.length, 1);
+
+	pastedIntoPty = "";
+	// Clipboard image paste uses the same pinned target, including browsers exposing clipboard items only.
+	assert.equal(
+		fireEvent.paste(termField, {
+			clipboardData: { items: [{ kind: "file", getAsFile: () => fakeFile }], getData: () => "" },
+		}),
+		false,
+	);
+	await waitFor(() => {
+		assert.equal(uploadedBatches.length, 2);
+		assert.deepEqual(uploadedBatches[1], uploadedBatches[0]);
+		assert.equal(termEl.getAttribute("data-powertoys-upload-error"), null);
+		assert.equal(pastedIntoPty, `'/uploads/${testSession}/a1b2-my shot.png'`);
 	});
 
 	// Direct helper verification

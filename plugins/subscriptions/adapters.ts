@@ -921,16 +921,15 @@ const radiusPayloadSchema = obj({
 });
 
 function normalizeGatewayOrigin(raw?: string | undefined): string {
-	if (!raw) return "https://radius.pi.dev";
-	const trimmed = raw.trim();
+	const trimmed = raw?.trim();
 	if (!trimmed) return "https://radius.pi.dev";
-	try {
-		const parsed = new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`);
-		if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "https://radius.pi.dev";
-		return parsed.origin;
-	} catch {
-		return "https://radius.pi.dev";
+	const url = trimmed.includes("://") ? trimmed : `https://${trimmed}`;
+	const parsed = URL.parse(url);
+	// Never forward a custom gateway's credentials to a fallback service on parse failure.
+	if (!parsed || parsed.protocol !== "https:" || parsed.username || parsed.password) {
+		throw new SubscriptionUsageError("Configure a valid HTTPS Radius gateway without embedded credentials.");
 	}
+	return parsed.origin;
 }
 
 export async function fetchRadiusUsage(

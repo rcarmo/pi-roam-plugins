@@ -25,6 +25,7 @@ import {
 	type ModelAllowlistConfig,
 } from "./model-allowlist.ts";
 import { powertoysPlugin } from "./plugin.ts";
+import { MAX_TERMINAL_UPLOAD_BASE64_LENGTH, MAX_TERMINAL_UPLOAD_FILES } from "./terminal-upload.ts";
 
 export { messages } from "./messages.ts";
 export {
@@ -420,7 +421,7 @@ export const PowertoysModelCatalog = powertoysPlugin.remote("model-catalog", {
 export const TerminalUploadItemSchema = obj({
 	name: str({ min: 1, max: 255 }),
 	mime: str({ max: 128 }),
-	base64: str({ max: 24 * 1024 * 1024 }),
+	base64: str({ max: MAX_TERMINAL_UPLOAD_BASE64_LENGTH }),
 });
 
 export const PowertoysTerminalUpload = powertoysPlugin.remote("terminal-upload", {
@@ -433,8 +434,8 @@ export const PowertoysTerminalUpload = powertoysPlugin.remote("terminal-upload",
 		uploadFiles: method(
 			obj({
 				session: SessionId,
-				machine: opt(MachineId),
-				files: arr(TerminalUploadItemSchema, { min: 1, max: 8 }),
+				machine: MachineId,
+				files: arr(TerminalUploadItemSchema, { min: 1, max: MAX_TERMINAL_UPLOAD_FILES }),
 			}),
 			obj({
 				machine: MachineId,

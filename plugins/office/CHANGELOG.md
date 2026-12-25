@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.7] - 2026-12-25
+
+- Both document writers now require `overwrite: true` to replace a regular file. They refuse a symbolic link at the destination.
+- Check Office ZIP packages before preview or extraction. Limit archives to 4,096 entries, 32 MiB per expanded entry and 128 MiB of declared expanded data in total.
+
 ## [0.1.6] - 2026-12-25
 
 - Select All in spreadsheet and delimited-text grids copies the rows currently on screen, excluding the sort controls. Use Show more to include more rows. Presentation outlines also support Select All.

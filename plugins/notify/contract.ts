@@ -248,7 +248,7 @@ export const NotifyWorkerGateway = notifyPlugin.remote("worker-gateway", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	admission: obj({}),
+	admission: obj({ session: opt(SessionId) }),
 	state: {},
 	methods: {
 		status: method(obj({}), NotifyPublicStatusSchema),

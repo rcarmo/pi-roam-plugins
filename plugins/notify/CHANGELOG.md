@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.8] - 2026-12-25
+
+- Workers now see only their own session’s deliveries. Owners retain the full log, including older entries without a session.
+- Webhooks require public HTTPS destinations and do not follow redirects. Pushover and webhook requests each have a ten-second deadline.
+
 ## [0.4.7] - 2026-12-25
 
 - Use Select All in the Notify pane to copy delivery messages and their metadata. The empty log message appears only after a successful read.

@@ -44,6 +44,12 @@ export const messages = powertoysPlugin.messages({
 		terminalDropPasteLabel: "Enable file drop and clipboard image paste in terminals",
 		terminalDropPasteDescription:
 			"Drop files or paste clipboard images onto a terminal to save them into the session uploads folder and insert their shell-quoted paths without pressing Enter.",
+		terminalUploadUnknownTarget:
+			"Could not identify one machine for this terminal. Upload via Files on the intended machine instead.",
+		terminalUploadInactiveTarget:
+			"This terminal is not ready for input. Open a running terminal you can type into and try again.",
+		terminalUploadTargetChanged:
+			"Terminal target changed. No paths were inserted. Check Files or try again in the intended terminal.",
 		modelAllowlistHeading: "Active model allowlist",
 		modelAllowlistLabel: "Filter model picker with active model allowlist",
 		modelAllowlistDescription:

@@ -362,10 +362,12 @@ export function ViewerSceneFileViewer({ file, onStatus }: FileViewerProps) {
 
 	const svc = serviceHold.kind === "ready" ? serviceHold.held.plain : undefined;
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Reload renews the capability.
 	useEffect(() => {
 		if (!svc || !workspace) return;
 		const abort = new AbortController();
 		let activeToken: string | undefined;
+		setCap(undefined);
 		onStatus({ kind: "loading" });
 
 		void action
@@ -401,9 +403,9 @@ export function ViewerSceneFileViewer({ file, onStatus }: FileViewerProps) {
 				void svc.revokeCapability({ token: activeToken }, BACKGROUND_CONTEXT).catch(() => {});
 			}
 		};
-	}, [svc, workspace, machine, file.path, action.overlap, onStatus]);
+	}, [svc, workspace, machine, file.path, action.overlap, onStatus, reloadSeq]);
 
-	const iframeSrc = cap ? `${cap.frameUrl}${reloadSeq > 0 ? `?v=${reloadSeq}` : ""}` : undefined;
+	const iframeSrc = cap?.frameUrl;
 
 	return (
 		<div className="rcarmo-viewer-root" data-viewer-scene-file={file.path} ref={rootRef}>
@@ -678,26 +680,43 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	// Poll `statTarget` while `Watch` is enabled to auto-reload modified or newly generated files.
 	useEffect(() => {
 		if (!svc || !watchEnabled || !cap || !matchesTarget) return;
-		const timer = setInterval(() => {
-			if (typeof document !== "undefined" && document.hidden) return;
-			void svc
-				.statTarget(
-					{
-						workspace: session,
-						machine: cap.machine,
-						path: cap.resolvedPath,
-						tree: resolvedTarget?.tree === true,
-					},
-					BACKGROUND_CONTEXT,
-				)
-				.then((stat) => {
-					if (stat.status !== cap.status || stat.mtimeMs !== cap.mtimeMs || stat.size !== cap.size) {
-						setLocalReload((n) => n + 1);
+		const abort = new AbortController();
+		let timer: ReturnType<typeof setTimeout>;
+		const schedule = () => {
+			timer = setTimeout(async () => {
+				if (abort.signal.aborted) return;
+				try {
+					if (typeof document !== "undefined" && document.hidden) {
+						schedule();
+						return;
 					}
-				})
-				.catch(() => {});
-		}, prefs.watchIntervalMs);
-		return () => clearInterval(timer);
+					const stat = await svc.statTarget(
+						{
+							workspace: session,
+							machine: cap.machine,
+							path: cap.resolvedPath,
+							tree: resolvedTarget?.tree === true,
+						},
+						withAbortSignal(abort.signal, BACKGROUND_CONTEXT),
+					);
+					if (
+						!abort.signal.aborted &&
+						(stat.status !== cap.status || stat.mtimeMs !== cap.mtimeMs || stat.size !== cap.size)
+					) {
+						setLocalReload((n) => n + 1);
+						return;
+					}
+				} catch {
+					// A failed poll can be retried at the next interval.
+				}
+				if (!abort.signal.aborted) schedule();
+			}, prefs.watchIntervalMs);
+		};
+		schedule();
+		return () => {
+			abort.abort();
+			clearTimeout(timer);
+		};
 	}, [svc, session, watchEnabled, cap, matchesTarget, resolvedTarget?.tree, prefs.watchIntervalMs]);
 
 	const navigateToPath = useCallback(

@@ -260,6 +260,7 @@ it("registers SVG, CAD, and Scene FileViewers, renders SVG dimensions, and toggl
 it("completes files and directories on the slot machine while retaining direct opens and the pinboard", async () => {
 	let fileReady = false;
 	let polls = 0;
+	const pendingPoll = Promise.withResolvers<void>();
 	let refusedText = false;
 	const emptyDirectoryReady = Promise.withResolvers<void>();
 	const plainTextReady = Promise.withResolvers<void>();
@@ -379,6 +380,7 @@ it("completes files and directories on the slot machine while retaining direct o
 									},
 									statTarget: async () => {
 										polls++;
+										await pendingPoll.promise;
 										return {
 											status: fileReady ? ("ready" as const) : ("missing" as const),
 											kind: "directory" as const,
@@ -443,7 +445,11 @@ it("completes files and directories on the slot machine while retaining direct o
 	await waitFor(() => assert.ok(document.querySelector("[data-viewer-waiting]")));
 	const reload = page.screen.getByRole("button", { name: "Reload" });
 	reload.focus();
+	await waitFor(() => assert.equal(polls, 1), { timeout: 3000 });
+	await new Promise((resolve) => setTimeout(resolve, 1100));
+	assert.equal(polls, 1, "a pending stat prevents the next poll");
 	fileReady = true;
+	pendingPoll.resolve();
 	await waitFor(() => assert.ok(document.querySelector("[data-viewer-tree]")), { timeout: 3000 });
 	assert.ok(polls > 0, "watch reloads the waiting target when it appears");
 	assert.ok(document.activeElement === reload, "mounting the directory filter does not steal focus");

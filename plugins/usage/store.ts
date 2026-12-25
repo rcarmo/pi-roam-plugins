@@ -464,6 +464,7 @@ export class LocalUsageStore {
 	queryReport(options: {
 		readonly windowDays: UsageWindowDays;
 		readonly session?: string;
+		readonly includeAggregateRebills?: boolean;
 		readonly now?: number;
 		readonly targetLabel?: string;
 		readonly remoteAvailable?: boolean;
@@ -495,7 +496,7 @@ export class LocalUsageStore {
 		};
 
 		const rows = (
-			options.session
+			options.session !== undefined
 				? this.db
 						.prepare("SELECT * FROM daily_usage WHERE day >= ? AND day <= ? AND session = ? ORDER BY day ASC")
 						.all(startDay, endDay, options.session)
@@ -676,15 +677,17 @@ export class LocalUsageStore {
 			extra_cost: number;
 		};
 		const rebillRows = (
-			options.session
+			options.session !== undefined
 				? this.db
 						.prepare(
 							"SELECT * FROM cache_rebills WHERE timestamp >= ? AND session = ? ORDER BY timestamp DESC LIMIT 50",
 						)
 						.all(windowStartMs, options.session)
-				: this.db
-						.prepare("SELECT * FROM cache_rebills WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 50")
-						.all(windowStartMs)
+				: options.includeAggregateRebills
+					? this.db
+							.prepare("SELECT * FROM cache_rebills WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT 50")
+							.all(windowStartMs)
+					: []
 		) as RebillRow[];
 
 		const cacheRebills: CacheRebillEvent[] = rebillRows.map((r) => ({

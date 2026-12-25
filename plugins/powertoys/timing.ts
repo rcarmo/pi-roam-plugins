@@ -37,26 +37,7 @@ const SENDER_RE = /^<sender ([^>]*?)\/>\s*/;
 const SENDER_NAME_ATTR_RE = /\bname="([^"]*)"/;
 const SENDER_CONV_ATTR_RE = /\bkind="conversation"\s+conversation="([^"]*)"/;
 const MCP_TOOL_RE = /^mcp__([a-zA-Z0-9_-]+)__(.+)$/;
-const SECRET_KEY_RE = /(?:token|secret|password|passwd|authorization|api[_-]?key|cookie|credential)/i;
 const INLINE_SECRET_RE = /\b(?:Bearer\s+[A-Za-z0-9._~+/=-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{12,})\b/g;
-const CODEMODE_TOOL_CALL_RE = /\btools\.([a-zA-Z0-9_]+)\s*\(/g;
-const PRIORITY_ARG_KEYS = [
-	"command",
-	"path",
-	"file",
-	"query",
-	"url",
-	"action",
-	"operation",
-	"name",
-	"title",
-	"id",
-	"session",
-	"conversation",
-	"prompt",
-	"text",
-] as const;
-
 export type WaitBand = {
 	readonly t: number;
 	readonly end: number | null;
@@ -295,19 +276,6 @@ function scrubSecretText(text: string): string {
 	return text.replace(INLINE_SECRET_RE, "[redacted]");
 }
 
-function scrubSecretValue(value: unknown, depth = 0): unknown {
-	if (value === null || value === undefined) return value;
-	if (typeof value === "string") return scrubSecretText(value);
-	if (typeof value !== "object") return value;
-	if (depth >= 3) return "[…]";
-	if (Array.isArray(value)) return value.slice(0, 8).map((item) => scrubSecretValue(item, depth + 1));
-	const out: Record<string, unknown> = {};
-	for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 12)) {
-		out[k] = SECRET_KEY_RE.test(k) ? "[redacted]" : scrubSecretValue(v, depth + 1);
-	}
-	return out;
-}
-
 function parseArgsObject(rawArgs: unknown): Record<string, unknown> | null {
 	if (rawArgs === null || rawArgs === undefined) return null;
 	if (typeof rawArgs === "string") {
@@ -337,7 +305,7 @@ function subagentToolAction(name: string): "spawn" | "send" | null {
 	return null;
 }
 
-/** Keeps the destination separately from truncated argument previews. */
+/** Keep the destination for subagent attribution independently of the argument count. */
 export function readSubagentToolTarget(toolName: string, args: unknown): string | undefined {
 	const action = subagentToolAction(toolName);
 	if (action === null) return undefined;
@@ -347,108 +315,24 @@ export function readSubagentToolTarget(toolName: string, args: unknown): string 
 		: undefined;
 }
 
-/**
- * Produces a concise single-line argument summary for waterfall labels and bars (e.g. `git status -sb`,
- * `plugins/powertoys/timing.ts:200`, `rcarmo.plan.patch`, or `query="waterfall"`), scrubbing secret-like keys.
- */
-export function summarizeToolArgs(toolName: string, rawArgs: unknown, maxChars = 72): string | null {
-	if (rawArgs === null || rawArgs === undefined) return null;
-	const parsed = parseArgsObject(rawArgs);
-	if (parsed !== null) {
-		const scrubbed = scrubSecretValue(parsed) as Record<string, unknown>;
-		if (typeof scrubbed.command === "string" && scrubbed.command.trim()) {
-			return truncateClean(scrubbed.command, maxChars) || null;
-		}
-		if (toolName === "codemode" && typeof scrubbed.code === "string" && scrubbed.code.trim()) {
-			const stripped = scrubbed.code.replace(/^\s*\/\/\s*@options[^\n]*\n?/, "").trim();
-			const called: string[] = [];
-			for (const m of stripped.matchAll(CODEMODE_TOOL_CALL_RE)) {
-				const disp = formatToolDisplay(m[1]!).label;
-				if (!called.includes(disp)) called.push(disp);
-				if (called.length >= 3) break;
-			}
-			if (called.length > 0) {
-				return truncateClean(called.join(", "), maxChars) || null;
-			}
-			return truncateClean(stripped, maxChars) || null;
-		}
-		if (typeof scrubbed.path === "string" && scrubbed.path.trim()) {
-			const lineSuffix =
-				typeof scrubbed.offset === "number" && Number.isFinite(scrubbed.offset) ? `:${scrubbed.offset}` : "";
-			const editsCount =
-				Array.isArray(scrubbed.edits) && scrubbed.edits.length > 0 ? ` (${scrubbed.edits.length} edits)` : "";
-			return truncateClean(`${scrubbed.path.trim()}${lineSuffix}${editsCount}`, maxChars) || null;
-		}
-
-		const picked: string[] = [];
-		for (const key of PRIORITY_ARG_KEYS) {
-			if (!(key in scrubbed)) continue;
-			const val = scrubbed[key];
-			if (val === undefined || val === null || val === "") continue;
-			if (typeof val === "string") {
-				picked.push(picked.length === 0 ? val : `${key}=${val}`);
-			} else if (typeof val === "number" || typeof val === "boolean") {
-				picked.push(`${key}=${String(val)}`);
-			}
-			if (picked.length >= 2) break;
-		}
-		if (picked.length > 0) {
-			return truncateClean(picked.join(" · "), maxChars) || null;
-		}
-
-		const entries = Object.entries(scrubbed).filter(([, v]) => v !== undefined && v !== null && v !== "");
-		if (entries.length === 0) return null;
-		const compact = entries
-			.slice(0, 3)
-			.map(([k, v]) => {
-				if (typeof v === "string") return `${k}=${truncateClean(v, 36)}`;
-				if (typeof v === "number" || typeof v === "boolean") return `${k}=${String(v)}`;
-				if (Array.isArray(v)) return `${k}=[${v.length}]`;
-				return `${k}={…}`;
-			})
-			.join(", ");
-		return truncateClean(compact, maxChars) || null;
+/** Only counts cross the Timing boundary. Never echo input strings, keys or code, including from old records. */
+export function formatToolArgsPreview(rawArgs: unknown, maxChars = 220): string | null {
+	// The worker, history builder and pane all use this formatter. Accept their own count labels only.
+	if (typeof rawArgs === "string" && /^[0-9]{1,10} (?:argument|edit)s?(?![\s\S])/.test(rawArgs)) {
+		return rawArgs.length <= maxChars ? rawArgs : null;
 	}
-
-	if (typeof rawArgs === "string") {
-		const clean = truncateClean(scrubSecretText(rawArgs), maxChars);
-		return clean && clean !== "{}" ? clean : null;
-	}
-	return null;
+	const args = parseArgsObject(rawArgs);
+	if (!args) return null;
+	const edits = Array.isArray(args.edits) ? args.edits.length : undefined;
+	const count = edits ?? Object.keys(args).length;
+	if (!count && edits === undefined) return null;
+	const label = `${count} ${edits === undefined ? "argument" : "edit"}${count === 1 ? "" : "s"}`;
+	return label.length <= maxChars ? label : null;
 }
 
-/**
- * Produces a scrubbed, truncated argument preview block (up to `maxChars`, default `220`) for hover tooltips.
- */
-export function formatToolArgsPreview(rawArgs: unknown, maxChars = 220): string | null {
-	if (rawArgs === null || rawArgs === undefined) return null;
-	const parsed = parseArgsObject(rawArgs);
-	if (parsed !== null) {
-		const scrubbed = scrubSecretValue(parsed) as Record<string, unknown>;
-		if (Object.keys(scrubbed).length === 0) return null;
-		if (typeof scrubbed.command === "string" && Object.keys(scrubbed).length <= 2) {
-			const timeoutSuffix = typeof scrubbed.timeout === "number" ? `  # timeout=${scrubbed.timeout}s` : "";
-			const text = `${scrubbed.command.trim()}${timeoutSuffix}`;
-			return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1)}…`;
-		}
-		if (typeof scrubbed.code === "string") {
-			const code = scrubbed.code.trim();
-			return code.length <= maxChars ? code : `${code.slice(0, maxChars - 1)}…`;
-		}
-		try {
-			const json = JSON.stringify(scrubbed);
-			if (!json || json === "{}") return null;
-			return json.length <= maxChars ? json : `${json.slice(0, maxChars - 1)}…`;
-		} catch {
-			return null;
-		}
-	}
-	if (typeof rawArgs === "string") {
-		const scrubbed = scrubSecretText(rawArgs.trim());
-		if (!scrubbed || scrubbed === "{}") return null;
-		return scrubbed.length <= maxChars ? scrubbed : `${scrubbed.slice(0, maxChars - 1)}…`;
-	}
-	return null;
+/** Retain the public formatter signature without deriving labels from commands or code. */
+export function summarizeToolArgs(_toolName: string, rawArgs: unknown, maxChars = 72): string | null {
+	return formatToolArgsPreview(rawArgs, maxChars);
 }
 
 /** Vertical sawtooth/zigzag band path for collapsed parked-wait intervals along the X time axis. */
@@ -1245,7 +1129,7 @@ export function computeTurnChartLayout(
 			const mappedWaits = waitOffset > 0 ? t.waits.map((w) => w + waitOffset) : t.waits;
 			const segments = paintSegments(idx, x, right, role, t.end === null, mappedWaits);
 			const display = formatToolDisplay(t.name);
-			const argHint = t.argsSummary ?? summarizeToolArgs(t.name, t.argsPreview, 56);
+			const argHint = formatToolArgsPreview(t.argsPreview, 56) ?? formatToolArgsPreview(t.argsSummary, 56);
 			const placement = bestBarLabelPlacement(idx);
 			const candidateFull = argHint ? `${display.label} · ${argHint}` : display.label;
 			return {
@@ -1275,7 +1159,7 @@ export function computeTurnChartLayout(
 			const role: ChartBarRole = n.status === "error" ? "fail" : "nested";
 			const segments = paintSegments(idx, x, right, role, n.end === null && n.status === "running");
 			const display = formatToolDisplay(n.name);
-			const argHint = n.argsSummary ?? summarizeToolArgs(n.name, n.argsPreview, 48);
+			const argHint = formatToolArgsPreview(n.argsPreview, 48) ?? formatToolArgsPreview(n.argsSummary, 48);
 			const placement = bestBarLabelPlacement(idx);
 			const candidateFull = argHint ? `${display.label} · ${argHint}` : display.label;
 			return {
@@ -1632,7 +1516,6 @@ type MutableTurn = {
 			name: string;
 			argBytes: number;
 			subagentTarget?: string;
-			argsSummary: string | null;
 			argsPreview: string | null;
 		}
 	>;
@@ -1678,8 +1561,7 @@ function buildNestedCallsForTool(
 		return recorded.map((obs, idx) => {
 			const display = formatToolDisplay(obs.name);
 			const preview = formatToolArgsPreview(obs.argsPreview);
-			const summary = summarizeToolArgs(obs.name, obs.argsPreview);
-			const target = obs.subagentTarget;
+			const target = obs.subagentTarget ?? readSubagentToolTarget(obs.name, obs.argsPreview);
 			return {
 				key: `${parentCallId}:obs:${idx}:${obs.callId}`,
 				name: obs.name,
@@ -1689,7 +1571,7 @@ function buildNestedCallsForTool(
 				estimatedPlacement: false,
 				status: obs.endMs === undefined ? "running" : obs.isError ? "error" : "ok",
 				...(target !== undefined ? { subagentTarget: target } : {}),
-				argsSummary: summary,
+				argsSummary: preview,
 				argsPreview: preview,
 				error: null,
 				modelUsage:
@@ -1711,6 +1593,8 @@ function buildNestedCallsForTool(
 		const end = n.durationMs !== null ? start + durSec : null;
 		cursor = end ?? start;
 		const display = formatToolDisplay(n.name);
+		const preview = formatToolArgsPreview(n.args);
+		const target = n.subagentTarget ?? readSubagentToolTarget(n.name, n.args);
 		return {
 			key: `${parentCallId}:seq:${idx}`,
 			name: n.name,
@@ -1719,10 +1603,10 @@ function buildNestedCallsForTool(
 			end,
 			estimatedPlacement: true,
 			status: n.status,
-			...(n.subagentTarget !== undefined ? { subagentTarget: n.subagentTarget } : {}),
-			argsSummary: summarizeToolArgs(n.name, n.args),
-			argsPreview: formatToolArgsPreview(n.args),
-			error: n.error,
+			...(target !== undefined ? { subagentTarget: target } : {}),
+			argsSummary: preview,
+			argsPreview: preview,
+			error: null,
 			modelUsage: null,
 		};
 	});
@@ -1923,14 +1807,15 @@ export function buildTimingTurns(options: {
 				const isError = msg.stopReason === "error" || msg.errorMessage !== null;
 
 				for (const tc of msg.calls) {
+					const preview = formatToolArgsPreview(tc.argsPreview) ?? formatToolArgsPreview(tc.argsSummary);
+					const target = tc.subagentTarget ?? readSubagentToolTarget(tc.name, tc.argsPreview);
 					turn.pendingCalls.set(tc.id, {
 						callIndex,
 						requestedSec: endSec,
 						name: tc.name,
 						argBytes: tc.argBytes,
-						...(tc.subagentTarget !== undefined ? { subagentTarget: tc.subagentTarget } : {}),
-						argsSummary: tc.argsSummary ?? summarizeToolArgs(tc.name, tc.argsPreview),
-						argsPreview: tc.argsPreview ?? null,
+						...(target !== undefined ? { subagentTarget: target } : {}),
+						argsPreview: preview,
 					});
 				}
 
@@ -1990,10 +1875,9 @@ export function buildTimingTurns(options: {
 							}
 						: null);
 
-				const target = obs?.subagentTarget ?? origin?.subagentTarget;
+				const target =
+					obs?.subagentTarget ?? origin?.subagentTarget ?? readSubagentToolTarget(msg.toolName, obs?.argsPreview);
 				const resolvedPreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
-				const resolvedSummary =
-					origin?.argsSummary ?? summarizeToolArgs(msg.toolName, obs?.argsPreview ?? resolvedPreview);
 
 				ownerTurn.tools.push({
 					key: msg.toolCallId,
@@ -2007,7 +1891,7 @@ export function buildTimingTurns(options: {
 					success: !msg.isError,
 					...(target !== undefined ? { subagentTarget: target } : {}),
 					argumentBytes: origin?.argBytes ?? null,
-					argsSummary: resolvedSummary,
+					argsSummary: resolvedPreview,
 					argsPreview: resolvedPreview,
 					resultChars: msg.chars,
 					resultImages: msg.images,
@@ -2101,7 +1985,11 @@ export function buildTimingTurns(options: {
 								? nStart + n.durationMs / 1000
 								: null;
 					const nDisp = formatToolDisplay(n.name);
-					const target = nObs?.subagentTarget ?? n.subagentTarget;
+					const target =
+						nObs?.subagentTarget ??
+						n.subagentTarget ??
+						readSubagentToolTarget(n.name, n.argsPreview ?? nObs?.argsPreview);
+					const preview = formatToolArgsPreview(n.argsPreview) ?? formatToolArgsPreview(nObs?.argsPreview);
 					return {
 						key: `${slot.callId}:live:${idx}:${n.callId}`,
 						name: n.name,
@@ -2111,16 +1999,16 @@ export function buildTimingTurns(options: {
 						estimatedPlacement: nObs === undefined,
 						status: n.status === "done" ? (n.isError ? "error" : "ok") : "running",
 						...(target !== undefined ? { subagentTarget: target } : {}),
-						argsSummary: summarizeToolArgs(n.name, n.argsPreview),
-						argsPreview: formatToolArgsPreview(n.argsPreview),
-						error: n.error,
+						argsSummary: preview,
+						argsPreview: preview,
+						error: null,
 						modelUsage: null,
 					};
 				});
 
-			const target = obs?.subagentTarget ?? origin?.subagentTarget;
+			const target =
+				obs?.subagentTarget ?? origin?.subagentTarget ?? readSubagentToolTarget(slot.name, obs?.argsPreview);
 			const livePreview = origin?.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
-			const liveSummary = origin?.argsSummary ?? summarizeToolArgs(slot.name, obs?.argsPreview ?? livePreview);
 
 			completedToolKeys.add(slot.callId);
 			activeTurn.tools.push({
@@ -2134,7 +2022,7 @@ export function buildTimingTurns(options: {
 				end: null,
 				success: null,
 				argumentBytes: origin?.argBytes ?? null,
-				argsSummary: liveSummary,
+				argsSummary: livePreview,
 				argsPreview: livePreview,
 				...(target !== undefined ? { subagentTarget: target } : {}),
 				resultChars: null,
@@ -2150,9 +2038,9 @@ export function buildTimingTurns(options: {
 			if (completedToolKeys.has(callId)) continue;
 			const obs = recorded.tools[callId];
 			const display = formatToolDisplay(pending.name);
+			const target =
+				obs?.subagentTarget ?? pending.subagentTarget ?? readSubagentToolTarget(pending.name, obs?.argsPreview);
 			const pendingPreview = pending.argsPreview ?? formatToolArgsPreview(obs?.argsPreview);
-			const pendingSummary =
-				pending.argsSummary ?? summarizeToolArgs(pending.name, obs?.argsPreview ?? pendingPreview);
 			activeTurn.tools.push({
 				key: callId,
 				name: pending.name,
@@ -2164,9 +2052,9 @@ export function buildTimingTurns(options: {
 				end: null,
 				success: null,
 				argumentBytes: pending.argBytes,
-				argsSummary: pendingSummary,
+				argsSummary: pendingPreview,
 				argsPreview: pendingPreview,
-				...(obs?.subagentTarget !== undefined ? { subagentTarget: obs.subagentTarget } : {}),
+				...(target !== undefined ? { subagentTarget: target } : {}),
 				resultChars: null,
 				resultImages: 0,
 				modelUsage: null,

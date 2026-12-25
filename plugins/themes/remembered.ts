@@ -1,6 +1,7 @@
 // Browser-local remembered theme state for zero-flash first paint before Chord's WebSocket connects.
 
-import { normaliseHexTint, THEME_IDS, type ThemeId, type ThemeMode } from "./catalogue.ts";
+import { normaliseHexTint, resolveThemePreset, THEME_IDS, type ThemeId, type ThemeMode } from "./catalogue.ts";
+import { deriveSemanticVariables } from "./derive.ts";
 import { themesPlugin } from "./plugin.ts";
 
 export const REMEMBERED_KEY = themesPlugin.id("remembered");
@@ -16,6 +17,12 @@ export interface RememberedThemeState {
 }
 
 const VALID_IDS: ReadonlySet<string> = new Set(THEME_IDS);
+
+// Every palette and tint uses the same fixed token vocabulary. Keep both restore paths in sync.
+export const MAX_REMEMBERED_CHARS = 16 * 1024;
+export const REMEMBERED_KEYS = Object.keys(deriveSemanticVariables(resolveThemePreset("dracula").dark!, "dark"));
+export const REMEMBERED_VALUE =
+	/^(?:#[0-9a-f]{6}(?:[0-9a-f]{2})?|rgba?\([0-9.,% /]+\)|(?:[0-9]+px ){4}rgb\([0-9.% /]+\))$/i;
 
 function safeStorage(): Storage | undefined {
 	try {
@@ -34,9 +41,9 @@ export function readRememberedTheme(): RememberedThemeState {
 		themeColor: null,
 		vars: {},
 	};
-	const raw = safeStorage()?.getItem(REMEMBERED_KEY);
-	if (!raw) return fallback;
 	try {
+		const raw = safeStorage()?.getItem(REMEMBERED_KEY);
+		if (!raw || raw.length > MAX_REMEMBERED_CHARS) return fallback;
 		const parsed = JSON.parse(raw) as Record<string, unknown>;
 		const palette =
 			typeof parsed.palette === "string" && VALID_IDS.has(parsed.palette) ? (parsed.palette as ThemeId) : "default";
@@ -47,8 +54,9 @@ export function readRememberedTheme(): RememberedThemeState {
 			typeof parsed.themeColor === "string" && /^#[0-9a-f]{6}$/i.test(parsed.themeColor) ? parsed.themeColor : null;
 		const vars: Record<string, string> = {};
 		if (parsed.vars !== null && typeof parsed.vars === "object" && !Array.isArray(parsed.vars)) {
-			for (const [k, v] of Object.entries(parsed.vars as Record<string, unknown>)) {
-				if (k.startsWith("--") && typeof v === "string" && v.length <= 120) vars[k] = v;
+			for (const k of REMEMBERED_KEYS) {
+				const v = (parsed.vars as Record<string, unknown>)[k];
+				if (typeof v === "string" && v.length <= 120 && REMEMBERED_VALUE.test(v)) vars[k] = v;
 			}
 		}
 		return { palette, tint, stripedTables: parsed.stripedTables === true, explicitScheme, themeColor, vars };

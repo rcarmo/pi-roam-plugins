@@ -158,15 +158,32 @@ function headers(request: FrameRequest, token: string): Record<string, string> {
 	};
 }
 
-function assetText(bytes: Uint8Array, mime: string, h: Record<string, string>): HttpResponse {
+function assetText(body: string, mime: string, h: Record<string, string>): HttpResponse {
 	// Chord refuses binary download responses to an opaque origin. Serve only verified public client assets as text.
 	const raster = mime === "image/png" || mime === "image/gif";
-	const body = raster ? rasterAsset(bytes, mime) : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 	return { kind: "html", body, headers: { ...h, "Content-Type": raster ? "image/svg+xml" : mime } };
 }
 
 export function makeFrames(load: () => Promise<ClientAssets>) {
 	const leases = new Map<string, { expires: number; writable: boolean }>();
+	// One decompression and text conversion per in-flight vendor path across all leases.
+	const pending = new Map<string, Promise<string | undefined>>();
+	function readAsset(path: string, mime: string) {
+		const existing = pending.get(path);
+		if (existing) return existing;
+		if (pending.size >= 16) throw new Error("Draw.io asset reader busy.");
+		const result = archive()
+			.then((client) => client.read(path))
+			.then((bytes) => {
+				if (!bytes) return undefined;
+				return mime === "image/png" || mime === "image/gif"
+					? rasterAsset(bytes, mime)
+					: new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+			})
+			.finally(() => pending.delete(path));
+		pending.set(path, result);
+		return result;
+	}
 	let assets: Promise<ClientAssets> | undefined;
 	function archive() {
 		assets ??= load().catch((err) => {
@@ -200,9 +217,8 @@ export function makeFrames(load: () => Promise<ClientAssets>) {
 			if (!mime) return { kind: "error", status: 404 };
 			const override = path === "js/PreConfig.js" ? PRECONFIG : path === "js/PostConfig.js" ? POSTCONFIG : undefined;
 			try {
-				const bytes =
-					override === undefined ? await (await archive()).read(path) : new TextEncoder().encode(override);
-				return bytes ? assetText(bytes, mime, h) : { kind: "error", status: 404 };
+				const body = override ?? (await readAsset(path, mime));
+				return body !== undefined ? assetText(body, mime, h) : { kind: "error", status: 404 };
 			} catch {
 				return { kind: "error", status: 503 };
 			}
