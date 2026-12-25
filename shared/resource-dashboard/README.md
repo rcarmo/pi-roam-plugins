@@ -4,4 +4,6 @@
 
 `Freshness` shows a server-supplied timestamp as a relative age, with an exact time on hover. The consumer supplies the words and optionally a stale threshold. Keep snapshot age separate from live readings or chart samples.
 
-Used by the Proxmox and Portainer cluster/endpoint pages and session panes. Both imports are web-only. Stage the catalog root with `shared/` in tests.
+`useDashboardRefresh` schedules one read after the previous load settles and defers a due read while the pane is hidden. Consumers own the read, cancellation and pending state. `RefreshMinutesField` uses Elanor’s native number control; `refreshInterval` scales the saved minutes per hour to Hour, Day or Week.
+
+Used by the Proxmox and Portainer cluster/endpoint pages and session panes. The components are web-only; `refresh.ts` can also be used in preference schemas. Stage the catalog root with `shared/` in tests.

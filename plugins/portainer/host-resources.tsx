@@ -106,7 +106,8 @@ export function HostCards({
 							)}
 						</div>
 						<div className={styles.itemHead}>
-							{host.snapshotAt || host.runningContainerCount || host.stoppedContainerCount ? (
+							{(host.containerCountsKnown ??
+							Boolean(host.runningContainerCount || host.stoppedContainerCount)) ? (
 								<span className={styles.itemMeta}>
 									{t("hostContainers", host.runningContainerCount, host.stoppedContainerCount)}
 								</span>

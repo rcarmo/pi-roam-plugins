@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2] - 2026-12-25
+
+- Refresh visible inventory and charts in place at a rate proportional to the selected Hour, Day or Week window. Set the minutes per hour or disable auto-refresh in **Your preferences → Proxmox**.
+
 ## [0.2.1] - 2026-12-25
 
 - Show a high-contrast guide and sample marker as soon as the pointer enters a chart. Missing buckets show the guide without a marker.

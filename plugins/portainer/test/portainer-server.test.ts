@@ -1084,13 +1084,12 @@ it(
 			// Advance only the dashboard's five-minute timer. Other browser and network timers stay real.
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `(() => {
-			const interval=300000, set=window.setTimeout.bind(window), clear=window.clearTimeout.bind(window), now=Date.now.bind(Date);
-			const timers=new Map(); let seq=0, offset=0;
-			Date.now=()=>now()+offset;
+			const interval=300000, set=window.setTimeout.bind(window), clear=window.clearTimeout.bind(window);
+			const timers=new Map(); let seq=0;
 			window.setTimeout=(fn,ms,...args)=>{if(ms!==interval)return set(fn,ms,...args); const id=--seq;timers.set(id,()=>fn(...args));return id;};
 			window.clearTimeout=(id)=>{if(id<0)timers.delete(id);else clear(id);};
 			window.testRefreshTimers=()=>timers.size;
-			window.testAdvanceRefresh=()=>{offset+=interval;const due=[...timers.values()];timers.clear();due.forEach(fn=>fn());};
+			window.testAdvanceRefresh=()=>{const due=[...timers.values()];timers.clear();due.forEach(fn=>fn());};
 		})()`,
 			});
 			await page.open(
@@ -1111,6 +1110,10 @@ it(
 				`Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});window.testAdvanceRefresh()`,
 			);
 			assert.equal(countStats(), 1);
+			assert.equal(
+				await browser.evaluate(`document.querySelector('[data-portainer-refresh] button')?.disabled`),
+				false,
+			);
 			await browser.evaluate(
 				`Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))`,
 			);

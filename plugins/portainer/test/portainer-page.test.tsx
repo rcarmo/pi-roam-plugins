@@ -430,8 +430,8 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	assert.ok(screen.getByText("active", { selector: "[data-portainer-stack] span" }));
 	assert.equal(statsRequests.length, 0);
 
-	const hosts = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter Docker hosts…" });
-	const stacks = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter Compose stacks…" });
+	const hosts = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter hosts…" });
+	const stacks = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter stacks…" });
 	const disk = screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter disk usage…" });
 	await user.type(hosts, "staging online");
 	assert.equal(document.querySelectorAll("[data-portainer-env]").length, 1);
@@ -440,7 +440,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	assert.ok(screen.getByText("No matching stacks."));
 	await user.click(screen.getByRole("button", { name: "Collapse Compose stacks" }));
 	await user.click(screen.getByRole("button", { name: "Expand Compose stacks" }));
-	assert.equal(screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter Compose stacks…" }).value, "missing");
+	assert.equal(screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter stacks…" }).value, "missing");
 	await user.click(screen.getByRole("button", { name: "Clear stack search" }));
 	await user.type(disk, "volumes");
 	assert.equal(document.querySelectorAll("[data-portainer-disk-category]").length, 1);
@@ -482,7 +482,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 		assert.equal(text.includes("uptime-kuma"), true);
 	});
 
-	const searchName = "Filter containers by name, image, stack, or port…";
+	const searchName = "Filter containers…";
 	const search = screen.getByRole<HTMLInputElement>("searchbox", { name: searchName });
 	assert.ok(search.hasAttribute("data-portainer-container-search"));
 	assert.equal(search.maxLength, QUERY_MAX);

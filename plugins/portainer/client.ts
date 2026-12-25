@@ -559,6 +559,7 @@ function toNonNegInt(value: unknown): number {
 }
 
 function toNullableNonNegInt(value: unknown): number | null {
+	if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
 	const num = typeof value === "number" ? value : Number(value);
 	return Number.isFinite(num) && num >= 0 ? Math.trunc(num) : null;
 }
@@ -596,6 +597,8 @@ function parseEnvironmentSummaries(rawEndpoints: unknown): PortainerEnvironmentS
 		// Portainer snapshot Time (when supplied) is Unix seconds, unlike overview.checkedAt.
 		const time = toNullableNonNegInt(snap.Time);
 		const snapshotAt = time && time < 8.64e12 ? time * 1000 : undefined;
+		const running = toNullableNonNegInt(snap.RunningContainerCount);
+		const stopped = toNullableNonNegInt(snap.StoppedContainerCount);
 
 		rows.push({
 			id,
@@ -606,8 +609,9 @@ function parseEnvironmentSummaries(rawEndpoints: unknown): PortainerEnvironmentS
 			...(snapshotAt ? { snapshotAt } : {}),
 			totalCpu,
 			totalMemBytes,
-			runningContainerCount: toNonNegInt(snap.RunningContainerCount),
-			stoppedContainerCount: toNonNegInt(snap.StoppedContainerCount),
+			containerCountsKnown: running !== null && stopped !== null,
+			runningContainerCount: running ?? 0,
+			stoppedContainerCount: stopped ?? 0,
 			healthyContainerCount: toNonNegInt(snap.HealthyContainerCount),
 			unhealthyContainerCount: toNonNegInt(snap.UnhealthyContainerCount),
 			stackCount: toNonNegInt(snap.StackCount),

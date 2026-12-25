@@ -42,6 +42,7 @@
 }
 
 .dashboardSummary {
+	flex: 1 1 11rem;
 	flex-wrap: wrap;
 	min-inline-size: 0;
 	overflow-wrap: anywhere;

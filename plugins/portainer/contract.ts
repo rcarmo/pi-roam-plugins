@@ -208,6 +208,7 @@ export const PortainerEnvironmentSummarySchema = obj({
 	url: union([str(), nul()]),
 	dockerVersion: union([str(), nul()]),
 	snapshotAt: opt(int({ min: 1 })),
+	containerCountsKnown: opt(bool()),
 	totalCpu: union([int({ min: 0 }), nul()]),
 	totalMemBytes: union([int({ min: 0 }), nul()]),
 	runningContainerCount: int({ min: 0 }),

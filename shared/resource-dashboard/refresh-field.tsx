@@ -31,10 +31,11 @@ export function RefreshMinutesField({
 		if (next === value) setDraft(undefined);
 		else {
 			saving.current = true;
-			void save(next).finally(() => {
+			const finish = () => {
 				saving.current = false;
 				setDraft(undefined);
-			});
+			};
+			void save(next).then(finish, finish);
 		}
 	};
 	return (

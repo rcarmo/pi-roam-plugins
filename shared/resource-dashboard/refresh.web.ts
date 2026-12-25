@@ -17,13 +17,13 @@ export function useDashboardRefresh({
 	const run = useEffectEvent(refresh);
 	useEffect(() => {
 		if (!enabled || busy || interval <= 0) return;
-		const dueAt = Date.now() + interval;
+		let due = false;
 		let fired = false;
 		const check = () => {
 			const element = panel.current;
 			if (
 				fired ||
-				Date.now() < dueAt ||
+				!due ||
 				document.visibilityState === "hidden" ||
 				!element?.getClientRects().length ||
 				getComputedStyle(element).visibility === "hidden"
@@ -32,7 +32,10 @@ export function useDashboardRefresh({
 			fired = true;
 			run();
 		};
-		const timer = setTimeout(check, interval);
+		const timer = setTimeout(() => {
+			due = true;
+			check();
+		}, interval);
 		document.addEventListener("visibilitychange", check);
 		const observer = typeof ResizeObserver === "function" ? new ResizeObserver(check) : undefined;
 		if (panel.current) observer?.observe(panel.current);
