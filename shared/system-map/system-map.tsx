@@ -15,6 +15,7 @@ import {
 } from "react";
 import { PresenceCursor } from "../presence-cursor/presence-cursor.tsx";
 import {
+	applySystemMapFocus,
 	buildChevronArrowPath,
 	layoutSystemMap,
 	type SystemMapEdgeLayout,
@@ -24,6 +25,14 @@ import {
 import type { SystemMapChartSpec, SystemMapEdgeStyle, SystemMapFocus, SystemMapSpec } from "./schema.ts";
 import type { SystemMapThemeMode } from "./svg.ts";
 import styles from "./system-map.module.css";
+
+export type MapCalloutTone = "info" | "warning" | "critical" | "positive";
+
+export interface MapCallout {
+	readonly node: string;
+	readonly text: string;
+	readonly tone?: MapCalloutTone;
+}
 
 export interface MapCursor {
 	key: string;
@@ -43,6 +52,7 @@ export interface SystemMapProps {
 	readonly heading?: ReactNode;
 	readonly actions?: ReactNode;
 	readonly highlights?: readonly string[];
+	readonly callouts?: readonly MapCallout[];
 	readonly pointAt?: string | null;
 	readonly cursors?: readonly MapCursor[];
 	readonly agentIdentity?: string;
@@ -69,6 +79,8 @@ export interface ViewportTransform {
 
 const MIN_SCALE = 0.04;
 const MAX_SCALE = 4;
+const FIT_MAX_SCALE = 1.8;
+const DRAG_THRESHOLD_PX = 4;
 
 /** Interactive operational system map canvas with loop slicing, pan/zoom, and theme support. */
 export function SystemMap({
@@ -81,6 +93,7 @@ export function SystemMap({
 	heading,
 	actions,
 	highlights = [],
+	callouts = [],
 	pointAt,
 	cursors = [],
 	agentIdentity = "agent",
@@ -97,6 +110,12 @@ export function SystemMap({
 	const [dragging, setDragging] = useState(false);
 
 	const [bounds, setBounds] = useState({ width: 0, height: 0 });
+	const boundsRef = useRef({ width: 0, height: 0 });
+	const autoFitRef = useRef(true);
+	const followRef = useRef(follow);
+	followRef.current = follow;
+	const suppressClickRef = useRef(false);
+	const rootRef = useRef<HTMLDivElement>(null);
 	const worldRef = useRef<SVGGElement>(null);
 	const viewportRef = useRef<HTMLDivElement>(null);
 	const dragOriginRef = useRef<{
@@ -106,25 +125,32 @@ export function SystemMap({
 		origX: number;
 		origY: number;
 		moved: boolean;
+		captured: boolean;
+		onNode: boolean;
 	} | null>(null);
 
-	// Reset uncontrolled focus when switching to a different spec id/reference.
+	// Reset uncontrolled focus when switching to a different spec, and re-enable auto-fit for a new map id.
 	const prevSpecRef = useRef(spec);
+	const prevSpecIdRef = useRef(spec.id);
 	useEffect(() => {
 		if (prevSpecRef.current !== spec) {
 			prevSpecRef.current = spec;
 			setUncontrolledFocus(spec.defaultFocus ?? null);
 			setHoverNodeId(null);
 		}
+		if (prevSpecIdRef.current !== spec.id) {
+			prevSpecIdRef.current = spec.id;
+			autoFitRef.current = true;
+		}
 	}, [spec]);
 
 	const lockedFocus = controlledFocus !== undefined ? controlledFocus : uncontrolledFocus;
 	const effectiveFocus: SystemMapFocus | null = useMemo(() => {
-		if (hoverNodeId && !lockedFocus && !pointAt && !highlights.length) {
+		if (hoverNodeId && !lockedFocus && !pointAt && !highlights.length && !callouts.length) {
 			return { node: hoverNodeId };
 		}
 		return lockedFocus;
-	}, [hoverNodeId, lockedFocus, pointAt, highlights.length]);
+	}, [hoverNodeId, lockedFocus, pointAt, highlights.length, callouts.length]);
 
 	const setFocus = useCallback(
 		(next: SystemMapFocus | null) => {
@@ -136,27 +162,99 @@ export function SystemMap({
 		[controlledFocus, onFocusChange],
 	);
 
-	const layout = useMemo(() => layoutSystemMap(spec, { focus: effectiveFocus }), [spec, effectiveFocus]);
+	const baseLayout = useMemo(() => layoutSystemMap(spec, { focus: null }), [spec]);
+	const layout = useMemo(
+		() => applySystemMapFocus(baseLayout, spec, effectiveFocus),
+		[baseLayout, spec, effectiveFocus],
+	);
+	const layoutSizeRef = useRef({ width: baseLayout.width, height: baseLayout.height });
+	layoutSizeRef.current = { width: baseLayout.width, height: baseLayout.height };
+
+	const computeFit = useCallback((w: number, h: number): ViewportTransform | null => {
+		if (w < 20 || h < 20) return null;
+		const measured = worldRef.current?.getBBox?.();
+		const box =
+			measured && measured.width > 0 && measured.height > 0
+				? { x: measured.x, y: measured.y, width: measured.width, height: measured.height }
+				: { x: 0, y: 0, width: layoutSizeRef.current.width, height: layoutSizeRef.current.height };
+		if (!box.width || !box.height) return null;
+		const pad = Math.min(24, Math.max(10, Math.min(w, h) * 0.04));
+		const scale = Math.max(MIN_SCALE, Math.min(FIT_MAX_SCALE, (w - pad * 2) / box.width, (h - pad * 2) / box.height));
+		return {
+			x: w / 2 - (box.x + box.width / 2) * scale,
+			y: h / 2 - (box.y + box.height / 2) * scale,
+			scale,
+		};
+	}, []);
 
 	const fitToViewport = useCallback(() => {
+		autoFitRef.current = true;
 		const el = viewportRef.current;
-		if (!el || !worldRef.current?.getBBox) return;
+		if (!el) return;
 		const { width: w, height: h } = el.getBoundingClientRect();
-		setBounds({ width: w, height: h });
-		const box = worldRef.current.getBBox();
-		if (w < 20 || h < 20 || !box.width || !box.height) return;
-		const scale = Math.max(MIN_SCALE, Math.min(1.45, (w - 28) / box.width, (h - 28) / box.height));
-		setTransform({ x: w / 2 - (box.x + box.width / 2) * scale, y: h / 2 - (box.y + box.height / 2) * scale, scale });
-	}, []);
+		boundsRef.current = { width: w, height: h };
+		setBounds((prev) =>
+			Math.abs(prev.width - w) < 0.5 && Math.abs(prev.height - h) < 0.5 ? prev : { width: w, height: h },
+		);
+		const next = computeFit(w, h);
+		if (next) setTransform(next);
+	}, [computeFit]);
+
 	useLayoutEffect(() => {
 		const el = viewportRef.current;
-		if (!el || !spec.zones.length) return;
-		fitToViewport();
-		if (typeof ResizeObserver === "undefined") return;
-		const ro = new ResizeObserver(fitToViewport);
+		if (!el) return;
+		const syncSize = () => {
+			const { width: w, height: h } = el.getBoundingClientRect();
+			const prev = boundsRef.current;
+			boundsRef.current = { width: w, height: h };
+			setBounds((cur) =>
+				Math.abs(cur.width - w) < 0.5 && Math.abs(cur.height - h) < 0.5 ? cur : { width: w, height: h },
+			);
+			if (w < 20 || h < 20) return;
+			if (followRef.current) return;
+			if (autoFitRef.current) {
+				const next = computeFit(w, h);
+				if (next) setTransform(next);
+				return;
+			}
+			// Keep the centred map point steady when a manually zoomed/panned pane changes size.
+			if (prev.width >= 20 && prev.height >= 20) {
+				setTransform((cur) => {
+					const worldCx = (prev.width / 2 - cur.x) / cur.scale;
+					const worldCy = (prev.height / 2 - cur.y) / cur.scale;
+					return { scale: cur.scale, x: w / 2 - worldCx * cur.scale, y: h / 2 - worldCy * cur.scale };
+				});
+			}
+		};
+		syncSize();
+		let cancelled = false;
+		void document.fonts?.ready?.then(() => {
+			if (!cancelled && autoFitRef.current && !followRef.current) syncSize();
+		});
+		if (typeof ResizeObserver === "undefined") {
+			return () => {
+				cancelled = true;
+			};
+		}
+		const ro = new ResizeObserver(syncSize);
 		ro.observe(el);
-		return () => ro.disconnect();
-	}, [spec, fitToViewport]);
+		return () => {
+			cancelled = true;
+			ro.disconnect();
+		};
+	}, [computeFit]);
+
+	// Re-fit when the diagram's dimensions or map identity change while in auto-fit mode.
+	useLayoutEffect(() => {
+		if (!spec.zones.length || !autoFitRef.current || followRef.current) return;
+		if (!baseLayout.width || !baseLayout.height) return;
+		const el = viewportRef.current;
+		if (!el) return;
+		const { width: w, height: h } = el.getBoundingClientRect();
+		const next = computeFit(w, h);
+		if (next) setTransform(next);
+	}, [spec.zones.length, baseLayout.width, baseLayout.height, computeFit]);
+
 	// Keep the entire remote viewport visible, including when the panes have different aspect ratios.
 	const { x, y, w, h } = follow ?? {};
 	useLayoutEffect(() => {
@@ -170,12 +268,13 @@ export function SystemMap({
 	useEffect(() => {
 		const { x, y, scale } = transform;
 		onViewportChange?.(
-			bounds.width && bounds.height
+			bounds.width >= 20 && bounds.height >= 20
 				? { x: -x / scale, y: -y / scale, w: bounds.width / scale, h: bounds.height / scale }
 				: null,
 		);
 	}, [bounds, transform, onViewportChange]);
 	const zoomBy = useCallback((factor: number, clientX?: number, clientY?: number) => {
+		autoFitRef.current = false;
 		const el = viewportRef.current;
 		setTransform((prev) => {
 			const nextScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, prev.scale * factor));
@@ -200,9 +299,46 @@ export function SystemMap({
 			onNavigate?.();
 			zoomBy(Math.exp(-Math.max(-200, Math.min(200, e.deltaY)) * 0.002), e.clientX, e.clientY);
 		}
+		function dblclick(e: globalThis.MouseEvent) {
+			if ((e.target as Element | null)?.closest("[data-node-interactive='true']")) return;
+			onNavigate?.();
+			fitToViewport();
+		}
 		el?.addEventListener("wheel", wheel, { passive: false });
-		return () => el?.removeEventListener("wheel", wheel);
-	}, [zoomBy, onNavigate]);
+		el?.addEventListener("dblclick", dblclick);
+		return () => {
+			el?.removeEventListener("wheel", wheel);
+			el?.removeEventListener("dblclick", dblclick);
+		};
+	}, [zoomBy, onNavigate, fitToViewport]);
+
+	useEffect(() => {
+		const el = rootRef.current;
+		function keydown(event: globalThis.KeyboardEvent) {
+			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+			const target = event.target as HTMLElement | null;
+			if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable))
+				return;
+			if (event.key === "+" || event.key === "=") {
+				event.preventDefault();
+				onNavigate?.();
+				zoomBy(1.25);
+			} else if (event.key === "-" || event.key === "_") {
+				event.preventDefault();
+				onNavigate?.();
+				zoomBy(1 / 1.25);
+			} else if (event.key === "0") {
+				event.preventDefault();
+				onNavigate?.();
+				fitToViewport();
+			} else if (event.key === "Escape" && lockedFocus) {
+				event.preventDefault();
+				setFocus(null);
+			}
+		}
+		el?.addEventListener("keydown", keydown);
+		return () => el?.removeEventListener("keydown", keydown);
+	}, [onNavigate, zoomBy, fitToViewport, lockedFocus, setFocus]);
 	useImperativeHandle(
 		ref,
 		() => ({
@@ -213,6 +349,7 @@ export function SystemMap({
 				const node = layout.nodeById.get(id),
 					el = viewportRef.current;
 				if (!node || !el) return;
+				autoFitRef.current = false;
 				const { clientWidth: w, clientHeight: h } = el;
 				const scale = Math.min(Math.max(1, transform.scale), (w - 36) / node.w, (h - 36) / node.h);
 				if (scale > 0)
@@ -229,9 +366,7 @@ export function SystemMap({
 		(event: PointerEvent<HTMLDivElement>) => {
 			if (event.button !== 0 || !event.isPrimary) return;
 			const target = event.target as Element | null;
-			if (target?.closest("[data-node-interactive='true']")) return;
-			onNavigate?.();
-			event.currentTarget.setPointerCapture(event.pointerId);
+			const onNode = Boolean(target?.closest("[data-node-interactive='true']"));
 			dragOriginRef.current = {
 				pointerId: event.pointerId,
 				startX: event.clientX,
@@ -239,34 +374,57 @@ export function SystemMap({
 				origX: transform.x,
 				origY: transform.y,
 				moved: false,
+				captured: false,
+				onNode,
 			};
-			setDragging(true);
 		},
-		[transform.x, transform.y, onNavigate],
+		[transform.x, transform.y],
 	);
 
-	const handlePointerMove = useCallback((event: PointerEvent<HTMLDivElement>) => {
-		const drag = dragOriginRef.current;
-		if (!drag || drag.pointerId !== event.pointerId) return;
-		const dx = event.clientX - drag.startX;
-		const dy = event.clientY - drag.startY;
-		if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
-			drag.moved = true;
-		}
-		setTransform((prev) => ({
-			...prev,
-			x: drag.origX + dx,
-			y: drag.origY + dy,
-		}));
-	}, []);
+	const handlePointerMove = useCallback(
+		(event: PointerEvent<HTMLDivElement>) => {
+			const drag = dragOriginRef.current;
+			if (!drag || drag.pointerId !== event.pointerId) return;
+			const dx = event.clientX - drag.startX;
+			const dy = event.clientY - drag.startY;
+			if (!drag.moved) {
+				if (Math.abs(dx) <= DRAG_THRESHOLD_PX && Math.abs(dy) <= DRAG_THRESHOLD_PX) return;
+				drag.moved = true;
+				autoFitRef.current = false;
+				onNavigate?.();
+				if (!drag.captured) {
+					drag.captured = true;
+					try {
+						event.currentTarget.setPointerCapture(event.pointerId);
+					} catch {
+						// Ignore capture failures on synthetic pointers.
+					}
+				}
+				setDragging(true);
+			}
+			setTransform((prev) => ({
+				...prev,
+				x: drag.origX + dx,
+				y: drag.origY + dy,
+			}));
+		},
+		[onNavigate],
+	);
 
 	const handlePointerUp = useCallback(
 		(event: PointerEvent<HTMLDivElement>) => {
 			const drag = dragOriginRef.current;
 			if (!drag || drag.pointerId !== event.pointerId) return;
 			dragOriginRef.current = null;
-			setDragging(false);
-			if (!drag.moved && lockedFocus && event.type === "pointerup") {
+			if (drag.moved) {
+				setDragging(false);
+				suppressClickRef.current = true;
+				setTimeout(() => {
+					suppressClickRef.current = false;
+				}, 0);
+				return;
+			}
+			if (!drag.onNode && lockedFocus && event.type === "pointerup") {
 				setFocus(null);
 			}
 		},
@@ -275,6 +433,7 @@ export function SystemMap({
 
 	const toggleNodeFocus = useCallback(
 		(nodeId: string) => {
+			if (suppressClickRef.current) return;
 			if (lockedFocus?.node === nodeId) {
 				setFocus(null);
 			} else {
@@ -320,9 +479,87 @@ export function SystemMap({
 	const rootClass = [styles.root, className].filter(Boolean).join(" ");
 	const dimmedEdges = useMemo(() => layout.edges.filter((e) => e.dimmed), [layout.edges]);
 	const activeEdges = useMemo(() => layout.edges.filter((e) => !e.dimmed), [layout.edges]);
+	const placedCallouts = useMemo(() => {
+		if (!callouts.length || bounds.width < 40 || bounds.height < 40) return [];
+		const placed: {
+			key: string;
+			node: string;
+			text: string;
+			tone: MapCalloutTone;
+			left: number;
+			top: number;
+			width: number;
+			height: number;
+			anchorX: number;
+			anchorY: number;
+			boxAnchorX: number;
+			boxAnchorY: number;
+		}[] = [];
+		const maxBoxW = Math.min(272, Math.max(120, bounds.width - 16));
+		for (let i = 0; i < callouts.length; i++) {
+			const c = callouts[i]!;
+			const n = layout.nodeById.get(c.node);
+			if (!n) continue;
+			const sx = transform.x + n.x * transform.scale;
+			const sy = transform.y + n.y * transform.scale;
+			const sw = n.w * transform.scale;
+			const sh = n.h * transform.scale;
+			if (sx + sw < 0 || sy + sh < 0 || sx > bounds.width || sy > bounds.height) continue;
+			const width = Math.min(maxBoxW, Math.max(116, Math.round(c.text.length * 6.8 + 34)));
+			const charsPerLine = Math.max(14, Math.floor((width - 28) / 6.8));
+			const lines = Math.max(1, Math.ceil(c.text.length / charsPerLine));
+			const height = lines * 17 + 16;
+			const centerX = sx + sw / 2;
+			const left = Math.max(8, Math.min(bounds.width - width - 8, Math.round(centerX - width / 2)));
+			const zone = layout.zones.find((z) => z.id === n.zoneId);
+			const nearZoneHeader = zone !== undefined && n.y - zone.y < 56;
+			const fitsBelow = sy + sh + 12 + height <= bounds.height - 8;
+			const fitsAbove = sy - height - 12 >= 8;
+			let above = nearZoneHeader && fitsBelow ? false : fitsAbove;
+			let top = above ? Math.round(sy - height - 12) : Math.round(sy + sh + 12);
+			top = Math.max(8, Math.min(bounds.height - height - 8, top));
+			for (let pass = 0; pass < placed.length; pass++) {
+				const other = placed[pass]!;
+				const overlapsX = left < other.left + other.width + 6 && left + width + 6 > other.left;
+				const overlapsY = top < other.top + other.height + 6 && top + height + 6 > other.top;
+				if (overlapsX && overlapsY) {
+					const altBelow = Math.round(sy + sh + 12);
+					const altAbove = Math.round(other.top - height - 6);
+					const altDown = Math.round(other.top + other.height + 6);
+					if (above && altBelow + height <= bounds.height - 8) {
+						top = altBelow;
+						above = false;
+					} else if (altAbove >= 8) {
+						top = altAbove;
+					} else if (altDown + height <= bounds.height - 8) {
+						top = altDown;
+					}
+				}
+			}
+			const anchorX = Math.max(8, Math.min(bounds.width - 8, Math.round(centerX)));
+			const anchorY = top + height <= sy + sh / 2 ? Math.round(sy) : Math.round(sy + sh);
+			const boxAnchorX = Math.max(left + 10, Math.min(left + width - 10, anchorX));
+			const boxAnchorY = top + height <= anchorY ? top + height : top;
+			placed.push({
+				key: `${c.node}:${i}`,
+				node: c.node,
+				text: c.text,
+				tone: c.tone ?? "info",
+				left,
+				top,
+				width,
+				height,
+				anchorX,
+				anchorY,
+				boxAnchorX,
+				boxAnchorY,
+			});
+		}
+		return placed;
+	}, [callouts, layout.nodeById, layout.zones, transform, bounds]);
 
 	return (
-		<div className={rootClass} data-color-scheme={theme === "auto" ? undefined : theme}>
+		<div ref={rootRef} className={rootClass} data-color-scheme={theme === "auto" ? undefined : theme}>
 			{(heading || actions || layout.headline || layout.alert || layout.loops.length > 0) && (
 				<header className={styles.header}>
 					<div className={styles.headlineRow}>
@@ -460,8 +697,54 @@ export function SystemMap({
 									rx={10}
 								/>
 							))}
+						{callouts.map((c, i) => {
+							const n = layout.nodeById.get(c.node);
+							if (!n) return null;
+							return (
+								<rect
+									data-callout-ring={n.id}
+									data-tone={c.tone ?? "info"}
+									key={`${n.id}:${i}`}
+									className={styles.calloutRing}
+									x={n.x - 5}
+									y={n.y - 5}
+									width={n.w + 10}
+									height={n.h + 10}
+									rx={12}
+								/>
+							);
+						})}
 					</g>
 				</svg>
+				{placedCallouts.length > 0 && (
+					<div className={styles.calloutLayer} aria-hidden="true">
+						<svg className={styles.calloutLeader} width={bounds.width} height={bounds.height} aria-hidden="true">
+							{placedCallouts.map((c) => (
+								<line
+									key={c.key}
+									x1={c.boxAnchorX}
+									y1={c.boxAnchorY}
+									x2={c.anchorX}
+									y2={c.anchorY}
+									data-tone={c.tone}
+									className={styles.calloutLeaderLine}
+								/>
+							))}
+						</svg>
+						{placedCallouts.map((c) => (
+							<div
+								key={c.key}
+								data-callout={c.node}
+								data-tone={c.tone}
+								className={styles.callout}
+								style={{ left: c.left, top: c.top, maxWidth: c.width }}
+							>
+								<span className={styles.calloutDot} />
+								<span>{c.text}</span>
+							</div>
+						))}
+					</div>
+				)}
 				{pointers.map((p) => (
 					<PresenceCursor
 						key={p.key}
@@ -493,6 +776,7 @@ export function SystemMap({
 				<div className={styles.zoomPill} role="toolbar" aria-label={labels.zoom ?? "Canvas zoom controls"}>
 					<IconButton
 						aria-label={labels.zoomOut ?? "Zoom out"}
+						title={labels.zoomOut ?? "Zoom out"}
 						onClick={() => {
 							onNavigate?.();
 							zoomBy(1 / 1.25);
@@ -502,6 +786,7 @@ export function SystemMap({
 					</IconButton>
 					<IconButton
 						aria-label={labels.zoomIn ?? "Zoom in"}
+						title={labels.zoomIn ?? "Zoom in"}
 						onClick={() => {
 							onNavigate?.();
 							zoomBy(1.25);
@@ -512,6 +797,7 @@ export function SystemMap({
 					<Button
 						hierarchy="tertiary"
 						density="compact"
+						title={`${labels.fit ?? "Fit"} (${Math.round(transform.scale * 100)}%)`}
 						onClick={() => {
 							onNavigate?.();
 							fitToViewport();

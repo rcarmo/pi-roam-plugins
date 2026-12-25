@@ -607,7 +607,7 @@
       "pluginName": "rcarmo.systemmap",
       "packageName": "@rcarmo/pi-roam-plugin-systemmap",
       "title": "System Map",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Trace connections on shared system maps with live cursors, highlights and agent tools.",
       "icon": "lan",
       "iconSvg": "plugins/systemmap/icon.svg",

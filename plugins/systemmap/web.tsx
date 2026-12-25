@@ -22,7 +22,7 @@ import { SystemMap } from "../../shared/system-map/system-map.tsx";
 import { MapKind, MapView, type Point, type Viewport } from "./contract.ts";
 import { SystemMapIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
-import { Presence } from "./presence.web.tsx";
+import { Presence, useLiveCursors } from "./presence.web.tsx";
 import { MapSend } from "./send.contract.ts";
 import { MapSendBody } from "./send.web.tsx";
 import { SendToAgent } from "./send-to-agent.web.tsx";
@@ -87,18 +87,40 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 	const viewport = useRef<Viewport | null>(null);
 	const stopFollowing = useCallback(() => setFollowing(undefined), []);
 	const onViewportChange = useCallback((next: Viewport | null) => {
-		viewport.current = next;
+		viewport.current = next && {
+			x: Math.round(next.x * 10) / 10,
+			y: Math.round(next.y * 10) / 10,
+			w: Math.max(0.01, Math.round(next.w * 10) / 10),
+			h: Math.max(0.01, Math.round(next.h * 10) / 10),
+		};
 	}, []);
 	const nodes = useMemo(() => cards(spec), [spec]);
 	const paths = t("paths");
 	const display = useMemo(() => (spec.loopPrompt ? spec : { ...spec, loopPrompt: paths }), [spec, paths]);
+	const me = here.find((v) => v.tab === tab);
+	const myIdentity = me ? callerKeyOf(me.by) : undefined;
+	const { heard, pointAt: sendCursor } = useLiveCursors(read, myIdentity);
 	const peers = here
 		.filter((v) => v.revision === revision && v.tab !== tab)
 		.map((v) => {
 			const identity = callerKeyOf(v.by);
 			return { ...v, identity, key: `${identity}/${v.tab}`, name: v.name || t("agent") };
 		});
-	const viewers = peers.filter((v) => v.tab !== "guide");
+	// Exclude our own other tabs and keep one active view per remote participant, matching Canvas.
+	const viewersByIdentity = new Map<string, (typeof peers)[number]>();
+	for (const peer of peers) {
+		if (peer.tab === "guide" || (myIdentity !== undefined && peer.identity === myIdentity)) continue;
+		const existing = viewersByIdentity.get(peer.identity);
+		if (!existing || peer.cursor || (!existing.cursor && peer.viewport)) {
+			viewersByIdentity.set(peer.identity, peer);
+		}
+	}
+	const viewers = [...viewersByIdentity.values()];
+	const remoteCursors = viewers.flatMap((v) => {
+		const live = heard.get(v.identity);
+		const pos = live !== undefined ? live.cursor : v.cursor;
+		return pos ? [{ key: v.key, identity: v.identity, name: v.name, ...pos }] : [];
+	});
 	const followed = viewers.find((v) => v.key === following);
 	const gone = followed === undefined;
 	const guidance = peers.findLast((v) => v.tab === "guide");
@@ -116,6 +138,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 	const focus = useMemo(() => (node ? { node } : path ? { loop: path } : null), [node, path]);
 	const point = guide?.point ?? null;
 	const highlights = guide?.highlights ?? [];
+	const callouts = guide?.callouts ?? [];
 	const selection = { revision, focus, point, highlights };
 	function choose(next: SystemMapFocus | null) {
 		stopFollowing();
@@ -130,6 +153,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 			loop?.summary,
 			guide && point && t("pointing", guide.name, card(point)),
 			guide && highlights.length > 0 && t("marked", guide.name, highlights.map(card).join(", ")),
+			guide && callouts.length > 0 && t("annotated", guide.name, callouts.length),
 		]
 			.filter(Boolean)
 			.join(" · ") || t("summary", nodes.length, spec.edges.length);
@@ -139,15 +163,18 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 				<Presence
 					read={read}
 					tab={tab}
-					current={() => ({
-						revision,
-						focus,
-						cursor: cursor.current,
-						// Forward the original bounds, not a series of fits between differently shaped panes.
-						viewport: followed?.viewport ?? viewport.current,
-						point: null,
-						highlights: [],
-					})}
+					current={() => {
+						const visible = followed?.viewport ?? viewport.current;
+						return {
+							revision,
+							focus,
+							cursor: visible ? cursor.current : null,
+							// Forward the original bounds, not a series of fits between differently shaped panes.
+							viewport: visible,
+							point: null,
+							highlights: [],
+						};
+					}}
 				/>
 			)}
 			<div className={styles.body}>
@@ -159,14 +186,15 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 					onNavigate={stopFollowing}
 					onViewportChange={onViewportChange}
 					onPointer={(p) => {
-						cursor.current = p && { x: p.x, y: p.y };
+						const next = p && { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+						cursor.current = next;
+						sendCursor(next);
 					}}
-					cursors={viewers.flatMap((v) =>
-						v.cursor ? [{ key: v.key, identity: v.identity, name: v.name, ...v.cursor }] : [],
-					)}
+					cursors={remoteCursors}
 					agentIdentity={guide?.identity ?? "agent"}
 					pointAt={point}
 					highlights={highlights}
+					callouts={callouts}
 					labels={{
 						fit: t("fit"),
 						all: t("all"),
@@ -207,6 +235,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 								aria-label={t("spec")}
 								title={t("spec")}
 								aria-expanded={open}
+								hierarchy={open ? "secondary" : "tertiary"}
 								onClick={() => setOpen(!open)}
 							>
 								<CodeIcon />

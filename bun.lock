@@ -183,7 +183,7 @@
     },
     "plugins/systemmap": {
       "name": "@rcarmo/pi-roam-plugin-systemmap",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

@@ -18,12 +18,15 @@
 }
 .pane {
 	container-type: inline-size;
+	flex: 1 1 0;
 	block-size: 100%;
 	inline-size: 100%;
+	overflow: hidden;
 	background: var(--semantic-color-background-canvas);
 }
 .body {
-	flex: 1;
+	flex: 1 1 0;
+	overflow: hidden;
 }
 .actions,
 .footer,
@@ -46,6 +49,7 @@
 	flex: none;
 }
 .footer {
+	flex: none;
 	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-surface);
@@ -70,17 +74,21 @@
 	padding: var(--semantic-dimension-space-gap-small);
 }
 .panel {
-	overflow: auto;
+	overflow: hidden;
 	flex: 0 0 38%;
+	max-inline-size: 32rem;
+	min-inline-size: 16rem;
 	border-inline-start: 1px solid var(--semantic-color-border-secondary);
 }
 .panel .actions {
+	flex: none;
 	margin: 0;
 }
 .panel textarea {
 	inline-size: 100%;
-	flex: 1;
-	min-block-size: 3lh;
+	box-sizing: border-box;
+	flex: 1 1 0;
+	min-block-size: 4lh;
 	resize: none;
 }
 .problem,
@@ -89,6 +97,7 @@
 	overflow: auto;
 }
 .problem {
+	flex: none;
 	max-block-size: 4lh;
 }
 .send {
@@ -103,7 +112,9 @@
 		flex-direction: column;
 	}
 	.panel {
-		flex-basis: 45%;
+		flex: 0 0 45%;
+		max-inline-size: none;
+		min-inline-size: 0;
 		border-inline: 0;
 		border-block-start: 1px solid var(--semantic-color-border-secondary);
 	}

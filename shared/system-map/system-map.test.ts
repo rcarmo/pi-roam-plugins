@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEPLOYMENT_MAP_SPEC, SYSTEM_MAP_EXAMPLES } from "./examples.ts";
 import { actionHistory, cards, checkFocus, parseMap } from "./interaction.ts";
-import { layoutSystemMap, type SystemMapPoint, type SystemMapRect } from "./layout.ts";
+import { applySystemMapFocus, layoutSystemMap, type SystemMapPoint, type SystemMapRect } from "./layout.ts";
 import { renderSystemMapSvg } from "./svg.ts";
 
 function rectsOverlapStrictly(a: SystemMapRect, b: SystemMapRect): boolean {
@@ -104,6 +104,18 @@ describe("shared/system-map layout and routing invariants", () => {
 		// Card heights stay invariant across focus transitions so interactive clicks never shift positions.
 		assert.equal(byNode.nodeById.get("host.region-c")!.y, region.y);
 		assert.equal(byNode.nodeById.get("repo.cloud.code")!.h, byLoop.nodeById.get("repo.cloud.code")!.h);
+
+		// Re-slicing a cached base layout produces the same active states and captions without re-routing.
+		const base = layoutSystemMap(DEPLOYMENT_MAP_SPEC, { focus: null });
+		const resliced = applySystemMapFocus(base, DEPLOYMENT_MAP_SPEC, { loop: "prod-trouble" });
+		assert.deepEqual(
+			resliced.nodes.map((n) => [n.id, n.active, n.dimmed, n.activeSubtitle]),
+			byLoop.nodes.map((n) => [n.id, n.active, n.dimmed, n.activeSubtitle]),
+		);
+		assert.deepEqual(
+			resliced.edges.map((e) => [e.id, e.active, e.dimmed]),
+			byLoop.edges.map((e) => [e.id, e.active, e.dimmed]),
+		);
 	});
 
 	test("renders valid standalone SVG in auto, dark, and light modes", () => {

@@ -682,6 +682,59 @@ export function layoutSystemMap(spec: SystemMapSpec, options: LayoutSystemMapOpt
 	};
 }
 
+/** Re-slice an already routed layout for a new focus without re-running orthogonal edge routing. */
+export function applySystemMapFocus(
+	base: SystemMapLayout,
+	spec: SystemMapSpec,
+	focus?: SystemMapFocus | null,
+): SystemMapLayout {
+	const focusState = resolveSystemMapFocus(spec, focus);
+	const activeZoneIds = new Set<string>();
+	const nodes: SystemMapNodeLayout[] = [];
+	const nodeById = new Map<string, SystemMapNodeLayout>();
+	for (const node of base.nodes) {
+		const selected = focusState.selectedNodeId === node.id;
+		const active = focusState.activeNodeIds.has(node.id);
+		if (active) activeZoneIds.add(node.zoneId);
+		const activeSubtitle = focusState.captionOverrides.get(node.id) ?? node.restingSubtitle;
+		const subtitleLines =
+			activeSubtitle === node.activeSubtitle
+				? node.subtitleLines
+				: wrapTextLines(activeSubtitle, node.w - CARD_PAD_X * 2, SUBTITLE_FONT_PX, 3);
+		const next: SystemMapNodeLayout = {
+			...node,
+			activeSubtitle,
+			subtitleLines,
+			selected,
+			active,
+			dimmed: focusState.hasFocus && !active,
+		};
+		nodes.push(next);
+		nodeById.set(next.id, next);
+	}
+	const zones: SystemMapZoneLayout[] = base.zones.map((zone) => {
+		const hasActive = activeZoneIds.has(zone.id);
+		return {
+			...zone,
+			active: !focusState.hasFocus || hasActive,
+			dimmed: focusState.hasFocus && !hasActive,
+		};
+	});
+	const edges: SystemMapEdgeLayout[] = base.edges.map((edge) => {
+		const active = focusState.activeEdgeIds.has(edge.id);
+		return { ...edge, active, dimmed: focusState.hasFocus && !active };
+	});
+	return {
+		...base,
+		focus: focusState.focus,
+		hasFocus: focusState.hasFocus,
+		zones,
+		nodes,
+		nodeById,
+		edges,
+	};
+}
+
 interface RouterInput {
 	readonly spec: SystemMapSpec;
 	readonly width: number;
