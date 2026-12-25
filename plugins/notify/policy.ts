@@ -2,31 +2,71 @@
 
 import type { NotifyPriority, NotifyQuietHours } from "./contract.ts";
 
-function isPrivateOrLoopbackHost(hostname: string): boolean {
-	const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-	if (h === "localhost" || h.endsWith(".localhost") || h === "::1" || h === "0.0.0.0") return true;
-	if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
-	const m172 = h.match(/^172\.(\d+)\./);
-	if (m172) {
-		const second = Number(m172[1]);
-		if (second >= 16 && second <= 31) return true;
+/** Tests canonical URL IP literals and DNS answers against a conservative public-address policy. */
+export function isPublicNotifyAddress(address: string): boolean {
+	if (address.includes(":")) {
+		// Use the browser's IPv6 parser to canonicalize DNS answers as well as URL literals.
+		// Only global unicast is eligible; this also excludes mapped IPv4 and NAT64 prefixes.
+		if (!/^[\da-f:.]+$/i.test(address)) return false;
+		let host: string;
+		try {
+			host = new URL(`https://[${address}]/`).hostname.slice(1, -1);
+		} catch {
+			return false;
+		}
+		const [first, second] = host.split(":").map((part) => Number.parseInt(part, 16));
+		return (
+			first >= 0x2000 &&
+			first <= 0x3fff &&
+			!(first === 0x2001 && (second < 0x200 || second === 0xdb8 || Number.isNaN(second))) &&
+			first !== 0x2002 && // 6to4
+			first !== 0x3ffe && // retired 6bone
+			first !== 0x3fff // documentation (conservatively exclude the entire /16)
+		);
 	}
-	if (h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80:")) return true;
-	return false;
+	if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return false;
+	const parts = address.split(".").map(Number);
+	if (parts.some((part) => part > 255) || parts.join(".") !== address) return false;
+	const [a, b, c] = parts;
+	return !(
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		a >= 224 ||
+		(a === 100 && b >= 64 && b < 128) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b < 32) ||
+		(a === 192 && ((b === 0 && (c === 0 || c === 2)) || (b === 88 && c === 99) || b === 168)) ||
+		(a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+		(a === 203 && b === 0 && c === 113)
+	);
 }
 
-/** Enforces strict outbound HTTPS destination bounds (forbidding cleartext HTTP, loopback, and private RFC1918/link-local hosts). */
+/** Checks the URL itself; the server must separately validate and pin DNS answers at connect time. */
 export function validateHttpsDestinationUrl(rawUrl: string): URL {
 	let parsed: URL;
 	try {
 		parsed = new URL(rawUrl.trim());
 	} catch {
-		throw new Error(`Invalid destination URL: "${rawUrl}"`);
+		throw new Error("Invalid outbound notification URL.");
 	}
 	if (parsed.protocol !== "https:") {
 		throw new Error(`Outbound notification URL must use https: (got "${parsed.protocol}")`);
 	}
-	if (!parsed.hostname || isPrivateOrLoopbackHost(parsed.hostname)) {
+	if (parsed.username || parsed.password) {
+		throw new Error("Outbound notification URL must not include credentials.");
+	}
+	const host = parsed.hostname.replace(/\.$/, "");
+	const literal = host.startsWith("[") || /^\d+(?:\.\d+){3}$/.test(host);
+	const publicHost = literal
+		? isPublicNotifyAddress(host.replace(/^\[|\]$/g, ""))
+		: host.length <= 253 &&
+			host.includes(".") &&
+			host.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) &&
+			!["localhost", "local", "internal", "lan", "home.arpa", "ts.net", "onion"].some(
+				(suffix) => host === suffix || host.endsWith(`.${suffix}`),
+			);
+	if (!publicHost) {
 		throw new Error(`Outbound notification URL host "${parsed.hostname}" is restricted by policy.`);
 	}
 	return parsed;

@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type SessionId, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
@@ -32,11 +32,13 @@ import {
 	validateHttpsDestinationUrl,
 } from "./policy.ts";
 import type { CumulativeSummarizerCounter, SummarizerCallOutcome, SummarizerTokenSpend } from "./summarizer.ts";
+import { postPublicWebhook } from "./webhook-transport.ts";
 
 export { isQuietNow, shouldSuppressAlert, stripNotifyMarkdown, validateHttpsDestinationUrl };
 export const PUSHOVER_API_URL = "https://api.pushover.net/1/messages.json";
 const MAX_DELIVERY_HISTORY = 500;
 const STATUS_DELIVERY_LIMIT = 200;
+const DELIVERY_TIMEOUT_MS = 10_000;
 
 export interface PushoverPlainSecret {
 	readonly appToken: string;
@@ -54,10 +56,7 @@ export function signWebhookPayload(bodyJson: string, signingSecret: string): str
 	return `sha256=${createHmac("sha256", signingSecret).update(bodyJson, "utf8").digest("hex")}`;
 }
 
-export type NotifyFetchFn = (
-	url: string,
-	init: RequestInit,
-) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+export type NotifyFetchFn = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
 
 export type NotifySynthesizeFn = (args: {
 	readonly choice: ModelChoice;
@@ -122,15 +121,10 @@ interface SummarizerCounterRow {
 export class NotifyStore {
 	readonly #db: DatabaseSync;
 	readonly #vault: SecretVaultSealAdapter;
-	readonly #fetchFn: NotifyFetchFn;
+	readonly #fetchFn: NotifyFetchFn | undefined;
 	readonly #hooks: NotifyStoreHooks;
 
-	constructor(
-		dbPath: string,
-		vault: SecretVaultSealAdapter,
-		fetchFn: NotifyFetchFn = (url, init) => fetch(url, init),
-		hooks: NotifyStoreHooks = {},
-	) {
+	constructor(dbPath: string, vault: SecretVaultSealAdapter, fetchFn?: NotifyFetchFn, hooks: NotifyStoreHooks = {}) {
 		if (dbPath !== ":memory:") {
 			mkdirSync(dirname(dbPath), { recursive: true });
 		}
@@ -167,7 +161,8 @@ export class NotifyStore {
 				error TEXT,
 				timestamp_ms INTEGER NOT NULL,
 				summarized INTEGER NOT NULL DEFAULT 0,
-				summarizer_tokens INTEGER
+				summarizer_tokens INTEGER,
+				session_id TEXT
 			);
 			CREATE INDEX IF NOT EXISTS idx_notify_deliveries_ts ON notify_deliveries (timestamp_ms DESC);
 			CREATE TABLE IF NOT EXISTS notify_summarizer_usage (
@@ -188,7 +183,7 @@ export class NotifyStore {
 			);
 		`);
 
-		// Seamless schema upgrade for pre-v0.4.0 `notify_deliveries` tables.
+		// Add missing columns without assigning legacy deliveries to a session.
 		const cols = new Set(
 			(this.#db.prepare("PRAGMA table_info(notify_deliveries)").all() as Array<{ name: string }>).map((c) => c.name),
 		);
@@ -198,6 +193,11 @@ export class NotifyStore {
 		if (!cols.has("summarizer_tokens")) {
 			this.#db.exec("ALTER TABLE notify_deliveries ADD COLUMN summarizer_tokens INTEGER;");
 		}
+		if (!cols.has("session_id")) {
+			this.#db.exec("ALTER TABLE notify_deliveries ADD COLUMN session_id TEXT;");
+		}
+		this.#db.exec(`CREATE INDEX IF NOT EXISTS idx_notify_deliveries_session_ts
+			ON notify_deliveries (session_id, timestamp_ms DESC);`);
 	}
 
 	close(): void {
@@ -435,6 +435,18 @@ export class NotifyStore {
 	}
 
 	status(nowMs = Date.now(), piWorkspace?: WorkspaceId): NotifyPublicStatus {
+		return this.#status(nowMs, "owner", piWorkspace);
+	}
+
+	workerStatus(session: SessionId | undefined, nowMs = Date.now()): NotifyPublicStatus {
+		return this.#status(nowMs, { session });
+	}
+
+	#status(
+		nowMs: number,
+		scope: "owner" | { session: SessionId | undefined },
+		piWorkspace?: WorkspaceId,
+	): NotifyPublicStatus {
 		this.pruneExpired(nowMs);
 		const pushRow = this.#db.prepare("SELECT hint FROM notify_sealed_secrets WHERE channel = 'pushover'").get() as
 			| { hint: string }
@@ -442,9 +454,13 @@ export class NotifyStore {
 		const webRow = this.#db.prepare("SELECT hint FROM notify_sealed_secrets WHERE channel = 'webhook'").get() as
 			| { hint: string }
 			| undefined;
-		const rows = this.#db
-			.prepare("SELECT * FROM notify_deliveries ORDER BY timestamp_ms DESC LIMIT ?")
-			.all(STATUS_DELIVERY_LIMIT) as unknown as DeliveryRow[];
+		const rows = (scope === "owner"
+			? this.#db
+					.prepare("SELECT * FROM notify_deliveries ORDER BY timestamp_ms DESC LIMIT ?")
+					.all(STATUS_DELIVERY_LIMIT)
+			: this.#db
+					.prepare("SELECT * FROM notify_deliveries WHERE session_id = ? ORDER BY timestamp_ms DESC LIMIT ?")
+					.all(scope.session ?? null, STATUS_DELIVERY_LIMIT)) as unknown as DeliveryRow[];
 
 		return {
 			...(piWorkspace !== undefined ? { piWorkspace } : {}),
@@ -487,6 +503,7 @@ export class NotifyStore {
 
 	async dispatch(opts: {
 		readonly trigger: NotifyTriggerKind;
+		readonly session?: SessionId;
 		readonly title: string;
 		readonly message: string;
 		readonly priority?: NotifyPriority;
@@ -494,6 +511,7 @@ export class NotifyStore {
 		readonly nowMs?: number;
 	}): Promise<NotifyDeliveryRecord> {
 		const nowMs = opts.nowMs ?? Date.now();
+		const record = (entry: Omit<NotifyDeliveryRecord, "id">) => this.#record(entry, opts.session);
 		const priority = opts.priority ?? (opts.trigger === "failed" ? "high" : "normal");
 		const triggers = this.triggers();
 		const strip = this.stripMarkdown();
@@ -506,7 +524,7 @@ export class NotifyStore {
 		// 1. Check per-trigger enablement for automatic session transitions (before any LLM spend).
 		if (!opts.force) {
 			if (opts.trigger === "failed" && !triggers.onFailed) {
-				return this.#record({
+				return record({
 					trigger: opts.trigger,
 					priority,
 					title: formatTitle(rawTitle),
@@ -518,7 +536,7 @@ export class NotifyStore {
 				});
 			}
 			if (opts.trigger === "needs_you" && !triggers.onNeedsYou) {
-				return this.#record({
+				return record({
 					trigger: opts.trigger,
 					priority,
 					title: formatTitle(rawTitle),
@@ -530,7 +548,7 @@ export class NotifyStore {
 				});
 			}
 			if (opts.trigger === "completed" && !triggers.onCompleted) {
-				return this.#record({
+				return record({
 					trigger: opts.trigger,
 					priority,
 					title: formatTitle(rawTitle),
@@ -546,7 +564,7 @@ export class NotifyStore {
 		// 2. Quiet-hour suppression check (before any LLM spend).
 		const quiet = this.quietHours();
 		if (shouldSuppressAlert(nowMs, quiet, priority, opts.force === true)) {
-			return this.#record({
+			return record({
 				trigger: opts.trigger,
 				priority,
 				title: formatTitle(rawTitle),
@@ -565,7 +583,7 @@ export class NotifyStore {
 		]);
 
 		if (!pushover && !webhook) {
-			return this.#record({
+			return record({
 				trigger: opts.trigger,
 				priority,
 				title: formatTitle(rawTitle),
@@ -620,12 +638,18 @@ export class NotifyStore {
 					priority: priority === "high" ? "1" : priority === "low" ? "-1" : "0",
 				});
 				if (pushover.device) form.set("device", pushover.device);
-				const res = await this.#fetchFn(PUSHOVER_API_URL, {
+				const init: RequestInit = {
 					method: "POST",
 					headers: { "content-type": "application/x-www-form-urlencoded" },
 					body: form.toString(),
-				});
-				if (!res.ok) {
+					redirect: "error",
+					signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+				};
+				const res = this.#fetchFn
+					? await this.#fetchFn(PUSHOVER_API_URL, init)
+					: await fetch(PUSHOVER_API_URL, init);
+				if (res instanceof Response) void res.body?.cancel().catch(() => {});
+				if (!res.ok || res.status < 200 || res.status >= 300) {
 					errors.push(`Pushover HTTP ${res.status}`);
 				} else {
 					sentChannels.push("pushover");
@@ -651,12 +675,17 @@ export class NotifyStore {
 				if (webhook.signingSecret) {
 					headers["x-notify-signature"] = signWebhookPayload(payloadJson, webhook.signingSecret);
 				}
-				const res = await this.#fetchFn(validated.toString(), {
-					method: "POST",
-					headers,
-					body: payloadJson,
-				});
-				if (!res.ok) {
+				const signal = AbortSignal.timeout(DELIVERY_TIMEOUT_MS);
+				const res = this.#fetchFn
+					? await this.#fetchFn(validated.toString(), {
+							method: "POST",
+							headers,
+							body: payloadJson,
+							redirect: "error",
+							signal,
+						})
+					: await postPublicWebhook(validated.toString(), headers, payloadJson, signal);
+				if (!res.ok || res.status < 200 || res.status >= 300) {
 					errors.push(`Webhook HTTP ${res.status}`);
 				} else {
 					sentChannels.push("webhook");
@@ -666,7 +695,7 @@ export class NotifyStore {
 			}
 		}
 
-		return this.#record({
+		return record({
 			trigger: opts.trigger,
 			priority,
 			title,
@@ -680,14 +709,14 @@ export class NotifyStore {
 		});
 	}
 
-	#record(entry: Omit<NotifyDeliveryRecord, "id">): NotifyDeliveryRecord {
+	#record(entry: Omit<NotifyDeliveryRecord, "id">, session: SessionId | undefined): NotifyDeliveryRecord {
 		const id = uuidv7();
 		this.#db
 			.prepare(
 				`INSERT INTO notify_deliveries (
 					id, trigger_kind, priority, title, message, channels_json, status, error, timestamp_ms,
-					summarized, summarizer_tokens
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					summarized, summarizer_tokens, session_id
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
 			.run(
 				id,
@@ -701,6 +730,7 @@ export class NotifyStore {
 				entry.timestampMs,
 				entry.summarized ? 1 : 0,
 				entry.summarizerTokens ?? null,
+				session ?? null,
 			);
 		this.pruneExpired(entry.timestampMs);
 		this.#db
