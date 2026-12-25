@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import { modelPageServices } from "../../goals/test/model-page-services.ts";
 import { anthropic, gpt, modelRows, openai, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import {
@@ -25,6 +26,14 @@ const pi = ids.workspace("pi");
 const testSession = ids.session("sched-demo");
 const EMPTY_PIECE: readonly string[] = [];
 const NOOP = () => {};
+const PI_KEYS: StandIn = {
+	serve: (host) => {
+		host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out")),
+		});
+	},
+};
 
 function StandaloneSchedulerPane() {
 	const route = useHostedRoute(schedulerPaneRoute, EMPTY_PIECE, NOOP);
@@ -85,6 +94,7 @@ it("creates and edits tasks with model badges, runs scripts manually, and shows 
 			},
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
+				PI_KEYS,
 				modelPageServices(modelRows),
 				{
 					serve: (host) => {
@@ -298,6 +308,248 @@ it("creates and edits tasks with model badges, runs scripts manually, and shows 
 	assert.deepEqual(page.errors, []);
 });
 
+function fixtureTask(id: string, name: string): ScheduledTask {
+	return {
+		id,
+		name,
+		session: testSession,
+		conversation: ROOT_CONVERSATION,
+		kind: "cron",
+		executionKind: "agent",
+		cron: "0 9 * * *",
+		runAtMs: null,
+		timezone: "UTC",
+		prompt: "Fixture prompt",
+		systemPromptOverride: null,
+		modelOverride: null,
+		cwd: null,
+		timeoutSec: null,
+		quietHours: null,
+		enabled: true,
+		muted: false,
+		nextRunMs: null,
+		lastRunMs: null,
+		lastStatus: null,
+		createdAtMs: 1,
+		updatedAtMs: 1,
+	};
+}
+
+async function removalFixture(initial: ScheduledTask[]) {
+	const calls: string[] = [];
+	let tasks = initial;
+	let listCalls = 0;
+	let bumpRevision = NOOP;
+	const scenario = {
+		refuse: false,
+		failList: false,
+		beforeRemove: async () => {},
+		get listCalls() {
+			return listCalls;
+		},
+		calls,
+		externalRemoval(id: string) {
+			tasks = tasks.filter((task) => task.id !== id);
+			bumpRevision();
+		},
+	};
+	const unused = async () => assert.fail("unexpected scheduler write");
+	const fixturePage = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Scheduler demo" }],
+			},
+			serve: [
+				PI_KEYS,
+				modelPageServices(modelRows),
+				{
+					serve: (host) => {
+						host.serve(
+							SchedulerService,
+							(_params, _principal, _admitted, self) => {
+								const rev = self.writable(1);
+								bumpRevision = () => rev.set(rev.value + 1);
+								return {
+									revision: self.derive([rev], ([r]) => r),
+									settings: async () => ({
+										piWorkspace: pi,
+										defaultExecutionKind: "agent" as const,
+										defaultModel: null,
+										defaultSystemPrompt: DEFAULT_SCHEDULER_SYSTEM_PROMPT,
+										defaultTimeoutSec: DEFAULT_SCRIPT_TIMEOUT_SEC,
+										defaultTimezone: "UTC",
+									}),
+									list: async () => {
+										listCalls++;
+										if (scenario.failList) throw invalid("args", "Fixture refresh failed");
+										return { tasks, runs: [] };
+									},
+									remove: async ({ id }, callCtx) => {
+										calls.push(id);
+										await scenario.beforeRemove();
+										if (callCtx.abortSignal?.aborted) assert.fail("confirmation was aborted");
+										if (scenario.refuse) throw invalid("args", "Fixture removal refused");
+										scenario.externalRemoval(id);
+										return { removed: true as const };
+									},
+									configure: unused,
+									make: unused,
+									update: unused,
+									pause: unused,
+									resume: unused,
+									runNow: unused,
+									runs: async () => ({ runs: [] }),
+								};
+							},
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"providers",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+			],
+			facets: [{ name: "rcarmo.scheduler", facet: schedulerWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page = fixturePage;
+	fixturePage.render(<StandaloneSchedulerPane />);
+	await waitFor(() => getByRole(document.body, "button", { name: `Remove ${initial[0]?.name}` }));
+	return { ...fixturePage, scenario };
+}
+
+const removeDialog = () => document.querySelector<HTMLElement>("[data-scheduler-confirm-remove][data-open]");
+
+async function askToRemove(user: PageStandIns["user"], task: ScheduledTask) {
+	const trigger = getByRole(document.body, "button", { name: `Remove ${task.name}` });
+	await user.click(trigger);
+	const dialog = await waitFor(() => {
+		const dialog = getByRole(document.body, "dialog", { name: `Remove ${task.name}?` });
+		assert.equal(dialog.getAttribute("data-scheduler-confirm-remove"), task.id);
+		return dialog;
+	});
+	return { trigger, dialog };
+}
+
+it("does not remove on opening, Cancel, Escape or browser Back", async () => {
+	const task = fixtureTask("morning", "Morning digest");
+	const { user, errors, scenario, back, history } = await removalFixture([task]);
+	const initialLoads = scenario.listCalls;
+	// Give Back an entry to traverse while the same Scheduler pane stays mounted.
+	const initialEntry = history.index;
+	window.history.pushState(window.history.state, "", window.location.href);
+	assert.equal(history.index, initialEntry + 1);
+	const { dialog, trigger } = await askToRemove(user, task);
+	assert.match(dialog.textContent ?? "", /deletes the schedule/);
+	assert.deepEqual(scenario.calls, []);
+	const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+	await waitFor(() => assert.ok(document.activeElement === cancel));
+	await user.click(cancel);
+	await waitFor(() => {
+		assert.ok(removeDialog() === null);
+		assert.ok(document.activeElement === trigger);
+	});
+	assert.deepEqual(scenario.calls, []);
+
+	await user.keyboard("{Enter}");
+	await waitFor(() => assert.ok(removeDialog() !== null));
+	assert.deepEqual(scenario.calls, []);
+	await user.keyboard("{Escape}");
+	await waitFor(() => {
+		assert.ok(removeDialog() === null);
+		assert.ok(document.activeElement === trigger);
+	});
+	assert.deepEqual(scenario.calls, []);
+
+	await askToRemove(user, task);
+	back();
+	await waitFor(() => {
+		assert.equal(history.index, initialEntry);
+		assert.ok(removeDialog() === null);
+		assert.ok(document.activeElement === trigger);
+	});
+	assert.deepEqual(scenario.calls, []);
+	assert.equal(scenario.listCalls, initialLoads);
+	assert.deepEqual(errors, []);
+});
+
+it("keeps a refused confirmation open, then removes only the intended task and refreshes once", async () => {
+	const first = fixtureTask("first", "First digest");
+	const second = fixtureTask("second", "Second digest");
+	const third = fixtureTask("third", "Third digest");
+	const { user, errors, scenario } = await removalFixture([first, second, third]);
+	const initialLoads = scenario.listCalls;
+	scenario.refuse = true;
+	const { dialog } = await askToRemove(user, second);
+	await user.click(within(dialog).getByRole("button", { name: "Remove task" }));
+	await waitFor(() => assert.match(dialog.textContent ?? "", /Fixture removal refused/));
+	assert.ok(removeDialog() === dialog);
+	assert.deepEqual(scenario.calls, [second.id]);
+	assert.equal(scenario.listCalls, initialLoads);
+
+	scenario.refuse = false;
+	const finish = Promise.withResolvers<void>();
+	scenario.beforeRemove = () => finish.promise;
+	await user.dblClick(within(dialog).getByRole("button", { name: "Remove task" }));
+	await waitFor(() => assert.deepEqual(scenario.calls, [second.id, second.id]));
+	finish.resolve();
+	await waitFor(() => {
+		assert.ok(removeDialog() === null);
+		assert.ok(document.querySelector('[data-scheduler-task="second"]') === null);
+		assert.equal(document.activeElement?.getAttribute("data-scheduler-task"), third.id);
+		assert.equal(scenario.listCalls, initialLoads + 1);
+	});
+	assert.ok(document.querySelector('[data-scheduler-task="first"]') !== null);
+	assert.deepEqual(scenario.calls, [second.id, second.id]);
+	assert.deepEqual(errors, []);
+});
+
+it("closes a successful removal even if refresh fails, and focuses the heading when no row follows", async () => {
+	const task = fixtureTask("only", "Only digest");
+	const { user, errors, scenario } = await removalFixture([task]);
+	const initialLoads = scenario.listCalls;
+	scenario.failList = true;
+	const { dialog } = await askToRemove(user, task);
+	await user.click(within(dialog).getByRole("button", { name: "Remove task" }));
+	await waitFor(() => {
+		assert.ok(removeDialog() === null);
+		assert.ok(document.querySelector("[data-scheduler-remove]") === null);
+		assert.match(document.body.textContent ?? "", /Fixture refresh failed/);
+		assert.ok(document.activeElement === getByRole(document.body, "heading", { name: "Scheduled tasks" }));
+	});
+	assert.deepEqual(scenario.calls, [task.id]);
+	assert.equal(scenario.listCalls, initialLoads + 1);
+	assert.deepEqual(errors, []);
+});
+
+it("dismisses the question and moves focus if a refresh takes the task away", async () => {
+	const task = fixtureTask("gone", "Outgoing digest");
+	const next = fixtureTask("next", "Next digest");
+	const { user, errors, scenario } = await removalFixture([task, next]);
+	await askToRemove(user, task);
+	scenario.externalRemoval(task.id);
+	await waitFor(() => {
+		assert.ok(removeDialog() === null);
+		assert.ok(document.querySelector('[data-scheduler-task="gone"]') === null);
+		assert.equal(document.activeElement?.getAttribute("data-scheduler-task"), next.id);
+	});
+	assert.deepEqual(scenario.calls, []);
+	assert.deepEqual(errors, []);
+});
+
 it("configures Scheduler defaults in Your preferences -> Scheduler and handles denied service cleanly", async () => {
 	let settings: SchedulerSettings = {
 		piWorkspace: pi,
@@ -317,6 +569,7 @@ it("configures Scheduler defaults in Your preferences -> Scheduler and handles d
 			},
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
+				PI_KEYS,
 				{
 					serve: (host) => {
 						host.serve(
@@ -428,6 +681,7 @@ it("displays refusal cleanly when SchedulerService denies non-owner access", asy
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
+				PI_KEYS,
 				{
 					serve: (host) => {
 						host.serve(

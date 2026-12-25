@@ -2,12 +2,13 @@
 // `SchedulerSettingsPanel` (`Your preferences -> Scheduler`) for `rcarmo.scheduler`.
 
 import { Button, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
 	CloseIcon,
 	type Command,
+	ConfirmPopover,
 	ErrorLine,
 	type Held,
 	NotAvailable,
@@ -26,7 +27,7 @@ import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -156,10 +157,16 @@ export function SchedulerConnectedView({
 	const [tasks, setTasks] = useState<readonly ScheduledTask[]>([]);
 	const [runs, setRuns] = useState<readonly ScheduledTaskRun[]>([]);
 	const [defaults, setDefaults] = useState<SchedulerSettings | null>(null);
-	const [busy, setBusy] = useState(false);
+	const [loadingOrActing, setBusy] = useState(false);
+	const [removing, setRemoving] = useState(false);
+	const busy = loadingOrActing || removing;
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [creating, setCreating] = useState(false);
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const tasksHeading = useRef<HTMLHeadingElement>(null);
+	const taskList = useRef<HTMLUListElement>(null);
+	// A failed refresh or a list request already in flight must not bring a removed task back.
+	const removedIds = useRef(new Set<string>());
 
 	// Form state (shared by Create & Edit)
 	const [kind, setKind] = useState<ScheduleKind>("cron");
@@ -179,6 +186,25 @@ export function SchedulerConnectedView({
 	const offeredModels = useSessionModels(session, "own");
 	const sessionModels = offeredModels.kind === "ready" ? offeredModels.rows : undefined;
 
+	const moveFocusFromMissingRow = useCallback((isMissing: (id: string) => boolean) => {
+		const list = taskList.current;
+		if (list === null) return;
+		const doc = list.ownerDocument;
+		const active = doc.activeElement;
+		const rows = Array.from(list.querySelectorAll<HTMLLIElement>("[data-scheduler-task]"));
+		const missing = (row: HTMLLIElement) => isMissing(row.dataset.schedulerTask!);
+		const at = rows.findIndex((row) => {
+			if (!missing(row)) return false;
+			if (row.contains(active)) return true;
+			// ConfirmPopover is portalled; locate it through its trigger in this pane.
+			const popupId = row.querySelector("[data-scheduler-remove]")?.getAttribute("aria-controls");
+			return popupId != null && doc.getElementById(popupId)?.contains(active) === true;
+		});
+		if (at === -1) return;
+		const next = rows.slice(at + 1).find((row) => !missing(row));
+		(next ?? tasksHeading.current)?.focus();
+	}, []);
+
 	const load = useCallback(async () => {
 		setBusy(true);
 		setError(undefined);
@@ -187,7 +213,10 @@ export function SchedulerConnectedView({
 				client.list(scope === "session" ? { session } : {}, BACKGROUND_CONTEXT),
 				client.settings({}, BACKGROUND_CONTEXT).catch(() => null),
 			]);
-			setTasks(res.tasks);
+			const nextTasks = res.tasks.filter((task) => !removedIds.current.has(task.id));
+			const nextIds = new Set(nextTasks.map((task) => task.id));
+			moveFocusFromMissingRow((id) => !nextIds.has(id));
+			setTasks(nextTasks);
 			setRuns(res.runs);
 			if (nextSettings) setDefaults(nextSettings);
 		} catch (err) {
@@ -195,7 +224,7 @@ export function SchedulerConnectedView({
 		} finally {
 			setBusy(false);
 		}
-	}, [client, scope, session]);
+	}, [client, moveFocusFromMissingRow, scope, session]);
 
 	useEffect(() => {
 		void revision;
@@ -312,6 +341,22 @@ export function SchedulerConnectedView({
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
+		}
+	};
+
+	const removeTask = async (id: string, ctx: Context) => {
+		setRemoving(true);
+		setError(undefined);
+		try {
+			await client.remove({ id }, ctx);
+			if (ctx.abortSignal?.aborted === true) return;
+			removedIds.current.add(id);
+			moveFocusFromMissingRow((rowId) => rowId === id);
+			setTasks((before) => before.filter((task) => task.id !== id));
+			setEditingId((before) => (before === id ? null : before));
+			// The server bumps revision on removal. Let the effect do the one refresh, independently of confirmation.
+		} finally {
+			setRemoving(false);
 		}
 	};
 
@@ -568,12 +613,15 @@ export function SchedulerConnectedView({
 					</form>
 				) : null}
 
+				<h3 className={`${styles.sectionHeading} ${styles.taskFocusTarget}`} ref={tasksHeading} tabIndex={-1}>
+					{t("tasksHeading")}
+				</h3>
 				{tasks.length === 0 ? (
 					<p className={styles.empty} data-scheduler-empty="">
 						{t("emptyTasks")}
 					</p>
 				) : (
-					<ul className={styles.list} data-scheduler-tasks="">
+					<ul className={styles.list} data-scheduler-tasks="" ref={taskList}>
 						{tasks.map((task) => {
 							const modeLabel =
 								task.executionKind === "script"
@@ -585,9 +633,10 @@ export function SchedulerConnectedView({
 											: "session model";
 							return (
 								<li
-									className={task.enabled ? styles.row : `${styles.row} ${styles.rowPaused}`}
+									className={`${styles.row} ${styles.taskFocusTarget}${task.enabled ? "" : ` ${styles.rowPaused}`}`}
 									data-scheduler-task={task.id}
 									key={task.id}
+									tabIndex={-1}
 								>
 									<div className={styles.rowHead}>
 										<span className={styles.taskName}>{task.name}</span>
@@ -641,19 +690,25 @@ export function SchedulerConnectedView({
 													{t("runNowButton")}
 												</Button>
 											</span>
-											<span data-scheduler-remove={task.id} style={{ display: "contents" }}>
-												<Button
-													className={styles.quiet}
-													density="compact"
-													disabled={busy}
-													hierarchy="tertiary"
-													onClick={() =>
-														void runAction(() => client.remove({ id: task.id }, BACKGROUND_CONTEXT))
-													}
-												>
-													{t("removeButton")}
-												</Button>
-											</span>
+											<ConfirmPopover
+												act={t("removeTaskAct")}
+												data={{ "data-scheduler-confirm-remove": task.id }}
+												onConfirm={(ctx) => removeTask(task.id, ctx)}
+												text={t("removeTaskConsequence")}
+												title={t("removeTaskTitle", task.name)}
+												trigger={
+													<Button
+														aria-label={t("removeTaskLabel", task.name)}
+														className={styles.quiet}
+														data-scheduler-remove={task.id}
+														density="compact"
+														disabled={busy}
+														hierarchy="tertiary"
+													>
+														{t("removeButton")}
+													</Button>
+												}
+											/>
 										</div>
 									</div>
 									<div className={styles.metaLine}>
