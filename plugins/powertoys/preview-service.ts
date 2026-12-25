@@ -70,7 +70,15 @@ export async function loadPreview(
 }
 
 type Entry = { value: LinkPreview | null; expires: number; size: number };
-const HOUR = 3600000;
+const PREVIEW_TTL = 30 * 24 * 60 * 60 * 1000;
+const MISS_TTL = 5 * 60 * 1000;
+// A Node timer cannot span 30 days in one wake-up. A weak callback lets an
+// unloaded facet's cache be collected instead of retaining it for a month.
+function scheduleExpiry(expire: () => void, delay: number) {
+	const callback = new WeakRef(expire);
+	return setTimeout(() => callback.deref()?.(), Math.min(delay, 2_147_483_647)).unref();
+}
+
 // One bounded memory cache per server facet. No raw HTML, disk writes or cross-person reuse.
 export function previewService(load = loadPreview, now = Date.now, maxEntries = 128, maxBytes = 12 * 1024 * 1024) {
 	const cache = new Map<string, Entry>();
@@ -92,7 +100,7 @@ export function previewService(load = loadPreview, now = Date.now, maxEntries = 
 			if (entry.expires <= current) remove(key);
 			else earliest = Math.min(earliest, entry.expires);
 		}
-		if (earliest !== Infinity) expiryTimer = setTimeout(expire, earliest - current).unref();
+		if (earliest !== Infinity) expiryTimer = scheduleExpiry(expire, earliest - current);
 	}
 	return async (person: string, raw: string): Promise<LinkPreview | null> => {
 		const url = previewUrl(raw);
@@ -117,7 +125,7 @@ export function previewService(load = loadPreview, now = Date.now, maxEntries = 
 			.then((value) => {
 				const size = Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value));
 				if (size <= maxBytes) {
-					cache.set(key, { value, size, expires: now() + (value ? 6 * HOUR : 300000) });
+					cache.set(key, { value, size, expires: now() + (value ? PREVIEW_TTL : MISS_TTL) });
 					bytes += size;
 					while (cache.size > maxEntries || bytes > maxBytes) remove(cache.keys().next().value!);
 					expire();

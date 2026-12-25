@@ -6,6 +6,7 @@ import { fetchPreviewPayload, isPublicAddress, readBody } from "../preview-fetch
 import { loadPreview, metadata, previewService } from "../preview-service.ts";
 import { previewUrl } from "../preview-url.ts";
 
+const day = 86_400_000;
 const origin = "https://www.example.org/";
 const signal = new AbortController().signal;
 const png = Buffer.from(
@@ -162,7 +163,10 @@ it("coalesces reads per person and enforces LRU, positive/negative TTL and byte 
 	await get("bad");
 	await get("a");
 	assert.equal(calls, 4);
-	time = 21600000;
+	time = 29 * day;
+	await get("a");
+	assert.equal(calls, 4, "reuse a preview from weeks ago");
+	time = 30 * day;
 	await get("a");
 	assert.equal(calls, 5);
 	const tiny = previewService(load, () => time, 128, 5);
@@ -184,7 +188,9 @@ it("purges cached thumbnails and negative entries at expiry without a read", asy
 	test.mock.timers.setTime(1);
 	await read("owner", `${origin}bad`);
 	assert.equal(calls, 3);
-	test.mock.timers.tick(21_600_000);
+	// Cross Node's single-timer max in two steps so the expiry must rearm.
+	test.mock.timers.tick(2_147_483_647);
+	test.mock.timers.tick(30 * day - 2_147_483_647);
 	test.mock.timers.setTime(2);
 	await read("owner", origin);
 	assert.equal(calls, 4);
