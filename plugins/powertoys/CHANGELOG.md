@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.3] - 2026-12-25
+
+- Use shared tab matching for Timing pane closes. An earlier close request still leaves a newly mounted Timing pane open.
+
 ## [0.6.2] - 2026-12-25
 
 - Keep system meters mounted across sidebar footer changes and leave the Subscriptions slot in place when system meters close.

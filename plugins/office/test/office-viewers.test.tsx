@@ -18,8 +18,9 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import { strToU8, unzipSync, zipSync } from "fflate";
-import { encodeOfficeShowSpot } from "../contract.ts";
-import { officePaneRoute } from "../contract.web.ts";
+import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import { encodeOfficeShowSpot, OfficePaneClose } from "../contract.ts";
+import { OfficePane, officePaneRoute } from "../contract.web.ts";
 import { generateDocxBytes } from "../office-codec.ts";
 import { computeFittedSlideSize } from "../office-viewers.tsx";
 import officeWeb, {
@@ -789,4 +790,59 @@ it("renders allowed TSV files inside OfficeSidePane when Files access is granted
 	});
 
 	assert.deepEqual(page.errors, []);
+});
+
+it("closes both Office route forms for the exact path", async () => {
+	const part = OfficePane.part;
+	const target = "/workspace/budget.xlsx";
+	const spot = { machine: testMachine, path: target };
+	const selected = officePaneRoute.format(spot);
+	const encoded = [encodeOfficeShowSpot(spot)];
+	const similar = officePaneRoute.format({ ...spot, path: `${target}x` });
+	const selectedIds = [sidePaneId(part, selected), sidePaneId(part, encoded)];
+	const { tabs, closed } = tabArea(sidePaneId(part, similar), selectedIds);
+
+	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	const closePage = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Close Office" }],
+			},
+			serve: [
+				PI_KEYS,
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							OfficePaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number; target?: string }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
+			],
+			builtIns: PAGE_BUILT_INS,
+			facets: [{ name: "rcarmo.office", facet: officeWeb }],
+		},
+		context,
+	);
+	try {
+		closePage.render(
+			<TabNameReporters part={part} pieces={[similar, selected, encoded]} session={testSession} tabs={tabs} />,
+		);
+		await waitFor(() => {
+			assert.ok(emit);
+			if (closed.length === 0) emit({ id: 1, target });
+			assert.deepEqual(closed, [selectedIds]);
+		});
+		assert.deepEqual(closePage.errors, []);
+	} finally {
+		await closePage.close(context);
+	}
 });

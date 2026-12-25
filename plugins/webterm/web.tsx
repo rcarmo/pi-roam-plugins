@@ -3,6 +3,7 @@
 // - Registers command-palette actions (open, new, search, prompt navigation, text/HTML/VT export).
 // - Exposes `Your preferences -> Webterm` (font size, Canvas 2D vs WebGPU renderer, row-local RTL/BiDi).
 
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import "./webterm.css";
 import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
@@ -72,13 +73,7 @@ function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	useEvents(read?.requested, () => {
 		if (!tabs) return;
-		const prefix = `side:${WebtermPane.part}`;
-		const ids = tabs.views
-			.filter(({ pane, closable }) => {
-				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
-				return true;
-			})
-			.map((view) => view.pane);
+		const ids = closableSidePaneIds(tabs.views, WebtermPane.part);
 		if (ids.length > 0) tabs.close(ids);
 	});
 	return null;

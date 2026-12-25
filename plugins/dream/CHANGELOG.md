@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.5] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.2.4] - 2026-12-25
 
 - Use labelled settings fields. Clear the notes query with the clear button or Escape; searches still require Search or Enter.

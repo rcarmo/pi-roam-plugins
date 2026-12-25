@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.goals",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"title": "Goals",
 	"description": "Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.",
 	"icon": "task_alt",

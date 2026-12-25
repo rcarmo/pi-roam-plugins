@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] - 2026-12-25
+
+- Use shared tab matching when closing Viewer panes from an agent request. A targeted request still matches by Viewer slot.
+
 ## [0.1.3] - 2026-12-25
 
 - Use Pi Roam search for directory entries and a common backdrop picker in both viewer toolbars. The backdrop preference uses a standard settings row.

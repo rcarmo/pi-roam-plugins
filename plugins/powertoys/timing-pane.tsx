@@ -35,6 +35,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { TimingPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
@@ -366,11 +367,7 @@ function TimingSessionHost({
 }) {
 	const { t } = useMessages(messages);
 	const tabs = useSessionTabs();
-	const prefix = `side:${TimingPane.part}`;
-	const openTimingIds =
-		tabs?.views
-			.filter((v) => v.closable && (v.pane === prefix || v.pane.startsWith(`${prefix}/`)))
-			.map((v) => v.pane) ?? [];
+	const openTimingIds = tabs ? closableSidePaneIds(tabs.views, TimingPane.part) : [];
 	useCommand(CloseTimingCommand, openTimingIds.length > 0 ? () => tabs?.close(openTimingIds) : undefined);
 
 	const hold = useHeld(SessionTiming, { session }, PULSE_READ);

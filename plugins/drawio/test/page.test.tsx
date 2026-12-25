@@ -4,11 +4,20 @@ import { allow, constant, BACKGROUND_CONTEXT as ctx, deny, forbidden } from "@ea
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { waitFor, within } from "@testing-library/dom";
-import { type DiagramSnapshot, type DiagramTarget, DrawioService, FRAME_ROUTE, MAX_EXPORT_BYTES } from "../contract.ts";
+import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import {
+	type DiagramSnapshot,
+	type DiagramTarget,
+	DrawioPaneClose,
+	DrawioService,
+	FRAME_ROUTE,
+	MAX_EXPORT_BYTES,
+} from "../contract.ts";
+import { DrawioPane, drawioRoute } from "../contract.web.ts";
 import { filesTarget, framePages, imageExportResult } from "../protocol.ts";
 import web from "../web.tsx";
 
@@ -20,6 +29,27 @@ const frame = `${FRAME_ROUTE}/${token}/index.html?embed=1`;
 const xml = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
 const revision = "b".repeat(64);
 const noOp = (_status: ViewerStatus) => {};
+
+const BUILT_INS = [
+	"things",
+	"chrome",
+	"commands",
+	"preferences",
+	"sessions",
+	"transcript",
+	"mentions",
+	"layout",
+	"coding",
+	"files",
+] as const;
+const PI_KEYS: StandIn = {
+	serve: (host) => {
+		host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out")),
+		});
+	},
+};
 
 function fileNamed(name: string): ViewedFile {
 	return {
@@ -56,14 +86,9 @@ function pageFor(
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			serve: [
+				PI_KEYS,
 				{
 					serve: (host) => {
-						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
-							admit: (_params, principal) =>
-								constant(
-									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
-								),
-						});
 						host.serve(
 							DrawioService,
 							() => ({
@@ -80,18 +105,7 @@ function pageFor(
 					},
 				},
 			],
-			builtIns: [
-				"things",
-				"chrome",
-				"commands",
-				"preferences",
-				"sessions",
-				"transcript",
-				"mentions",
-				"layout",
-				"coding",
-				"files",
-			],
+			builtIns: BUILT_INS,
 			facets: [{ name: "rcarmo.drawio", facet: web }],
 			address: "/",
 		},
@@ -399,4 +413,55 @@ it("rejects ambiguous Download URLs without a default machine guess", () => {
 		filesTarget(`/x/pi.files/download/${workspace}/${machine}/other.drawio`, "https://pi.test", "/bad.drawio"),
 		undefined,
 	);
+});
+
+it("closes the exact background Draw.io path carried in one encoded segment", async () => {
+	const part = DrawioPane.part;
+	const target = "/workspace/design.drawio";
+	const selected = drawioRoute.format({ machine, path: target });
+	const similar = drawioRoute.format({ machine, path: `${target}x` });
+	const selectedId = sidePaneId(part, selected);
+	const { tabs, closed } = tabArea(sidePaneId(part, similar), [selectedId]);
+
+	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	const closePage = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace, kind: ids.kind("pi.sessions.session"), name: "Close Drawio" }],
+			},
+			serve: [
+				PI_KEYS,
+				{
+					session: workspace,
+					serve: (host) =>
+						host.serve(
+							DrawioPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number; target?: string }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
+			],
+			builtIns: BUILT_INS,
+			facets: [{ name: "rcarmo.drawio", facet: web }],
+		},
+		ctx,
+	);
+	try {
+		closePage.render(<TabNameReporters part={part} pieces={[similar, selected]} session={workspace} tabs={tabs} />);
+		await waitFor(() => {
+			assert.ok(emit);
+			if (closed.length === 0) emit({ id: 1, target });
+			assert.deepEqual(closed, [[selectedId]]);
+		});
+		assert.deepEqual(closePage.errors, []);
+	} finally {
+		await closePage.close(ctx);
+	}
 });

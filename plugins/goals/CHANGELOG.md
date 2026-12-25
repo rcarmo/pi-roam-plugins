@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.2.1] - 2026-12-25
 
 - Use labelled objective, rubric, and budget fields. Budget inputs retain native number validation.

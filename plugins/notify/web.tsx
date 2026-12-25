@@ -32,6 +32,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { NotifyPaneClose, NotifyPanePreference } from "./contract.ts";
 import { NotifyPane, notifyPaneRoute } from "./contract.web.ts";
 import { NotifyIcon } from "./icon.tsx";
@@ -52,13 +53,7 @@ function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	useEvents(read?.requested, () => {
 		if (!tabs) return;
-		const prefix = `side:${NotifyPane.part}`;
-		const ids = tabs.views
-			.filter(({ pane, closable }) => {
-				if (!closable || (pane !== prefix && !pane.startsWith(`${prefix}/`))) return false;
-				return true;
-			})
-			.map((view) => view.pane);
+		const ids = closableSidePaneIds(tabs.views, NotifyPane.part);
 		if (ids.length > 0) tabs.close(ids);
 	});
 	return null;

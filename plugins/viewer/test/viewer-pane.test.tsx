@@ -12,9 +12,11 @@ import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
+import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import type { FindFilesInput, FindFilesResult } from "../../../shared/workspace-finder/schema.ts";
 import {
 	ViewerBackdropPreference,
+	ViewerPaneClose,
 	ViewerPanePreference,
 	type ViewerReloadEntry,
 	ViewerService,
@@ -721,4 +723,58 @@ it("mounts ViewerCadFileViewer with Canvas2D fallback, triangle summary, and Wir
 	await waitFor(() => {
 		assert.equal(wireBtn.getAttribute("aria-pressed"), "true");
 	});
+});
+
+it("closes a Viewer slot without closing a file tab for the same string", async () => {
+	const part = ViewerPane.part;
+	const target = "/workspace/art.svg";
+	const selected = viewerPaneRoute.format({ kind: "slot", slot: target });
+	const path = viewerPaneRoute.format({ kind: "path", machine: testMachine, path: target });
+	const similar = viewerPaneRoute.format({ kind: "slot", slot: `${target}x` });
+	const selectedId = sidePaneId(part, selected);
+	const { tabs, closed } = tabArea(sidePaneId(part, path), [selectedId, sidePaneId(part, similar)]);
+
+	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	const closePage = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Close Viewer" }],
+			},
+			serve: [
+				PI_KEYS,
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							ViewerPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number; target?: string }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
+			],
+			builtIns: BUILT_INS,
+			facets: [{ name: "rcarmo.viewer", facet: viewerWeb }],
+		},
+		context,
+	);
+	try {
+		closePage.render(
+			<TabNameReporters part={part} pieces={[path, selected, similar]} session={testSession} tabs={tabs} />,
+		);
+		await waitFor(() => {
+			assert.ok(emit);
+			if (closed.length === 0) emit({ id: 1, target });
+			assert.deepEqual(closed, [[selectedId]]);
+		});
+		assert.deepEqual(closePage.errors, []);
+	} finally {
+		await closePage.close(context);
+	}
 });

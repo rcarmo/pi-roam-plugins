@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
@@ -34,6 +35,18 @@ async function openGallery(test: TestContext, options: Partial<PageStandInsOptio
 				[PalettePreference, "default"],
 				[TintPreference, ""],
 				[ChromeTheme, "system"],
+			],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+					},
+				},
 			],
 			builtIns: ["things", "chrome", "commands", "preferences"],
 			facets: [{ name: "rcarmo.themes", facet: themesWeb }],
@@ -125,7 +138,7 @@ it("combines the palette query and mode, retaining mode and focus when clearing 
 	assert.equal(cards.getByRole("status").textContent, "No matching palettes.");
 	await user.click(dark);
 	assert.deepEqual(visible(), ["solarized-dark"], "the query matches a palette ID as well as a label");
-	assert.equal(cards.queryByRole("status"), null);
+	assert.ok(!cards.queryByRole("status"));
 	await user.click(auto);
 
 	await user.click(screen.getByRole("button", { name: "Clear palette search" }));
@@ -142,7 +155,7 @@ it("combines the palette query and mode, retaining mode and focus when clearing 
 	assert.ok(document.activeElement === search);
 	assert.equal(search.value, "");
 	assert.equal(auto.getAttribute("aria-pressed"), "true");
-	assert.equal(cards.queryByRole("status"), null);
+	assert.ok(!cards.queryByRole("status"));
 	assert.ok(!screen.queryByRole("button", { name: "Clear palette search" }));
 	assert.ok(!page.log.calls.some(({ contract, method }) => contract === MyPreferences.name && method === "set"));
 	assert.deepEqual(page.errors, []);

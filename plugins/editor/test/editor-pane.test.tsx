@@ -6,13 +6,12 @@ import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { namedContext, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import type { SessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { sidePaneId, TestSessionTabsProvider, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import {
 	EditorFontSizePreference,
 	EditorPaneClose,
@@ -23,7 +22,7 @@ import {
 	EditorVimPreference,
 	EditorWhitespacePreference,
 } from "../contract.ts";
-import { EditorPane, editorPaneRoute } from "../contract.web.ts";
+import { EditorPane, editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import editorWeb, { EditorFileViewer, EditorIcon, EditorPaneCloseWatcher, EditorSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -942,38 +941,26 @@ it("resolves relative workspace links, #anchor headings, and relative embedded i
 	assert.deepEqual(page.errors, []);
 });
 
-it("closes an exact background Editor tab without closing a similar path or another plugin's tab", async () => {
-	const report = namedContext<SessionTabs | undefined>("pi.coding.session-tabs", undefined);
-	const closed: (readonly PaneId[])[] = [];
-	const piece = editorPaneRoute.format({ machine: testMachine, path: "/workspace/app.ts" });
-	const prefix = `side:${EditorPane.part}`;
-	const encoded = piece.map(encodeURIComponent).join("/");
-	const selected = `${prefix}/${encoded}` as PaneId;
-	const active = `${prefix}/${encoded}x` as PaneId;
-	const other = `side:rcarmo.other.pane/${encoded}` as PaneId;
-	const testTabs: SessionTabs = {
-		views: [active, selected, other].map((pane) => ({
-			pane,
-			kind: "part",
-			title: pane,
-			icon: undefined,
-			unseen: false,
-			closable: true,
-			pending: false,
-			shown: pane === active,
-		})),
-		shown: active,
-		show: NOOP,
-		close: (panes) => closed.push(panes),
-		keep: NOOP,
-		entries: [],
-		things: { kind: "ready", rows: [] },
-		open: NOOP,
-		make: undefined,
-		area: { current: null },
-	};
+it("closes exact Editor paths once per area for each event ID and timestamp", async ({ mock }) => {
+	const part = EditorPane.part;
+	const target = "/workspace/app.ts";
+	const spot = { machine: testMachine, path: target };
+	const canonical = editorPaneRoute.format(spot);
+	const encoded = [encodeShowPartSpot({ ...spot, line: 42 })];
+	const similar = editorPaneRoute.format({ ...spot, path: `${target}x` });
+	const locked = sidePaneId(part, [encodeShowPartSpot({ ...spot, line: 7 })]);
+	const leftId = sidePaneId(part, canonical);
+	const rightId = sidePaneId(part, encoded);
+	const active = sidePaneId(part, similar);
+	const bare = sidePaneId(part);
+	const left = tabArea(
+		active,
+		[leftId, locked, bare, sidePaneId(`${part}x`, canonical), sidePaneId("rcarmo.other.pane", canonical)],
+		[locked],
+	);
+	const right = tabArea(bare, [rightId]);
 
-	let emit: ((value: { id: number; target: string }) => void) | undefined;
+	let emit: ((value: { id: number; target?: string }) => void) | undefined;
 	page = await pageStandIns(
 		{
 			tree: {
@@ -1002,15 +989,49 @@ it("closes an exact background Editor tab without closing a similar path or anot
 		context,
 	);
 	page.render(
-		<report.Provider value={testTabs}>
-			<EditorPaneCloseWatcher session={testSession} />
-			<EditorPaneCloseWatcher session={testSession} />
-		</report.Provider>,
+		<>
+			<TestSessionTabsProvider value={left.tabs}>
+				<EditorPaneCloseWatcher session={testSession} />
+				<EditorPaneCloseWatcher session={testSession} />
+			</TestSessionTabsProvider>
+			<TestSessionTabsProvider value={right.tabs}>
+				<EditorPaneCloseWatcher session={testSession} />
+				<EditorPaneCloseWatcher session={testSession} />
+			</TestSessionTabsProvider>
+		</>,
 	);
-	await waitFor(() => {
+
+	function dispatch(id: number, at: number) {
 		assert.ok(emit);
-		if (closed.length === 0) emit({ id: 1, target: "/workspace/app.ts" });
-		assert.deepEqual(closed, [[selected]]);
+		// Chord stamps the event at emit time. Restore the clock before delivery or polling.
+		const clock = mock.method(Date, "now", () => at);
+		try {
+			emit({ id, target });
+		} finally {
+			clock.mock.restore();
+		}
+	}
+
+	const stamp = Date.now();
+	await waitFor(() => {
+		if (left.closed.length === 0 || right.closed.length === 0) dispatch(1, stamp);
+		assert.deepEqual(left.closed, [[leftId]]);
+		assert.deepEqual(right.closed, [[rightId]]);
+	});
+
+	dispatch(1, stamp); // Duplicate delivery to the same areas.
+	dispatch(1, stamp + 1); // The sequence can restart with a new timestamp.
+	dispatch(2, stamp + 1); // Distinct requests can share a timestamp.
+	await waitFor(() => {
+		assert.deepEqual(left.closed, [[leftId], [leftId], [leftId]]);
+		assert.deepEqual(right.closed, [[rightId], [rightId], [rightId]]);
+	});
+
+	assert.ok(emit);
+	emit({ id: 3 });
+	await waitFor(() => {
+		assert.deepEqual(left.closed, [[leftId], [leftId], [leftId], [active, leftId, bare]]);
+		assert.deepEqual(right.closed, [[rightId], [rightId], [rightId], [bare, rightId]]);
 	});
 	assert.deepEqual(page.errors, []);
 });

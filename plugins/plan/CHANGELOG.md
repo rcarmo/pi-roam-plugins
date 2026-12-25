@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-25
+
+- Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.
+
 ## [0.1.5] - 2026-12-25
 
 - Expose a labelled progress bar with the completed item count and percentage. An empty plan shows zero progress.
