@@ -27,6 +27,7 @@
 
 .metaCluster {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -39,26 +40,10 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.progressTrack {
-	position: relative;
-	display: inline-block;
-	inline-size: 64px;
-	block-size: 4px;
-	border-radius: 999px;
-	overflow: hidden;
-	background-color: color-mix(
-		in oklch,
-		var(--semantic-color-border-primary, GrayText) 42%,
-		var(--semantic-color-background-surface, Canvas)
-	);
-}
-
-.progressFill {
-	display: block;
-	block-size: 100%;
-	border-radius: 999px;
-	background-color: var(--semantic-color-text-positive, AccentColor);
-	transition: inline-size 160ms ease;
+.progressBar {
+	inline-size: 4rem;
+	block-size: 1rem;
+	accent-color: var(--semantic-color-text-positive, AccentColor);
 }
 
 .progressText {

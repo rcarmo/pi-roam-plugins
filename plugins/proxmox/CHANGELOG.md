@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1] - 2026-12-25
+
+- Share the cluster and CPU history node picker with Portainer. Selection and refresh behaviour are unchanged.
+
 ## [0.1.0] - 2026-12-24
 
 - Add workspace-inheritable Proxmox clusters with vault-backed tokens, a connection test, and separate **Use** and **Edit** permissions. New clusters verify TLS certificates and are read-only by default.

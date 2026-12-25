@@ -247,60 +247,6 @@
 	line-height: 1.45;
 }
 
-.mdRoot {
-	--semantic-typography-prose-primary-font-family: var(--semantic-typography-ui-primary-font-family);
-	--semantic-typography-prose-secondary-font-family: var(--semantic-typography-ui-secondary-font-family);
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
-	line-height: 1.45;
-	overflow-wrap: anywhere;
-	-webkit-user-select: text;
-	user-select: text;
-}
-
-.mdRoot :is(p, ul, ol, pre, blockquote, table) {
-	margin: 0;
-}
-
-.mdRoot :is(ul, ol) {
-	padding-inline-start: 16px;
-}
-
-.mdRoot li {
-	margin-inline-start: 0;
-}
-
-.mdHeading {
-	margin: 2px 0 0 0;
-	color: var(--semantic-color-text-primary);
-	font-family: var(--semantic-typography-ui-primary-font-family, inherit);
-	font-weight: var(--semantic-font-weight-ui-selected, 600);
-	line-height: 1.35;
-}
-
-.mdHeading[data-notify-md-heading="1"] {
-	font-size: 13px;
-}
-
-.mdHeading[data-notify-md-heading="2"] {
-	font-size: 12.5px;
-}
-
-.mdHeading[data-notify-md-heading="3"] {
-	font-size: 12px;
-}
-
-.mdHeading[data-notify-md-heading="4"],
-.mdHeading[data-notify-md-heading="5"],
-.mdHeading[data-notify-md-heading="6"] {
-	font-size: 11.5px;
-	color: var(--semantic-color-text-secondary);
-}
-
 .deliveryError {
 	color: var(--semantic-color-text-negative);
 	font-size: 11.5px;

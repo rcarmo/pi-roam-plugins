@@ -1,13 +1,6 @@
 // Read-only `NotifySidePane` notification viewer (`~side/rcarmo.notify.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `NotifySettingsPanel` rendered exclusively inside `Your preferences -> Notify` (`?modal=pi.chrome.me/notify`).
 
-import {
-	imageLinks,
-	Markdown,
-	type MarkdownComponents,
-	type MarkdownHeadingProps,
-	type MarkdownRootComponentProps,
-} from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -30,6 +23,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import {
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
 	NotifyAdmin,
@@ -52,31 +46,6 @@ const timeFmt = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
 	minute: "2-digit",
 });
-
-const HEADING_TAG = { 1: "h4", 2: "h4", 3: "h5", 4: "h5", 5: "h6", 6: "h6" } as const;
-
-function CompactNotifyHeading({ depth, children }: MarkdownHeadingProps) {
-	const Tag = HEADING_TAG[depth];
-	return (
-		<Tag className={styles.mdHeading} data-notify-md-heading={depth} dir="auto">
-			{children}
-		</Tag>
-	);
-}
-
-function CompactNotifyRoot({ onCopy, children }: MarkdownRootComponentProps) {
-	return (
-		<div className={styles.mdRoot} onCopy={onCopy}>
-			{children}
-		</div>
-	);
-}
-
-const NOTIFY_MARKDOWN_COMPONENTS: Partial<MarkdownComponents> = {
-	...imageLinks,
-	root: CompactNotifyRoot,
-	heading: CompactNotifyHeading,
-};
 
 function formatDeliveryStatus(status: NotifyDeliveryRecord["status"]): string {
 	switch (status) {
@@ -295,7 +264,7 @@ export function NotifyViewerPanel({
 									</div>
 									{format === "markdown" ? (
 										<div data-notify-body="markdown">
-											<Markdown breaks components={NOTIFY_MARKDOWN_COMPONENTS} text={d.message} />
+											<CompactMarkdown text={d.message} />
 										</div>
 									) : (
 										<div className={styles.deliveryMessage} data-notify-body="plain">

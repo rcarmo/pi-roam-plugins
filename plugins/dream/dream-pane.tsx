@@ -1,13 +1,6 @@
 // Read-only `DreamSidePane` FTS5 recall & run viewer (`~side/rcarmo.dream.pane`) with compact Markdown / Plaintext toggle,
 // and owner-only `DreamSettingsPanel` rendered exclusively inside `Your preferences -> Dream` (`?modal=pi.chrome.me/dream`).
 
-import {
-	imageLinks,
-	Markdown,
-	type MarkdownComponents,
-	type MarkdownHeadingProps,
-	type MarkdownRootComponentProps,
-} from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -30,6 +23,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import {
 	DEFAULT_DREAM_PROMPT,
 	type DreamChunkCitation,
@@ -52,31 +46,6 @@ const timeFmt = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
 	minute: "2-digit",
 });
-
-const HEADING_TAG = { 1: "h4", 2: "h4", 3: "h5", 4: "h5", 5: "h6", 6: "h6" } as const;
-
-function CompactDreamHeading({ depth, children }: MarkdownHeadingProps) {
-	const Tag = HEADING_TAG[depth];
-	return (
-		<Tag className={styles.mdHeading} data-dream-md-heading={depth} dir="auto">
-			{children}
-		</Tag>
-	);
-}
-
-function CompactDreamRoot({ onCopy, children }: MarkdownRootComponentProps) {
-	return (
-		<div className={styles.mdRoot} onCopy={onCopy}>
-			{children}
-		</div>
-	);
-}
-
-const DREAM_MARKDOWN_COMPONENTS: Partial<MarkdownComponents> = {
-	...imageLinks,
-	root: CompactDreamRoot,
-	heading: CompactDreamHeading,
-};
 
 function formatTime(ms: number | null): string {
 	if (ms === null || !Number.isFinite(ms)) return "Never";
@@ -285,7 +254,7 @@ export function DreamViewerPanel({
 									</div>
 									{format === "markdown" ? (
 										<div data-dream-body="markdown">
-											<Markdown breaks components={DREAM_MARKDOWN_COMPONENTS} text={hit.text} />
+											<CompactMarkdown text={hit.text} />
 										</div>
 									) : (
 										<div className={styles.chunkPlain} data-dream-body="plain">

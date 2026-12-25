@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
 	DEFAULT_NOTIFY_SUMMARIZER,
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
@@ -74,6 +75,16 @@ afterEach(async () => {
 });
 
 it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
+	const code = `  ${"1234567890".repeat(32)}\n    end`;
+	const message = [
+		"## Build report",
+		"Build check exited with **code 1**.",
+		"راجع سجل البناء.",
+		"[Build log](https://example.invalid/log) · ![Build chart](https://example.invalid/chart.png)",
+		"[![Build badge](https://example.invalid/badge.png)](https://example.invalid/build)",
+		"Distance: $x^2$",
+		`\`\`\`text\n${code}\n\`\`\``,
+	].join("\n\n");
 	const status: NotifyPublicStatus = {
 		piWorkspace: pi,
 		pushoverConfigured: true,
@@ -91,7 +102,7 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 				trigger: "failed",
 				priority: "high",
 				title: "Session failed (01a2a27a)",
-				message: "## Build report\n\nBuild check exited with **code 1**.",
+				message,
 				channels: ["pushover"],
 				status: "sent",
 				error: null,
@@ -114,6 +125,12 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							(_params, _principal, _admitted, self) => {
@@ -154,22 +171,67 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		assert.match(document.querySelector("[data-notify-deliveries]")?.textContent ?? "", /summarized \(52 tok\)/);
 	});
 
-	// Default mode renders compact Markdown with downsized heading (`h4` for `## Build report`).
-	const mdHeading = document.querySelector<HTMLElement>('[data-notify-body="markdown"] [data-notify-md-heading="2"]');
-	assert.ok(mdHeading !== null);
-	assert.equal(mdHeading.tagName.toLowerCase(), "h4");
-	assert.equal(mdHeading.textContent, "Build report");
+	const paneRoot = document.querySelector<HTMLElement>('[data-notify-pane="ready"]')!;
+	const pane = within(paneRoot);
+	const body = paneRoot.querySelector<HTMLElement>('[data-notify-body="markdown"]')!;
+	const markdown = within(body);
+	assert.equal(markdown.getByRole("heading", { level: 4, name: "Build report" }).dir, "auto");
+	const paragraphs = markdown.getAllByRole("paragraph");
+	const rtlParagraph = paragraphs.find((paragraph) => paragraph.textContent === "راجع سجل البناء.");
+	assert.equal(rtlParagraph?.dir, "auto");
+	for (const [name, path] of [
+		["Build log", "log"],
+		["Build chart", "chart.png"],
+		["Build badge", "build"],
+	]) {
+		const link = markdown.getByRole("link", { name });
+		assert.equal(link.getAttribute("href"), `https://example.invalid/${path}`);
+		assert.equal(link.getAttribute("target"), "_blank");
+	}
+	assert.ok(body.querySelector("img") === null);
+	assert.equal(body.querySelector("pre code")?.textContent, code);
 
-	// Clicking the small Plaintext toggle switches to literal unrendered Markdown text.
-	await page.user.click(document.querySelector<HTMLButtonElement>('[data-notify-format="plain"]')!);
+	const copyButton = markdown.getByRole("button", { name: "Copy" });
+	// Page stand-ins load class names without the theme stylesheets.
+	copyButton.style.setProperty("--semantic-duration-confirmation", "1s");
+	copyButton.focus();
+	await page.user.keyboard("{Enter}");
+	assert.equal(await navigator.clipboard.readText(), code);
+	assert.ok(document.activeElement === copyButton, "Expected focus on the active control");
+
+	// A selection that includes a formula uses Elanor's copy handler on the Markdown root.
+	const formulaParagraph = paragraphs.find((paragraph) => paragraph.textContent?.startsWith("Distance:"));
+	assert.ok(formulaParagraph);
+	const selection = window.getSelection()!;
+	selection.selectAllChildren(formulaParagraph);
+	const clipboard = new Map<string, string>();
+	try {
+		assert.equal(
+			fireEvent.copy(formulaParagraph, {
+				clipboardData: { setData: (type: string, value: string) => clipboard.set(type, value) },
+			}),
+			false,
+		);
+		assert.equal(clipboard.get("text/plain"), "Distance: $x^2$");
+	} finally {
+		selection.removeAllRanges();
+	}
+
+	await page.user.click(pane.getByRole("button", { name: "Plaintext" }));
 	await waitFor(() => {
-		const plain = document.querySelector<HTMLElement>('[data-notify-body="plain"]');
-		assert.ok(plain !== null);
-		assert.match(plain.textContent ?? "", /## Build report/);
+		const plain = paneRoot.querySelector<HTMLElement>('[data-notify-body="plain"]');
+		assert.equal(plain?.textContent, message);
+		assert.ok(paneRoot.querySelector('[data-notify-body="markdown"]') === null);
+	});
+
+	await page.user.click(pane.getByRole("button", { name: "Markdown" }));
+	await waitFor(() => {
+		const rendered = paneRoot.querySelector<HTMLElement>('[data-notify-body="markdown"]')!;
+		within(rendered).getByRole("heading", { level: 4, name: "Build report" });
+		assert.ok(paneRoot.querySelector('[data-notify-body="plain"]') === null);
 	});
 
 	// Strictly read-only viewer: zero forms, text inputs, checkboxes, or seal/test buttons inside the pane.
-	const paneRoot = document.querySelector('[data-notify-pane="ready"]')!;
 	assert.equal(paneRoot.querySelectorAll("form").length, 0);
 	assert.equal(paneRoot.querySelectorAll("input").length, 0);
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
@@ -206,6 +268,12 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							(_params, _principal, _admitted, self) => {
@@ -362,6 +430,12 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							() => {

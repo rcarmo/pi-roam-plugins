@@ -276,18 +276,15 @@ export function PlanChecklistView({
 			<header className={styles.bar}>
 				<div className={styles.metaCluster}>
 					<div className={styles.progress} data-plan-percent={summary.percent} data-plan-progress="">
-						<meter
+						<progress
+							aria-description={t("progressCount", summary.completed, summary.total)}
 							aria-label={t("progressLabel")}
-							max={100}
-							min={0}
-							style={{ display: "none" }}
-							value={summary.percent}
+							className={styles.progressBar}
+							max={Math.max(summary.total, 1)}
+							value={summary.completed}
 						/>
-						<span className={styles.progressTrack}>
-							<span className={styles.progressFill} style={{ inlineSize: `${summary.percent}%` }} />
-						</span>
-						<span className={styles.progressText} data-plan-progress-text="">
-							{summary.completed}/{summary.total} · {summary.percent}%
+						<span aria-hidden="true" className={styles.progressText} data-plan-progress-text="">
+							{t("progressText", summary.completed, summary.total, summary.percent)}
 						</span>
 					</div>
 					<output className={statusClass} data-plan-footer="" data-plan-revision="">

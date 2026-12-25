@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2] - 2026-12-25
+
+- Share compact Markdown rendering with Notify. Search excerpts retain compact headings, image links, and copy support.
+
 ## [0.2.1] - 2026-12-24
 
 - Added `rcarmo__dream__pane__close` so agents can close the **Dream** pane in the current session.

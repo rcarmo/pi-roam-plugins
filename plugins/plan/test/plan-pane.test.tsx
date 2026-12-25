@@ -7,7 +7,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import {
 	buildPlanSubmissionPrompt,
 	DEFAULT_PLAN,
@@ -67,6 +67,20 @@ async function openPlanSource() {
 	});
 }
 
+function assertProgress(completed: number, total: number, percent: number) {
+	const pane = within(getByRole(document.body, "region", { name: "Plan" }));
+	const bar = pane.getByRole<HTMLProgressElement>("progressbar", { name: "Plan progress" });
+	assert.equal(pane.getAllByRole("progressbar").length, 1);
+	assert.equal(bar.getAttribute("aria-description"), `${completed} of ${total} completed`);
+	assert.equal(bar.value, completed);
+	assert.equal(bar.max, Math.max(total, 1));
+	assert.ok(bar.position >= 0, "even an empty plan has determinate progress");
+	assert.equal(bar.tabIndex, -1, "the indicator does not add a keyboard stop");
+	const summary = pane.getByText(`${completed}/${total} · ${percent}%`);
+	assert.notEqual(getComputedStyle(summary).display, "none");
+	assert.notEqual(getComputedStyle(summary).visibility, "hidden");
+}
+
 let page: PageStandIns | undefined;
 
 beforeEach(() => {
@@ -80,7 +94,7 @@ afterEach(async () => {
 	}
 });
 
-it("highlights Plan Markdown source and preserves editing, conflict, save, and send behaviour", async () => {
+it("updates Plan progress and preserves Markdown highlighting, conflict, save, cancel, and send behaviour", async () => {
 	let currentPlan: StructuredSessionPlan = structuredPlanDetails({
 		session: testSession,
 		adopted: true,
@@ -178,26 +192,27 @@ it("highlights Plan Markdown source and preserves editing, conflict, save, and s
 	);
 	page.render(<StandalonePlanPane />);
 
-	// 1. Verify initial progress meter (`1/3 · 33%`), blockquote explanation, and all 3 SVG status glyphs.
+	// Verify initial progress, blockquote explanation, and all three checklist states.
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/3 · 33%");
-		assert.equal(document.querySelector("[data-plan-progress]")?.getAttribute("data-plan-percent"), "33");
+		assertProgress(1, 3, 33);
 		assert.match(document.querySelector("[data-plan-explanation]")?.textContent ?? "", /Coordinate release rollout/);
 		assert.equal(document.querySelector('[data-plan-item="0"]')?.getAttribute("data-plan-status"), "completed");
 		assert.equal(document.querySelector('[data-plan-item="1"]')?.getAttribute("data-plan-status"), "in_progress");
 		assert.equal(document.querySelector('[data-plan-item="2"]')?.getAttribute("data-plan-status"), "pending");
 	});
 
-	// 2. Click item 1 (`in_progress` -> `completed`) and verify progress jumps to `2/3 · 67%`.
-	fireEvent.click(document.querySelector<HTMLButtonElement>('[data-plan-toggle="1"]')!);
+	// Complete the in-progress step by keyboard and verify that the live plan updates.
+	getByRole(document.body, "button", { name: "In progress: Build worker tools" }).focus();
+	await page.user.keyboard("[Space]");
 	await waitFor(() => {
-		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "2/3 · 67%");
+		assertProgress(2, 3, 67);
 		assert.equal(document.querySelector('[data-plan-item="1"]')?.getAttribute("data-plan-status"), "completed");
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-edit] button")?.disabled, false);
 	});
 
 	// Editor is not loaded: Plan's source still gets the same semantic Markdown styling.
 	const { shadow, content: cmContent, view: cmView } = await openPlanSource();
+	assertProgress(2, 3, 67);
 	assert.equal(cmView.state.doc.toString(), currentPlan.markdown);
 	assert.equal(cmContent.classList.contains("cm-lineWrapping"), true);
 	const styleRules = cmView.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
@@ -256,6 +271,7 @@ it("highlights Plan Markdown source and preserves editing, conflict, save, and s
 
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-conflict]") !== null, "renders conflict alert banner");
+		assertProgress(1, 3, 33);
 		assert.equal(cmView.state.doc.toString(), localDraft, "retains the local draft on remote conflict");
 		assert.equal(cmView.state.selection.main.head, 18, "conflict does not move the caret");
 		assert.ok(shadow.activeElement === cmContent, "conflict does not move focus");
@@ -265,7 +281,7 @@ it("highlights Plan Markdown source and preserves editing, conflict, save, and s
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-overwrite] button")!);
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-source]") === null);
-		assert.equal(document.querySelector("[data-plan-progress-text]")?.textContent, "1/3 · 33%");
+		assertProgress(1, 3, 33);
 		assert.equal(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")?.disabled, false);
 	});
 
@@ -282,6 +298,16 @@ it("highlights Plan Markdown source and preserves editing, conflict, save, and s
 			assert.equal(currentPlan.markdown, savedMarkdown);
 		});
 	}
+	const { view: canceledView } = await openPlanSource();
+	canceledView.dispatch({ changes: { from: 0, to: canceledView.state.doc.length } });
+	await waitFor(() => assertProgress(0, 0, 0));
+	await page.user.click(getByRole(document.body, "button", { name: "Cancel" }));
+	await waitFor(() => {
+		assertProgress(1, 3, 33);
+		assert.ok(document.querySelector("[data-plan-source]") === null, "cancel closes the source editor");
+		assert.equal(currentPlan.markdown, savedMarkdown, "cancel leaves the persisted plan unchanged");
+	});
+
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")!);
 	await waitFor(() => {
 		assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(savedMarkdown)]);
@@ -290,8 +316,14 @@ it("highlights Plan Markdown source and preserves editing, conflict, save, and s
 	assert.deepEqual(page.errors, []);
 });
 
-it("renders read-only view without send access", async () => {
-	const readOnlyPlan = structuredPlanDetails(defaultSessionPlanSnapshot(testSession));
+it("shows determinate progress for an empty read-only plan and updates when all work is complete", async () => {
+	let readOnlyPlan = structuredPlanDetails({
+		...defaultSessionPlanSnapshot(testSession),
+		adopted: true,
+		markdown: "",
+		revision: 1,
+	});
+	let pushPlanUpdate: ((next: StructuredSessionPlan) => void) | undefined;
 
 	page = await pageStandIns(
 		{
@@ -310,6 +342,10 @@ it("renders read-only view without send access", async () => {
 							SessionPlan,
 							(_params, _principal, _admitted, self) => {
 								const cell = self.writable(readOnlyPlan);
+								pushPlanUpdate = (next) => {
+									readOnlyPlan = next;
+									cell.set(next);
+								};
 								return {
 									plan: () => self.derive([cell], ([p]) => p),
 									readPlan: async () => readOnlyPlan,
@@ -336,8 +372,26 @@ it("renders read-only view without send access", async () => {
 	page.render(<StandalonePlanPane />);
 
 	await waitFor(() => {
+		assertProgress(0, 0, 0);
+		assert.ok(document.querySelector("[data-plan-empty]") !== null, "shows the empty-plan message");
 		assert.ok(document.querySelector("[data-plan-readonly]") !== null, "shows read-only notice without send tick");
 		assert.ok(document.querySelector("[data-plan-toolbar]") === null, "hides edit/submit toolbar for viewer");
+	});
+
+	assert.ok(pushPlanUpdate);
+	pushPlanUpdate(
+		structuredPlanDetails({
+			...readOnlyPlan,
+			markdown: "- [x] Review contracts\n- [x] Verify progress",
+			revision: 2,
+		}),
+	);
+	await waitFor(() => {
+		assertProgress(2, 2, 100);
+		assert.equal(
+			getByRole<HTMLButtonElement>(document.body, "button", { name: "Completed: Verify progress" }).disabled,
+			true,
+		);
 	});
 
 	assert.deepEqual(page.errors, []);

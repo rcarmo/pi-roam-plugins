@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import {
 	DEFAULT_DREAM_PROMPT,
 	DEFAULT_DREAM_SYNTHESIZER,
@@ -74,6 +75,8 @@ afterEach(async () => {
 });
 
 it("renders DreamSidePane as a pure search & recall viewer with compact Markdown/Plaintext toggle", async () => {
+	const resultText = (query: string) =>
+		`# Raft\n## Raft Quorum\n### الانتخابات\n#### Votes\n##### Terms\n###### Timeouts\n\nMatched **${query}** note.\nSecond line.\n\n- Leader\n- Follower`;
 	const currentStatus: DreamStatus = {
 		piWorkspace: pi,
 		notesDir: "/data/dream/notes",
@@ -117,6 +120,12 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							(_params, _principal, _admitted, self) => {
@@ -138,7 +147,7 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 												path: "daily/2026-12-24.md",
 												startLine: 1,
 												endLine: 4,
-												text: `## Raft Quorum\n\nMatched **${query}** note.`,
+												text: resultText(query),
 											},
 										],
 									}),
@@ -170,13 +179,13 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 	});
 
 	// Viewer has zero checkboxes, zero rebuild/consolidate buttons, and only the search input.
-	const paneRoot = document.querySelector('[data-dream-pane="ready"]')!;
+	const paneRoot = document.querySelector<HTMLElement>('[data-dream-pane="ready"]')!;
 	assert.equal(paneRoot.querySelectorAll('[role="checkbox"]').length, 0);
 	assert.ok(paneRoot.querySelector("[data-dream-rebuild]") === null);
 	assert.ok(paneRoot.querySelector("[data-dream-run]") === null);
 	assert.ok(paneRoot.querySelector("[data-dream-open-settings] button") !== null);
 
-	// Search notes and verify compact Markdown rendering with downsized heading (`h4` for `## Raft Quorum`).
+	// Search notes and verify compact Markdown rendering in the hit body.
 	fireEvent.change(document.querySelector<HTMLInputElement>("[data-dream-search-input]")!, {
 		target: { value: "failover" },
 	});
@@ -187,17 +196,44 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 		assert.match(results.textContent ?? "", /daily\/2026-12-24\.md:L1–L4/);
 	});
 
-	const mdHeading = document.querySelector<HTMLElement>('[data-dream-body="markdown"] [data-dream-md-heading="2"]');
-	assert.ok(mdHeading !== null);
-	assert.equal(mdHeading.tagName.toLowerCase(), "h4");
-	assert.equal(mdHeading.textContent, "Raft Quorum");
+	const body = paneRoot.querySelector<HTMLElement>('[data-dream-body="markdown"]')!;
+	const markdown = within(body);
+	for (const [name, level] of [
+		["Raft", 4],
+		["Raft Quorum", 4],
+		["الانتخابات", 5],
+		["Votes", 5],
+		["Terms", 6],
+		["Timeouts", 6],
+	] as const) {
+		assert.equal(markdown.getByRole("heading", { level, name }).dir, "auto");
+	}
+	const paragraph = markdown.getByRole("paragraph");
+	assert.match(paragraph.textContent ?? "", /\bfailover\b/);
+	assert.ok(paragraph.querySelector("br"));
+	assert.deepEqual(
+		within(markdown.getByRole("list"))
+			.getAllByRole("listitem")
+			.map((item) => item.textContent),
+		["Leader", "Follower"],
+	);
 
-	// Switch small header toggle to Plaintext and confirm raw Markdown syntax renders verbatim.
-	await page.user.click(document.querySelector<HTMLButtonElement>('[data-dream-format="plain"]')!);
+	const pane = within(paneRoot);
+	const plainButton = pane.getByRole("button", { name: "Plaintext" });
+	await page.user.click(plainButton);
 	await waitFor(() => {
-		const plain = document.querySelector<HTMLElement>('[data-dream-body="plain"]');
-		assert.ok(plain !== null);
-		assert.match(plain.textContent ?? "", /## Raft Quorum/);
+		const plain = paneRoot.querySelector<HTMLElement>('[data-dream-body="plain"]');
+		assert.equal(plain?.textContent, resultText("failover"));
+		assert.ok(paneRoot.querySelector('[data-dream-body="markdown"]') === null);
+		assert.equal(plainButton.getAttribute("aria-pressed"), "true");
+	});
+	assert.ok(document.activeElement === plainButton, "Expected focus on the active control");
+
+	await page.user.click(pane.getByRole("button", { name: "Markdown" }));
+	await waitFor(() => {
+		const rendered = paneRoot.querySelector<HTMLElement>('[data-dream-body="markdown"]')!;
+		within(rendered).getByRole("heading", { level: 4, name: "Raft Quorum" });
+		assert.ok(paneRoot.querySelector('[data-dream-body="plain"]') === null);
 	});
 
 	assert.deepEqual(page.errors, []);
@@ -230,6 +266,12 @@ it("configures Dream synthesis (default off + prompt editor), schedule, rebuild,
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							(_params, _principal, _admitted, self) => {
@@ -352,6 +394,12 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							() => {

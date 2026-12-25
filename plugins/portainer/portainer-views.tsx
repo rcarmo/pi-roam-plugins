@@ -3,7 +3,7 @@
 // - `PortainerEndpointStatus` & `PortainerEndpointSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` API key management, and Test connection.
 // - `PortainerEndpointView` & `PortainerSidePane`: live Portainer dashboard (environments, Compose stacks, containers, filters, and disk usage).
 
-import { Button, Dropdown, IconButton, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -35,6 +35,7 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
 	EndpointKind,
@@ -637,41 +638,6 @@ export function PortainerEndpointSettings({
 }
 
 // ── 3. Live Dashboard (`EndpointView` & `PortainerSidePane`) ─────────────────
-
-function TargetPicker<Value extends string>({
-	items,
-	label,
-	onChange,
-	value,
-}: {
-	readonly items: readonly { readonly value: Value; readonly label: string }[];
-	readonly label: string;
-	readonly onChange: (value: Value) => void;
-	readonly value: Value;
-}) {
-	return (
-		<Dropdown.Root<Value> items={items} onValueChange={(next) => next !== null && onChange(next)} value={value}>
-			<Dropdown.Trigger aria-label={label} className={styles.targetPicker} density="compact">
-				<Dropdown.Value />
-				<Dropdown.Icon />
-			</Dropdown.Trigger>
-			<Dropdown.Portal>
-				<Dropdown.Positioner>
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-									<Dropdown.ItemIndicator />
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
-	);
-}
 
 export function PortainerEndpointDashboard({
 	workspace,

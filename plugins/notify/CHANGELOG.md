@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2] - 2026-12-25
+
+- Share compact Markdown rendering with Dream. Delivery messages retain compact headings, image links, and copy support.
+
 ## [0.4.1] - 2026-12-24
 
 - Added `rcarmo__notify__pane__close` so agents can close the **Notify** pane in the current session.
