@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -119,6 +120,12 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							(_params, _principal, _admitted, self) => {
@@ -259,6 +266,12 @@ it("configures Dream synthesis (default off + prompt editor), schedule, rebuild,
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							(_params, _principal, _admitted, self) => {
@@ -381,6 +394,12 @@ it("displays refusal cleanly when DreamService is denied and toggles DreamPanePr
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							DreamService,
 							() => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -124,6 +125,12 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							(_params, _principal, _admitted, self) => {
@@ -261,6 +268,12 @@ it("configures Pushover, Summarizer (default off + prompt editor), Markdown stri
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							(_params, _principal, _admitted, self) => {
@@ -417,6 +430,12 @@ it("displays owner-only refusal cleanly in Preferences and toggles NotifyPanePre
 			serve: [
 				{
 					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
 						host.serve(
 							NotifyAdmin,
 							() => {
