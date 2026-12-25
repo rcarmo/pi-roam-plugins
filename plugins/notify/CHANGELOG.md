@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.4] - 2026-12-25
+
+- Ask for confirmation before clearing local delivery records. Cancelling leaves the log and notification settings unchanged.
+
 ## [0.4.3] - 2026-12-25
 
 - Switch delivery message formats with the standard keyboard-operable Markdown and Plaintext selector.

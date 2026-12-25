@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.3] - 2026-12-25
+
+- Ask for confirmation before removing a scheduled task. After removal, move keyboard focus to the next task or to the list heading.
+
 ## [0.2.2] - 2026-12-24
 
 - Aligned the per-task model picker in the **Scheduler** side-pane on `RowList` + `ModelPicker` (`variant="rows"`, matching **Your preferences -> Scheduler**, **Notify**, **Dream**, and **Goals**), resolved human-readable `Model (Provider)` labels on task badges when session models are loaded, and pre-held root workspace models in **Preferences**.
