@@ -39,6 +39,10 @@ export const messages = officePlugin.messages({
 		slideNext: "Next slide",
 		slideNumber: "Slide number",
 		slidePosition: (index: number, total: number) => `Slide ${index} of ${total}`,
-		loadMoreRows: "Show more rows",
+		workbookSheets: "Workbook sheets",
+		hiddenSheet: (name: string) => `${name} (hidden)`,
+		cellComment: "Cell comment",
+		sortColumn: (column: string) => `Sort by ${column}`,
+		loadMoreRows: (remaining: number) => `Show more rows (${remaining})`,
 	},
 });

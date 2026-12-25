@@ -42,37 +42,6 @@
 	margin-inline: 2px;
 }
 
-.toolBtn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	min-inline-size: 26px;
-	block-size: 24px;
-	padding-inline: 7px;
-	border: 1px solid var(--semantic-color-border-secondary);
-	border-radius: 5px;
-	background: var(--semantic-color-surface-primary);
-	color: var(--semantic-color-text-secondary);
-	font-family: inherit;
-	font-size: 11px;
-	font-weight: 500;
-	font-variant-numeric: tabular-nums;
-	cursor: pointer;
-	user-select: none;
-	white-space: nowrap;
-}
-
-.toolBtn:hover:not(:disabled) {
-	color: var(--semantic-color-text-primary);
-	border-color: var(--semantic-color-border-primary);
-}
-
-.toolBtn:disabled {
-	opacity: 0.4;
-	cursor: default;
-}
-
 .badge {
 	display: inline-flex;
 	align-items: center;
@@ -165,16 +134,12 @@
 }
 
 .sortHeaderBtn {
-	display: inline-flex;
-	align-items: center;
+	justify-content: flex-start;
 	gap: 5px;
 	inline-size: 100%;
-	border: 0;
-	padding: 0;
-	background: transparent;
-	color: inherit;
+	min-inline-size: 0;
+	padding-inline: 5px;
 	font: inherit;
-	cursor: pointer;
 	text-align: start;
 }
 
@@ -251,44 +216,62 @@
 	padding-inline: 1px;
 }
 
-.sheetTabsBar {
+.sheetTabsRoot,
+.sheetPanel {
 	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.sheetPanel {
+	padding: 0;
+}
+
+.sheetPanel:focus-visible {
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.sheetTabsBar {
+	/* Keep the sheet strip below the grid visually, but before its panel in tab order. */
+	order: 1;
 	align-items: center;
 	gap: 2px;
 	padding: 4px 8px;
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	border-block-end: 0;
 	background: var(--semantic-color-surface-secondary);
 	overflow-x: auto;
 	flex-shrink: 0;
 }
 
-.sheetTab {
+.sheetTab,
+.sheetTab:focus-visible {
+	flex: none;
+	margin: 0;
 	padding: 4px 12px;
 	border: 1px solid transparent;
-	border-radius: 5px;
-	background: transparent;
-	color: var(--semantic-color-text-secondary);
-	font-family: inherit;
-	font-size: 11.5px;
-	font-weight: 500;
-	cursor: pointer;
+	border-radius: var(--semantic-dimension-radius-small);
 	white-space: nowrap;
 }
 
 .sheetTab:hover {
-	color: var(--semantic-color-text-primary);
-	background: var(--semantic-color-surface-primary);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 
-.sheetTabActive {
+.sheetTab:hover::after {
+	content: none;
+}
+
+.sheetTab[data-active] {
 	background: var(--semantic-color-surface-primary);
 	border-color: var(--semantic-color-border-primary);
-	color: var(--semantic-color-text-primary);
-	font-weight: 600;
+	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
 .sheetTabHidden {
-	opacity: 0.55;
+	color: var(--semantic-color-text-secondary);
 	font-style: italic;
 }
 

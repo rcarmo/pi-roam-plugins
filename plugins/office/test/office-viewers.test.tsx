@@ -241,17 +241,20 @@ it("registers all four FileViewers and renders sortable/filterable CSV/TSV grids
 	assert.ok(markedRow);
 	assert.match(markedRow.textContent ?? "", /Billing/);
 
-	// Click LatencyMs column header to sort numerically ascending (12 -> 45 -> 180)
-	const latencyBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("th button")).find((b) =>
-		(b.textContent ?? "").includes("LatencyMs"),
-	);
-	assert.ok(latencyBtn);
+	const latencyBtn = getByRole(document.body, "button", { name: "Sort by LatencyMs" });
+	const latencyHeader = latencyBtn.closest("th");
+	const sortedNames = () => [...document.querySelectorAll("tbody tr")].map((row) => row.children[1]?.textContent);
+	assert.equal(latencyHeader?.hasAttribute("aria-sort"), false);
 	await page.user.click(latencyBtn);
-
-	const rowsAfterAsc = Array.from(document.querySelectorAll("tbody tr"));
-	assert.equal(rowsAfterAsc.length, 3);
-	assert.match(rowsAfterAsc[0]!.textContent ?? "", /Billing/);
-	assert.match(rowsAfterAsc[2]!.textContent ?? "", /Search/);
+	assert.equal(latencyHeader?.getAttribute("aria-sort"), "ascending");
+	assert.deepEqual(sortedNames(), ["Billing", "Auth", "Search"]);
+	await page.user.keyboard("{Enter}");
+	assert.equal(latencyHeader?.getAttribute("aria-sort"), "descending");
+	assert.deepEqual(sortedNames(), ["Search", "Auth", "Billing"]);
+	assert.match(document.querySelector("tbody tr:last-child[data-files-line-mark]")?.textContent ?? "", /Billing/);
+	await page.user.keyboard(" ");
+	assert.equal(latencyHeader?.hasAttribute("aria-sort"), false);
+	assert.deepEqual(sortedNames(), ["Auth", "Billing", "Search"]);
 
 	// Filter rows by "Carol" and clear from the same labelled control.
 	const searchInput = getByRole(document.body, "searchbox", { name: "Filter or search…" });
@@ -277,12 +280,15 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 		["Merged Header", "", "Link"],
 		["Item A", 10, "Safe Site"],
 		["Total", { t: "n", v: 10, f: "SUM(B2:B2)" }, "Unsafe Link"],
+		["Item B", 2],
 	]);
 	ws1["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
-	ws1.C2 = { t: "s", v: "Safe Site", l: { Target: "https://pi.dev" } };
+	ws1.C2 = { t: "s", v: "Safe Site", l: { Target: "https://pi.dev" }, c: [{ a: "Fixture", t: "Review this link" }] };
 	ws1.C3 = { t: "s", v: "Unsafe Link", l: { Target: "javascript:alert(1)" } };
 	XLSX.utils.book_append_sheet(wb, ws1, "Summary");
 	XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["SecondTabCell"], ["Fixture value"]]), "Details");
+	XLSX.utils.book_set_sheet_visibility(wb, "Details", 1);
+	XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([]), "No cells here");
 
 	const xlsxBytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
 	const xlsxFile = makeBytesViewedFile(
@@ -327,25 +333,61 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 	assert.equal(anchors.length, 1);
 	assert.equal(anchors[0]?.getAttribute("href"), "https://pi.dev");
 
-	// Toggle Formulae button reveals =SUM(B2:B2)
-	const formulaBtn = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
-		(b.textContent ?? "").includes("Formulae"),
-	);
-	assert.ok(formulaBtn);
-	await page.user.click(formulaBtn);
-	await waitFor(() => {
-		assert.match(document.body.textContent ?? "", /=SUM\(B2:B2\)/);
-	});
+	const comments = getByRole(document.body, "button", { name: "Comments" });
+	assert.equal(comments.getAttribute("aria-pressed"), "true");
+	const commentCell = getByRole(document.body, "img", { name: "Cell comment" }).closest("td");
+	assert.equal(commentCell?.title, "Fixture: Review this link");
+	await page.user.click(comments);
+	assert.equal(document.querySelectorAll('[aria-label="Cell comment"]').length, 0);
 
-	// Switch to second sheet tab "Details"
-	const detailsTab = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
-		(tab) => tab.textContent === "Details",
+	const sortB = getByRole(document.body, "button", { name: "Sort by B" });
+	const columnB = sortB.closest("th");
+	const firstRow = () => document.querySelector("tbody tr")?.textContent ?? "";
+	await page.user.click(sortB);
+	assert.equal(columnB?.getAttribute("aria-sort"), "ascending");
+	assert.match(firstRow(), /Item B/);
+	await page.user.click(sortB);
+	assert.equal(columnB?.getAttribute("aria-sort"), "descending");
+	assert.match(firstRow(), /Item A/);
+
+	await page.user.click(getByRole(document.body, "button", { name: "Formulae" }));
+	assert.match(document.body.textContent ?? "", /=SUM\(B2:B2\)/);
+	const find = getByRole<HTMLInputElement>(document.body, "searchbox", { name: "Filter or search…" });
+	await page.user.type(find, "SUM");
+	assert.equal(document.querySelectorAll("tbody tr").length, 1);
+	assert.equal(document.querySelector("tbody mark")?.textContent, "SUM");
+
+	const sheetList = within(getByRole(document.body, "tablist", { name: "Workbook sheets" }));
+	const summary = sheetList.getByRole("tab", { name: "Summary", selected: true });
+	const details = sheetList.getByRole("tab", { name: "Details (hidden)", selected: false });
+	await page.user.tab();
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Clear search");
+	await page.user.tab();
+	assert.ok(document.activeElement === summary);
+	await page.user.keyboard("{ArrowRight}");
+	assert.ok(document.activeElement === details);
+	assert.equal(summary.getAttribute("aria-selected"), "true", "arrow keys move focus before activation");
+	await page.user.keyboard("{Enter}");
+	assert.equal(details.getAttribute("aria-selected"), "true");
+	assert.equal(find.value, "SUM", "same query applies to the newly selected sheet");
+	assert.equal(document.querySelectorAll("tbody tr").length, 0);
+	assert.equal(document.querySelectorAll("th[aria-sort]").length, 0);
+
+	await page.user.keyboard("{End}{Enter}");
+	assert.match(
+		getByRole(document.body, "tabpanel", { name: "No cells here" }).textContent ?? "",
+		/This sheet has no cells/,
 	);
-	assert.ok(detailsTab);
-	await page.user.click(detailsTab);
-	await waitFor(() => {
-		assert.match(document.body.textContent ?? "", /SecondTabCell/);
-	});
+	await page.user.keyboard("{ArrowLeft}{Enter}");
+	await page.user.click(getByRole(document.body, "button", { name: "Clear search" }));
+	const detailsPanel = getByRole(document.body, "tabpanel", { name: "Details (hidden)" });
+	assert.equal(details.getAttribute("aria-controls"), detailsPanel.id);
+	assert.match(detailsPanel.textContent ?? "", /SecondTabCell/);
+	assert.ok(document.activeElement === find);
+	await page.user.tab();
+	assert.ok(document.activeElement === details, "tabbing back into the strip focuses the selected sheet");
+	await page.user.tab();
+	assert.ok(document.activeElement === detailsPanel);
 
 	const exports: { filename: string; href: string }[] = [];
 	const blobs: Blob[] = [];
@@ -369,6 +411,90 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 
 	assert.deepEqual(page.errors, []);
 });
+
+it("shows the empty CSV state without sortable headers or paging", async () => {
+	page = await pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			serve: [PI_KEYS],
+			builtIns: PAGE_BUILT_INS,
+			facets: [{ name: "rcarmo.office", facet: officeWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<OfficeGridViewer file={makeTextViewedFile("empty.csv", "\n")} onStatus={NOOP} />);
+	await waitFor(() => assert.match(document.body.textContent ?? "", /No tabular rows found/));
+	assert.equal(document.querySelectorAll("table, [aria-sort]").length, 0);
+	assert.doesNotMatch(document.body.textContent ?? "", /Show more rows/);
+});
+
+for (const format of ["CSV", "XLSX"] as const) {
+	it(`limits large ${format} grids and resets the row limit when changing or clearing the filter`, async () => {
+		const values = Array.from({ length: 620 }, (_, i) => [i < 600 ? "Keep" : "Skip", i + 1]);
+		const workbook = XLSX.utils.book_new();
+		const large = XLSX.utils.sheet_add_aoa(XLSX.utils.aoa_to_sheet([]), values, { origin: "C4" });
+		large["!ref"] = "C4:D623";
+		XLSX.utils.book_append_sheet(workbook, large, "Large sheet");
+		XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Other tab"]]), "Other tab");
+		const file =
+			format === "CSV"
+				? makeTextViewedFile("large.csv", `Name,Number\n${values.map((row) => row.join(",")).join("\n")}`)
+				: makeBytesViewedFile(
+						"large.xlsx",
+						new Uint8Array(XLSX.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer),
+						"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+					);
+		const Grid = format === "CSV" ? OfficeGridViewer : OfficeSpreadsheetViewer;
+		page = await pageStandIns(
+			{
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+				serve: [PI_KEYS],
+				builtIns: PAGE_BUILT_INS,
+				facets: [{ name: "rcarmo.office", facet: officeWeb }],
+				address: "/",
+			},
+			context,
+		);
+		page.render(<Grid file={file} onStatus={NOOP} />);
+		const countRows = () => document.querySelectorAll("tbody tr").length;
+		await waitFor(() => assert.equal(countRows(), 500));
+		if (format === "XLSX") {
+			assert.ok(getByRole(document.body, "button", { name: "Sort by C" }));
+			assert.equal(document.querySelector("tbody td")?.textContent, "4");
+		}
+		const load = getByRole(document.body, "button", { name: "Show more rows (120)" });
+		load.focus();
+		await page.user.keyboard("{Enter}");
+		assert.equal(countRows(), 620);
+
+		const find = getByRole<HTMLInputElement>(document.body, "searchbox", { name: "Filter or search…" });
+		fireEvent.change(find, { target: { value: "keep" } });
+		assert.equal(countRows(), 500);
+		assert.equal(document.querySelectorAll("tbody mark").length, 500);
+		await page.user.click(getByRole(document.body, "button", { name: "Show more rows (100)" }));
+		assert.equal(countRows(), 600);
+		await page.user.click(getByRole(document.body, "button", { name: "Clear search" }));
+		assert.equal(countRows(), 500);
+		assert.equal(document.querySelectorAll("tbody mark").length, 0);
+		assert.ok(document.activeElement === find);
+		const longQuery = "x".repeat(240);
+		fireEvent.change(find, { target: { value: longQuery } });
+		assert.equal(find.value, longQuery);
+		assert.equal(countRows(), 0);
+		await page.user.keyboard("{Escape}");
+		assert.equal(countRows(), 500);
+
+		if (format === "XLSX") {
+			await page.user.click(getByRole(document.body, "button", { name: "Show more rows (120)" }));
+			await page.user.click(getByRole(document.body, "tab", { name: "Other tab" }));
+			assert.equal(countRows(), 1);
+			await page.user.keyboard("{ArrowLeft}{Enter}");
+			assert.equal(countRows(), 500);
+		}
+		assert.deepEqual(page.errors, []);
+	});
+}
 
 it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserves bounded PPTX navigation", async () => {
 	const cleanDocx = generateDocxBytes({

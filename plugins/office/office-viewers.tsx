@@ -6,7 +6,7 @@
 // - `csv-grid.ts` for sortable, filterable `.csv` / `.tsv` data grids
 
 import * as XLSX from "@e965/xlsx";
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
 import { type Context, lastName, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type DownloadLasts, Files } from "@earendil-works/pi-roam/v1/files";
@@ -43,20 +43,13 @@ import {
 	type OfficeSpot,
 	officeExtensionOf,
 } from "./contract.ts";
-import {
-	delimiterLabel,
-	filterAndSortGridRows,
-	type GridSortState,
-	parseCsvGrid,
-	splitSearchHighlights,
-} from "./csv-grid.ts";
+import { delimiterLabel, filterAndSortGridRows, parseCsvGrid } from "./csv-grid.ts";
 import { sanitizeCssForShadowSheet, sanitizeRenderedSubtree, sanitizeSafeHref } from "./dom-sanitize.ts";
 import { messages } from "./messages.ts";
 import styles from "./office.module.css";
 import { OfficeFind, OfficeZoom } from "./office-controls.tsx";
+import { HighlightedOfficeText, OfficeGridHead, OfficeGridLoadMore, useOfficeGridControls } from "./office-grid.tsx";
 
-const INITIAL_ROW_LIMIT = 500;
-const ROW_PAGE_STEP = 500;
 const MAX_SHEET_COLS = 200;
 const EMPTY_HOLD_READ = [] as const;
 
@@ -141,28 +134,6 @@ async function readZipMetaSummary(bytes: Uint8Array): Promise<string> {
 	} catch {
 		return "";
 	}
-}
-
-function HighlightedCellText({ text, query }: { readonly text: string; readonly query: string }) {
-	const segments = useMemo(() => splitSearchHighlights(text, query), [text, query]);
-	if (segments.length === 1 && !segments[0]!.match) {
-		return <>{text}</>;
-	}
-	return (
-		<>
-			{segments.map((seg, idx) =>
-				seg.match ? (
-					// biome-ignore lint/suspicious/noArrayIndexKey: deterministic split segments
-					<mark className={styles.matchMark} key={idx}>
-						{seg.text}
-					</mark>
-				) : (
-					// biome-ignore lint/suspicious/noArrayIndexKey: deterministic split segments
-					<span key={idx}>{seg.text}</span>
-				),
-			)}
-		</>
-	);
 }
 
 function triggerClientDownload(blob: Blob, filename: string): void {
@@ -590,9 +561,8 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 	const [selectedSheet, setSelectedSheet] = useState<string>("");
 	const [showFormulae, setShowFormulae] = useState(false);
 	const [showComments, setShowComments] = useState(true);
-	const [searchQuery, setSearchQuery] = useState("");
-	const [sortState, setSortState] = useState<GridSortState | undefined>(undefined);
-	const [rowLimit, setRowLimit] = useState(INITIAL_ROW_LIMIT);
+	const { searchQuery, changeQuery, sortState, toggleSortColumn, rowLimit, loadMore, resetGridView } =
+		useOfficeGridControls();
 
 	const sheetNames = loaded?.workbook.SheetNames ?? [];
 	const activeSheet = selectedSheet && sheetNames.includes(selectedSheet) ? selectedSheet : (sheetNames[0] ?? "");
@@ -601,14 +571,6 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 		if (!loaded || !activeSheet) return undefined;
 		return buildSheetModel(loaded.workbook.Sheets[activeSheet]);
 	}, [loaded, activeSheet]);
-
-	const toggleSortColumn = useCallback((colIdx: number) => {
-		setSortState((prev) => {
-			if (!prev || prev.column !== colIdx) return { column: colIdx, direction: "asc" };
-			if (prev.direction === "asc") return { column: colIdx, direction: "desc" };
-			return undefined;
-		});
-	}, []);
 
 	const visibleRows = useMemo(() => {
 		if (!sheetModel) return [];
@@ -639,6 +601,71 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 			`${activeSheet || "sheet"}.json`,
 		);
 	};
+
+	const sheetGrid =
+		sheetModel.rowCount === 0 ? (
+			<div className={styles.emptyState}>{t("emptySheet")}</div>
+		) : (
+			<div className={styles.scrollArea}>
+				<table className={styles.gridTable}>
+					<OfficeGridHead columns={sheetModel.colLetters} onSort={toggleSortColumn} sort={sortState} />
+					<tbody>
+						{cappedRows.map((rowItem, visualIdx) => {
+							const zeroBasedOffset = rowItem.sourceRowNumber - 1;
+							const absRow = sheetModel.startRow + zeroBasedOffset;
+							const richCells = sheetModel.cells[zeroBasedOffset] ?? [];
+							return (
+								<tr
+									className={visualIdx % 2 === 1 ? styles.dataRowEven : undefined}
+									key={rowItem.sourceRowNumber}
+								>
+									<td className={styles.rowNumberCell}>{absRow + 1}</td>
+									{sheetModel.colLetters.map((colLetter, colIdx) => {
+										const absCol = sheetModel.startCol + colIdx;
+										const coordKey = `${absRow}:${absCol}`;
+										if (!isFilteredOrSorted && sheetModel.coveredCells.has(coordKey)) {
+											return null;
+										}
+										const mergeSpan = !isFilteredOrSorted ? sheetModel.mergeOrigins.get(coordKey) : undefined;
+										const rich = richCells[colIdx] ?? { text: "" };
+										const displayText = showFormulae && rich.formula ? rich.formula : rich.text;
+										const isFormulaShown = Boolean(showFormulae && rich.formula);
+										const commentText = showComments ? rich.comment : undefined;
+
+										return (
+											<td
+												className={`${styles.dataCell}${isFormulaShown ? ` ${styles.formulaText}` : ""}`}
+												colSpan={mergeSpan?.colSpan}
+												key={colLetter}
+												rowSpan={mergeSpan?.rowSpan}
+												title={commentText}
+											>
+												{rich.href && !isFormulaShown ? (
+													<a
+														className={styles.cellLink}
+														href={rich.href}
+														rel="noopener noreferrer"
+														target="_blank"
+													>
+														<HighlightedOfficeText query={searchQuery} text={displayText || rich.href} />
+													</a>
+												) : (
+													<HighlightedOfficeText query={searchQuery} text={displayText} />
+												)}
+												{commentText ? (
+													<span aria-label={t("cellComment")} className={styles.commentPip} role="img" />
+												) : null}
+											</td>
+										);
+									})}
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+				<OfficeGridLoadMore onLoadMore={loadMore} remaining={visibleRows.length - rowLimit} />
+			</div>
+		);
 
 	return (
 		<div className={styles.viewerRoot} data-office-viewer="spreadsheet">
@@ -685,143 +712,39 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 				<span className={styles.badge}>
 					{visibleRows.length} × {sheetModel.colLetters.length}
 				</span>
-				<OfficeFind
-					onChange={(query) => {
-						setSearchQuery(query);
-						setRowLimit(INITIAL_ROW_LIMIT);
-					}}
-					value={searchQuery}
-				/>
+				<OfficeFind onChange={changeQuery} value={searchQuery} />
 			</div>
 
-			{sheetModel.rowCount === 0 ? (
-				<div className={styles.emptyState}>{t("emptySheet")}</div>
-			) : (
-				<div className={styles.scrollArea}>
-					<table className={styles.gridTable}>
-						<thead>
-							<tr>
-								<th className={`${styles.gridHeaderCell} ${styles.gridCornerCell}`} scope="col">
-									#
-								</th>
-								{sheetModel.colLetters.map((colLetter, colIdx) => {
-									const isSorted = sortState?.column === colIdx;
-									const ariaSort = isSorted
-										? sortState.direction === "asc"
-											? "ascending"
-											: "descending"
-										: "none";
-									return (
-										<th aria-sort={ariaSort} className={styles.gridHeaderCell} key={colLetter} scope="col">
-											<button
-												className={styles.sortHeaderBtn}
-												onClick={() => toggleSortColumn(colIdx)}
-												type="button"
-											>
-												<span>{colLetter}</span>
-												<span aria-hidden="true" className={styles.sortIndicator}>
-													{isSorted ? (sortState.direction === "asc" ? "▲" : "▼") : ""}
-												</span>
-											</button>
-										</th>
-									);
-								})}
-							</tr>
-						</thead>
-						<tbody>
-							{cappedRows.map((rowItem, visualIdx) => {
-								const zeroBasedOffset = rowItem.sourceRowNumber - 1;
-								const absRow = sheetModel.startRow + zeroBasedOffset;
-								const richCells = sheetModel.cells[zeroBasedOffset] ?? [];
-								return (
-									<tr
-										className={visualIdx % 2 === 1 ? styles.dataRowEven : undefined}
-										key={rowItem.sourceRowNumber}
-									>
-										<td className={styles.rowNumberCell}>{absRow + 1}</td>
-										{sheetModel.colLetters.map((colLetter, colIdx) => {
-											const absCol = sheetModel.startCol + colIdx;
-											const coordKey = `${absRow}:${absCol}`;
-											if (!isFilteredOrSorted && sheetModel.coveredCells.has(coordKey)) {
-												return null;
-											}
-											const mergeSpan = !isFilteredOrSorted
-												? sheetModel.mergeOrigins.get(coordKey)
-												: undefined;
-											const rich = richCells[colIdx] ?? { text: "" };
-											const displayText = showFormulae && rich.formula ? rich.formula : rich.text;
-											const isFormulaShown = Boolean(showFormulae && rich.formula);
-											const commentText = showComments ? rich.comment : undefined;
-
-											return (
-												<td
-													className={`${styles.dataCell}${isFormulaShown ? ` ${styles.formulaText}` : ""}`}
-													colSpan={mergeSpan?.colSpan}
-													key={colLetter}
-													rowSpan={mergeSpan?.rowSpan}
-													title={commentText}
-												>
-													{rich.href && !isFormulaShown ? (
-														<a
-															className={styles.cellLink}
-															href={rich.href}
-															rel="noopener noreferrer"
-															target="_blank"
-														>
-															<HighlightedCellText query={searchQuery} text={displayText || rich.href} />
-														</a>
-													) : (
-														<HighlightedCellText query={searchQuery} text={displayText} />
-													)}
-													{commentText ? (
-														<span aria-label="Cell comment" className={styles.commentPip} role="img" />
-													) : null}
-												</td>
-											);
-										})}
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
-					{visibleRows.length > rowLimit ? (
-						<div className={styles.loadMoreBar}>
-							<button
-								className={styles.toolBtn}
-								onClick={() => setRowLimit((n) => n + ROW_PAGE_STEP)}
-								type="button"
-							>
-								{t("loadMoreRows")} ({visibleRows.length - rowLimit})
-							</button>
-						</div>
-					) : null}
-				</div>
-			)}
-
-			{sheetNames.length > 0 ? (
-				<div className={styles.sheetTabsBar} role="tablist">
+			<Tabs.Root
+				className={styles.sheetTabsRoot}
+				onValueChange={(sheet) => {
+					if (typeof sheet !== "string" || !sheetNames.includes(sheet)) return;
+					setSelectedSheet(sheet);
+					resetGridView();
+				}}
+				value={activeSheet}
+			>
+				<Tabs.List aria-label={t("workbookSheets")} className={styles.sheetTabsBar}>
 					{sheetNames.map((name, idx) => {
-						const isActive = name === activeSheet;
+						// Hidden workbook sheets are still viewable, just distinguished in the tab strip.
 						const isHidden = Boolean(loaded.workbook.Workbook?.Sheets?.[idx]?.Hidden);
 						return (
-							<button
-								aria-selected={isActive}
-								className={`${styles.sheetTab}${isActive ? ` ${styles.sheetTabActive}` : ""}${isHidden ? ` ${styles.sheetTabHidden}` : ""}`}
+							<Tabs.Tab
+								aria-label={isHidden ? t("hiddenSheet", name) : undefined}
+								className={isHidden ? `${styles.sheetTab} ${styles.sheetTabHidden}` : styles.sheetTab}
 								key={name}
-								onClick={() => {
-									setSelectedSheet(name);
-									setSortState(undefined);
-									setRowLimit(INITIAL_ROW_LIMIT);
-								}}
-								role="tab"
-								type="button"
+								onClick={name === activeSheet ? resetGridView : undefined}
+								value={name}
 							>
 								{name}
-							</button>
+							</Tabs.Tab>
 						);
 					})}
-				</div>
-			) : null}
+				</Tabs.List>
+				<Tabs.Panel className={styles.sheetPanel} value={activeSheet}>
+					{sheetGrid}
+				</Tabs.Panel>
+			</Tabs.Root>
 		</div>
 	);
 }
@@ -1141,7 +1064,10 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 									{t("slidePosition", clampedSlideIndex + 1, totalSlides)}
 								</div>
 								<div className={styles.pptxOutlineBody}>
-									<HighlightedCellText query={searchQuery} text={loaded.slideTexts[clampedSlideIndex] ?? ""} />
+									<HighlightedOfficeText
+										query={searchQuery}
+										text={loaded.slideTexts[clampedSlideIndex] ?? ""}
+									/>
 								</div>
 							</div>
 						)}
@@ -1201,9 +1127,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const text = useOfficeLoader(file, loadDelimitedText, onStatus);
 
-	const [searchQuery, setSearchQuery] = useState("");
-	const [sortState, setSortState] = useState<GridSortState | undefined>(undefined);
-	const [rowLimit, setRowLimit] = useState(INITIAL_ROW_LIMIT);
+	const { searchQuery, changeQuery, sortState, toggleSortColumn, rowLimit, loadMore } = useOfficeGridControls();
 
 	const parsed = useMemo(() => (text === undefined ? undefined : parseCsvGrid(text, file.name)), [text, file.name]);
 
@@ -1211,14 +1135,6 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 		if (!parsed) return [];
 		return filterAndSortGridRows(parsed.rows, searchQuery, sortState);
 	}, [parsed, searchQuery, sortState]);
-
-	const toggleSortColumn = useCallback((colIdx: number) => {
-		setSortState((prev) => {
-			if (!prev || prev.column !== colIdx) return { column: colIdx, direction: "asc" };
-			if (prev.direction === "asc") return { column: colIdx, direction: "desc" };
-			return undefined;
-		});
-	}, []);
 
 	if (!parsed) return null;
 
@@ -1235,13 +1151,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 						: `${visibleRows.length} of ${parsed.rows.length} rows × ${parsed.headers.length} cols`}
 				</span>
 				<span className={styles.toolbarSpacer} />
-				<OfficeFind
-					onChange={(query) => {
-						setSearchQuery(query);
-						setRowLimit(INITIAL_ROW_LIMIT);
-					}}
-					value={searchQuery}
-				/>
+				<OfficeFind onChange={changeQuery} value={searchQuery} />
 			</div>
 
 			{parsed.headers.length === 0 ? (
@@ -1249,40 +1159,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 			) : (
 				<div className={styles.scrollArea}>
 					<table className={styles.gridTable}>
-						<thead>
-							<tr>
-								<th className={`${styles.gridHeaderCell} ${styles.gridCornerCell}`} scope="col">
-									#
-								</th>
-								{parsed.headers.map((header, colIdx) => {
-									const isSorted = sortState?.column === colIdx;
-									const ariaSort = isSorted
-										? sortState.direction === "asc"
-											? "ascending"
-											: "descending"
-										: "none";
-									return (
-										<th
-											aria-sort={ariaSort}
-											className={styles.gridHeaderCell}
-											key={`${colIdx}-${header}`}
-											scope="col"
-										>
-											<button
-												className={styles.sortHeaderBtn}
-												onClick={() => toggleSortColumn(colIdx)}
-												type="button"
-											>
-												<span>{header}</span>
-												<span aria-hidden="true" className={styles.sortIndicator}>
-													{isSorted ? (sortState.direction === "asc" ? "▲" : "▼") : ""}
-												</span>
-											</button>
-										</th>
-									);
-								})}
-							</tr>
-						</thead>
+						<OfficeGridHead columns={parsed.headers} onSort={toggleSortColumn} sort={sortState} />
 						<tbody>
 							{cappedRows.map((rowItem, visualIdx) => {
 								const isMarked = targetDataRow === rowItem.sourceRowNumber;
@@ -1302,7 +1179,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 										{parsed.headers.map((_, colIdx) => (
 											// biome-ignore lint/suspicious/noArrayIndexKey: column index is stable
 											<td className={styles.dataCell} key={colIdx}>
-												<HighlightedCellText query={searchQuery} text={rowItem.cells[colIdx] ?? ""} />
+												<HighlightedOfficeText query={searchQuery} text={rowItem.cells[colIdx] ?? ""} />
 											</td>
 										))}
 									</tr>
@@ -1310,17 +1187,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 							})}
 						</tbody>
 					</table>
-					{visibleRows.length > rowLimit ? (
-						<div className={styles.loadMoreBar}>
-							<button
-								className={styles.toolBtn}
-								onClick={() => setRowLimit((n) => n + ROW_PAGE_STEP)}
-								type="button"
-							>
-								{t("loadMoreRows")} ({visibleRows.length - rowLimit})
-							</button>
-						</div>
-					) : null}
+					<OfficeGridLoadMore onLoadMore={loadMore} remaining={visibleRows.length - rowLimit} />
 				</div>
 			)}
 		</div>
