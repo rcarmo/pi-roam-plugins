@@ -6,10 +6,20 @@
 // - `csv-grid.ts` for sortable, filterable `.csv` / `.tsv` data grids
 
 import * as XLSX from "@e965/xlsx";
+import { Button, IconButton } from "@earendil-works/elanor-react";
 import { type Context, lastName, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type DownloadLasts, Files } from "@earendil-works/pi-roam/v1/files";
-import { ErrorLine, NotAvailable, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	DownloadIcon,
+	ErrorLine,
+	NotAvailable,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { renderAsync } from "docx-preview";
@@ -43,6 +53,7 @@ import {
 import { sanitizeCssForShadowSheet, sanitizeRenderedSubtree, sanitizeSafeHref } from "./dom-sanitize.ts";
 import { messages } from "./messages.ts";
 import styles from "./office.module.css";
+import { OfficeFind, OfficeZoom } from "./office-controls.tsx";
 
 const INITIAL_ROW_LIMIT = 500;
 const ROW_PAGE_STEP = 500;
@@ -406,69 +417,45 @@ export function OfficeDocumentViewer({ file, onStatus }: FileViewerProps) {
 	return (
 		<div className={styles.viewerRoot} data-office-viewer="document">
 			<div className={styles.toolbar}>
-				<div className={styles.toolbarGroup}>
-					<button
-						aria-label={t("zoomOut")}
-						className={styles.toolBtn}
-						onClick={() => setScale((s) => Math.max(0.35, Number((s / 1.15).toFixed(2))))}
-						type="button"
-					>
-						−
-					</button>
-					<span className={styles.zoomLabel}>{Math.round(scale * 100)}%</span>
-					<button
-						aria-label={t("zoomIn")}
-						className={styles.toolBtn}
-						onClick={() => setScale((s) => Math.min(3, Number((s * 1.15).toFixed(2))))}
-						type="button"
-					>
-						+
-					</button>
-					<button className={styles.toolBtn} onClick={fitToPane} type="button">
-						{t("zoomFit")}
-					</button>
-					<button className={styles.toolBtn} onClick={() => setScale(1)} type="button">
-						{t("zoomReset")}
-					</button>
-				</div>
+				<OfficeZoom
+					maxScale={3}
+					minScale={0.35}
+					onFit={fitToPane}
+					onScaleChange={setScale}
+					scale={scale}
+					showReset
+				/>
 				<span className={styles.sep} />
 				<div className={styles.toolbarGroup}>
-					<button
+					<Button
 						aria-pressed={continuous}
-						className={`${styles.toolBtn}${continuous ? ` ${styles.toolBtnActive}` : ""}`}
+						density="compact"
+						hierarchy={continuous ? "secondary" : "tertiary"}
 						onClick={() => setContinuous((v) => !v)}
-						type="button"
 					>
 						{t("toggleContinuous")}
-					</button>
-					<button
+					</Button>
+					<Button
 						aria-pressed={showChanges}
-						className={`${styles.toolBtn}${showChanges ? ` ${styles.toolBtnActive}` : ""}`}
+						density="compact"
+						hierarchy={showChanges ? "secondary" : "tertiary"}
 						onClick={() => setShowChanges((v) => !v)}
-						type="button"
 					>
 						{t("toggleChanges")}
-					</button>
-					<button
+					</Button>
+					<Button
 						aria-pressed={showComments}
-						className={`${styles.toolBtn}${showComments ? ` ${styles.toolBtnActive}` : ""}`}
+						density="compact"
+						hierarchy={showComments ? "secondary" : "tertiary"}
 						onClick={() => setShowComments((v) => !v)}
-						type="button"
 					>
 						{t("toggleComments")}
-					</button>
+					</Button>
 				</div>
 				<span className={styles.toolbarSpacer} />
 				{loaded.summary ? <span className={styles.metaSummary}>{loaded.summary}</span> : null}
-				{matchCount !== undefined ? <span className={styles.badge}>{matchCount} matches</span> : null}
-				<input
-					aria-label={t("searchPlaceholder")}
-					className={styles.searchInput}
-					onChange={(e) => setSearchQuery(e.target.value)}
-					placeholder={t("searchPlaceholder")}
-					type="search"
-					value={searchQuery}
-				/>
+				{matchCount !== undefined ? <span className={styles.badge}>{t("searchMatches", matchCount)}</span> : null}
+				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
 			</div>
 			<div className={styles.scrollArea}>
 				<div className={styles.docxShadowHost} data-office-docx-host="" ref={shadowHostRef} />
@@ -657,46 +644,52 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 		<div className={styles.viewerRoot} data-office-viewer="spreadsheet">
 			<div className={styles.toolbar}>
 				<div className={styles.toolbarGroup}>
-					<button
+					<Button
 						aria-pressed={showFormulae}
-						className={`${styles.toolBtn}${showFormulae ? ` ${styles.toolBtnActive}` : ""}`}
+						density="compact"
+						hierarchy={showFormulae ? "secondary" : "tertiary"}
 						onClick={() => setShowFormulae((v) => !v)}
-						type="button"
 					>
 						{t("toggleFormulae")}
-					</button>
-					<button
+					</Button>
+					<Button
 						aria-pressed={showComments}
-						className={`${styles.toolBtn}${showComments ? ` ${styles.toolBtnActive}` : ""}`}
+						density="compact"
+						hierarchy={showComments ? "secondary" : "tertiary"}
 						onClick={() => setShowComments((v) => !v)}
-						type="button"
 					>
 						{t("toggleComments")}
-					</button>
+					</Button>
 				</div>
 				<span className={styles.sep} />
 				<div className={styles.toolbarGroup}>
-					<button className={styles.toolBtn} onClick={handleExportCsv} type="button">
-						{t("exportCsv")} ↓
-					</button>
-					<button className={styles.toolBtn} onClick={handleExportJson} type="button">
-						{t("exportJson")} ↓
-					</button>
+					<Button
+						aria-label={t("exportCsvLabel")}
+						density="compact"
+						iconEnd={<DownloadIcon />}
+						onClick={handleExportCsv}
+					>
+						{t("exportCsv")}
+					</Button>
+					<Button
+						aria-label={t("exportJsonLabel")}
+						density="compact"
+						iconEnd={<DownloadIcon />}
+						onClick={handleExportJson}
+					>
+						{t("exportJson")}
+					</Button>
 				</div>
 				<span className={styles.toolbarSpacer} />
 				{loaded.summary ? <span className={styles.metaSummary}>{loaded.summary}</span> : null}
 				<span className={styles.badge}>
 					{visibleRows.length} × {sheetModel.colLetters.length}
 				</span>
-				<input
-					aria-label={t("searchPlaceholder")}
-					className={styles.searchInput}
-					onChange={(e) => {
-						setSearchQuery(e.target.value);
+				<OfficeFind
+					onChange={(query) => {
+						setSearchQuery(query);
 						setRowLimit(INITIAL_ROW_LIMIT);
 					}}
-					placeholder={t("searchPlaceholder")}
-					type="search"
 					value={searchQuery}
 				/>
 			</div>
@@ -1097,14 +1090,22 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 		}
 	}, [matchingSlides, clampedSlideIndex, setSlideIndex]);
 
+	const boundSlideIndex = (index: number) => Math.max(0, Math.min(totalSlides - 1, index));
+	const moveSlide = (step: number) => setSlideIndex((index) => boundSlideIndex(index + step));
 	const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-		if ((e.target as HTMLElement | null)?.tagName === "INPUT") return;
-		if (e.key === "ArrowLeft") {
+		if (
+			e.defaultPrevented ||
+			e.nativeEvent.isComposing ||
+			e.altKey ||
+			e.ctrlKey ||
+			e.metaKey ||
+			e.shiftKey ||
+			(e.target as HTMLElement | null)?.tagName === "INPUT"
+		)
+			return;
+		if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
 			e.preventDefault();
-			setSlideIndex((idx) => Math.max(0, idx - 1));
-		} else if (e.key === "ArrowRight") {
-			e.preventDefault();
-			setSlideIndex((idx) => Math.min(Math.max(0, totalSlides - 1), idx + 1));
+			moveSlide(e.key === "ArrowLeft" ? -1 : 1);
 		}
 	};
 
@@ -1114,39 +1115,13 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 		// biome-ignore lint/a11y/noStaticElementInteractions: slide deck keyboard left/right navigation
 		<div className={styles.viewerRoot} data-office-viewer="presentation" onKeyDown={handleKeyDown} tabIndex={-1}>
 			<div className={styles.toolbar}>
-				<div className={styles.toolbarGroup}>
-					<button
-						aria-label={t("zoomOut")}
-						className={styles.toolBtn}
-						onClick={() => setZoom((z) => Math.max(0.4, Number((z / 1.15).toFixed(2))))}
-						type="button"
-					>
-						−
-					</button>
-					<span className={styles.zoomLabel}>{Math.round(zoom * 100)}%</span>
-					<button
-						aria-label={t("zoomIn")}
-						className={styles.toolBtn}
-						onClick={() => setZoom((z) => Math.min(3, Number((z * 1.15).toFixed(2))))}
-						type="button"
-					>
-						+
-					</button>
-					<button className={styles.toolBtn} onClick={() => setZoom(1)} type="button">
-						{t("zoomFit")}
-					</button>
-				</div>
+				<OfficeZoom maxScale={3} minScale={0.4} onFit={() => setZoom(1)} onScaleChange={setZoom} scale={zoom} />
 				<span className={styles.toolbarSpacer} />
 				{loaded.summary ? <span className={styles.metaSummary}>{loaded.summary}</span> : null}
-				{searchQuery.trim() ? <span className={styles.badge}>{matchingSlides.length} slides</span> : null}
-				<input
-					aria-label={t("searchPlaceholder")}
-					className={styles.searchInput}
-					onChange={(e) => setSearchQuery(e.target.value)}
-					placeholder={t("searchPlaceholder")}
-					type="search"
-					value={searchQuery}
-				/>
+				{searchQuery.trim() ? (
+					<span className={styles.badge}>{t("searchSlides", matchingSlides.length)}</span>
+				) : null}
+				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
 			</div>
 
 			{totalSlides === 0 && !canRenderCanvas ? (
@@ -1163,7 +1138,7 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 						) : (
 							<div className={styles.pptxOutlineCard} data-office-pptx-outline="">
 								<div className={styles.pptxOutlineHeader}>
-									Slide {clampedSlideIndex + 1} of {totalSlides}
+									{t("slidePosition", clampedSlideIndex + 1, totalSlides)}
 								</div>
 								<div className={styles.pptxOutlineBody}>
 									<HighlightedCellText query={searchQuery} text={loaded.slideTexts[clampedSlideIndex] ?? ""} />
@@ -1176,39 +1151,37 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 
 			{totalSlides > 0 ? (
 				<div className={styles.pptxNavBar}>
-					<button
+					<IconButton
 						aria-label={t("slidePrev")}
-						className={styles.toolBtn}
 						disabled={clampedSlideIndex <= 0}
-						onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
-						type="button"
+						onClick={() => moveSlide(-1)}
+						title={t("slidePrev")}
 					>
-						◀
-					</button>
+						<ChevronLeftIcon />
+					</IconButton>
 					<input
-						aria-label="Slide number"
+						aria-label={t("slideNumber")}
 						className={styles.slideInput}
 						max={totalSlides}
 						min={1}
 						onChange={(e) => {
 							const next = Number.parseInt(e.target.value, 10);
 							if (Number.isFinite(next)) {
-								setSlideIndex(Math.max(0, Math.min(totalSlides - 1, next - 1)));
+								setSlideIndex(boundSlideIndex(next - 1));
 							}
 						}}
 						type="number"
 						value={clampedSlideIndex + 1}
 					/>
 					<span className={styles.metaSummary}>/ {totalSlides}</span>
-					<button
+					<IconButton
 						aria-label={t("slideNext")}
-						className={styles.toolBtn}
 						disabled={clampedSlideIndex >= totalSlides - 1}
-						onClick={() => setSlideIndex((i) => Math.min(totalSlides - 1, i + 1))}
-						type="button"
+						onClick={() => moveSlide(1)}
+						title={t("slideNext")}
 					>
-						▶
-					</button>
+						<ChevronRightIcon />
+					</IconButton>
 				</div>
 			) : null}
 		</div>
@@ -1262,15 +1235,11 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 						: `${visibleRows.length} of ${parsed.rows.length} rows × ${parsed.headers.length} cols`}
 				</span>
 				<span className={styles.toolbarSpacer} />
-				<input
-					aria-label={t("searchPlaceholder")}
-					className={styles.searchInput}
-					onChange={(e) => {
-						setSearchQuery(e.target.value);
+				<OfficeFind
+					onChange={(query) => {
+						setSearchQuery(query);
 						setRowLimit(INITIAL_ROW_LIMIT);
 					}}
-					placeholder={t("searchPlaceholder")}
-					type="search"
 					value={searchQuery}
 				/>
 			</div>
