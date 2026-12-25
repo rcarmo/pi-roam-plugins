@@ -697,7 +697,7 @@ function readNestedCalls(recorded: NestedToolCalls) {
 		args: c.arguments === undefined ? null : formatToolArgsPreview(c.arguments, ARGS_PREVIEW_LIMIT),
 		status: c.status,
 		durationMs: c.durationMs ?? null,
-		error: c.error ?? null,
+		error: null,
 	}));
 }
 
@@ -718,7 +718,7 @@ function readCodemodeCalls(message: ToolResultMessage) {
 		args: c.args ? formatToolArgsPreview(c.args, ARGS_PREVIEW_LIMIT) : null,
 		status: (c.status === "ok" || c.status === "error" ? c.status : "unfinished") as "ok" | "error" | "unfinished",
 		durationMs: c.durationMs ?? null,
-		error: c.error ?? null,
+		error: null,
 	}));
 }
 
@@ -832,7 +832,7 @@ function liveSnapshotOf(
 			argsPreview: formatToolArgsPreview(n.arguments, ARGS_PREVIEW_LIMIT),
 			durationMs: n.summary?.durationMs ?? null,
 			isError: n.summary?.isError ?? false,
-			error: n.summary?.error ?? null,
+			error: null,
 		})),
 		compactions: (live.compactions ?? []).map((c) => ({
 			taskId: String(c.taskId),

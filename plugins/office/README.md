@@ -20,12 +20,14 @@ Untrusted document content never executes scripts or leaks styles into the Pi Ro
 
 ## Agent tools (`rcarmo__office`)
 
-Agents read and write files on the conversation's active machine (`This device` or a connected SSH / Radius `pi-env` host):
+Agents read and write files on the conversation's active machine (`This device` or a connected SSH / Radius `pi-env` host). Both writers refuse an existing file unless you pass `overwrite: true`. They reject links at the final path. The check and write are separate operations.
+
+Office checks ZIP directories before opening a package. The limits are 4,096 entries, 32 MiB per expanded entry and 128 MiB of declared expanded data in total.
 
 | Tool | Purpose |
 |---|---|
 | `rcarmo__office__doc__read` | Extract `.docx`, `.odt`, `.xlsx`, `.ods`, `.xls`, `.pptx`, `.odp`, `.csv`, or `.tsv` files (up to 32 MiB) into structured Markdown plus package metadata. Legacy OLE2 `.doc` / `.ppt` containers are rejected with a clear message. |
-| `rcarmo__office__doc__write_xlsx` | Create an `.xlsx` workbook from Markdown pipe tables (grouped by heading) or structured `sheets: [{ name, rows }]` arrays, with automatic column widths and optional `overwrite: false` protection. |
+| `rcarmo__office__doc__write_xlsx` | Create an `.xlsx` workbook from Markdown pipe tables (grouped by heading) or structured `sheets: [{ name, rows }]` arrays, with automatic column widths. |
 | `rcarmo__office__doc__write_docx` | Create a styled `.docx` document from Markdown headings, bold/italic/code runs, external links, nested bullet and numbered lists, horizontal rules, and shaded tables. |
 | `rcarmo__office__doc__open` | Open any supported Office or CSV/TSV path in the session **Office** side-pane for everyone viewing the session. |
 | `rcarmo__office__doc__close` | Close open **Office** side-panes in the session (all open tabs or tabs matching an optional `path`). |

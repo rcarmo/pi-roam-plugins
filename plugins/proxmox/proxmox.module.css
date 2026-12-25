@@ -202,7 +202,6 @@
 
 .history {
 	--sparkline-height: 24px;
-	--meter-stroke: var(--semantic-color-text-information);
 	border-block-start: 1px solid var(--semantic-color-border-secondary);
 	padding-block-start: 6px;
 	margin-block-start: 2px;
@@ -219,6 +218,7 @@
 	position: relative;
 	min-inline-size: 0;
 	direction: ltr;
+	cursor: crosshair;
 }
 .chartTrack:has(.chartInput:focus-visible) {
 	outline: 2px solid var(--semantic-color-focus-ring);
@@ -238,8 +238,22 @@
 .chartCrosshair {
 	position: absolute;
 	inset-block: 0;
-	border-left: 1px solid var(--semantic-color-text-primary);
+	z-index: 1;
+	inline-size: 2px;
+	transform: translateX(-50%);
+	background: var(--semantic-color-text-primary);
+	box-shadow: 0 0 0 1px var(--semantic-color-background-surface);
 	pointer-events: none;
+}
+.chartPoint {
+	position: absolute;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	inline-size: 7px;
+	block-size: 7px;
+	border: 1px solid var(--semantic-color-background-surface);
+	border-radius: 50%;
+	background: var(--semantic-color-text-primary);
 }
 .chartTooltip {
 	display: grid;
@@ -247,14 +261,16 @@
 	font-variant-numeric: tabular-nums;
 }
 @media (forced-colors: active) {
-	.history {
-		--meter-stroke: CanvasText;
-	}
 	.chartTrack:has(.chartInput:focus-visible) {
 		outline-color: Highlight;
 	}
-	.chartCrosshair {
-		border-color: Highlight;
+	.chartCrosshair,
+	.chartPoint {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+	.chartPoint {
+		border-color: Canvas;
 	}
 }
 .series {

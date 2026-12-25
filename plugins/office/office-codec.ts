@@ -3,7 +3,8 @@
 // - `fflate` (0.8.4) for `.docx`, `.pptx`, `.odt`, and `.odp` ZIP/OOXML packages
 
 import * as XLSX from "@e965/xlsx";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, strToU8, zipSync } from "fflate";
+import { readPackage } from "./archive.ts";
 import {
 	OFFICE_DEFAULT_MAX_CHARS,
 	type OfficeMetadata,
@@ -112,7 +113,7 @@ export function extractOoxmlMetadataFromEntries(entries: Record<string, Uint8Arr
 
 function unzipEntriesOrThrow(bytes: Uint8Array, label: string): Record<string, Uint8Array> {
 	try {
-		return unzipSync(bytes);
+		return readPackage(bytes, "all");
 	} catch (err) {
 		throw new Error(`Invalid ${label} ZIP archive: ${err instanceof Error ? err.message : String(err)}`);
 	}
@@ -321,6 +322,10 @@ function spreadsheetBytesToMarkdown(bytes: Uint8Array): {
 	sheetNames: string[];
 	metadata?: OfficeMetadata;
 } {
+	const metadata =
+		bytes[0] === 0x50 && bytes[1] === 0x4b
+			? extractOoxmlMetadataFromEntries(readPackage(bytes, "metadata"))
+			: undefined;
 	const workbook = XLSX.read(bytes, {
 		type: "array",
 		cellDates: true,
@@ -343,15 +348,6 @@ function spreadsheetBytesToMarkdown(bytes: Uint8Array): {
 		sections.push(`## ${name}\n`);
 		sections.push(renderMarkdownTable(stringRows));
 		sections.push("");
-	}
-
-	let metadata: OfficeMetadata | undefined;
-	if (bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b) {
-		try {
-			metadata = extractOoxmlMetadataFromEntries(unzipSync(bytes));
-		} catch {
-			// Ignore non-OOXML ZIP metadata.
-		}
 	}
 
 	return {

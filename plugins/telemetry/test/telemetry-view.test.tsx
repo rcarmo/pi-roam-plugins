@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	invalid,
+	RequestInbox,
+} from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
+import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
+import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -40,8 +49,16 @@ const INITIAL_STATUS: TelemetryStatus = {
 	droppedBatches: 0,
 };
 
-const PI_KEYS: StandIn = {
+const SETTINGS_SHELL: StandIn = {
 	serve: (host) => {
+		// The settings shell also opens these holds. Answer them even when the form test runs slowly.
+		const unused = () => {
+			throw new Error("Outside the Telemetry settings fixture");
+		};
+		const unavailable = { admit: () => constant(deny("Outside the Telemetry settings fixture")) };
+		host.serve(ControlPlugins, unused, unavailable);
+		host.serve(SessionModels, unused, unavailable);
+		host.serve(RequestInbox, unused, unavailable);
 		host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
 			admit: (_params, principal) =>
 				constant(principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out")),
@@ -71,7 +88,7 @@ async function openSettings(
 		{
 			as: { person: ids.person(owner ? "owner" : "viewer"), name: owner ? "Owner" : "Viewer", owner },
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-			serve: [PI_KEYS, service],
+			serve: [SETTINGS_SHELL, service],
 			builtIns: [
 				"things",
 				"chrome",

@@ -78,6 +78,12 @@ interface StepwrightInfo {
 	readonly instances?: number;
 }
 
+const MAX_NODE_VISITS = 100_000;
+const MAX_SCENE_DEPTH = 64;
+const MAX_PRIMITIVES = 100_000;
+const MAX_TRIANGLES = 1_000_000;
+const MAX_ACCESSOR_COPY_BYTES = 64 * 1024 * 1024;
+
 const IDENTITY_MAT4 = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function mulMat4(a: Float64Array, b: ArrayLike<number>): Float64Array {
@@ -251,8 +257,14 @@ function extractDecodedGltfDoc(
 	}
 
 	const placed: { meshIndex: number; mat: Float64Array }[] = [];
+	let visits = 0;
+	const ancestors = new Set<number>();
 	const visit = (nodeIdx: number, parentMat: Float64Array, depth: number) => {
-		if (depth > 64 || nodeIdx < 0 || nodeIdx >= nodes.length) return;
+		if (++visits > MAX_NODE_VISITS || depth > MAX_SCENE_DEPTH || ancestors.has(nodeIdx)) {
+			throw new Error("glTF scene graph exceeds complexity limit or contains a cycle");
+		}
+		if (!Number.isInteger(nodeIdx) || nodeIdx < 0 || nodeIdx >= nodes.length) return;
+		ancestors.add(nodeIdx);
 		const node = nodes[nodeIdx]!;
 		const localMat = trsToMat4(node);
 		const worldMat = localMat ? mulMat4(parentMat, localMat) : parentMat;
@@ -262,12 +274,32 @@ function extractDecodedGltfDoc(
 		if (node.children) {
 			for (const child of node.children) visit(child, worldMat, depth + 1);
 		}
+		ancestors.delete(nodeIdx);
 	};
 
 	const sceneIdx = doc.scene ?? 0;
-	const rootNodes =
-		doc.scenes?.[sceneIdx]?.nodes ?? (nodes.length > 0 ? Array.from({ length: nodes.length }, (_, idx) => idx) : []);
-	for (const r of rootNodes) visit(r, IDENTITY_MAT4, 0);
+	const rootNodes = doc.scenes?.[sceneIdx]?.nodes;
+	if (rootNodes) {
+		for (const r of rootNodes) visit(r, IDENTITY_MAT4, 0);
+	} else {
+		for (let r = 0; r < nodes.length; r++) visit(r, IDENTITY_MAT4, 0);
+	}
+
+	let copiedAccessorBytes = 0;
+	const reserveAccessorCopy = (bytes: number) => {
+		copiedAccessorBytes += bytes;
+		if (copiedAccessorBytes > MAX_ACCESSOR_COPY_BYTES) throw new Error("glTF accessor copy limit exceeded");
+	};
+
+	const accessorStart = (acc: GltfAccessor, bv: GltfBufferView, buf: Uint8Array, stride: number, width: number) => {
+		const base = bv.byteOffset ?? 0;
+		const offset = acc.byteOffset ?? 0;
+		if (![base, offset, bv.byteLength, acc.count, stride].every((n) => Number.isSafeInteger(n) && n >= 0)) {
+			return null;
+		}
+		const end = offset + (acc.count ? (acc.count - 1) * stride + width : 0);
+		return end <= bv.byteLength && base + bv.byteLength <= buf.byteLength ? base + offset : null;
+	};
 
 	const readFloat32Accessor = (idx: number | undefined): Float32Array | null => {
 		if (idx === undefined || idx < 0 || idx >= accessors.length) return null;
@@ -277,21 +309,25 @@ function extractDecodedGltfDoc(
 		if (!bv) return null;
 		const buf = buffers[bv.buffer ?? 0];
 		if (!buf) return null;
-		const comps = acc.type === "VEC3" ? 3 : acc.type === "VEC2" ? 2 : acc.type === "VEC4" ? 4 : 1;
-		const stride = bv.byteStride && bv.byteStride > comps * 4 ? bv.byteStride : comps * 4;
-		const start = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+		if (acc.type !== "VEC3") return null;
+		const comps = 3;
+		const stride = bv.byteStride ?? comps * 4;
+		if (stride < comps * 4) return null;
+		const start = accessorStart(acc, bv, buf, stride, comps * 4);
+		if (start === null) return null;
 		if (acc.count === 0) return new Float32Array(0);
-		if (start + (acc.count - 1) * stride + comps * 4 > buf.byteLength) return null;
 		if (stride === comps * 4) {
 			const absOff = buf.byteOffset + start;
 			const len = acc.count * comps;
 			if ((absOff & 3) === 0) {
 				return new Float32Array(buf.buffer, absOff, len);
 			}
+			reserveAccessorCopy(len * 4);
 			const copy = new Uint8Array(len * 4);
 			copy.set(buf.subarray(start, start + len * 4));
 			return new Float32Array(copy.buffer);
 		}
+		reserveAccessorCopy(acc.count * comps * 4);
 		const out = new Float32Array(acc.count * comps);
 		const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 		for (let i = 0; i < acc.count; i++) {
@@ -311,21 +347,25 @@ function extractDecodedGltfDoc(
 		if (!bv) return null;
 		const buf = buffers[bv.buffer ?? 0];
 		if (!buf) return null;
-		const start = (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+		if (acc.type !== "SCALAR") return null;
+		const width =
+			acc.componentType === 5125 ? 4 : acc.componentType === 5123 ? 2 : acc.componentType === 5121 ? 1 : 0;
+		if (!width) return null;
+		const start = accessorStart(acc, bv, buf, width, width);
+		if (start === null) return null;
+		if (Math.floor(acc.count / 3) > MAX_TRIANGLES) throw new Error("glTF triangle limit exceeded");
+		reserveAccessorCopy(acc.count * Math.max(width, 2));
 		if (acc.componentType === 5125) {
-			if (start + acc.count * 4 > buf.byteLength) return null;
 			const copy = new Uint8Array(acc.count * 4);
 			copy.set(buf.subarray(start, start + acc.count * 4));
 			return new Uint32Array(copy.buffer);
 		}
 		if (acc.componentType === 5123) {
-			if (start + acc.count * 2 > buf.byteLength) return null;
 			const copy = new Uint8Array(acc.count * 2);
 			copy.set(buf.subarray(start, start + acc.count * 2));
 			return new Uint16Array(copy.buffer);
 		}
 		if (acc.componentType === 5121) {
-			if (start + acc.count > buf.byteLength) return null;
 			const out = new Uint16Array(acc.count);
 			for (let i = 0; i < acc.count; i++) out[i] = buf[start + i] ?? 0;
 			return out;
@@ -342,18 +382,22 @@ function extractDecodedGltfDoc(
 		readonly customColor: boolean;
 	}
 
+	let primitiveCount = 0;
 	const meshCache = new Map<number, DecodedPrim[]>();
 	const getDecodedMesh = (mi: number): DecodedPrim[] => {
 		const cached = meshCache.get(mi);
 		if (cached) return cached;
 		const out: DecodedPrim[] = [];
 		for (const prim of meshes[mi]?.primitives ?? []) {
+			if (++primitiveCount > MAX_PRIMITIVES) throw new Error("glTF primitive limit exceeded");
 			if (prim.mode !== undefined && prim.mode !== 4) continue;
 			const pos = readFloat32Accessor(prim.attributes.POSITION);
 			if (!pos || pos.length < 9) continue;
 			let idx = readIndexAccessor(prim.indices);
 			if (!idx) {
 				const vertCount = Math.floor(pos.length / 3);
+				if (Math.floor(vertCount / 3) > MAX_TRIANGLES) throw new Error("glTF triangle limit exceeded");
+				reserveAccessorCopy(vertCount * 4);
 				const seq = new Uint32Array(vertCount);
 				for (let i = 0; i < vertCount; i++) seq[i] = i;
 				idx = seq;
@@ -390,6 +434,7 @@ function extractDecodedGltfDoc(
 		const m = inst.mat;
 		for (const prim of getDecodedMesh(inst.meshIndex)) {
 			totalTris += prim.triCount;
+			if (totalTris > MAX_TRIANGLES) throw new Error("glTF triangle limit exceeded");
 			if (prim.customColor) hasAnyCustomColor = true;
 			const pos = prim.pos;
 			const idx = prim.idx;

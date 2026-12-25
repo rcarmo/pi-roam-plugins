@@ -14,7 +14,7 @@ Configure remote delivery under **Your preferences -> Telemetry** (or run **Open
 
 - **Loosely-coupled `UsageExporters` integration:** Subscribes to `rcarmo.usage` token/cost deltas without duplicating worker hooks, and unlocks multi-instance VictoriaMetrics (`/api/v1/export`) and Graphite (`/render?format=json`) queries inside the **Usage** pane.
 - **30-day local WAL spool:** Buffers unsent Carbon batches and deduplication state for up to 30 days (`10 MiB` ceiling) with `INCREMENTAL` auto-vacuum page reclamation.
-- **Owner-only settings (`Your preferences -> Telemetry`):** Configure Carbon host, TCP port (`2003`), HTTP query port (`8086`), metric prefix, instance name, and export interval, with **Test connection**, **Flush now**, and **Discard pending exports** controls.
+- **Owner-only settings (`Your preferences -> Telemetry`):** Configure Carbon host, TCP port (`2003`), HTTP query port (`8086`), metric prefix, instance name, and export interval, with **Test connection**, **Flush now**, and **Discard pending exports** controls. Use the final query endpoint. Telemetry refuses redirects and stops reading query results above 16 MiB.
 
 ## How remote shipping works
 

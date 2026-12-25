@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.6] - 2026-12-25
+
+- Keep HTML scenes sandboxed when opened in a new tab. Preview links expire after two hours. Reload to renew them.
+- Limit non-HTML links to the selected file. HTML scenes can still load files from their directory and its subdirectories. Keep scene assets in a dedicated directory.
+- Limit glTF and PLY processing and wait for each watch request to finish before starting the next.
+
 ## [0.1.5] - 2026-12-25
 
 - Select All in text and Markdown previews copies the current file content without copying controls or neighbouring panes. Loading a directory no longer shows an empty-directory message before the listing arrives.

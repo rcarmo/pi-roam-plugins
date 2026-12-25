@@ -62,7 +62,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const statusTool = defineTool({
 			name: "rcarmo__notify__status",
 			description:
-				"Read configured notification channels (boolean flags & masked hints), trigger rules, Markdown stripping, quiet hours, and recent deliveries.",
+				"Read configured notification channels (boolean flags & masked hints), trigger rules, Markdown stripping, quiet hours, and recent deliveries for this session.",
 			parameters: obj({}),
 			structuredOutputSchema: NotifyPublicStatusSchema,
 			replay: "safe",

@@ -12,6 +12,7 @@ import {
 	contribute,
 	defineFacet,
 	deny,
+	forbidden,
 	type Host,
 	invalid,
 	type KindName,
@@ -347,17 +348,21 @@ export default defineFacet((host, self) => {
 	// 2. Worker-scoped `NotifyWorkerGateway` (outbound nudges + session attention transitions, zero secret access).
 	host.serve(
 		NotifyWorkerGateway,
-		(_params, _principal, _admitted, gwSelf) => {
+		(_params, _principal, { session: workerSession }, gwSelf) => {
 			const runtime = gwSelf.registry(ServerRuntime);
 			const secrets = gwSelf.get(Secrets, {});
 			const openStore = () => ensureStore(runtime.value.dataDir, runtime.value.host, secrets);
 
 			return {
-				status: async () => openStore().status(),
+				status: async () => openStore().workerStatus(workerSession),
 				sendPush: async ({ session, title, message, priority, force }) => {
+					if (workerSession !== undefined && workerSession !== session) {
+						throw forbidden("rcarmo.notify: workers can only record deliveries for their own session");
+					}
 					const s = openStore();
 					const delivery = await s.dispatch({
 						trigger: "agent",
+						session,
 						title: title?.trim() || `Session ${session.slice(0, 8)}`,
 						message: message.trim(),
 						priority: priority ?? "normal",
@@ -367,9 +372,13 @@ export default defineFacet((host, self) => {
 					return { delivery };
 				},
 				reportTransition: async ({ session, kind, summary }) => {
+					if (workerSession !== undefined && workerSession !== session) {
+						throw forbidden("rcarmo.notify: workers can only record deliveries for their own session");
+					}
 					const s = openStore();
 					await s.dispatch({
 						trigger: kind,
+						session,
 						title:
 							kind === "failed"
 								? `Session failed (${session.slice(0, 8)})`
@@ -387,9 +396,11 @@ export default defineFacet((host, self) => {
 		},
 		{
 			admit: (_params, principal) =>
-				principal?.kind === "worker" || principal?.kind === "server"
-					? constant(allow({}))
-					: constant(deny("rcarmo.notify: worker gateway only")),
+				principal?.kind === "worker"
+					? constant(allow({ session: principal.session }))
+					: principal?.kind === "server"
+						? constant(allow({}))
+						: constant(deny("rcarmo.notify: worker gateway only")),
 		},
 	);
 });

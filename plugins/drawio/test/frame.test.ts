@@ -56,6 +56,30 @@ it("serves only client assets beneath a live opaque-frame lease", async () => {
 	assert.deepEqual(read, ["js/app.min.js", "js/absent.js"]);
 });
 
+it("coalesces repeated assets, limits distinct in-flight reads and releases slots", async () => {
+	const gate = Promise.withResolvers<void>();
+	let reads = 0;
+	const frames = makeFrames(async () => ({
+		async read() {
+			reads++;
+			await gate.promise;
+			return new TextEncoder().encode("asset");
+		},
+	}));
+	const token = frameToken(await frames.issue(false));
+	assert.ok(token);
+	const request = (n: number) =>
+		frames.handle({ origin: "https://example.test", params: { token, "*": `js/part${n}.js` }, framer: undefined });
+	const initial = Array.from({ length: 16 }, (_, i) => request(i));
+	const repeated = request(0);
+	assert.deepEqual(await request(16), { kind: "error", status: 503 });
+	gate.resolve();
+	for (const response of await Promise.all([...initial, repeated])) assert.equal(response.kind, "html");
+	assert.equal(reads, 16);
+	assert.equal((await request(16)).kind, "html");
+	assert.equal(reads, 17);
+});
+
 it("fails closed without downloads if the bundled editor is missing or corrupt", async (test) => {
 	const fetch = test.mock.method(globalThis, "fetch", () => assert.fail("unexpected fallback request"));
 	const dir = await mkdtemp(join(tmpdir(), "drawio-invalid-archive-"));
