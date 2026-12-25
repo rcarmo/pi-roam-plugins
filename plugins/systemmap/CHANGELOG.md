@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.3]
+
+- The Agent cursor is now an arrow. It moves more slowly and pauses on each edit or annotation. Other viewers still appear as dots.
+- Callouts name their card and connect to it with a solid line and pin. The map measures wrapped notes and uses the margins when space is tight.
+
 ## [0.1.2]
 
 - Walk an `Agent`-labelled cursor along curved minimum-jerk trajectories to each card or connection being edited or annotated, using shared `presence-cursor` motion helpers.

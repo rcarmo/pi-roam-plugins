@@ -31,11 +31,11 @@ export interface WalkCursorOptions<T = unknown> {
 	readonly onTarget?: (target: CursorTarget<T>, index: number) => Promise<unknown> | unknown;
 	/** Interval between streamed cursor frames in ms (default: 32ms, ~31 fps). */
 	readonly frameMs?: number;
-	/** Total cap on walk duration in ms across all targets (default: 1600ms). */
+	/** Total cap on walk duration in ms across all targets (default: 8400ms). */
 	readonly maxDurationMs?: number;
 	/** Maximum targets walked with motion; remaining targets still trigger `onTarget` (default: 12). */
 	readonly maxTargets?: number;
-	/** Brief pause on each target after `onTarget` fires in ms (default: 90ms). */
+	/** Brief pause on each target after `onTarget` fires in ms (default: 520ms). */
 	readonly dwellMs?: number;
 	readonly signal?: AbortSignal;
 	readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -178,9 +178,9 @@ export async function walkCursorTargets<T = unknown>({
 	move,
 	onTarget,
 	frameMs = 32,
-	maxDurationMs = 1_600,
+	maxDurationMs = 8_400,
 	maxTargets = 12,
-	dwellMs = 90,
+	dwellMs = 520,
 	signal,
 	sleep = defaultSleep,
 }: WalkCursorOptions<T>): Promise<CursorPoint | null> {
@@ -196,7 +196,7 @@ export async function walkCursorTargets<T = unknown>({
 		const target = walked[i]!;
 		const to = { x: roundCoord(target.x), y: roundCoord(target.y) };
 		const dist = Math.hypot(to.x - cursor.x, to.y - cursor.y);
-		const travelMs = dist < 4 ? frameMs : Math.min(280, Math.max(140, Math.round(95 + Math.sqrt(dist) * 8.5)));
+		const travelMs = dist < 4 ? frameMs : Math.min(900, Math.max(480, Math.round(320 + Math.sqrt(dist) * 24)));
 		const bend: 1 | -1 = i % 2 === 0 ? 1 : -1;
 		rawLegs.push({ from: cursor, to, travelMs, dwell: dwellMs, bend });
 		rawTotal += travelMs + dwellMs;
@@ -233,7 +233,6 @@ export async function walkCursorTargets<T = unknown>({
 	for (let i = walked.length; i < targets.length; i++) {
 		if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
 		const target = targets[i]!;
-		last = { x: roundCoord(target.x), y: roundCoord(target.y) };
 		if (onTarget) await onTarget(target, i);
 	}
 	return last;

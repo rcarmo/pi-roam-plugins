@@ -222,16 +222,19 @@ export async function walkMapGuide(
 		.look({ tab, revision: update.revision, cursor: null, viewport, focus: null, point: null, highlights: [] }, ctx)
 		.catch(() => null);
 
+	let delivered = false;
 	try {
 		const end = await walkCursorTargets({
 			targets,
 			from: cursorMemory.get(map),
-			dwellMs: 65,
-			maxDurationMs: 1_000,
+			dwellMs: 680,
 			signal: ctx.abortSignal,
 			move: (pt) => ref.point(pt, ctx),
-			onTarget: (target) =>
-				target.data && target !== targets.at(-1) ? ref.guide(target.data, ctx).catch(() => null) : null,
+			onTarget: async ({ data }) => {
+				if (!data) return;
+				await ref.guide(data, ctx);
+				delivered = data === update;
+			},
 		});
 		if (end) cursorMemory.set(map, end);
 	} catch (error) {
@@ -242,7 +245,7 @@ export async function walkMapGuide(
 	}
 
 	try {
-		await ref.guide(update, ctx);
+		if (!delivered) await ref.guide(update, ctx);
 	} finally {
 		await ref.point(null, BACKGROUND_CONTEXT).catch(() => null);
 		await ref.leave({ tab }, BACKGROUND_CONTEXT).catch(() => null);

@@ -23,11 +23,14 @@ test("presence cursor uses sender colours, escapes names and clips to the view",
 	for (const x of [-1, 300, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(render(x), "");
 
 	const glided = renderToStaticMarkup(
-		<PresenceCursor identity="agent" name="Agent" x={120} y={80} glide pulseKey={3} />,
+		<PresenceCursor identity="agent" name="Agent" x={120} y={80} shape="arrow" glide pulseKey={3} />,
 	);
 	assert.match(glided, /data-glide="true"/);
 	assert.match(glided, /data-presence-pulse=""/);
 	assert.match(glided, />Agent</);
+	assert.match(glided, /data-shape="arrow"/);
+	assert.match(glided, /<svg.*<path/);
+	assert.doesNotMatch(render(24), /<svg/);
 });
 
 test("cursor motion follows minimum-jerk arcs, stages targets in order, and respects walk budgets", async () => {
@@ -86,4 +89,29 @@ test("cursor motion follows minimum-jerk arcs, stages targets in order, and resp
 	mem.set("map-1", { x: 140.24, y: 88.81 }, 1_000);
 	assert.deepEqual(mem.get("map-1", 1_050), { x: 140.2, y: 88.8 });
 	assert.equal(mem.get("map-1", 1_200), null);
+});
+
+test("a watched edit leaves time to see the landing before the next flight", async () => {
+	let now = 0;
+	const arrivals: number[] = [];
+	let nextMove = 0;
+	await walkCursorTargets({
+		targets: [
+			{ x: 40, y: 20 },
+			{ x: 240, y: 20 },
+		],
+		sleep: async (ms) => {
+			now += ms;
+		},
+		move: () => {
+			if (arrivals.length === 1 && !nextMove) nextMove = now;
+		},
+		onTarget: () => {
+			arrivals.push(now);
+		},
+	});
+	assert.ok(arrivals[0]! >= 450);
+	assert.ok(nextMove - arrivals[0]! >= 500);
+	assert.ok(arrivals[1]! - nextMove >= 600);
+	assert.ok(now - arrivals[1]! >= 500);
 });

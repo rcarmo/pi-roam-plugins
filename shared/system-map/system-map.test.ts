@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { placeNote } from "./callouts.ts";
 import { DEPLOYMENT_MAP_SPEC, SYSTEM_MAP_EXAMPLES } from "./examples.ts";
 import { actionHistory, cards, checkFocus, parseMap } from "./interaction.ts";
 import { applySystemMapFocus, layoutSystemMap, type SystemMapPoint, type SystemMapRect } from "./layout.ts";
@@ -148,4 +149,37 @@ test("the frame retains the last 40 actions and can return only new ones", () =>
 		log.since(43).map((e) => e.detail),
 		[43, 44],
 	);
+});
+
+test("same-tone notes stay separate and attach to the bottom of their own cards", () => {
+	const cards = [
+		{ x: 34, y: 420, w: 135, h: 70 },
+		{ x: 182, y: 420, w: 135, h: 70 },
+	];
+	const boxes: SystemMapRect[] = [];
+	for (const card of cards) {
+		const { box, pin, path } = placeNote(
+			card,
+			{ width: 167, height: 66 },
+			{ width: 358, height: 600 },
+			cards,
+			boxes,
+			true,
+		);
+		assert.deepEqual(pin, { x: card.x + card.w / 2, y: card.y + card.h });
+		assert.equal(box.y - pin.y, 30);
+		assert.ok(box.x >= 8 && box.x + box.w <= 350);
+		assert.ok(!boxes.some((b) => rectsOverlapStrictly(box, b)));
+		assert.match(path, /^M .* L /);
+		boxes.push(box);
+	}
+});
+
+test("a wrapped note uses a rounded outside route rather than covering another row", () => {
+	const card = { x: 34, y: 236, w: 135, h: 44 };
+	const obstacles = [card, { ...card, y: 110 }, { ...card, y: 360 }, { ...card, x: 182 }];
+	const { box, pin, path } = placeNote(card, { width: 242, height: 66 }, { width: 358, height: 593 }, obstacles, []);
+	assert.equal(pin.x, card.x);
+	assert.match(path, / Q /);
+	assert.ok(!obstacles.some((b) => rectsOverlapStrictly(box, b)));
 });
