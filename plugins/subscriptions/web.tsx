@@ -1113,6 +1113,7 @@ function SubscriptionsPanelContent({
 }) {
 	const { t } = useMessages(messages);
 	const stackRef = useRef<HTMLDivElement>(null);
+	const scrolled = useRef(false);
 
 	const ordered = useMemo(
 		() => orderAccountsByActive(state.accounts, activeAccountId),
@@ -1123,7 +1124,9 @@ function SubscriptionsPanelContent({
 	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
 
 	useLayoutEffect(() => {
-		if (activeContextKey !== null && stackRef.current) {
+		// Even a no-op scrollTop write can force style and layout during a session switch.
+		if (activeContextKey !== null && scrolled.current && stackRef.current) {
+			scrolled.current = false;
 			stackRef.current.scrollTop = 0;
 		}
 	}, [activeContextKey]);
@@ -1161,7 +1164,15 @@ function SubscriptionsPanelContent({
 				</div>
 			</header>
 
-			<div aria-busy={state.loading} className="subscriptions-stack" data-subscriptions-stack="" ref={stackRef}>
+			<div
+				aria-busy={state.loading}
+				className="subscriptions-stack"
+				data-subscriptions-stack=""
+				onScroll={(event) => {
+					scrolled.current = event.currentTarget.scrollTop !== 0;
+				}}
+				ref={stackRef}
+			>
 				{ordered.map((account) => (
 					<SubscriptionAccountCard
 						account={account}
