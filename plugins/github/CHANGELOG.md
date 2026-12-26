@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-26
+
+- Agents can open and close GitHub Tracker tabs in their session. The tracker data stays owner-only.
+- Share a selected public issue or pull request URL from the tracker after previewing it.
+
 ## [0.1.0] - 2026-12-26
 
 - Select GitHub repositories and set hourly checks in **Your preferences**.

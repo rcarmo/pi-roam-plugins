@@ -10,6 +10,14 @@ Sign in to GitHub.com with `gh auth login` on the Pi, as the account that runs P
 
 Open **Your preferences → GitHub Tracker**. Search **Available**, tick repositories and choose **Add selected**. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30. To stop tracking a repository and delete its cached data, select it under **Tracked** and choose **Remove selected**.
 
+## Use the tracker with an agent
+
+An agent can use `rcarmo__github__pane__open` and `rcarmo__github__pane__close` to show or close GitHub Tracker tabs for current viewers of its session. The tools do not read tracker data. The pane still requires Pi ownership, even in a shared session.
+
+To share a reference, use **Choose a public issue or PR** in the session pane. Select a visible item, then open **Send to Agent** to preview and confirm its URL. The conversation receives the URL and any note you add. GitHub still checks each visitor’s access when they follow the link.
+
+The picker offers items from repositories reported public by a successful refresh on this Pi within the last hour. It has no entries for private or unverified repositories and drops items when they disappear from the list or their repository refresh fails. Visibility can change between checks; use **Refresh now** to check it again.
+
 ## Set the schedule
 
 The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** works outside the schedule.

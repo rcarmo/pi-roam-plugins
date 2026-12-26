@@ -48,6 +48,22 @@ When implementing or reviewing a change:
 - When adding a shared component, update the index with its entry point, consumers, and an adoption guide. Test it through each consuming plugin independently. When staging one plugin, preserve the catalogue’s `plugins/` and `shared/` layout.
 - Check translated accessible names, especially for icon and symbol buttons. Test keyboard navigation, focus return, pending and refused actions, and read-only states. Check narrow and wide layouts in both light and dark modes. Test what the person can do without relying on the host control’s internal DOM. Remove obsolete markup and styles.
 
+## Session panes and collaboration
+
+Read [the capability matrix](PANE-CAPABILITIES.md) before adding or changing a surface. Update its row, the plugin README and the relevant tests together. Record exceptions explicitly. Verify the published tool name, parameters and result against the worker or host contract, not just the button label.
+
+- Choose a session side part, a Thing or personal settings deliberately. Use host `Shows` for a side part and `pi__things__workspace__open` for a Thing. Opening a pane must not create a shell or mutate its contents. Do not invent pane tools for settings or sidebar decorations.
+- Treat a close event as a request. Return `requested: true` for new fire-and-forget tools. Use [pane close matching](shared/pane-close/README.md) in the receiving area. Match exact IDs and decoded routes, cover background tabs where the host permits, and leave dirty or saving drafts alone. Closing a tab must not delete its Thing, kill a process or discard another person's edits.
+- Separate shared state, private drafts and conversation messages. Use the host’s live state or an existing revision check. Test a stale edit from a second viewer. A local form is not live co-editing. Preserve typed submissions that check revisions and admission.
+- Use [Send to Agent](shared/send-to-agent/README.md) for a reviewed text snapshot. Check source access and send permission independently. Never infer the recipient from an inspected record or active tab. Chat can reach the agent in the next digest. Do not include hidden fields, credentials, whole buffers or automatic logs.
+- Test what crosses the boundary: denied access, wrong session, cancelled preview, selection lost on focus, late responses, repeat submissions and exact omitted fields. Use stand-ins, not live conversations. Check focus return, keyboard operation and a live theme change at both widths.
+
+### Share a behaviour across plugins
+
+Start with two actual consumers and write down which decisions differ. Extract only the common behaviour. Keep labels and pure selectors independent of the web facet. Keep domain permissions, data selection, actions and navigation in the plugin. A handler that needs the caller's authority belongs at the existing service boundary.
+
+Add a short `shared/<component>/README.md` with a task-led introduction, entry points, adoption example, limitations and a test. Link it from the [index](shared/README.md); the catalogue builds its Components page from these guides. Use [`stagePlugin`](scripts/lib/stage-plugin.ts) for isolated fixtures. A test that copies only the plugin directory can break even on the server if `messages.ts` imports shared labels. Run each consumer independently, then the full checks for shared changes.
+
 ## Profiling plugin stalls
 
 1. Keep captures local, outside the checkout. Profiles can contain private URLs, page text and source maps. For Zen or Firefox `.jslb.gz` files, gunzip the bytes and decode them with `json-slabs` in a scratch directory. Share only anonymised measurements.

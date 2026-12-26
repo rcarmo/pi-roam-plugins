@@ -57,6 +57,8 @@ The chart also shows tools, nested Code Mode calls, prompt updates, compaction a
 - In a long turn, select a zigzag break to reveal another 20 rows. The header and time scale stay visible as you scroll.
 - Run **Close timing pane** to close the view. Turn off **Enable timing pane** to hide it from session menus. Agents can use `rcarmo__powertoys__timing__open` and `rcarmo__powertoys__timing__close`.
 
+In the Timing pane, **Send to Agent** previews the selected waterfall’s loaded turn and call counts and the latest turn’s duration, if recorded. The recipient is the pane’s own conversation, even when the waterfall inspects another conversation. The preview omits prompts, names, tool inputs and tool results.
+
 ### What Timing records
 
 The session worker records requests, tool calls and compactions. It observes live events to measure the wait for the first token and pauses in execution. When you open **Timing**, the pane combines saved history with work still in progress.

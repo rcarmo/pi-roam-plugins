@@ -138,3 +138,13 @@ describe("sync-catalog", () => {
 		}
 	});
 });
+
+test("the pane matrix covers every implemented plugin exactly once, including settings-only plugins", async () => {
+	const matrix = await Bun.file(join(import.meta.dir, "PANE-CAPABILITIES.md")).text();
+	const rows = Array.from(matrix.matchAll(/^\| \[[^\]]+\]\(plugins\/(\w+)\/\) \|/gm), ([, slug]) => slug);
+	const shipped = Array.from(
+		new Bun.Glob("plugins/*/plugin.json").scanSync({ cwd: import.meta.dir }),
+		(file) => file.split("/")[1],
+	);
+	expect(rows.sort()).toEqual(shipped.sort());
+});

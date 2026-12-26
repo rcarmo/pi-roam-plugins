@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.14] - 2026-12-26
+
+- Share a Timing waterfall summary with the pane’s conversation without including prompts, tool inputs or results.
+
 ## [0.7.13] - 2026-12-26
 
 - Stop the browser tab title accumulating repeated pane names such as “Chat” when PowerToys reloads or several page views overlap. Turning the preference off restores the original title.

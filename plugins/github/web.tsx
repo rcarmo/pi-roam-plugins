@@ -1,5 +1,6 @@
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
 	type Command,
@@ -14,16 +15,37 @@ import {
 	SettingsIcon,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	SessionParts,
+	type SideCommandsProps,
+	type SidePartProps,
+	type SideTabNameProps,
+	sidePart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useState } from "react";
-import { DAY, LIMIT, type Repo, recent, type Settings, type Snapshot, Tracker } from "./contract.ts";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
+import {
+	DAY,
+	GithubPaneClose,
+	type Item,
+	LIMIT,
+	type Repo,
+	recent,
+	type Settings,
+	type Snapshot,
+	Tracker,
+} from "./contract.ts";
 import { GithubPane } from "./contract.web.ts";
 import { History } from "./history.tsx";
 import { GithubIcon } from "./icon.tsx";
@@ -37,6 +59,25 @@ function Commands({ open }: SideCommandsProps<undefined>) {
 	useCommand(openCommand, me?.kind === "person" && me.owner ? () => open() : undefined);
 	return null;
 }
+
+const NO_READ = [] as const;
+// Tab name reporters run for background tabs without mounting the Tracker dashboard.
+function PaneCloseWatcher({ session }: SideTabNameProps<undefined>) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(GithubPaneClose, tabs ? { session } : undefined, NO_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const ids = closableSidePaneIds(tabs.views, GithubPane.part);
+		if (ids.length > 0) tabs.close(ids);
+	});
+	return null;
+}
+
+function TrackerSidePane({ session, conversation }: SidePartProps<undefined>) {
+	return <TrackerPane key={`${session}:${conversation}`} target={{ session, conversation }} />;
+}
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, openCommand);
@@ -45,7 +86,8 @@ export default defineFacet((_host, self) => {
 			token: GithubPane,
 			title: messages.message("title"),
 			icon: GithubIcon,
-			component: () => <TrackerPane />,
+			component: TrackerSidePane,
+			tabName: PaneCloseWatcher,
 			commands: Commands,
 			route: { parse: () => ({ value: undefined, inner: [] }), format: () => [] },
 		}),
@@ -60,25 +102,71 @@ export default defineFacet((_host, self) => {
 const read = ["snapshot"] as const;
 type Client = Held<typeof Tracker, typeof read>["plain"];
 type Props = { client: Client; state: Snapshot };
-export function TrackerPane({ preferences = false }: { preferences?: boolean }) {
+export function TrackerPane({ preferences = false, target }: { preferences?: boolean; target?: SendTarget }) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(Tracker, {}, read);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready") return <RowNote>{hold.kind === "loading" ? t("loading") : t("owner")}</RowNote>;
-	const Component = preferences ? Preferences : Dashboard;
-	return <Component client={hold.held.plain} state={hold.held.data.snapshot} />;
+	const props = { client: hold.held.plain, state: hold.held.data.snapshot };
+	return preferences ? <Preferences {...props} /> : <Dashboard {...props} target={target} />;
 }
 const stamp = (time: number) =>
 	new Date(time).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-export function Dashboard({ client, state }: Props) {
+const PREVIEW = 5;
+const VISIBILITY_MAX_AGE = 3_600_000;
+const visibleItems = (row: Repo, expanded: boolean) => (expanded ? row.items : row.items.slice(0, PREVIEW));
+const itemUrl = (repo: string, item: Item) =>
+	`https://github.com/${repo}/${item.pr ? "pull" : "issues"}/${item.number}`;
+
+export function Dashboard({ client, state, target }: Props & { target?: SendTarget | undefined }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const [now, setNow] = useState(Date.now);
+	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+	const [reference, setReference] = useState("");
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), 30_000);
 		return () => clearInterval(timer);
 	}, []);
 	const active = recent(state.rows, now);
+	const sendHold = useHeld(AgentConversation, target, NO_READ);
+	const mayShare = sendHold.kind === "ready" && !!sendHold.held.can.send;
+	const shareOptions = mayShare
+		? active.flatMap((row) =>
+				row.public === true &&
+				row.at + VISIBILITY_MAX_AGE > now &&
+				state.settings.repos.includes(row.name) &&
+				!state.failed.includes(row.name)
+					? visibleItems(row, expanded.has(row.name))
+							.map((item) => ({
+								value: itemUrl(row.name, item),
+								label: t("reference", row.name, t(item.pr ? "pr" : "issue"), item.number),
+								expires: Math.min(row.at + VISIBILITY_MAX_AGE, item.updated + DAY, row.active + DAY),
+							}))
+							.filter(({ expires }) => expires > now)
+					: [],
+			)
+		: [];
+	const selection = shareOptions.find((option) => option.value === reference);
+	const shareUrl = selection?.value ?? "";
+	const expires = selection?.expires;
+	useEffect(() => {
+		// Removing or hiding an item also clears its selection; it must be chosen again if it returns.
+		if (expires === undefined) {
+			setReference("");
+			return;
+		}
+		const timer = setTimeout(() => setNow(Date.now()), Math.max(0, expires - Date.now()));
+		return () => clearTimeout(timer);
+	}, [expires]);
+	useEffect(() => {
+		setExpanded((current) => {
+			const keep = [...current].filter((name) =>
+				state.rows.some((row) => row.name === name && row.active >= now - DAY),
+			);
+			return keep.length === current.size ? current : new Set(keep);
+		});
+	}, [state.rows, now]);
 	const changes = active.flatMap((row) => row.items);
 	const pulls = changes.filter((item) => item.pr).length;
 	const selected = state.settings.repos.length > 0;
@@ -110,21 +198,63 @@ export function Dashboard({ client, state }: Props) {
 					<SettingsIcon />
 				</IconButton>
 			</div>
+			{target && shareOptions.length > 0 && (
+				<div className={styles.share}>
+					<TargetPicker
+						items={[{ value: "", label: t("chooseReference") }, ...shareOptions]}
+						label={t("chooseReference")}
+						onChange={setReference}
+						value={shareUrl}
+					/>
+					<SendToAgent
+						key={shareUrl}
+						t={t}
+						target={target}
+						source={t("title")}
+						context={() => (selection && selection.expires > Date.now() ? selection.value : null)}
+						disabled={!shareUrl}
+						compact
+					/>
+				</div>
+			)}
 			<ErrorLine text={action.error} />
 			{state.failed.length > 0 && <ErrorLine text={t("failed", state.failed.join(", "))} />}
 			<div data-selectable="" className={styles.body}>
 				{empty && <RowNote>{empty}</RowNote>}
-				{active.map((row: Repo) => (
-					<Repository key={row.name} row={row} now={now} stale={state.failed.includes(row.name)} />
+				{active.map((row) => (
+					<Repository
+						key={row.name}
+						row={row}
+						now={now}
+						stale={state.failed.includes(row.name)}
+						expanded={expanded.has(row.name)}
+						onToggle={() =>
+							setExpanded((current) => {
+								const next = new Set(current);
+								if (!next.delete(row.name)) next.add(row.name);
+								return next;
+							})
+						}
+					/>
 				))}
 			</div>
 		</div>
 	);
 }
-const PREVIEW = 5;
-function Repository({ row, now, stale }: { row: Repo; now: number; stale: boolean }) {
+function Repository({
+	row,
+	now,
+	stale,
+	expanded,
+	onToggle,
+}: {
+	row: Repo;
+	now: number;
+	stale: boolean;
+	expanded: boolean;
+	onToggle: () => void;
+}) {
 	const { t } = useMessages(messages);
-	const [expanded, setExpanded] = useState(false);
 	const age = (at: number) => {
 		const minutes = Math.max(0, Math.floor((now - at) / 60_000));
 		return minutes < 60 ? t("ageMinutes", minutes) : t("ageHours", Math.floor(minutes / 60));
@@ -148,14 +278,10 @@ function Repository({ row, now, stale }: { row: Repo; now: number; stale: boolea
 			{row.items.length > 0 && (
 				<table className={styles.work} aria-label={t("table", row.name)}>
 					<tbody>
-						{(expanded ? row.items : row.items.slice(0, PREVIEW)).map((item) => (
+						{visibleItems(row, expanded).map((item) => (
 							<tr key={item.number}>
 								<td>
-									<a
-										href={`https://github.com/${row.name}/${item.pr ? "pull" : "issues"}/${item.number}`}
-										rel="noreferrer"
-										target="_blank"
-									>
+									<a href={itemUrl(row.name, item)} rel="noreferrer" target="_blank">
 										<span className={styles.number}>
 											{item.pr ? t("pr") : t("issue")} #{item.number}
 										</span>
@@ -173,12 +299,7 @@ function Repository({ row, now, stale }: { row: Repo; now: number; stale: boolea
 			)}
 			{row.items.length > PREVIEW && (
 				<div>
-					<Button
-						hierarchy="tertiary"
-						density="compact"
-						aria-expanded={expanded}
-						onClick={() => setExpanded(!expanded)}
-					>
+					<Button hierarchy="tertiary" density="compact" aria-expanded={expanded} onClick={onToggle}>
 						{expanded ? t("less") : t("more", row.items.length - PREVIEW)}
 					</Button>
 				</div>

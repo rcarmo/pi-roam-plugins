@@ -1,6 +1,8 @@
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { githubPlugin } from "./plugin.ts";
 export const messages = githubPlugin.messages({
 	en: {
+		...sendLabels,
 		title: "GitHub Tracker",
 		open: "Open GitHub Tracker",
 		settings: "GitHub Tracker preferences",
@@ -27,6 +29,8 @@ export const messages = githubPlugin.messages({
 		ageHours: (n: number) => `${n}h`,
 		issue: "Issue",
 		pr: "PR",
+		chooseReference: "Choose a public issue or PR",
+		reference: (repo: string, type: string, number: number) => `${repo} · ${type} #${number}`,
 		fresh: "New",
 		history: "30 days",
 		stars: "Stars",

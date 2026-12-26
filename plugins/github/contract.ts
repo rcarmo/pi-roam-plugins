@@ -1,4 +1,18 @@
-import { arr, bool, int, method, nul, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	int,
+	method,
+	nul,
+	obj,
+	opt,
+	Server,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { githubPlugin } from "./plugin.ts";
 
 export const DAY = 86_400_000;
@@ -11,7 +25,15 @@ export type Item = Static<typeof item>;
 const sample = union([int(), nul()]);
 const daily = obj({ day: int(), stars: sample, observed: bool(), issues: sample, pulls: sample });
 export type Daily = Static<typeof daily>;
-const repo = obj({ name: str(), at: int(), active: int(), items: arr(item), days: arr(daily), partial: bool() });
+const repo = obj({
+	name: str(),
+	at: int(),
+	active: int(),
+	items: arr(item),
+	days: arr(daily),
+	partial: bool(),
+	public: opt(bool()),
+});
 export type Repo = Static<typeof repo>;
 const snapshot = obj({ settings, zone: str(), last: int(), busy: bool(), failed: arr(str()), rows: arr(repo) });
 export type Snapshot = Static<typeof snapshot>;
@@ -26,6 +48,18 @@ export const Tracker = githubPlugin.remote("tracker", {
 		configure: method(settings, bool()),
 		refresh: method(obj({}), bool()),
 	},
+});
+
+// A live request, not layout state. An old request must not close a tab reopened later.
+export const GithubPaneCloseEvent = obj({});
+export const GithubPaneClose = githubPlugin.remote("pane-close", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { requested: GithubPaneCloseEvent },
+	ticks: { read: { gives: ["requested"] } },
 });
 
 export function recent(rows: readonly Repo[], now: number) {

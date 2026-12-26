@@ -12,6 +12,10 @@ Check narrow and wide panes in both schemes. Change the theme with a field in fo
 
 ---
 
+### Review before sending
+
+Use [Send to Agent](shared/send-to-agent/README.md) beside the selection or in the pane toolbar. Keep the accessible name on compact triggers. Show what will leave the pane and identify the source. Keep a long preview scrollable and the note editable without resetting either when live data updates. Dismiss with Escape and return focus to the trigger. Keep **Post to chat** distinct from **Send**; explain who can read the message before the person confirms.
+
 ## 1. Dual-Scheme Color & Surface Tokens
 
 The catalogue and adaptive SVGs set `color-scheme: light dark`, use light colours by default and switch under `@media (prefers-color-scheme: dark)`. `scripts/check-icons.ts` rejects colours outside the icon palette.

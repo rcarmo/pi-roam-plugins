@@ -665,7 +665,7 @@ it("builds server & worker facets, registers preferences, and captures live work
 						[
 							fauxToolCall("pi__things__workspace__workspaces", {}),
 							fauxToolCall("codemode", {
-								code: "await tools.rcarmo__powertoys__timing__close({}); return 'ok';",
+								code: "await tools.rcarmo__powertoys__timing__open({}); await tools.rcarmo__powertoys__timing__close({}); return 'ok';",
 							}),
 						],
 						{ stopReason: "toolUse" },
@@ -690,9 +690,14 @@ it("builds server & worker facets, registers preferences, and captures live work
 			assert.equal(page.turns.length, 1);
 			assert.equal(page.turns[0]?.calls.length, 2);
 			assert.equal(page.turns[0]?.tools.length, 2);
-			assert.equal(page.turns[0]?.tools[1]?.nested.length, 1, "records nested timing__close call inside codemode");
 			const codeCall = page.turns[0]?.tools[1];
-			assert.equal(codeCall?.nested[0]?.name, "rcarmo__powertoys__timing__close");
+			assert.deepEqual(
+				codeCall?.nested.map(({ name, status }) => ({ name, status })),
+				[
+					{ name: "rcarmo__powertoys__timing__open", status: "ok" },
+					{ name: "rcarmo__powertoys__timing__close", status: "ok" },
+				],
+			);
 			assert.equal(codeCall?.argsSummary, "1 argument");
 			assert.equal(codeCall?.argsPreview, "1 argument");
 			assert.equal(page.turns[0]?.tools[0]?.call, 1);

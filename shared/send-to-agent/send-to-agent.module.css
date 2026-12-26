@@ -1,0 +1,33 @@
+.popup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(24rem, calc(100vw - 2 * var(--semantic-dimension-space-gap-large)));
+	max-block-size: min(80dvh, var(--available-height, 80dvh));
+	padding: var(--semantic-dimension-space-gap-medium);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
+}
+.popup > * {
+	flex: none;
+}
+.popup textarea {
+	inline-size: 100%;
+	min-block-size: 3lh;
+}
+.preview {
+	margin: 0;
+	white-space: pre-wrap;
+	max-block-size: min(12lh, 30dvh);
+	overflow: auto;
+	user-select: text;
+	-webkit-user-select: text;
+	font: inherit;
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}

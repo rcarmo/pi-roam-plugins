@@ -30,7 +30,7 @@ export async function discover(cli = gh, signal?: AbortSignal) {
 // Stop each connection independently once its newest-first cursor crosses the window.
 const query = `query($owner:String!,$name:String!,$issues:String,$pulls:String,$stars:String,$getIssues:Boolean!,$getPulls:Boolean!,$getStars:Boolean!){
  repository(owner:$owner,name:$name){
- pushedAt stargazerCount
+ pushedAt stargazerCount visibility
  issues(first:100,after:$issues,orderBy:{field:UPDATED_AT,direction:DESC}) @include(if:$getIssues){
  pageInfo{hasNextPage endCursor} nodes{number title state createdAt updatedAt}}
  pulls:pullRequests(first:100,after:$pulls,orderBy:{field:UPDATED_AT,direction:DESC}) @include(if:$getPulls){
@@ -47,6 +47,7 @@ interface Work extends Page {
 interface Result {
 	pushedAt: string | null;
 	stargazerCount: number;
+	visibility?: string;
 	issues?: Work;
 	pulls?: Work;
 	stars?: Page & { edges: { starredAt: string }[] };
@@ -78,15 +79,15 @@ export async function collect(
 	const start = historyStart(at);
 	// Reconcile once each UTC day (deletions, transfers, missed updates). Between
 	// reconciliations overlap the last successful poll by a minute for clock skew.
-	const incremental = previous && !previous.partial && midnight(previous.at) === midnight(at);
-	const since = incremental ? previous.at - 60_000 : start;
+	let incremental = !!previous && !previous.partial && midnight(previous.at) === midnight(at);
+	let since = start;
 	const work = new Map<number, RecordOfWork>();
-	if (incremental) for (const item of previous.work) work.set(item.number, item);
 	const counts = Array.from({ length: 30 }, () => ({ issues: 0, pulls: 0, stars: 0 }));
 	const byTime = (time: number) => counts[Math.floor((time - start) / DAY)];
 
 	let active = previous?.active ?? 0,
-		total = 0;
+		total = 0,
+		isPublic = true;
 	const cursors: Record<(typeof keys)[number], string | null> = { issues: "", pulls: "", stars: "" };
 	const covered = { issues: Infinity, pulls: Infinity, stars: Infinity };
 	for (let page = 0; page < 10 && keys.some((k) => cursors[k] !== null); page++) {
@@ -96,7 +97,14 @@ export async function collect(
 			if (cursors[key]) args.push("-f", `${key}=${cursors[key]}`);
 		}
 		const data: Result = JSON.parse(await cli(args, signal)).data.repository;
+		isPublic &&= data.visibility === "PUBLIC";
 		if (page === 0) {
+			// Once a repository is public, discard private or unverified cached references before sharing any of them.
+			incremental &&= !isPublic || previous?.public === true;
+			if (incremental && previous) {
+				since = previous.at - 60_000;
+				for (const item of previous.work) work.set(item.number, item);
+			}
 			total = data.stargazerCount;
 			active = Math.max(active, data.pushedAt ? Date.parse(data.pushedAt) : 0);
 		}
@@ -174,6 +182,7 @@ export async function collect(
 		at,
 		days,
 		work: saved,
+		public: isPublic,
 		partial: keys.some((k) => !!cursors[k] || truncated[k]),
 	};
 }
