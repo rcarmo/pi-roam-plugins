@@ -125,7 +125,7 @@ function FileList({
 	resolve: (button: HTMLButtonElement) => unknown;
 }) {
 	return (
-		<div className={styles.files}>
+		<>
 			{files.map((button) => {
 				const path = said(button);
 				const file = resolve(button);
@@ -149,7 +149,7 @@ function FileList({
 					/>
 				);
 			})}
-		</div>
+		</>
 	);
 }
 
