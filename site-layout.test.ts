@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
+import type { Catalog } from "./scripts/sync-catalog.ts";
 
 const ROOT = resolve(import.meta.dir);
 const DOCS = join(ROOT, "docs");
@@ -124,6 +125,17 @@ describe("static catalog site layout & copy hygiene", () => {
 			"Second line then…",
 		]);
 		expect(wrapSocialDescription("💻💻💻💻", (s) => s.length <= 6)).toEqual(["💻💻…"]);
+	});
+
+	test("lists available plugins by newest release date, then alphabetically by title", () => {
+		const { plugins } = JSON.parse(readFileSync(join(DOCS, "catalog.json"), "utf8")) as Catalog;
+		const html = readFileSync(join(DOCS, "index.html"), "utf8");
+		const slugs = [...html.matchAll(/class="card-title" href="plugins\/([^/]+)\/"/g)].map(([, slug]) => slug);
+		const expected = plugins
+			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title, "en") || a.slug.localeCompare(b.slug))
+			.map((p) => p.slug);
+		expect(slugs).toEqual(expected);
+		expect(html).toContain("Newest releases first");
 	});
 
 	test("includes the Clarity project once in each page head", () => {
