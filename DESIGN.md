@@ -1,18 +1,24 @@
 # Pi Mosaic & Wire — Design System, Typography & Icon Specification
 
-`pi-roam-plugins` uses a unified, **light/dark system-aware** design language across its SVG plugin icons, React UI components, OpenGraph social cards, and static web catalog.
+Plugin panes follow Pi Roam’s active theme. The web catalogue and adaptive SVG icons follow the operating system’s colour scheme. Social cards use a fixed PNG for each scheme.
 
-Web pages and adaptive SVGs follow **operating-system defaults** (`color-scheme: light dark` with Light as the `:root` baseline and `@media (prefers-color-scheme: dark)` for Dark mode—no JavaScript theme overrides required). Social crawlers receive a fixed PNG, with both colour schemes available as separate files.
-1. **Pi Mosaic & Wire Iconography:** Synthesizes Pi Roam Home’s `1px`-gapped lit pixel-mosaic cells (`AppTile` / `intro-blocks.ts`) with `1.8px` precision monoline wireframes—rendering a **light paper tile with dark ink lines** in light mode and a **deep slate tile with light silver lines** in dark mode.
-2. **Editorial Continuity & Butterick Typography:** Uses neutral warm-graphite surfaces, **Niphra Serif** for titles and headings, Pi Roam’s UI font **Niphra Sans** for descriptions, body text and labels, and Matthew Butterick’s *Practical Typography* conventions.
+## Plugin controls and themes
+
+Choose controls by what the person needs to do. In Viewer, for example, `PickRow` sets the default backdrop, `TargetPicker` changes it for the current view and `SearchField` filters directory entries. The [component index](https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/README.md) lists Pi Roam and Elanor controls, shared components and examples.
+
+Use the host’s semantic tokens for text, surfaces, spacing and type. For example, use `var(--semantic-color-text-secondary)` for supporting text and `var(--semantic-dimension-space-gap-small)` between related controls. Avoid copying the catalogue’s type scale and colours into plugin styles.
+
+Check narrow and wide panes in both schemes. Change the theme with a field in focus. The draft, selection and focus should survive the change. Check that charts and canvas drawings update too, and preserve the original colours of images and documents.
 
 ---
 
 ## 1. Dual-Scheme Color & Surface Tokens
 
-All icon files and catalog stylesheets draw exclusively from the Light and Dark token sets below. Arbitrary hex values in icon files are rejected by `scripts/check-icons.ts`.
+The catalogue and adaptive SVGs set `color-scheme: light dark`, use light colours by default and switch under `@media (prefers-color-scheme: dark)`. `scripts/check-icons.ts` rejects colours outside the icon palette.
 
 ### Icon Tokens (`--pmw-*`)
+
+Pi Mosaic & Wire combines the pixel grid from Pi Roam Home (`AppTile` and `intro-blocks.ts`) with 1.8 px line drawings. The grid leaves 1 px between cells.
 
 | Token | Light Mode (`:root`) | Dark Mode (`prefers-color-scheme: dark`) | Role |
 |---|---|---|---|
@@ -46,7 +52,7 @@ Surfaces use warm-achromatic graphite steps (aligned with `@earendil-works/desig
 
 ## 2. Typography & Butterick Conventions
 
-The catalogue self-hosts Pi Roam’s Niphra Serif, Sans and Mono from the pinned `@earendil-works/elanor-fonts` package. The build copies the original WOFF2 subsets and SIL Open Font License notices to `docs/assets/fonts/`. Browsers download only the subsets the page uses; the site makes no external font requests.
+The catalogue follows Matthew Butterick’s *Practical Typography*. It self-hosts Pi Roam’s Niphra Serif, Sans and Mono from the pinned `@earendil-works/elanor-fonts` package. The build copies the original WOFF2 subsets and SIL Open Font License notices to `docs/assets/fonts/`. Browsers download only the subsets the page uses; the site makes no external font requests.
 
 ### Font Stacks
 
