@@ -4,11 +4,14 @@
 // - Serves `PowertoysTerminalUpload` for `<uploads>/<session>/` file drop & clipboard image paste,
 //   enforcing Pi Roam's machine access rule (`checkMachine`).
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
 	allow,
 	type Context,
 	type Ctx,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	forbidden,
@@ -18,6 +21,7 @@ import {
 	type PiRoamPrincipal,
 	RolePlaces,
 	ThingsList,
+	untilAborted,
 	type Watchable,
 	Workspace,
 	type WorkspaceId,
@@ -51,6 +55,8 @@ import {
 	TerminalDropPastePreference,
 	TimingPanePreference,
 } from "./contract.ts";
+import { powertoysPlugin } from "./plugin.ts";
+import { SqlitePreviewCache } from "./preview-cache.ts";
 import { previewService } from "./preview-service.ts";
 import { SystemMetricsSampler } from "./system-metrics.ts";
 import { checkUploadSession, saveTerminalUploads } from "./terminal-upload.server.ts";
@@ -158,8 +164,41 @@ export default defineFacet((host, self) => {
 		},
 	);
 
+	let openPreviewCache: (() => SqlitePreviewCache | undefined) | undefined;
+	contribute(host, powertoysPlugin.id("preview-cache"), (cacheSelf) => {
+		const runtime = cacheSelf.registry(ServerRuntime);
+		cacheSelf.onLive(async (ctx) => {
+			const { abortSignal } = ctx;
+			if (!abortSignal || abortSignal.aborted) return;
+			const file = join(runtime.value.dataDir, "powertoys-preview-cache", "v1.sqlite");
+			let cache: SqlitePreviewCache | undefined;
+			let attempted = false;
+			const open = () => {
+				if (abortSignal.aborted) return undefined;
+				if (!attempted) {
+					attempted = true;
+					try {
+						cache = new SqlitePreviewCache(file);
+					} catch {
+						// Fetch without caching when the data directory cannot be opened.
+					}
+				}
+				return cache;
+			};
+			openPreviewCache = open;
+			// Resume expiry for an existing cache, without creating one before previews are used.
+			if (existsSync(file)) open();
+			try {
+				await untilAborted(ctx);
+			} finally {
+				if (openPreviewCache === open) openPreviewCache = undefined;
+				cache?.close();
+			}
+		});
+	});
+
 	// The caller must be an owner and have opted in. Do not expose a general HTTP tool to workers.
-	const preview = previewService();
+	const preview = previewService({ cache: () => openPreviewCache?.() });
 	host.serve(
 		PowertoysLinkPreviews,
 		() => ({

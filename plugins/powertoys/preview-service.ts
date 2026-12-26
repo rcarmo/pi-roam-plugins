@@ -1,5 +1,6 @@
 import { Parser } from "htmlparser2";
 import type { LinkPreview } from "./contract.ts";
+import { type PreviewCache, previewCacheKey } from "./preview-cache.ts";
 import { fetchPreviewPayload } from "./preview-fetch.ts";
 import { makePreviewThumbnail } from "./preview-thumbnail.ts";
 import { previewUrl } from "./preview-url.ts";
@@ -66,66 +67,42 @@ export async function loadPreview(
 	return title || description ? { title, description, image: null } : null;
 }
 
-type Entry = { value: LinkPreview | null; expires: number; size: number };
-const PREVIEW_TTL = 30 * 24 * 60 * 60 * 1000;
-const MISS_TTL = 5 * 60 * 1000;
-// A Node timer cannot span 30 days in one wake-up. A weak callback lets an
-// unloaded facet's cache be collected instead of retaining it for a month.
-function scheduleExpiry(expire: () => void, delay: number) {
-	const callback = new WeakRef(expire);
-	return setTimeout(() => callback.deref()?.(), Math.min(delay, 2_147_483_647)).unref();
-}
-
-// One bounded memory cache per server facet. No raw HTML, disk writes or cross-person reuse.
-export function previewService(load = loadPreview, now = Date.now, maxEntries = 128, maxBytes = 12 * 1024 * 1024) {
-	const cache = new Map<string, Entry>();
+// Coalesce and rate-limit in-flight reads. The disk store owns all completed results.
+export function previewService({
+	cache,
+	load = loadPreview,
+	now = Date.now,
+}: {
+	cache?: () => PreviewCache | undefined;
+	load?: typeof loadPreview;
+	now?: () => number;
+} = {}) {
 	const pending = new Map<string, Promise<LinkPreview | null>>();
-	let bytes = 0;
-	let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 	const starts: number[] = [];
-	function remove(key: string) {
-		bytes -= cache.get(key)?.size ?? 0;
-		cache.delete(key);
-	}
-	// Expire the metadata and its image together, even if no one requests the URL again.
-	function expire() {
-		clearTimeout(expiryTimer);
-		expiryTimer = undefined;
-		const current = now();
-		let earliest = Infinity;
-		for (const [key, entry] of cache) {
-			if (entry.expires <= current) remove(key);
-			else earliest = Math.min(earliest, entry.expires);
-		}
-		if (earliest !== Infinity) expiryTimer = scheduleExpiry(expire, earliest - current);
-	}
 	return async (person: string, raw: string): Promise<LinkPreview | null> => {
 		const url = previewUrl(raw);
 		if (!url) return null;
-		const key = JSON.stringify([person, url.href]);
-		const hit = cache.get(key);
-		if (hit) {
-			remove(key);
-			if (hit.expires > now()) {
-				cache.set(key, hit);
-				bytes += hit.size;
-				return hit.value;
-			}
-		}
+		const key = previewCacheKey(person, url);
 		const running = pending.get(key);
 		if (running) return running;
+		let disk: PreviewCache | undefined;
+		try {
+			disk = cache?.();
+			const hit = disk?.get(key);
+			if (hit !== undefined) return hit;
+		} catch {
+			// An unreadable cache does not block an uncached preview.
+		}
 		while (starts.length && starts[0] <= now() - 60000) starts.shift();
 		if (pending.size >= 4 || starts.length >= 60) return null;
 		starts.push(now());
 		const task = load(url, AbortSignal.timeout(8000))
 			.catch(() => null)
 			.then((value) => {
-				const size = Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value));
-				if (size <= maxBytes) {
-					cache.set(key, { value, size, expires: now() + (value ? PREVIEW_TTL : MISS_TTL) });
-					bytes += size;
-					while (cache.size > maxEntries || bytes > maxBytes) remove(cache.keys().next().value!);
-					expire();
+				try {
+					disk?.put(key, value);
+				} catch {
+					// The cache may be unwritable or already closed during facet unload.
 				}
 				return value;
 			})

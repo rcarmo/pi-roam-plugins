@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.9] - 2026-12-26
+
+- Store remote link previews in a private, bounded SQLite cache so they survive Pi Roam restarts. When the disk cache is unavailable, fetch previews without saving them.
+
 ## [0.7.8] - 2026-12-26
 
 - Use Pi Roam’s `pi-images` codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.

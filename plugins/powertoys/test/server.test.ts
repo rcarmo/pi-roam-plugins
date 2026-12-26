@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
@@ -53,6 +55,7 @@ import {
 	writeStoredComposerHeight,
 } from "../contract.ts";
 import { SessionTiming, type TimingPage } from "../own.ts";
+import { previewCacheKey } from "../preview-cache.ts";
 import { stagePowertoys } from "./stage.ts";
 
 const preferencesStub = defineFacet((host) => {
@@ -700,6 +703,70 @@ it("builds server & worker facets, registers preferences, and captures live work
 		} finally {
 			await harness.close(context);
 		}
+	} finally {
+		await server.close(context);
+	}
+});
+
+it("writes previews to the staged server's cache, restores them on restart and prunes overdue rows at boot", async (test) => {
+	const isolated = await mkdtemp(join(tmpdir(), "powertoys-preview-server-"));
+	test.after(() => rm(isolated, { recursive: true, force: true }));
+	const plugin = await stagePowertoys(isolated);
+	// Replace only the staged transport; the fixture thumbnail runs through the real encoder.
+	const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+	const transport = (title: string) =>
+		writeFile(
+			join(plugin, "preview-fetch.ts"),
+			`export async function fetchPreviewPayload(url) {
+				if (url.pathname === "/pixel.png") return {url, mime:"image/png", bytes:Buffer.from("${pixel}", "base64")};
+				return {url, mime:"text/html", bytes:Buffer.from(${JSON.stringify(`<title>${title}</title><meta property="og:image" content="/pixel.png">`)})};
+			}`,
+		);
+	await transport("Original");
+	let server = await testServer({ plugins: [isolated] }, context);
+	try {
+		const as = await owner(server, context);
+		const cacheFile = join(server.dataDir, "powertoys-preview-cache", "v1.sqlite");
+		const saved = "https://img.example.org/saved";
+		const expired = "https://img.example.org/expired";
+		const read = (admin: Awaited<ReturnType<typeof server.client>>, url: string) =>
+			admin.root(async (call) => (await call.get(PowertoysLinkPreviews, {})).read({ url }, call), context);
+		const admin = await server.client(as, context);
+		assert.equal(await read(admin, saved), null);
+		assert.ok(!existsSync(cacheFile));
+		await admin.root(async (call) => {
+			const settings = await call.get(MyPreferences, { key: LinkPreviewsPreference.name });
+			await settings.set({ version: 1, value: true }, call);
+		}, context);
+		const original = await read(admin, saved);
+		assert.equal(original?.title, "Original");
+		assert.match(original?.image ?? "", /^data:image\/png;base64,/);
+		assert.deepEqual(await read(admin, expired), original);
+		await server.stop(context);
+		assert.deepEqual(server.errors, []);
+		assert.ok(existsSync(cacheFile));
+		{
+			using disk = new DatabaseSync(cacheFile);
+			assert.equal(disk.prepare("SELECT count(*) AS total FROM preview_payloads").get()?.total, 2);
+			disk
+				.prepare("UPDATE preview_entries SET expires = 0 WHERE key = ?")
+				.run(previewCacheKey(as.person, new URL(expired)));
+		}
+		await transport("Refetched");
+		server = await server.restart(context);
+		{
+			using disk = new DatabaseSync(cacheFile, { readOnly: true });
+			assert.equal(disk.prepare("SELECT count(*) AS total FROM preview_payloads").get()?.total, 1);
+		}
+		const restarted = await server.client(as, context);
+		assert.deepEqual(await read(restarted, saved), original);
+		assert.equal((await read(restarted, expired))?.title, "Refetched");
+		await transport("After apply");
+		const applied = await server.apply(context);
+		assert.ok(applied.steps.some(({ hosts }) => hosts.some((host) => host.kind === "reloaded")));
+		assert.deepEqual(await read(restarted, saved), original);
+		assert.equal((await read(restarted, "https://img.example.org/new"))?.title, "After apply");
+		assert.deepEqual(server.errors, []);
 	} finally {
 		await server.close(context);
 	}

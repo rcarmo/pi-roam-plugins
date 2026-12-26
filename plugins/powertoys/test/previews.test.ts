@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 import { imageSize } from "image-size";
+import { SqlitePreviewCache } from "../preview-cache.ts";
 import { fetchPreviewPayload, isPublicAddress, readBody } from "../preview-fetch.ts";
 import { loadPreview, metadata, previewService } from "../preview-service.ts";
 import { createPreviewThumbnailer } from "../preview-thumbnail.ts";
 import { previewUrl } from "../preview-url.ts";
 
-const day = 86_400_000;
 const origin = "https://www.example.org/";
 const signal = new AbortController().signal;
 const png = Buffer.from(
@@ -214,77 +217,85 @@ it("retains transparency, does not upscale small images, and omits malformed and
 	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source.subarray(0, 40) }, true, signal), null);
 	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source }, true, AbortSignal.abort()), null);
 });
-it("coalesces reads per person and enforces LRU, positive/negative TTL and byte limits", async () => {
-	let time = 0,
-		calls = 0;
-	const load = async (url: URL) => {
-		calls++;
-		return url.pathname === "/bad" ? null : { title: "test", image: null, description: "" };
-	};
-	const read = previewService(load, () => time, 2);
-	const get = (path: string) => read("owner", origin + path);
-	await Promise.all([get("a"), get("a#fragment")]);
-	assert.equal(calls, 1);
-	await read("other", `${origin}a`);
-	assert.equal(calls, 2);
-	await get("a");
-	await get("bad");
-	await get("a");
-	await get("bad");
-	assert.equal(calls, 3);
-	time = 300000;
-	await get("bad");
-	await get("a");
-	assert.equal(calls, 4);
-	time = 29 * day;
-	await get("a");
-	assert.equal(calls, 4, "reuse a preview from weeks ago");
-	time = 30 * day;
-	await get("a");
-	assert.equal(calls, 5);
-	const tiny = previewService(load, () => time, 128, 5);
-	await tiny("owner", origin);
-	await tiny("owner", origin);
-	assert.equal(calls, 7);
-});
-it("purges cached thumbnails and negative entries at expiry without a read", async (test) => {
-	test.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-	let calls = 0;
-	const read = previewService(async (url) => {
-		calls++;
-		return url.pathname === "/bad" ? null : { title: "Image", image: "data:image/png;base64,abc", description: "" };
+function diskCache(test: TestContext, now?: () => number) {
+	const root = mkdtempSync(join(tmpdir(), "powertoys-preview-service-"));
+	const disk = new SqlitePreviewCache(join(root, "v1.sqlite"), now);
+	test.after(() => {
+		disk.close();
+		rmSync(root, { recursive: true, force: true });
 	});
-	await read("owner", origin);
-	await read("owner", `${origin}bad`);
-	test.mock.timers.tick(300_000);
-	// Put the wall clock back; a check on read alone would keep returning the old cached entry.
-	test.mock.timers.setTime(1);
-	await read("owner", `${origin}bad`);
+	return disk;
+}
+
+it("coalesces in-flight requests and reuses positive and negative disk hits only for the same person", async (test) => {
+	let calls = 0;
+	const disk = diskCache(test);
+	const read = previewService({
+		cache: () => disk,
+		load: async (url) => {
+			calls++;
+			return url.pathname === "/bad" ? null : { title: `load ${calls}`, image: null, description: "" };
+		},
+	});
+	const get = (path: string) => read("owner", origin + path);
+	const [one, two, separate] = await Promise.all([get("a"), get("a#fragment"), read("other", `${origin}a`)]);
+	assert.equal(calls, 2);
+	assert.equal(one?.title, "load 1");
+	assert.deepEqual(two, one);
+	assert.equal(separate?.title, "load 2");
+	assert.deepEqual(await get("a"), one);
+	assert.equal(await get("bad"), null);
+	assert.equal(await get("bad"), null);
 	assert.equal(calls, 3);
-	// Cross Node's single-timer max in two steps so the expiry must rearm.
-	test.mock.timers.tick(2_147_483_647);
-	test.mock.timers.tick(30 * day - 2_147_483_647);
-	test.mock.timers.setTime(2);
-	await read("owner", origin);
-	assert.equal(calls, 4);
 });
 
-it("bounds parallel requests and request starts even when the cache is cold", async () => {
+it("loads uncached when the SQLite directory is unavailable, without retaining results in memory", async (test) => {
+	const root = mkdtempSync(join(tmpdir(), "powertoys-no-preview-disk-"));
+	test.after(() => rmSync(root, { recursive: true, force: true }));
+	const blocked = join(root, "cache");
+	writeFileSync(blocked, "not a directory");
+	let calls = 0;
+	const read = previewService({
+		cache: () => new SqlitePreviewCache(join(blocked, "v1.sqlite")),
+		load: async () => ({ title: `load ${++calls}`, image: null, description: "" }),
+	});
+	assert.equal((await read("owner", origin))?.title, "load 1");
+	assert.equal((await read("owner", origin))?.title, "load 2");
+});
+
+it("returns a pending preview if the disk cache closes during a fetch", async (test) => {
+	const root = mkdtempSync(join(tmpdir(), "powertoys-closed-preview-disk-"));
+	test.after(() => rmSync(root, { recursive: true, force: true }));
+	const disk = new SqlitePreviewCache(join(root, "v1.sqlite"));
+	const value = { title: "A preview", image: null, description: "" };
+	const read = previewService({ cache: () => disk, load: async () => value });
+	const loading = read("owner", origin);
+	disk.close();
+	assert.deepEqual(await loading, value);
+	assert.deepEqual(await read("owner", origin), value);
+});
+
+it("bounds parallel requests and request starts even when the cache is cold", async (test) => {
 	let time = 0,
 		count = 0;
-	const read = previewService(
-		async () => {
+	const now = () => time;
+	const disk = diskCache(test, now);
+	const read = previewService({
+		cache: () => disk,
+		now,
+		load: async (url) => {
 			count++;
-			return null;
+			return url.pathname === "/0" ? { title: "Saved", image: null, description: "" } : null;
 		},
-		() => time,
-	);
+	});
 	const get = (id: number) => read("owner", origin + id);
 	await Promise.all([0, 1, 2, 3, 4, 5].map(get));
 	assert.equal(count, 4);
 	for (let i = 4; i < 80; i++) await get(i);
 	assert.equal(count, 60);
-	time = 60000;
+	assert.equal((await get(0))?.title, "Saved", "a saved preview bypasses the request-start budget");
+	assert.equal(count, 60);
+	time = 60_000;
 	await get(80);
 	assert.equal(count, 61);
 });
