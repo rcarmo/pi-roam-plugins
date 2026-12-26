@@ -3,6 +3,34 @@
 
 import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 
+// A page hold can overlap its replacement, even across different builds of this facet.
+// Share ownership on the document so a successor never captures the previous writer's output.
+const titleOwner = Symbol.for("rcarmo.powertoys.focus-title");
+type TitleDocument = Document & {
+	[titleOwner]?: { original: string; waiting: Set<() => void> };
+};
+
+export function followDocumentTitle(doc: TitleDocument, start: (original: string) => () => void): () => void {
+	doc[titleOwner] ??= { original: doc.title, waiting: new Set() };
+	const state = doc[titleOwner];
+	let stop: (() => void) | undefined;
+	const takeOver = () => {
+		stop = start(state.original);
+	};
+	state.waiting.add(takeOver);
+	if (state.waiting.size === 1) takeOver();
+	return () => {
+		if (!state.waiting.delete(takeOver) || !stop) return;
+		stop();
+		const next = state.waiting.values().next().value;
+		if (next) next();
+		else {
+			delete doc[titleOwner];
+			doc.title = state.original;
+		}
+	};
+}
+
 export type SessionTurnStatus = "idle" | "working" | "needs-you" | "failed" | string;
 
 export interface SessionTitleFacts {

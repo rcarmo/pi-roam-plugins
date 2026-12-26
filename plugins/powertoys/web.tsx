@@ -81,6 +81,7 @@ import {
 } from "./terminal-upload.ts";
 import { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
 import {
+	followDocumentTitle,
 	formatFocusDocumentTitle,
 	observeTitleMutations,
 	readMountedSessionId,
@@ -388,7 +389,7 @@ function TerminalUploadController() {
 function FocusTitleFollower() {
 	const { t } = useMessages(messages);
 	const originalTitle = useRef<string | null>(null);
-	const [sessionId, setSessionId] = useState<string | undefined>(() => readMountedSessionId(document));
+	const [sessionId, setSessionId] = useState<string | undefined>(undefined);
 	const factsRef = useRef<SessionTitleFacts | undefined>(undefined);
 	const labelsRef = useRef({
 		defaultPane: t("defaultPaneTitle"),
@@ -402,16 +403,15 @@ function FocusTitleFollower() {
 	};
 
 	const syncNow = useCallback(() => {
-		if (originalTitle.current === null) {
-			originalTitle.current = document.title;
-		}
+		// Ignore late session-probe cleanup after this hold has handed over the title.
+		if (originalTitle.current === null) return;
 		const foundSession = readMountedSessionId(document);
 		setSessionId((prev) => (prev === foundSession ? prev : foundSession));
 		const nextTitle = formatFocusDocumentTitle(document, foundSession !== undefined ? factsRef.current : undefined, {
 			appTitle: originalTitle.current,
 			...labelsRef.current,
 		});
-		if (nextTitle !== "" && document.title !== nextTitle) {
+		if (document.title !== nextTitle) {
 			document.title = nextTitle;
 		}
 	}, []);
@@ -424,41 +424,41 @@ function FocusTitleFollower() {
 		[syncNow],
 	);
 
-	useLayoutEffect(() => {
-		syncNow();
-	}, [syncNow]);
-
-	useEffect(() => {
-		const abort = new AbortController();
-		const { signal } = abort;
-		let queued = false;
-		const schedule = () => {
-			if (queued || signal.aborted) return;
-			queued = true;
-			queueMicrotask(() => {
-				queued = false;
-				if (signal.aborted) return;
+	useLayoutEffect(
+		() =>
+			followDocumentTitle(document, (original) => {
+				originalTitle.current = original;
 				syncNow();
-			});
-		};
+				const abort = new AbortController();
+				const { signal } = abort;
+				let queued = false;
+				const schedule = () => {
+					if (queued || signal.aborted) return;
+					queued = true;
+					queueMicrotask(() => {
+						queued = false;
+						if (signal.aborted) return;
+						syncNow();
+					});
+				};
 
-		const observer = observeTitleMutations(document.body, schedule);
+				const observer = observeTitleMutations(document.body, schedule);
 
-		window.addEventListener("popstate", schedule, { signal });
-		document.addEventListener("focusin", schedule, { signal });
-		document.addEventListener("click", schedule, { signal });
+				window.addEventListener("popstate", schedule, { signal });
+				document.addEventListener("focusin", schedule, { signal });
+				document.addEventListener("click", schedule, { signal });
 
-		const nav = (window as unknown as { navigation?: EventTarget }).navigation;
-		nav?.addEventListener("currententrychange", schedule, { signal });
+				const nav = (window as unknown as { navigation?: EventTarget }).navigation;
+				nav?.addEventListener("currententrychange", schedule, { signal });
 
-		return () => {
-			observer.disconnect();
-			abort.abort();
-			if (originalTitle.current !== null) {
-				document.title = originalTitle.current;
-			}
-		};
-	}, [syncNow]);
+				return () => {
+					observer.disconnect();
+					abort.abort();
+					originalTitle.current = null;
+				};
+			}),
+		[syncNow],
+	);
 
 	return sessionId === undefined ? null : (
 		<SessionFactsProbe key={sessionId} onFacts={handleFacts} session={sessionId as SessionId} />
