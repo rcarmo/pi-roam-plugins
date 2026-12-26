@@ -30,12 +30,32 @@ const allSlugs = entries
 	.map((e) => e.name)
 	.sort();
 
+const sourceDir = join(repoRoot, "shared/markdown-source");
+const rootDependencies = (await Bun.file(join(repoRoot, "package.json")).json()).dependencies ?? {};
+// Chord checks the manifest nearest the importer, even when node_modules already has the package.
+const transpiler = new Bun.Transpiler({ loader: "tsx" });
+for (const file of ["code-mirror-source.tsx", "markdown-source.ts"]) {
+	for (const { path } of transpiler.scanImports(await Bun.file(join(sourceDir, file)).text())) {
+		if (path.startsWith(".") || path === "react" || path === "react/jsx-runtime" || path === "react/jsx-dev-runtime")
+			continue;
+		const name = path
+			.split("/")
+			.slice(0, path.startsWith("@") ? 2 : 1)
+			.join("/");
+		if (!rootDependencies[name])
+			throw new Error(`shared/markdown-source/${file}: declare ${name} in the root dependencies`);
+	}
+}
+
 // npm can hoist the SDK's pinned View for @codemirror/language and give a plugin
 // a second copy. The highlighter then registers on a facet the editor never reads.
 const viewPackage = "@codemirror/view";
 const sdk = await Bun.file(join(repoRoot, "node_modules/@earendil-works/pi-roam/package.json")).json();
 const sdkView = sdk.dependencies[viewPackage];
-const shared = createRequire(join(repoRoot, "shared/markdown-source/code-mirror-source.tsx"));
+if (rootDependencies[viewPackage] !== sdkView) {
+	throw new Error(`Root ${viewPackage} pin must match the SDK (${sdkView})`);
+}
+const shared = createRequire(join(sourceDir, "code-mirror-source.tsx"));
 const sharedView = shared.resolve(viewPackage);
 for (const slug of allSlugs) {
 	const manifest = join(repoRoot, "plugins", slug, "package.json");

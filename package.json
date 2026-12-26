@@ -33,6 +33,14 @@
     "test:plugins": "bun scripts/run-plugin-tests.ts",
     "test": "bun run test:repo && bun run test:plugins"
   },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "^1.2.5"
+  },
   "devDependencies": {
     "@biomejs/biome": "2.3.5",
     "@earendil-works/elanor-fonts": "0.3.0",
