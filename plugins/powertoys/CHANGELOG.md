@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.7] - 2026-12-26
+
+- Lay out timeline previews side by side within each message, wrapping to the next line as needed.
+- Reduce thumbnail and Open Graph artwork width and height by another 20%. The full-size viewer is unchanged.
+
 ## [0.7.6] - 2026-12-25
 
 - Reduce the width and height of timeline thumbnails and Open Graph artwork by 20%. The full-size viewer is unchanged.
