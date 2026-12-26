@@ -414,6 +414,7 @@ main {
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0; /* Rounded scroll corners clip the first glyph without padding. */
   background: transparent;
   font-size: 0.81rem;
   line-height: 1.5;
