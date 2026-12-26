@@ -27,6 +27,7 @@ export const messages = powertoysPlugin.messages({
 		systemMetersDescription:
 			"Display live CPU, host memory, disk space, I/O pressure, process RSS, and GPU sparklines under Subscriptions in the sidebar.",
 		metersTitle: "System",
+		metersDetailsTitle: "System metrics",
 		metersRefresh: "Refresh system meters",
 		metersInspectDetails: "Inspect host, process, and GPU metrics",
 		composerResizeLabel: "Enable resizable compose box",

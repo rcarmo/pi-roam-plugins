@@ -3,7 +3,7 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { Popover, RefreshIcon, useHeld, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { Popover, RefreshIcon, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
@@ -176,7 +176,6 @@ export function SystemMetersRailSection({
 	readonly onRefresh: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const popup = usePopup();
 
 	const rows = useMemo(() => (snapshot ? resolveSystemMeterRows(snapshot) : []), [snapshot]);
 
@@ -227,7 +226,7 @@ export function SystemMetersRailSection({
 			</header>
 
 			{!collapsed && rows.length > 0 ? (
-				<Popover.Root {...popup}>
+				<Popover.Root>
 					<Popover.Trigger
 						render={
 							<button
@@ -244,7 +243,7 @@ export function SystemMetersRailSection({
 					</Popover.Trigger>
 					<Popover.Portal>
 						<Popover.Positioner align="start" side="right" sideOffset={8}>
-							<Popover.Popup>
+							<Popover.Popup aria-label={t("metersDetailsTitle")}>
 								{snapshot ? <SystemMetersPopoverContent snapshot={snapshot} /> : null}
 							</Popover.Popup>
 						</Popover.Positioner>
