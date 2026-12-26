@@ -10,7 +10,6 @@ import {
 	RefreshIcon,
 	RowList,
 	RowNote,
-	SearchField,
 	SettingsIcon,
 	useAction,
 	useCommand,
@@ -22,7 +21,8 @@ import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
 import { SessionParts, type SideCommandsProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { TransferPicker } from "../../shared/transfer-picker/transfer-picker.tsx";
 import { DAY, LIMIT, type Repo, recent, type Settings, type Snapshot, Tracker } from "./contract.ts";
 import { GithubPane } from "./contract.web.ts";
 import { History } from "./history.tsx";
@@ -188,12 +188,25 @@ function Repository({ row, now, stale }: { row: Repo; now: number; stale: boolea
 	);
 }
 const hours = Array.from({ length: 24 }, (_, n) => ({ value: String(n), label: `${String(n).padStart(2, "0")}:00` }));
+const fullName = (name: string) => name;
+function owners(repos: readonly string[]) {
+	return [...Map.groupBy(repos, (name) => name.slice(0, name.indexOf("/")))].map(([owner, items]) => ({
+		key: owner,
+		label: owner,
+		items,
+	}));
+}
 function Preferences({ client, state }: Props) {
 	const { t } = useMessages(messages);
 	const { settings } = state;
 	const [names, setNames] = useState<readonly string[]>([]);
 	const { overlap, error, pending } = useAction();
 	const save = useAction();
+	const available = useMemo(
+		() => owners(names.filter((name) => !settings.repos.includes(name))),
+		[names, settings.repos],
+	);
+	const tracked = useMemo(() => owners(settings.repos), [settings.repos]);
 	const configure = (patch: Partial<Settings>) => save.run((ctx) => client.configure({ ...settings, ...patch }, ctx));
 	const load = useCallback(
 		async (force = false) => {
@@ -235,83 +248,31 @@ function Preferences({ client, state }: Props) {
 			</div>
 			<ErrorLine text={error} />
 			<ErrorLine text={save.error} />
-			<div className={styles.lists}>
-				<RepoList
-					names={names.filter((name) => !settings.repos.includes(name))}
-					capacity={LIMIT - settings.repos.length}
-					pending={save.pending || pending}
-					transfer={(added) => configure({ repos: [...settings.repos, ...added].sort() })}
-				/>
-				<RepoList
-					tracked
-					names={settings.repos}
-					capacity={LIMIT}
-					pending={save.pending}
-					transfer={(removed) => configure({ repos: settings.repos.filter((name) => !removed.includes(name)) })}
-				/>
-			</div>
-		</div>
-	);
-}
-function RepoList({
-	tracked = false,
-	names,
-	capacity,
-	pending,
-	transfer,
-}: {
-	tracked?: boolean;
-	names: readonly string[];
-	capacity: number;
-	pending: boolean;
-	transfer: (names: string[]) => Promise<{ kind: string }>;
-}) {
-	const { t } = useMessages(messages);
-	const [query, filter] = useState("");
-	const [checked, select] = useState<string[]>([]);
-	const selected = names.filter((name) => checked.includes(name));
-	const visible = names.filter((name) => name.toLowerCase().includes(query.trim().toLowerCase()));
-	const label = t(tracked ? "tracked" : "available");
-	return (
-		<section aria-label={label}>
-			<strong>
-				{label} ({names.length})
-			</strong>
-			<SearchField
-				autoFocus={false}
-				clearLabel={t("clear")}
-				placeholder={t("filter", label)}
-				value={query}
-				onChange={filter}
-			/>
-			<div className={styles.options}>
-				{visible.length ? (
-					<RowList>
-						{visible.map((name) => (
-							<CheckRow
-								key={name}
-								label={name}
-								checked={checked.includes(name)}
-								disabled={pending}
-								onChange={(on) =>
-									select((prev) => (on ? [...prev, name] : prev.filter((item) => item !== name)))
-								}
-							/>
-						))}
-					</RowList>
-				) : (
-					<RowNote>{t(names.length ? "noMatches" : "empty")}</RowNote>
-				)}
-			</div>
-			<Button
-				disabled={pending || !selected.length || selected.length > capacity}
-				onClick={async () => {
-					if ((await transfer(selected)).kind === "done") select([]);
+			<TransferPicker<string>
+				available={{
+					groups: available,
+					title: t("available"),
+					search: t("searchAvailable"),
+					empty: pending ? t("loading") : t("empty"),
 				}}
-			>
-				{t(tracked ? "remove" : "add")} ({selected.length})
-			</Button>
-			{selected.length > capacity && <RowNote>{t("tooMany")}</RowNote>}
-		</section>
+				allowed={{ groups: tracked, title: t("tracked"), search: t("searchTracked"), empty: t("emptyTracked") }}
+				labels={{
+					selectVisible: t("selectVisible"),
+					clearSelection: t("clearSelection"),
+					noMatches: t("noMatches"),
+					add: t("add"),
+					remove: t("remove"),
+					limit: t("tooMany", LIMIT),
+				}}
+				pending={save.pending || pending}
+				remaining={LIMIT - settings.repos.length}
+				itemKey={fullName}
+				itemLabel={fullName}
+				onAdd={async (added) => (await configure({ repos: [...settings.repos, ...added].sort() })).kind === "done"}
+				onRemove={async (removed) =>
+					(await configure({ repos: settings.repos.filter((name) => !removed.includes(name)) })).kind === "done"
+				}
+			/>
+		</div>
 	);
 }

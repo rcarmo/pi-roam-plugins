@@ -93,10 +93,13 @@ function required<T extends Element = HTMLElement>(selector: string, scope: Pare
 	return element;
 }
 
-const pane = (side: "available" | "allowed") => required(`[data-powertoys-allowlist-pane="${side}"]`);
+const pane = (side: "available" | "allowed") => required(`[data-transfer-pane="${side}"]`);
 const modelItem = (scope: ParentNode, model: string) => required(`[data-providers-model="${model}"]`, scope);
 const groupIds = (scope: ParentNode) =>
-	Array.from(scope.querySelectorAll("[data-providers-group]"), (el) => el.getAttribute("data-providers-group")).sort();
+	Array.from(
+		scope.querySelectorAll("[data-providers-group],[data-transfer-group]"),
+		(el) => el.getAttribute("data-providers-group") ?? el.getAttribute("data-transfer-group"),
+	).sort();
 const modelIds = (scope: ParentNode) =>
 	Array.from(scope.querySelectorAll("[data-providers-model]"), (el) => el.getAttribute("data-providers-model")).sort();
 
@@ -123,8 +126,8 @@ it("searches the catalog in two panes, checks items without clearing the query, 
 	assert.deepEqual(groupIds(allowed), [openai]);
 	assert.match(available.textContent ?? "", /Anthropic work/);
 	assert.match(allowed.textContent ?? "", /OpenAI/);
-	const availableSearch = required<HTMLInputElement>("[data-powertoys-model-search]", available);
-	const allowedSearch = required<HTMLInputElement>("[data-powertoys-model-search]", allowed);
+	const availableSearch = required<HTMLInputElement>("[data-transfer-search]", available);
+	const allowedSearch = required<HTMLInputElement>("[data-transfer-search]", allowed);
 
 	await activePage.user.type(availableSearch, "haiku");
 	assert.deepEqual(modelIds(available), [haiku.model]);
@@ -134,7 +137,7 @@ it("searches the catalog in two panes, checks items without clearing the query, 
 	assert.equal(item.getAttribute("aria-selected"), "true");
 	assert.ok(item.querySelector("[data-providers-check]") !== null);
 	assert.equal(availableSearch.value, "haiku");
-	await activePage.user.click(required("[data-powertoys-allowlist-add]"));
+	await activePage.user.click(required("[data-transfer-add]"));
 	await waitFor(() => assert.deepEqual(modelIds(allowed), [haiku.model, gpt.model]));
 	assert.deepEqual(groupIds(allowed), [anthropic, openai]);
 	assert.deepEqual(modelIds(available), []);
@@ -157,18 +160,18 @@ it("searches the catalog in two panes, checks items without clearing the query, 
 
 it("keeps one transfer action per direction and moves all matching models via Select visible", async () => {
 	const activePage = await mount({ settings: true, pref: { enabled: true, models: [gptItem] } });
-	const controls = await waitFor(() => required("[data-powertoys-allowlist-controls]"));
+	const controls = await waitFor(() => required("[data-transfer-controls]"));
 	assert.deepEqual(
 		[...controls.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
 		["Add selected models to allowlist", "Remove selected models from allowlist"],
 	);
-	const add = required<HTMLButtonElement>("[data-powertoys-allowlist-add]", controls);
-	const remove = required<HTMLButtonElement>("[data-powertoys-allowlist-remove]", controls);
+	const add = required<HTMLButtonElement>("[data-transfer-add]", controls);
+	const remove = required<HTMLButtonElement>("[data-transfer-remove]", controls);
 	assert.ok(add.disabled && remove.disabled);
 	await waitFor(() => assert.deepEqual(groupIds(pane("available")), [anthropic]));
 	const available = pane("available");
-	await activePage.user.type(required("[data-powertoys-model-search]", available), "haiku");
-	const select = required('[data-powertoys-allowlist-select-toggle="available"]', available);
+	await activePage.user.type(required("[data-transfer-search]", available), "haiku");
+	const select = required('[data-transfer-select-toggle="available"]', available);
 	select.focus();
 	await activePage.user.keyboard("{Enter}");
 	assert.ok(!add.disabled && remove.disabled);
@@ -177,7 +180,7 @@ it("keeps one transfer action per direction and moves all matching models via Se
 	await waitFor(() => assert.deepEqual(modelIds(pane("allowed")), [haiku.model, gpt.model]));
 	expectLastWrite(activePage, { enabled: true, models: [gptItem, haikuItem] });
 	const allowed = pane("allowed");
-	await activePage.user.click(required('[data-powertoys-allowlist-select-toggle="allowed"]', allowed));
+	await activePage.user.click(required('[data-transfer-select-toggle="allowed"]', allowed));
 	await activePage.user.click(remove);
 	await waitFor(() => assert.deepEqual(modelIds(allowed), []));
 	expectLastWrite(activePage, { enabled: true, models: [] });
@@ -225,15 +228,15 @@ it("filters the shared ModelPicker and preserves the existing non-allowlisted ch
 	);
 	await activePage.user.click(remountedCheckbox);
 	await waitFor(() => assert.equal(remountedCheckbox.getAttribute("aria-checked"), "true"));
-	const allowedSearch = required("[data-powertoys-model-search]", pane("allowed"));
+	const allowedSearch = required("[data-transfer-search]", pane("allowed"));
 	await activePage.user.type(allowedSearch, "not present");
 	assert.deepEqual(modelIds(pane("allowed")), []);
-	assert.ok(required<HTMLButtonElement>("[data-powertoys-allowlist-remove]").disabled);
+	assert.ok(required<HTMLButtonElement>("[data-transfer-remove]").disabled);
 	await activePage.user.clear(allowedSearch);
-	await activePage.user.click(required('[data-powertoys-allowlist-select-toggle="allowed"]'));
-	await activePage.user.click(required("[data-powertoys-allowlist-remove]"));
+	await activePage.user.click(required('[data-transfer-select-toggle="allowed"]'));
+	await activePage.user.click(required("[data-transfer-remove]"));
 	await waitFor(() => expectLastWrite(activePage, { enabled: true, models: [] }));
-	await waitFor(() => assert.ok(pane("allowed").querySelector('[data-powertoys-allowlist-empty="allowed"]') !== null));
+	await waitFor(() => assert.ok(pane("allowed").querySelector('[data-transfer-empty="allowed"]') !== null));
 	await activePage.user.keyboard("{Escape}");
 	await waitFor(() => assert.ok(document.querySelector("[data-powertoys-model-allowlist]") === null));
 	popup = await openPicker(activePage);

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.github",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "GitHub Tracker",
 	"description": "Track open issues and pull requests updated in the last 24 hours and compare 30 days of GitHub repository activity.",
 	"icon": "published_with_changes",
