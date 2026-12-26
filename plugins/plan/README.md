@@ -1,22 +1,25 @@
 # Plan
 
-Session **Plan** checklist side-pane (`~side/rcarmo.plan.pane`), 3-state `read | write | edit | patch | update` agent tools (`rcarmo__plan`), and prefix-preserving model context snapshots.
+Share a checklist with the agent and other people in a session. Open **Plan** from the session’s **+** menu to see what’s finished, what’s in progress and what’s next.
 
-## Plan checklist pane
+[![Three of six steps complete, one in progress and two pending. The Plan pane shows 50% progress.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/plan-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/plan-pane.png)
 
-Open **Plan** from a session's `+` menu (or run **Open plan pane** in `Cmd+K` / `Ctrl+K`) to track multi-step work alongside the transcript. Click any status ring to cycle `pending` (`[ ]`), `in_progress` (`[-]`), and `completed` (`[x]`), click **Edit** to open the full-pane Markdown source editor with the same syntax colours as **Editor**, or click **Send** to steer the active agent with the checklist.
+## Work through a plan
 
-[![Plan side-pane showing a session checklist at 50% completion with flat hairline rows, completed checkmarks, a half-circle in-progress step, pending rings, and Elanor Reset, Edit, and Send bar actions.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/plan-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/plan-pane.png)
+Anyone with read access can follow progress. You need **Send** access to edit the plan or submit it to the agent.
 
-## Features
+- Choose **Edit** to replace the five starter items with your own Markdown checklist. Save with **Done**, `Cmd+S` or `Ctrl+S`. The plan can contain up to 64 KiB of Markdown.
+- Click the circle beside a step to cycle through pending (`[ ]`), in progress (`[-]`) and complete (`[x]`). Only one step can be in progress. Starting another returns the previous one to pending.
+- Choose **Send** to ask the agent to continue with the next relevant step and update the plan as it works. If the agent is busy, the request steers the current turn.
+- To restore the five starter items for everyone, choose **Reset** and confirm the change. Resetting the conversation leaves the plan intact.
 
-- **3-state session checklist (`<= 64 KiB`):** Persists a session-scoped Durable document (`rcarmo.plan.session`) seeded with a 5-step default checklist when adopted, surviving conversation resets and compactions until explicitly reset, and enforcing at most one `in_progress` (`[-]`) item on every write.
-- **Full `rcarmo__plan` Code Mode tool suite:** Exposes `rcarmo__plan__plan` (`action`: `read`/`get`, `patch`, `update`, `edit`, `write`/`set`, `reset`) alongside dedicated verb tools (`rcarmo__plan__read`, `rcarmo__plan__patch`, `rcarmo__plan__update`, `rcarmo__plan__edit`, `rcarmo__plan__write`, `rcarmo__plan__reset`) and pane controls (`rcarmo__plan__pane__open`, `rcarmo__plan__pane__close`).
-- **Interactive side-pane (`~side/rcarmo.plan.pane`):** Displays live `completed/total · %` progress, custom SVG status glyphs on flat hairline rows, 1-click status cycling, raw Markdown editing (`Cmd/Ctrl+S` / **Done**) that preserves local drafts on concurrent remote updates, and **Send**. Uncheck **Enable plan pane** in **Your preferences -> Plan** to hide it from session menus.
-- **Prefix-preserving context snapshots:** Keeps system prompt instructions static and materializes checklist snapshots into conversation context only when the checklist changes, leaving provider prompt-cache prefixes intact across unchanged turns.
-- **Cross-plugin composition (`./contract.server`):** Exports `SessionPlan`, `readActiveSessionPlan`, `hasIncompletePlanWork`, and `nextActivePlanItem` for autonomous goal runners.
+If the plan changes while you edit it, Plan keeps your draft. **Cancel** discards your draft. **Overwrite remote** replaces the shared revision shown in the warning.
 
-## How plan synchronization works
+You can also run **Open plan pane** from `Cmd+K` or `Ctrl+K`. To hide the pane from session menus, turn off **Enable plan pane** in **Your preferences → Plan**.
+
+## How the agent follows the checklist
+
+The pane and Code Mode tools share a session document (`rcarmo.plan.session`). The checklist survives restarts and stays available when Pi Roam compacts a long conversation. The worker keeps the system instructions fixed and adds a checklist snapshot to the model’s context only when the plan changes. This lets providers reuse the unchanged prompt prefix.
 
 ```mermaid
 ---
@@ -27,17 +30,25 @@ config:
 flowchart LR
   Tools["`**Code Mode tools**
 rcarmo__plan`"]
-  Pane["`**Plan side-pane**
-Toggle · edit · submit`"]
-  Doc["`**SessionPlanDoc**
-<= 64 KiB · <= 1 active`"]
-  Hook["`**beforeRequest hook**
-Snapshot only on diff`"]
+  Pane["`**Plan pane**
+Edit steps · change status`"]
+  Doc["`**Session checklist**
+64 KiB limit · one active step`"]
+  Hook["`**Model context**
+Only when changed`"]
   Tools --> Doc
   Pane --> Doc
   Doc --> Pane
   Doc --> Hook
 ```
+
+### Code Mode and plugin access
+
+Use `rcarmo__plan__read` to inspect the checklist, `rcarmo__plan__patch` to add, change or remove several steps and `rcarmo__plan__edit` for exact text replacements. To replace the whole plan, use `rcarmo__plan__update` for structured items or `rcarmo__plan__write` for Markdown. `rcarmo__plan__reset` restores the starter items.
+
+`rcarmo__plan__plan` accepts the same actions, including `get` for `read` and `set` for `write`. Use `rcarmo__plan__pane__open` and `rcarmo__plan__pane__close` to control the pane (`~side/rcarmo.plan.pane`).
+
+Other plugins can inspect progress through `./contract.server`, which exports `SessionPlan`, `readActiveSessionPlan`, `hasIncompletePlanWork` and `nextActivePlanItem`.
 
 ## Installation
 

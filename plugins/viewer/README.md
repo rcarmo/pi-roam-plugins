@@ -1,22 +1,42 @@
 # Viewer
 
-Preview vector `.svg` diagrams, `.step`/`.iges`/`.stl` and glTF 3D models, interactive Three.js HTML scenes, media, and filtered directory trees from **Files** or the **Viewer** side-pane (`+ -> Viewer`), with automatic reload whenever workspace files change on local or SSH machines.
+Preview 3D models, SVG diagrams and interactive HTML scenes in **Files**. The **Viewer** pane can reload previews as files change on a local machine or SSH host.
 
 [![Viewer showing a 3D camera model on a grid, with its triangle count, dimensions and Wire, Spin and Reset controls.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/viewer-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/viewer-pane.png)
 
 Download the [sample 3D camera model](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/viewer/camera.glb) and open it in **Files**.
 
-## File viewers and 3D CAD stage
+## Inspect a 3D model
 
-Open any supported file from **Files** or a transcript path chip, or switch renderers from **Show as** at the foot of the **File** pane:
+Open the model from **Files** or select its path in a message. To switch viewers, press the current viewer’s name in the **File** pane and choose **Show as → 3D model**.
 
-- **Vector (`.svg`):** Renders SVG diagrams inertly without script execution, with **Fit** / **1:1** pixel zoom, intrinsic `W×H` dimensions, and **Theme**, **Light**, **Dark**, or **Checkerboard** backdrops alongside **Source** and **Edit**.
-- **3D model (`.stl`, `.step`, `.stp`, `.p21`, `.iges`, `.igs`, `.glb`, `.gltf`, `.obj`, `.ply`):** Tessellates STEP and IGES B-Rep assemblies lazily in WebAssembly with smooth surface normals and per-part CAD RGB colours, and renders meshes in a single-VBO WebGL2 viewport (falling back to 2D Canvas when WebGL2 is unavailable) with orbit, pan, wheel zoom, **Wire**, **Spin**, **Reset**, solid/triangle counts, and `W×H×D` bounding dimensions.
-- **Interactive (`.html`, `.htm`, `.xhtml`):** Runs workspace HTML inside an opaque-origin sandboxed frame (`sandbox="allow-scripts allow-downloads"`) backed by a capability-confined server route so relative stylesheets, ES modules, JSON, textures, and binary meshes load without access to Pi cookies or RPCs.
+Drag to rotate the model and use the mouse wheel to zoom. With WebGL2, hold `Shift` while dragging to pan. **Wire** shows the mesh, **Spin** rotates the model and **Reset** restores the camera. The label shows the triangle count, width, height and depth, plus the number of solids when available.
 
-## Offline Three.js scenes and live file watch
+The viewer accepts STL (`.stl`), STEP (`.step`, `.stp`, `.p21`), IGES (`.iges`, `.igs`), glTF (`.glb`, `.gltf`), OBJ (`.obj`) and PLY (`.ply`). For glTF, package the buffers in a `.glb` file or embed them as base64 `data:` URIs. The model viewer cannot load external buffers.
 
-Every interactive HTML frame can import vendored `three@0.188.0` offline at any directory depth without external CDNs or port forwards:
+## Check an SVG diagram
+
+**Vector** displays `.svg` images and their original dimensions without running scripts. Switch between **Fit** and **1:1**. Try the **Theme**, **Light**, **Dark** or **Checkerboard** backdrop to check contrast and transparency. Choose **Source** to read the XML. To edit it, open the SVG by path in the separate **Editor** plugin.
+
+## Watch a file or browse a folder
+
+Choose **+ → Viewer** or run **Open viewer pane** from the command menu (`Cmd+K` or `Ctrl+K`). The pane also previews images, PDFs, audio, video, Markdown and plain text.
+
+Type part of a file name to search the workspace, or start with `/` or `~/` to complete a path. Use the arrow keys to select a suggestion. `Enter` opens a file or lists a folder’s contents in the search results. `Tab` completes the path and `Escape` dismisses suggestions. Choose **Open** to use the path as typed.
+
+To monitor a build, open its output path before the file exists. Leave **Watch** on. The pane shows **Waiting for file…** until the file appears.
+
+By default, **Watch** checks once a second while the browser tab is visible. It reloads the preview when the file’s status, modification time or size changes. If only a linked asset changes, choose **Reload**.
+
+Opening a folder by path loads `index.html` if present. Otherwise, you can filter the directory listing and choose **Preview**, **File pane** or **New tab** as the destination for files you select. A listing contains up to 1,000 entries.
+
+In **Your preferences → Viewer**, set the default backdrop for images and diagrams. You can also hide the pane from the **+** menu, turn off automatic file watching or change the interval to 1, 2 or 5 seconds.
+
+## Run an HTML scene offline
+
+Choose **Interactive** for `.html`, `.htm` or `.xhtml` files. Scripts and downloads are enabled, so open scenes you trust. Keep each scene and its assets in a dedicated folder. A scene can load relative stylesheets, ES modules, JSON, textures and meshes from that folder and its subfolders, as well as embedded assets. Links to files outside that tree are refused, even if you have access to them.
+
+Viewer provides `three@0.188.0` at any folder depth. Use this import map to load Three.js and its add-ons without a content delivery network or port forwarding:
 
 ```html
 <!doctype html>
@@ -41,17 +61,18 @@ Every interactive HTML frame can import vendored `three@0.188.0` offline at any 
 </html>
 ```
 
-In the **Viewer** side-pane (`Open viewer pane` in `Cmd+K` / `Ctrl+K`), type part of a workspace file name to find it. Use the arrow keys to select a suggestion and `Enter` to open a file. `Tab` completes the path, and choosing a folder lists its contents. Type `/` or `~/` for path completion. Press `Escape` to dismiss suggestions, or use **Open** to open the typed path directly, including a folder or an output file that does not exist yet.
+## Control previews in Code Mode
 
-**Watch** polls file metadata while the pane is visible and reloads changed files. **Waiting for file…** stays visible until a missing output appears. Opening a folder (or calling `rcarmo__viewer__view__files`) shows a filterable directory pinboard that routes files to the **Preview** slot, the **File** pane, or a new tab. Configure defaults under **Your preferences -> Viewer**.
+Agents can reuse a Viewer tab by name (`slot`) without taking keyboard focus.
 
-Session agents control previews without stealing focus through `rcarmo__viewer__view__open`, `rcarmo__viewer__view__files`, `rcarmo__viewer__view__reload`, `rcarmo__viewer__view__vendor`, and `rcarmo__viewer__view__close` (all Viewer tabs, or the tab for a named `slot`).
+- `rcarmo__viewer__view__open` opens a file or replaces the preview in a slot (default `preview`).
+- `rcarmo__viewer__view__files` opens a filterable directory listing, even for folders with an `index.html` file. It defaults to the conversation’s working folder and the `files` slot.
+- `rcarmo__viewer__view__vendor` returns the Three.js version, module paths, exports and import map.
+- `rcarmo__viewer__view__reload` refreshes all Viewer panes in the session. `rcarmo__viewer__view__close` closes them. Pass `slot` to either tool to target a named tab.
 
-## How it works
+## How Viewer checks access
 
-When a person or agent opens a target, `ViewerService` verifies live `placeReachNow` and `reachablePath` rules on the session's local or SSH `pi-env` machine before minting a capability URL or delivering bytes to the browser. The URL expires two hours after opening; **Reload** issues a fresh one. HTML scenes can use embedded assets. Files must resolve inside the HTML file’s directory or its subdirectories, even when the opener can read other folders. Links to files outside that directory tree are refused. Keep scene assets in a dedicated directory and treat the URL as private. Other file URLs serve only the selected file. HTML retains an opaque origin when opened in another tab.
-
-The CAD stage caps glTF traversal at 100,000 node visits and a depth of 64, rejects cycles, and limits decoding to 100,000 primitives, 64 MiB of accessor copies and one million output triangles. PLY previews allow up to two million declared rows, 65,536 items per parsed list, 2,097,152 code units per ASCII row and 250,000 triangles after face triangulation. Files above these limits must be reduced before previewing.
+`ViewerService` uses `placeReachNow` and `reachablePath` to check access to the session’s `pi-env` machine and the requested path. The browser receives file data or a temporary URL.
 
 ```mermaid
 ---
@@ -60,24 +81,33 @@ config:
     curve: step
 ---
 flowchart LR
-  Files["`**Files & Code Mode**
-Path or preview slot`"] --> Svc["`**ViewerService**
-RBAC + capability token`"]
-  subgraph Browser["Browser stages"]
-    Cad["`**WebGL2 + stepwright**
-STEP · IGES · STL · glTF`"]
-    Svg["`**Vector stage**
-Fit/1:1 · backdrops`"]
-    Scene["`**Opaque sandbox frame**
-Relative assets · Three.js`"]
+  Files["Viewer pane or Code Mode"] --> Svc["`**ViewerService**
+Check access`"]
+  Watch["Watch for changes"] --> Svc
+  subgraph Browser["Browser"]
+    Cad["3D model"]
+    Svg["SVG image"]
+    Scene["Sandboxed HTML scene"]
   end
   Svc --> Cad
-  Svc --> SvcWatch["`**Live file watch**
-mtime & size poll`"]
-  SvcWatch --> Browser
   Svc --> Svg
   Svc --> Scene
 ```
+
+Keep the URL private. It grants access for up to two hours. **Reload** requests a fresh one. Only HTML previews can load neighbouring files through the URL. Other file URLs serve just the selected file.
+
+HTML runs in a frame with `sandbox="allow-scripts allow-downloads"`. Its opaque origin isolates the scene from Pi Roam’s cookies and authenticated APIs. The sandbox also applies when you choose **Open in new tab**.
+
+## Model and file limits
+
+The **Viewer** pane reads up to 32 MiB per file, including individual scene assets. For larger models, open the file in **Files**, where **3D model** accepts up to 64 MiB.
+
+The browser loads `stepwright` on demand to turn STEP and IGES geometry into triangles using WebAssembly. WebGL2 renders the mesh with smooth normals and per-part colours where available. If WebGL2 is unavailable, Viewer uses a 2D canvas.
+
+Reduce models that exceed these limits before previewing them:
+
+- glTF: 100,000 node visits, a maximum depth of 64, 100,000 primitives, 64 MiB of accessor copies and one million output triangles. Viewer rejects cycles in the scene graph.
+- PLY: two million declared rows, 65,536 items per parsed list, 2,097,152 code units per ASCII row and 250,000 triangles after triangulating faces.
 
 ## Installation
 

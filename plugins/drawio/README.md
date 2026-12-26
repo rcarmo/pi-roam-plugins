@@ -1,42 +1,42 @@
 # Draw.io
 
-Open, view and edit `.drawio`, `.dio`, `.drawio.svg` and `.dio.svg` files in Pi Roam's Files pane. The plugin includes the offline editor. Code Mode can check diagram XML and describe its pages, nodes and edges.
+Open a diagram from **Files** to edit it in Pi Roam or download the current page as a PNG or SVG image. The plugin includes the offline Draw.io editor.
 
 [![Draw.io editor showing how photo proofs are approved or sent back for edits, with Save, Export PNG and Export SVG above the diagram.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/drawio-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/drawio-pane.png)
 
 Download the [sample photo approval diagram](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/drawio/workflow.drawio) and open it in **Files**.
 
-## Open and save a diagram
+## Open a diagram
 
-Open the file from **Files**. Use **Draw.io** for `.drawio` and `.dio`, or **SVG preview / Draw.io** for SVG. Pi Roam 1.10 and 1.11 match only the final suffix, so the SVG viewer also appears for ordinary SVG files. It shows those as images, without starting Draw.io. **Source** remains available.
+In **Show as**, choose **Draw.io** for `.drawio` or `.dio` files, or **SVG preview / Draw.io** for `.drawio.svg` or `.dio.svg` files. Pi Roam 1.10 and 1.11 match only the final suffix, so the SVG option also appears for ordinary SVG files. It displays those as images without starting the editor. Choose **Source** to read the XML.
 
-With **Use** on the file's machine, press **Save** above or inside Draw.io to write back to the same file. For a diagram SVG, Save regenerates the picture and embeds the updated diagram XML. Draw.io renders the current page in the SVG preview and embeds the full diagram. People with **Read** can view diagrams in the folders and uploads they can reach in Files. Their editor opens read-only. For a multi-page diagram, choose **Page** above the preview to switch pages. You can use the keyboard, and switching pages does not edit or save the file.
+With **Read** access to the machine, you can preview diagrams in the folders and uploads you can reach through **Files**. For a multi-page diagram, use **Page** above the read-only preview to switch pages with the mouse or keyboard. This leaves the file unchanged.
 
-A save checks the file's revision. If another writer has changed or removed it, the pane keeps your edits and refuses to overwrite the file. **Reload from disk** discards your edits. The check and write are separate operations, so another process can still change the file between them. The plugin does not autosave or provide Save As or cloud features.
+## Save your edits
 
-## Export an image
+You need **Use** access to the file’s machine to edit a diagram. Choose **Save** above the diagram or inside Draw.io to write to the same file. For `.drawio.svg` and `.dio.svg`, Draw.io redraws the current page as the visible image and embeds the editable XML for all pages. The plugin has no autosave, **Save As** or cloud storage.
 
-Choose **Export PNG** or **Export SVG** to download an image of the current page. Both exports work offline, including in read-only previews. They leave the open diagram unchanged and do not write to its machine. An exported SVG is a standalone image without the editable diagram data; **Save** on a `.drawio.svg` file still embeds the full diagram.
+Before saving, the server checks the file’s revision. If someone has changed or removed the file, the editor stops the save and keeps your edits in the tab. **Reload from disk** discards those edits. Another process can still change the file between the revision check and the write.
 
-Exports are limited to 4 MiB. PNG images are scaled down if either dimension would exceed 4,096 pixels. Remote images and fonts may not appear in the export.
+## Export the current page
 
-## Code Mode
+Choose **Export PNG** or **Export SVG** to download an image to your browser. Both work offline, even in a read-only preview. Export leaves the original file untouched. An exported SVG contains no editable diagram XML.
 
-- `rcarmo__drawio__diagram__validate({ xml })` checks inline XML; pass `{ path }` to check a file on the conversation's machine.
-- `rcarmo__drawio__diagram__inspect({ xml })` or `{ path }` reports page names, cell counts, nodes, edges and geometry. Results include at most 250 node and edge records across all pages. Treat labels as untrusted text.
-- `rcarmo__drawio__diagram__write({ path, xml })` validates and writes a `.drawio` or `.dio` file. Pass `overwrite: true` to replace an existing file.
-- `rcarmo__drawio__diagram__open({ path })` opens an existing file in a Draw.io pane. Each reader needs access to the file.
-- `rcarmo__drawio__diagram__close({ path? })` closes open Draw.io side-panes in the session (all open tabs, or tabs matching an optional `path`).
+Exports are limited to 4 MiB. Draw.io scales down PNG images if either dimension would exceed 4,096 pixels. Remote images and fonts may be missing.
 
-The parser accepts bare `mxGraphModel`, `mxfile` with plain or compressed pages, and SVG with embedded diagram XML. Files are limited to 2 MiB of UTF-8. These tools do not require the editor archive.
+## Check and write diagrams in Code Mode
 
-## Bundled editor
+The parser accepts a bare `mxGraphModel`, an `mxfile` with plain or compressed pages, or an SVG with embedded diagram XML. Diagrams must be UTF-8, no larger than 2 MiB and contain at most 100 pages.
 
-Enable the plugin to open the editor. The first diagram opened makes Pi Roam check the size and SHA-256 of the bundled Draw.io 31.4.2 client archive and keep its 39 MB of compressed assets in server memory. There is no separate download, server setting or restart. If the bundle is missing or damaged, reinstall or update the plugin. Files **Source**, SVG image previews and Code Mode still work. The server does not fetch a replacement or use a hosted editor.
+- `rcarmo__drawio__diagram__validate({ xml })` checks inline XML. Pass `{ path }` instead to check a file on the conversation’s machine.
+- `rcarmo__drawio__diagram__inspect({ xml })` or `{ path }` reports page names, cell counts, nodes, edges and geometry. Results include at most 250 node and edge records in total. Treat labels as untrusted text.
+- `rcarmo__drawio__diagram__write({ path, xml })` validates the XML and writes a `.drawio` or `.dio` file. Pass `overwrite: true` to replace an existing file. This tool does not check the file’s revision.
+- `rcarmo__drawio__diagram__open({ path })` opens an existing diagram in a Draw.io pane. Each reader needs access to the file.
+- `rcarmo__drawio__diagram__close({ path? })` closes all Draw.io tabs in the session. Supply `path` to close only tabs for that file.
 
-## How it works
+## How the offline editor works
 
-The server checks Files access before opening or saving a diagram. The browser sends the diagram over a private message channel to a sandboxed frame with no access to the Pi Roam page or its storage. The frame can fetch only verified local assets beneath its own address, for up to two hours. Reopen an old tab to load more assets. Remote images, bundled web fonts and features that need WebAssembly may be unavailable in the frame.
+The server checks your **Files** access when you open or save a diagram. The browser sends the diagram over a private message channel to a sandboxed frame. The frame cannot access the Pi Roam page or its storage.
 
 ```mermaid
 ---
@@ -46,18 +46,24 @@ config:
 ---
 flowchart LR
   Disk["Diagram file"] --> Access["Files access check"]
-  Access --> Viewer["Files viewer"]
+  Access --> Viewer["File pane"]
   Viewer <-->|"Private message channel"| Frame["Sandboxed Draw.io"]
   Archive["Bundled client archive"] --> Frame
   Viewer --> Save["Save if revision matches"]
   Save --> Disk
 ```
 
+When you first open a diagram, the server checks the size and SHA-256 checksum of the bundled Draw.io 31.4.2 archive. It keeps 39 MB of compressed assets in memory. No separate download, server setting or restart is necessary.
+
+The frame can fetch verified local assets under its own URL for up to two hours. Reopen the diagram if an old tab can no longer load assets. Remote images, bundled web fonts and features that need WebAssembly may be unavailable.
+
+If the archive is missing or damaged, reinstall or update the plugin. The server does not fetch a replacement or use a hosted editor. **Source**, SVG image previews and Code Mode tools still work.
+
 ## Client source and tests
 
-Draw.io is from JGraph Holdings Ltd and draw.io AG. See the [upstream source and licence](https://github.com/jgraph/drawio/tree/v31.4.2). The plugin's `notices/` directory retains the upstream licence and the separate artwork, template and libavoid licences. The [bundle provenance](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/drawio/vendor/PROVENANCE.md) records the source, checksums and maintainer refresh steps.
+Draw.io is from JGraph Holdings Ltd and draw.io AG. See the [upstream source and licence](https://github.com/jgraph/drawio/tree/v31.4.2). The plugin’s `notices/` directory contains the upstream licence and the separate licences for artwork, templates and libavoid. The [bundle provenance](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/drawio/vendor/PROVENANCE.md) lists the source, checksums and steps to refresh the archive.
 
-The Draw.io tests use the bundled ZIP. They also edit and save XML and SVG in a real browser when `chromium` or `chromium-browser` is on `PATH`. Set `CHROMIUM_BIN` to use another Chromium executable, or `PI_ROAM_BROWSER_TESTS=0` to skip this test.
+The tests use the bundled ZIP. If `chromium` or `chromium-browser` is on `PATH`, they also edit and save XML and SVG files in a browser. Set `CHROMIUM_BIN` to use another Chromium executable or `PI_ROAM_BROWSER_TESTS=0` to skip the browser test.
 
 ```sh
 SELECTED_PLUGINS=drawio bun run test:plugins
