@@ -11,7 +11,7 @@ The two checkboxes are independent and off by default. Image files use thumbnail
 
 Remote previews contact sites automatically, including sites linked by other people or an agent. The site sees the requested URL and your Pi server’s IP address. Leave remote previews off if a URL might contain private information. The server sends no cookies, credentials or referrer. It checks public DNS addresses again for each redirect and image request and connects only on standard HTTP and HTTPS ports.
 
-The server caches metadata and image bytes together in memory, separately by person. It deletes successful previews after 30 days and failed lookups after five minutes, even if the URL is not opened again. The cache holds at most 128 entries or 12 MiB across all users, whichever limit comes first, and empties on a server restart. PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB remotely or 5 MiB through Files.
+The server uses Pi Roam’s `pi-images` library to resize remote images before sending them. It fits page artwork within 240 × 126 pixels and direct images within 96 × 64 pixels, without upscaling. It keeps transparency as PNG and otherwise chooses the smaller of JPEG and PNG. The server caches only metadata and the resized image in memory, separately by person. It deletes successful previews after 30 days and failed lookups after five minutes, even if the URL is not opened again. The cache holds at most 128 entries or 12 MiB across all users, whichever limit comes first, and empties on a server restart. PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB remotely or 5 MiB through Files.
 
 ## Active model allowlist
 

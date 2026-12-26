@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.8] - 2026-12-26
+
+- Use Pi Roam’s `pi-images` codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.
+
 ## [0.7.7] - 2026-12-26
 
 - Lay out timeline previews side by side within each message, wrapping to the next line as needed.

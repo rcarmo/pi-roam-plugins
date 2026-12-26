@@ -46,7 +46,7 @@
 .coverImage {
 	inline-size: 100%;
 	aspect-ratio: 40 / 21;
-	object-fit: contain;
+	object-fit: scale-down;
 	border-radius: var(--semantic-dimension-radius-small);
 }
 .coverImage[hidden] {

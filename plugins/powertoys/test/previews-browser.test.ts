@@ -224,8 +224,8 @@ it(
    hostClipped: host.scrollWidth > host.clientWidth};
  })()`);
 					assert.deepEqual(titles, ["A page", "A text-only page"]);
-					assert.deepEqual(sourceSize, [1200, 630], `intrinsic Open Graph size (${mode})`);
-					assert.equal(fit, "contain", `Open Graph image fit (${mode})`);
+					assert.deepEqual(sourceSize, [240, 126], `intrinsic Open Graph size (${mode})`);
+					assert.equal(fit, "scale-down", `Open Graph image fit (${mode})`);
 					assert.ok(hostClipped, `the long hostname truncates before shrinking the thumbnail (${mode})`);
 					near(normal.cover.width, 153.6, `Open Graph width (${mode})`);
 					near(normal.cover.height, 80.64, `Open Graph height (${mode})`);
