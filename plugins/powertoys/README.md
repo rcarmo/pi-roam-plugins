@@ -6,6 +6,8 @@ Use PowerToys to find slow steps in a session, monitor the Pi server or preview 
 
 Local and remote previews are separate settings. Both are off by default. Previews sit side by side and wrap to fit the pane. If a preview fails, you can still open the original link or file.
 
+Hover over or focus a preview to read the full page title, description and URL. Image previews show the original format, pixel dimensions and byte count. Dimensions account for orientation when PowerToys can read it from JPEG or PNG metadata. WebP previews show the stored dimensions. Use the arrow keys to scroll through longer details and Escape to dismiss them.
+
 [![A route map attached to a message beside previews of the South Quay walk and island ferry timetable.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-previews.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-previews.png)
 
 **Preview local images in the timeline** shows thumbnails for image attachments and file paths Pi recognises in completed answers. Select a thumbnail to open the original in Files. Your Files permissions apply. Local previews stay on your Pi. This option also makes existing image grids more compact without changing the full-size viewer.

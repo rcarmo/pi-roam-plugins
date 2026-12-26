@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.11] - 2026-12-26
+
+- Hover over or focus a timeline preview to read the full page title, description and URL. Image previews also show the original format, pixel dimensions and byte count.
+- Clear previews saved before this release once so the next lookup can collect the new details. New previews still survive restarts.
+
 ## [0.7.10] - 2026-12-26
 
 - Give the System metrics popover a screen reader label. Long readings wrap on narrow screens and you can select the text to copy it.

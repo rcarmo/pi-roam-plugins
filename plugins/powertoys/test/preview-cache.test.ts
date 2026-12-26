@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -88,6 +88,54 @@ it("starts an empty versioned cache and leaves other database files untouched", 
 		current.close();
 	}
 	assert.ok(before.equals(readFileSync(olderFile)));
+});
+
+it("retires pre-tooltip previews once in the same database and keeps new payloads across restarts", (test) => {
+	const file = cacheFile(test);
+	const original = new SqlitePreviewCache(file);
+	const hit = key("image");
+	const miss = key("miss");
+	try {
+		original.put(hit, IMAGE);
+		original.put(miss, null);
+	} finally {
+		original.close();
+	}
+	using db = new DatabaseSync(file);
+	const payloadVersion = () => db.prepare("PRAGMA user_version").get()?.user_version;
+	// 0.7.9 used these same tables without a payload revision and saved no original image metadata.
+	db.exec(`PRAGMA user_version = 0;
+		CREATE TRIGGER reject_cleanup AFTER DELETE ON preview_entries
+		BEGIN SELECT RAISE(FAIL, 'test migration failure'); END`);
+	assert.throws(() => new SqlitePreviewCache(file), /test migration failure/);
+	assert.deepEqual(counts(db), [2, 2]);
+	assert.equal(payloadVersion(), 0, "an interrupted upgrade must be retryable");
+	db.exec("DROP TRIGGER reject_cleanup");
+
+	const upgraded = new SqlitePreviewCache(file);
+	const fresh = {
+		...IMAGE,
+		title: "A longer title ".repeat(12),
+		imageMetadata: { mime: "image/jpeg" as const, width: 480, height: 252, bytes: 42_093 },
+	};
+	try {
+		assert.equal(payloadVersion(), 1);
+		assert.deepEqual(counts(db), [0, 0], "discard stale hits, misses and their JSON payloads together");
+		assert.equal(upgraded.get(hit), undefined);
+		assert.equal(upgraded.get(miss), undefined);
+		upgraded.put(hit, fresh);
+	} finally {
+		upgraded.close();
+	}
+	const reopened = new SqlitePreviewCache(file);
+	try {
+		assert.equal(payloadVersion(), 1);
+		assert.deepEqual(reopened.get(hit), fresh);
+		assert.deepEqual(counts(db), [1, 1]);
+		assert.deepEqual(readdirSync(dirname(file)), ["v1.sqlite"]);
+	} finally {
+		reopened.close();
+	}
 });
 
 it("evicts the least recently used entry, including its payload, without rewriting a hit's image", (test) => {

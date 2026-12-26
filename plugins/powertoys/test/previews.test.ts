@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -10,6 +11,7 @@ import { crc32, deflateSync } from "node:zlib";
 import { imageSize } from "image-size";
 import { SqlitePreviewCache } from "../preview-cache.ts";
 import { fetchPreviewPayload, isPublicAddress, readBody } from "../preview-fetch.ts";
+import { rasterInfo, rasterMetadata } from "../preview-raster.ts";
 import { loadPreview, metadata, previewService } from "../preview-service.ts";
 import { createPreviewThumbnailer } from "../preview-thumbnail.ts";
 import { previewUrl } from "../preview-url.ts";
@@ -178,6 +180,7 @@ it("reads only head metadata, normalises text and applies the same checks to OG 
 	const small = decodeImage(direct?.image);
 	assert.deepEqual([small.width, small.height], [96, 50]);
 	assert.ok(small.bytes.length < bytes.length / 10);
+	assert.deepEqual(direct?.imageMetadata, { mime: "image/png", width: 480, height: 252, bytes: bytes.length });
 	const html = `<head><base href="https://other.org/"><title>Fallback</title><meta content="One &amp; two" property="og:title"><meta name="description" content="a  b"><meta property="og:image" content="/raster"></head><body><meta property="og:description" content="wrong">`;
 	assert.deepEqual(metadata(html), { title: "One & two", description: "a b", image: "/raster" });
 	const preview = await loadPreview(
@@ -192,6 +195,7 @@ it("reads only head metadata, normalises text and applies the same checks to OG 
 	const fit = decodeImage(preview?.image);
 	assert.deepEqual([fit.width, fit.height], [240, 126]);
 	assert.ok(fit.bytes.length < bytes.length / 10);
+	assert.deepEqual(preview?.imageMetadata, direct?.imageMetadata);
 	assert.equal(preview?.cover, true);
 	assert.equal(direct?.cover, undefined);
 	const oversized = Buffer.from(png);
@@ -209,7 +213,8 @@ it("reads only head metadata, normalises text and applies the same checks to OG 
 it("retains transparency, does not upscale small images, and omits malformed and aborted images", async () => {
 	const url = new URL(origin);
 	const source = fixture(20, 40, true);
-	const transparent = decodeImage(await makeThumbnail({ url, mime: "image/png", bytes: source }, true, signal));
+	const result = await makeThumbnail({ url, mime: "image/png", bytes: source }, true, signal);
+	const transparent = decodeImage(result?.image);
 	assert.deepEqual(
 		[transparent.type, transparent.width, transparent.height, transparent.bytes[25]],
 		["png", 20, 40, 6],
@@ -217,6 +222,46 @@ it("retains transparency, does not upscale small images, and omits malformed and
 	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source.subarray(0, 40) }, true, signal), null);
 	assert.equal(await makeThumbnail({ url, mime: "image/png", bytes: source }, true, AbortSignal.abort()), null);
 });
+
+it("keeps full Open Graph text within the wire limits and preserves a long query URL", async () => {
+	const title = `A ${"long title ".repeat(18)}with a final word`;
+	const description = `${"A description with spaces. ".repeat(18)}The final sentence.`;
+	const raw = `${origin}page?filter=${"abcdef0123456789".repeat(32)}&sort=updated`;
+	const url = previewUrl(raw);
+	assert.equal(url?.href, raw);
+	assert.ok(url);
+	const html = `<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">`;
+	let requests = 0;
+	assert.deepEqual(
+		await loadPreview(url, signal, async (target) => {
+			requests++;
+			assert.equal(target.href, raw);
+			return { url: target, bytes: Buffer.from(html), mime: "text/html" };
+		}),
+		{ title, description, image: null },
+	);
+	assert.equal(requests, 1);
+	const bounded = metadata(`<title>${"t".repeat(513)}</title><meta name="description" content="${"d".repeat(2049)}">`);
+	assert.equal(bounded.title.length, 512);
+	assert.equal(bounded.description.length, 2048);
+});
+
+it("reports source format, displayed pixel dimensions and the exact byte count", async () => {
+	// The JPEG stores 160 × 84 pixels and has EXIF orientation 6 (a quarter turn).
+	const bytes = await readFile(new URL("./fixtures/oriented-preview.jpg", import.meta.url));
+	const info = rasterInfo(bytes);
+	assert.deepEqual(info, { mime: "image/jpeg", width: 160, height: 84, orientation: 6 });
+	assert.ok(info);
+	const expected = { mime: "image/jpeg", width: 84, height: 160, bytes: bytes.length };
+	assert.deepEqual(rasterMetadata(info, bytes.length), expected);
+	const url = new URL(`${origin}without-an-extension`);
+	const preview = await loadPreview(url, signal, async () => ({ url, bytes, mime: "image/jpeg" }), makeThumbnail);
+	assert.deepEqual(preview?.imageMetadata, expected);
+	const thumbnail = decodeImage(preview?.image);
+	assert.deepEqual([thumbnail.width, thumbnail.height], [34, 64]);
+	assert.notEqual(thumbnail.bytes.length, expected.bytes);
+});
+
 function diskCache(test: TestContext, now?: () => number) {
 	const root = mkdtempSync(join(tmpdir(), "powertoys-preview-service-"));
 	const disk = new SqlitePreviewCache(join(root, "v1.sqlite"), now);

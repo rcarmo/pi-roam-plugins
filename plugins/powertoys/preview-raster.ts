@@ -1,4 +1,5 @@
 import { imageSize } from "image-size";
+import type { PreviewImageMetadata } from "./contract.ts";
 
 // Check the signature before asking image-size to parse an untrusted header. Never
 // pass HTML, SVG or arbitrary content to a browser as an image.
@@ -7,7 +8,9 @@ export const rasterTypes = new Map([
 	["image/png", "png"],
 	["image/webp", "webp"],
 ]);
-export function rasterInfo(bytes: Uint8Array) {
+type RasterInfo = Pick<PreviewImageMetadata, "mime" | "width" | "height"> & { orientation: number | undefined };
+
+export function rasterInfo(bytes: Uint8Array): RasterInfo | undefined {
 	const header = String.fromCharCode(...bytes.subarray(0, 12));
 	const mime = header.startsWith("\x89PNG\r\n\x1a\n")
 		? "image/png"
@@ -39,12 +42,15 @@ export function rasterInfo(bytes: Uint8Array) {
 					return;
 			}
 		}
-		return { mime, orientation };
+		return { mime, width, height, orientation };
 	} catch {
 		return;
 	}
 }
 
-export function rasterMime(bytes: Uint8Array) {
-	return rasterInfo(bytes)?.mime;
+export function rasterMetadata(info: RasterInfo, bytes: number): PreviewImageMetadata {
+	// EXIF transpose and quarter-turn orientations swap the displayed axes.
+	const orientation = info.orientation ?? 1;
+	const swap = orientation >= 5 && orientation <= 8;
+	return { mime: info.mime, width: swap ? info.height : info.width, height: swap ? info.width : info.height, bytes };
 }

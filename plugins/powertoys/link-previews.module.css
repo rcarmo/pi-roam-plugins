@@ -72,6 +72,23 @@
 	unicode-bidi: isolate;
 }
 
+.previewTooltip {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	white-space: normal;
+	overflow-wrap: anywhere;
+	user-select: text;
+	overscroll-behavior: contain;
+}
+.previewTooltip p {
+	margin: 0;
+	font: inherit;
+	color: inherit;
+}
+.previewTooltip .previewDetail {
+	color: var(--semantic-color-text-secondary);
+}
+
 /* Compact Pi's own image grids without replacing the gallery triggers, overlay or viewer. */
 [data-powertoys-local-images] [data-transcript] [data-transcript-images]:not(:has([data-transcript-image-failed])) {
 	display: flex;

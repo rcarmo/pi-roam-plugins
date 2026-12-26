@@ -9,6 +9,8 @@ const MAX_BYTES = 12 * 1024 * 1024;
 const PREVIEW_TTL = 30 * 24 * 60 * 60 * 1000;
 const MISS_TTL = 5 * 60 * 1000;
 const MAX_TIMER_DELAY = 2_147_483_647;
+// Version 0 saved truncated text and no original image metadata.
+const PAYLOAD_VERSION = 1;
 
 // Keep the raw URL and person ID out of the database. The key is scoped to the reader.
 export function previewCacheKey(person: string, url: URL): string {
@@ -57,6 +59,7 @@ export class SqlitePreviewCache implements PreviewCache {
 				CREATE INDEX IF NOT EXISTS preview_expiry ON preview_entries(expires);
 				CREATE INDEX IF NOT EXISTS preview_recency ON preview_entries(used);
 			`);
+			this.#upgradePayloads();
 			this.#expire();
 		} catch (error) {
 			this.#db.close();
@@ -117,6 +120,24 @@ export class SqlitePreviewCache implements PreviewCache {
 	close(): void {
 		this.#clearTimer();
 		this.#db.close();
+	}
+
+	#upgradePayloads(): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			using version = this.#prepare("PRAGMA user_version");
+			const current = version.get()?.user_version;
+			if (current === 0) {
+				// Regenerate obsolete previews on demand. The foreign key also removes each JSON payload.
+				this.#db.exec(`DELETE FROM preview_entries; PRAGMA user_version = ${PAYLOAD_VERSION};`);
+			} else if (current !== PAYLOAD_VERSION) {
+				throw new Error(`Unsupported PowerToys preview cache payload version: ${current}`);
+			}
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			if (this.#db.isTransaction) this.#db.exec("ROLLBACK");
+			throw error;
+		}
 	}
 
 	#prepare(sql: string): StatementSync & Disposable {

@@ -37,8 +37,8 @@ export function metadata(html: string) {
 	parser.end(html);
 	const first = (...keys: string[]) => keys.map((k) => values.get(k)).find(Boolean) ?? "";
 	return {
-		title: clean(first("og:title", "twitter:title") || title, 160),
-		description: clean(first("og:description", "twitter:description", "description"), 240),
+		title: clean(first("og:title", "twitter:title") || title, 512),
+		description: clean(first("og:description", "twitter:description", "description"), 2048),
 		image: first("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"),
 	};
 }
@@ -53,17 +53,17 @@ export async function loadPreview(
 	if (!page) return null;
 	if (page.mime !== "text/html") {
 		const image = await thumbnail(page, false, signal);
-		const title = clean(page.url.pathname.split("/").pop() ?? "", 160);
-		return image ? { title, description: "", image } : null;
+		const title = clean(page.url.pathname.split("/").pop() ?? "", 512);
+		return image ? { title, description: "", ...image } : null;
 	}
 	const { title, description, image: src } = metadata(page.bytes.toString("utf8"));
 	const target = previewUrl(src, page.url);
-	let image: string | null = null;
+	let image: Awaited<ReturnType<typeof thumbnail>> = null;
 	if (target && (page.url.protocol === "http:" || target.protocol === "https:")) {
 		const payload = await fetchPayload(target, signal, true).catch(() => undefined);
 		if (payload) image = await thumbnail(payload, true, signal);
 	}
-	if (image) return { title, description, image, cover: true };
+	if (image) return { title, description, ...image, cover: true };
 	return title || description ? { title, description, image: null } : null;
 }
 
