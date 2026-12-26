@@ -67,6 +67,14 @@ export function framePages(event: Record<string, unknown>): { names: string[]; a
 	if (active !== undefined) return { names, active };
 }
 
+/** Bound the sandbox's current-page report independently of the read-only picker list. */
+export function framePage(data: unknown): { index: number; name: string } | undefined {
+	if (!data || typeof data !== "object" || !("index" in data) || !("name" in data)) return;
+	const index = framePageIndex(data.index, MAX_DIAGRAM_PAGES);
+	if (index !== undefined && typeof data.name === "string" && data.name.length <= MAX_PAGE_NAME)
+		return { index, name: data.name };
+}
+
 export type ImageFormat = "png" | "svg";
 export type ImageRequest = { id: number; format: ImageFormat };
 

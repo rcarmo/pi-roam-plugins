@@ -10,6 +10,7 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	WebtermBidiPreference,
 	WebtermFontSizePreference,
@@ -104,6 +105,7 @@ function openWebtermPane({
 				[WebtermBidiPreference, false],
 			],
 			serve: [
+				sendStandIn(testSession),
 				{
 					serve: (host, calls) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -229,6 +231,28 @@ it("retains terminal switching, bell and progress badges, and the find field's f
 	await waitFor(() => assert.equal(tab2.getAttribute("aria-current"), "true"));
 	await waitFor(() => assert.deepEqual(terminalCalls(page!), [attachCall(), attachCall(false, second.id)]));
 	assert.ok(document.activeElement === tab2, "switching preserves tab focus");
+	assert.deepEqual(page.errors, []);
+});
+
+it("shares only the active terminal reference without accessing scrollback, sending input, or taking control", async () => {
+	const second = { ...sampleSummary, id: "wt_demo_2", windowNumber: 2, bellCount: 0 };
+	page = await openWebtermPane({ access: "read", rows: [second, sampleSummary] });
+	const { screen, user } = page;
+	page.render(<PaneHarness />);
+	await screen.findByText("Watching only");
+	const showPreview = async (reference: string) => {
+		const trigger = await screen.findByRole("button", { name: "Send to Agent" });
+		trigger.focus();
+		await user.keyboard("{Enter}");
+		await screen.findByRole("dialog", { name: "Send to Agent" });
+		assert.equal(document.querySelector("[data-pane-send-preview]")?.textContent, reference);
+		await user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" })));
+	};
+	await showPreview("Ghostty window 1 (terminal ID: wt_demo_1)");
+	await user.click(screen.getByRole("button", { name: "2: cargo test" }));
+	await showPreview("Ghostty window 2 (terminal ID: wt_demo_2)");
+	assert.deepEqual(terminalCalls(page), [attachCall(), attachCall(false, second.id)]);
 	assert.deepEqual(page.errors, []);
 });
 

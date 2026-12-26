@@ -19,9 +19,9 @@ Choose **Save** (`Mod+S`) to write your changes to the same file. With **Vim** e
 Before saving, the server checks the file’s SHA-256 hash. If the contents have changed since you opened or saved the file, the editor keeps your draft and offers two choices:
 
 - **Reload disk** discards your draft and loads the version the server found during the check.
-- **Overwrite remote** writes your draft without checking the hash again. This replaces the other writer’s changes, even on a local machine.
+- **Overwrite remote** replaces the version reported by the conflict. If the file changes again before you choose this, the editor reports another conflict instead of overwriting the newer version.
 
-Another process can still change the file between the check and the write.
+A save never creates a replacement for a file that was removed. Editor saves to the same file cannot overlap, but another process can still write between the check and the write. Drafts are local to the tab, not live co-edited.
 
 ## Edit and preview Markdown
 
@@ -35,6 +35,10 @@ You can fold headings, use **Copy** on fenced code blocks and read GitHub or Obs
 - Relative images such as `./assets/arch.svg` and `../docs/plot.png` resolve from the document’s folder. The limit is 16 MiB per image. **View** uses an image’s title as its caption unless the image is itself a link.
 - **View** displays YAML or TOML frontmatter as properties with field types, dates and tags. **Edit** highlights the original syntax. The plugin also formats frontmatter in the built-in Markdown viewer and highlights it in **Source** where the browser supports `CSS.highlights`.
 
+## Send a file reference or excerpt
+
+In the session’s **Editor** pane, choose **Send to Agent** to preview a file reference. To include a short excerpt, first select a range in the source editor. The action never includes the entire buffer, and it omits excerpts from common credential files. In Markdown, turn off both **View** and **Live** to include source text. Check the preview for private material before sending. The **Files** viewers do not offer this action.
+
 ## Set editing preferences
 
 The **Wrap**, **Vim** and **Live** buttons change your personal preferences. Soft wrapping is on by default in **Edit** and **Source**. It fits long lines to the pane without inserting line breaks. Vim keybindings are off by default.
@@ -45,7 +49,7 @@ In **Your preferences → Editor**, turn on whitespace markers or set the tab wi
 
 `rcarmo__editor__open({ path: "src/app.ts", line: 42 })` opens the file at line 42 in the session’s **Editor** pane. The `path` can be absolute or relative to the conversation’s working folder. The optional `line` starts at 1.
 
-`rcarmo__editor__close` closes all Editor tabs in the session. Pass `path` to close only tabs for that file.
+`rcarmo__editor__close` requests closing Editor tabs in the session. Pass `path` to target tabs for that exact file. Tabs with unsaved edits or a save in progress stay open. Switching tabs keeps the draft, and opening another file in the Editor pane uses a separate tab.
 
 ## How the editor handles files
 

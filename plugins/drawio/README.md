@@ -16,7 +16,11 @@ With **Read** access to the machine, you can preview diagrams in the folders and
 
 You need **Use** access to the file’s machine to edit a diagram. Choose **Save** above the diagram or inside Draw.io to write to the same file. For `.drawio.svg` and `.dio.svg`, Draw.io redraws the current page as the visible image and embeds the editable XML for all pages. The plugin has no autosave, **Save As** or cloud storage.
 
-Before saving, the server checks the file’s revision. If someone has changed or removed the file, the editor stops the save and keeps your edits in the tab. **Reload from disk** discards those edits. Another process can still change the file between the revision check and the write.
+Before saving, the server checks the file’s revision. If someone has changed or removed the file, the editor stops the save and keeps your edits in the tab. **Reload from disk** asks before discarding those edits. Another process can still change the file between the revision check and the write.
+
+## Send a diagram page reference
+
+In the session’s **Draw.io** pane, choose **Send to Agent** to preview a reference to the file and current page. The preview includes no image, XML or diagram cells. The **Files** viewer does not offer this action.
 
 ## Export the current page
 
@@ -32,7 +36,7 @@ The parser accepts a bare `mxGraphModel`, an `mxfile` with plain or compressed p
 - `rcarmo__drawio__diagram__inspect({ xml })` or `{ path }` reports page names, cell counts, nodes, edges and geometry. Results include at most 250 node and edge records in total. Treat labels as untrusted text.
 - `rcarmo__drawio__diagram__write({ path, xml })` validates the XML and writes a `.drawio` or `.dio` file. Pass `overwrite: true` to replace an existing file. This tool does not check the file’s revision.
 - `rcarmo__drawio__diagram__open({ path })` opens an existing diagram in a Draw.io pane. Each reader needs access to the file.
-- `rcarmo__drawio__diagram__close({ path? })` closes all Draw.io tabs in the session. Supply `path` to close only tabs for that file.
+- `rcarmo__drawio__diagram__close({ path? })` requests closing Draw.io tabs in the session. Supply `path` to target tabs for that exact file. Tabs with unsaved edits or a save in progress stay open. Switching tabs keeps the current page and draft. Diagrams are not live co-edited.
 
 ## How the offline editor works
 

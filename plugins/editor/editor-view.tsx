@@ -13,6 +13,7 @@ import {
 import { Button, EmptyState } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
+	isFullPath,
 	lastName,
 	PI_WORKSPACE,
 	type SessionId,
@@ -31,10 +32,13 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { FilePane, FilesPane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { type CodeMirrorHandle, CodeMirrorShikiSurface } from "./cm-surface.tsx";
 import {
@@ -60,10 +64,12 @@ import {
 	parseMarkdownLinkTarget,
 	resolveRelativeMarkdownImagePath,
 } from "./contract.ts";
-import { EditorPane } from "./contract.web.ts";
+import { EditorPane, editorPaneKey } from "./contract.web.ts";
 import styles from "./editor.module.css";
 import { FrontmatterProperties } from "./frontmatter-dom.tsx";
 import { messages } from "./messages.ts";
+
+import { mayShareExcerpt } from "./share-context.ts";
 
 export { FrontmatterProperties } from "./frontmatter-dom.tsx";
 
@@ -317,10 +323,16 @@ export function EditorFileViewer({
 	explicitFolder,
 	initialPreview = false,
 	onNavigateWorkspaceFile,
+	onDraftChange,
+	sendTarget,
+	closeKey,
 }: FileViewerProps & {
 	readonly explicitMachine?: MachineId | undefined;
 	readonly explicitFolder?: string | undefined;
 	readonly initialPreview?: boolean | undefined;
+	readonly closeKey?: string | undefined;
+	readonly sendTarget?: SendTarget | undefined;
+	readonly onDraftChange?: (blocked: boolean) => void;
 	readonly onNavigateWorkspaceFile?: (targetPath: string, resolvedMachine?: MachineId, targetLine?: number) => void;
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
@@ -562,6 +574,9 @@ export function EditorFileViewer({
 	}, [client, explicitFolder, explicitMachine, file, onStatus, svcHold.kind]);
 
 	const dirty = loaded !== null && draft !== loaded.content;
+	const shown = usePaneShown();
+	usePaneCloseProtection(EditorPane.part, closeKey, dirty || busy);
+	useLayoutEffect(() => onDraftChange?.(dirty || busy), [busy, dirty, onDraftChange]);
 
 	const saveBuffer = useCallback(
 		async (force = false) => {
@@ -577,9 +592,8 @@ export function EditorFileViewer({
 						machine: loaded.machine,
 						path: loaded.path,
 						content: draft,
-						expectedSha256: loaded.sha256,
-						expectedMtimeMs: loaded.mtimeMs,
-						...(force ? { force: true } : {}),
+						expectedSha256: force && conflict ? conflict.remoteSha256 : loaded.sha256,
+						expectedMtimeMs: force && conflict ? conflict.remoteMtimeMs : loaded.mtimeMs,
 					},
 					BACKGROUND_CONTEXT,
 				);
@@ -606,7 +620,7 @@ export function EditorFileViewer({
 				setBusy(false);
 			}
 		},
-		[busy, client, dirty, draft, loaded],
+		[busy, client, conflict, dirty, draft, loaded],
 	);
 
 	const handleReloadRemote = () => {
@@ -734,6 +748,36 @@ export function EditorFileViewer({
 								</span>
 							) : null}
 
+							{sendTarget && (
+								<SendToAgent
+									compact
+									disabled={!shown}
+									t={t}
+									source={t("paneTitle")}
+									target={sendTarget}
+									context={() => {
+										const fileRef = t("shareFile", file.path);
+										if (markdownPreview || (isMd && prefs.livePreview)) return fileRef;
+										const selected = cmHandleRef.current?.selectedExcerpt();
+										if (
+											!selected ||
+											!mayShareExcerpt(loaded.path, selected.text) ||
+											!mayShareExcerpt(file.path, selected.text)
+										)
+											return fileRef;
+										return [
+											fileRef,
+											dirty ? t("shareDraft") : null,
+											t("shareSelected", selected.firstLine, selected.lastLine),
+											selected.text,
+											selected.truncated ? t("shareTruncated") : null,
+										]
+											.filter((line) => line !== null)
+											.join("\n");
+									}}
+								/>
+							)}
+
 							{loaded.writable && dirty ? (
 								<span data-editor-revert="" style={{ display: "contents" }}>
 									<Button
@@ -848,24 +892,102 @@ export function EditorFileViewer({
 export function EditorSidePane({ session, conversation, route }: SidePartProps<EditorSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(EditorService, {}, EMPTY_READ);
+	const client = hold.kind === "ready" ? hold.held.plain : undefined;
+	const side = useSessionSide();
 	const convLoc = useConversationLocation(session, conversation);
 	const sessionMachine = convLoc.kind === "ready" ? (convLoc.chosen?.machine ?? undefined) : undefined;
 	const sessionFolder = convLoc.kind === "ready" ? (convLoc.chosen?.folder ?? undefined) : undefined;
 
 	const [pathInput, setPathInput] = useState(route.value?.path ?? "");
-	const [activePath, setActivePath] = useState<string | undefined>(route.value?.path);
-	const [activeMachine, setActiveMachine] = useState<MachineId | undefined>(route.value?.machine);
-	const [askedLine, setAskedLine] = useState<number | undefined>(route.value?.line);
-	const [loadErr, setLoadErr] = useState<string | undefined>(undefined);
+	const [localSpot, setLocalSpot] = useState<{
+		path: string;
+		machine?: MachineId | undefined;
+		line?: number | undefined;
+	}>();
+	const [loadErr, setLoadErr] = useState<string>();
+	const draftBlocked = useRef(false);
+	const opening = useRef(0);
+	const onDraftChange = useCallback((blocked: boolean) => {
+		draftBlocked.current = blocked;
+	}, []);
+	const onStatus = useCallback((status: Parameters<FileViewerProps["onStatus"]>[0]) => {
+		setLoadErr(status.kind === "failed" ? status.text : undefined);
+	}, []);
+	const active = localSpot ?? route.value;
+	const activePath = active?.path;
+	const effectiveMachine = active?.machine ?? sessionMachine;
+	const effectiveFolder = effectiveMachine === sessionMachine ? sessionFolder : undefined;
 
 	useEffect(() => {
-		if (route.value) {
-			setPathInput(route.value.path);
-			setActivePath(route.value.path);
-			setActiveMachine(route.value.machine);
-			setAskedLine(route.value.line);
-		}
+		setPathInput(route.value?.path ?? "");
+		setLocalSpot(undefined);
+		return () => {
+			opening.current++;
+		};
 	}, [route.value]);
+
+	const syntheticFile = useMemo(() => {
+		if (activePath === undefined || !client) return undefined;
+		return {
+			name: lastName(activePath) || activePath,
+			path: activePath,
+			size: 0,
+			text: async () => {
+				const snap = await client.readFile(
+					{
+						workspace: session,
+						...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
+						...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
+						path: activePath,
+					},
+					BACKGROUND_CONTEXT,
+				);
+				return snap.content;
+			},
+			url: async () => "",
+			page: async () => "",
+		};
+	}, [activePath, client, effectiveFolder, effectiveMachine, session]);
+
+	function openFile(path: string, machine = effectiveMachine, line?: number) {
+		const request = ++opening.current;
+		if (!side) {
+			if (draftBlocked.current) {
+				setLoadErr(t("discardBeforeOpen"));
+				return;
+			}
+			setLoadErr(undefined);
+			setPathInput(path);
+			setLocalSpot({ path, machine, line });
+			return;
+		}
+		const spotLine = line === undefined ? {} : { line };
+		setLoadErr(undefined);
+		if (machine && isFullPath(path)) {
+			side.open(EditorPane, { machine, path, ...spotLine });
+			return;
+		}
+		void client
+			?.resolveMarkdownTarget(
+				{
+					workspace: session,
+					...(machine !== undefined ? { machine } : {}),
+					...(effectiveFolder !== undefined && machine === effectiveMachine ? { folder: effectiveFolder } : {}),
+					path,
+				},
+				BACKGROUND_CONTEXT,
+			)
+			.then(
+				(resolved) => {
+					if (request !== opening.current) return;
+					if (resolved.kind !== "file") setLoadErr(t("missingFile"));
+					else side.open(EditorPane, { machine: resolved.machine, path: resolved.resolvedPath, ...spotLine });
+				},
+				(err) => {
+					if (request === opening.current) setLoadErr(err instanceof Error ? err.message : String(err));
+				},
+			);
+	}
 
 	if (hold.kind === "loading") {
 		return (
@@ -890,33 +1012,6 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 		);
 	}
 
-	const client = hold.held.plain;
-	const effectiveMachine = activeMachine ?? sessionMachine;
-	const effectiveFolder = effectiveMachine === sessionMachine ? sessionFolder : undefined;
-
-	const syntheticFile =
-		activePath !== undefined
-			? {
-					name: lastName(activePath) || activePath,
-					path: activePath,
-					size: 0,
-					text: async () => {
-						const snap = await client.readFile(
-							{
-								workspace: session,
-								...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-								...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
-								path: activePath,
-							},
-							BACKGROUND_CONTEXT,
-						);
-						return snap.content;
-					},
-					url: async () => "",
-					page: async () => "",
-				}
-			: undefined;
-
 	return (
 		<section
 			aria-label={t("paneTitle")}
@@ -925,18 +1020,14 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			data-editor-pane="ready"
 		>
 			<WorkspacePathFinder
-				findFiles={client.findFiles}
+				findFiles={hold.held.plain.findFiles}
 				folder={effectiveFolder}
 				machine={effectiveMachine}
 				noMatchesLabel={t("typeaheadNoMatches")}
 				openLabel={t("openFileButton")}
 				placeholder={t("pathPlaceholder")}
 				onChange={setPathInput}
-				onOpenFile={(targetPath, resolvedMach) => {
-					setLoadErr(undefined);
-					if (resolvedMach) setActiveMachine(resolvedMach);
-					setActivePath(targetPath);
-				}}
+				onOpenFile={openFile}
 				value={pathInput}
 				workspace={session}
 			/>
@@ -949,18 +1040,12 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 					explicitMachine={effectiveMachine}
 					file={syntheticFile}
 					key={`${effectiveMachine ?? "auto"}:${activePath}`}
-					line={askedLine}
-					onNavigateWorkspaceFile={(targetPath, resolvedMach, targetLine) => {
-						setLoadErr(undefined);
-						setPathInput(targetPath);
-						if (resolvedMach) setActiveMachine(resolvedMach);
-						setAskedLine(targetLine);
-						setActivePath(targetPath);
-					}}
-					onStatus={(st) => {
-						if (st.kind === "failed") setLoadErr(st.text);
-						else setLoadErr(undefined);
-					}}
+					line={active?.line}
+					closeKey={editorPaneKey(route.value)}
+					onDraftChange={onDraftChange}
+					onNavigateWorkspaceFile={openFile}
+					onStatus={onStatus}
+					sendTarget={{ session, conversation }}
 				/>
 			) : (
 				<EmptyState.Root data-editor-empty="">

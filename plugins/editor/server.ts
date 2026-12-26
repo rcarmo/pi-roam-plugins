@@ -47,7 +47,7 @@ import {
 	EditorWhitespacePreference,
 	inferMarkdownImageMime,
 } from "./contract.ts";
-import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict, readEditorSnapshot } from "./file-ops.ts";
+import { computeContentSha256, decodeEditableUtf8, readEditorSnapshot } from "./file-ops.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -133,6 +133,8 @@ export default defineFacet((host, self) => {
 	]);
 
 	const searchPool = new WorkspaceSearchPool();
+	// One guard across clients of this service, keyed by canonical machine and path.
+	const saving = new Set<string>();
 
 	host.serve(
 		EditorService,
@@ -319,7 +321,7 @@ export default defineFacet((host, self) => {
 					}
 				},
 
-				saveFile: async ({ workspace, machine, path, content, expectedSha256, force }, callCtx) => {
+				saveFile: async ({ workspace, machine, path, content, expectedSha256 }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.editor: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
 					const { reach, machineHost } = await resolveMachineAndReach(workspace, machine, caller, callCtx);
@@ -332,22 +334,22 @@ export default defineFacet((host, self) => {
 					const encoded = new TextEncoder().encode(content);
 					if (encoded.byteLength > EDITOR_MAX_BYTES)
 						throw invalid("args", "File exceeds the 2 MiB editor size limit.");
-					const current = await readEditorSnapshot(machineHost.env, resolvedPath, callCtx);
-					if (current) {
+					const key = `${machineHost.env.id}\0${resolvedPath}`;
+					if (saving.has(key)) throw invalid("args", "A save is already in progress for this file. Try again.");
+					saving.add(key);
+					try {
+						const current = await readEditorSnapshot(machineHost.env, resolvedPath, callCtx);
+						if (!current) throw invalid("args", "The file was removed. The draft was not saved.");
 						const currentSha256 = computeContentSha256(current.bytes);
-						const diskObs = {
-							exists: true,
-							content: "",
-							sha256: currentSha256,
-							mtimeMs: current.mtimeMs,
-							size: current.bytes.byteLength,
-						};
-						if (hasOptimisticConflict(diskObs, expectedSha256, force === true)) {
-							let remoteContent = "";
+						if (currentSha256 !== expectedSha256) {
+							let remoteContent: string;
 							try {
 								remoteContent = decodeEditableUtf8(current.bytes);
 							} catch {
-								remoteContent = "";
+								throw invalid(
+									"args",
+									"The file changed and is no longer editable UTF-8. The draft was not saved.",
+								);
 							}
 							return {
 								ok: false as const,
@@ -358,24 +360,24 @@ export default defineFacet((host, self) => {
 								remoteSha256: currentSha256,
 							};
 						}
+
+						// Environment writes have no compare-and-swap against processes outside this service.
+						const writeRes = await machineHost.env.writeFile(resolvedPath, encoded, callCtx);
+						if (!writeRes.ok) {
+							throw invalid("args", `Failed to save "${resolvedPath}": ${writeRes.error.message}`);
+						}
+
+						const afterInfo = await machineHost.env.fileInfo(resolvedPath, callCtx);
+						return {
+							ok: true as const,
+							path: resolvedPath,
+							size: encoded.byteLength,
+							mtimeMs: afterInfo.ok ? afterInfo.value.mtimeMs : Date.now(),
+							sha256: computeContentSha256(encoded),
+						};
+					} finally {
+						saving.delete(key);
 					}
-
-					const writeRes = await machineHost.env.writeFile(resolvedPath, encoded, callCtx);
-					if (!writeRes.ok) {
-						throw invalid("args", `Failed to save "${resolvedPath}": ${writeRes.error.message}`);
-					}
-
-					const afterInfo = await machineHost.env.fileInfo(resolvedPath, callCtx);
-					const mtimeMs = afterInfo.ok ? afterInfo.value.mtimeMs : Date.now();
-					const sha256 = computeContentSha256(encoded);
-
-					return {
-						ok: true as const,
-						path: resolvedPath,
-						size: encoded.byteLength,
-						mtimeMs,
-						sha256,
-					};
 				},
 			};
 		},

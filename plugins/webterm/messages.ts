@@ -1,10 +1,14 @@
 // Localized message catalog for `rcarmo.webterm` (sentence case per `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { webtermPlugin } from "./plugin.ts";
 
 export const messages = webtermPlugin.messages({
 	en: {
+		...sendLabels,
 		paneTitle: "Ghostty",
+		shareTerminal: (windowNumber: number, id: string) => `Ghostty window ${windowNumber} (terminal ID: ${id})`,
+		shareSelection: "Selected terminal text (check for secrets before sending):",
 		sectionTitle: "Ghostty",
 		sectionLead:
 			"Persistent Ghostty WASM terminal pane with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, and offline HTML/VT capture export.",

@@ -37,6 +37,7 @@ export type SearchDirection = "older" | "newer";
 export interface MountedWebtermHandle {
 	search(query: string, direction: SearchDirection | undefined, options: SearchOptions): void;
 	clearSearch(): void;
+	visibleSelection(): string | null;
 	scrollToPrompt(older: boolean): boolean;
 	pasteText(text: string): void;
 	sendRaw(text: string): void;
@@ -54,6 +55,19 @@ export function createScrollbackSearch(addon: SearchAddon): MountedWebtermHandle
 		else if (direction === "newer") addon.findPrevious(query, options);
 		else addon.refresh(query, options);
 	};
+}
+
+export function visibleGhosttySelection(
+	terminal: Pick<Terminal, "rows" | "getSelectionPosition" | "getSelection">,
+): string | null {
+	const selection = terminal.getSelectionPosition();
+	if (!selection) return null;
+	// The pinned Ghostty build clamps these coordinates to the viewport but getSelection() reads the
+	// entire selection. Edge rows cannot prove the result contains no off-screen scrollback.
+	const isInteriorRow = (y: number) => Number.isInteger(y) && y > 0 && y < terminal.rows - 1;
+	if (!isInteriorRow(selection.start.y) || !isInteriorRow(selection.end.y)) return null;
+	const text = terminal.getSelection();
+	return text.trim() ? text : null;
 }
 
 export interface MountWebtermOptions {
@@ -227,6 +241,7 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 				});
 			},
 			clearSearch() {},
+			visibleSelection: () => null,
 			scrollToPrompt() {
 				return true;
 			},
@@ -386,6 +401,7 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 
 	return {
 		search: createScrollbackSearch(searchAddon),
+		visibleSelection: () => (disposed || !mountPoint.isConnected ? null : visibleGhosttySelection(terminal)),
 		clearSearch() {
 			searchAddon.clearDecorations();
 		},

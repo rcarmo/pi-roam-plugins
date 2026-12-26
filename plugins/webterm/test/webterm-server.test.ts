@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type SessionId, until, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { type ShownPart, ShownThings } from "@earendil-works/pi-roam/v1/harness";
 import {
 	owner,
 	person,
@@ -15,6 +15,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	buildWebtermSpawnEnv,
 	EXPORT_HTML_CSP,
@@ -28,8 +29,6 @@ import {
 	WebtermService,
 } from "../contract.ts";
 import { webtermRoute } from "../contract.web.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("scans OSC 0/7/133/7501 & standalone BEL, bounds retained ring, encodes tmux keys, and exports offline CSP HTML", () => {
 	const ring = new RetainedByteRing(16);
@@ -78,12 +77,12 @@ it("scans OSC 0/7/133/7501 & standalone BEL, bounds retained ring, encodes tmux 
 	assert.equal(webtermRoute.parse(webtermRoute.format("wt_123"))?.value, "wt_123");
 });
 
-it("publishes agent-opened Webterms to current and late authorized viewers", async () => {
+it("publishes agent-opened Webterms to current and late authorized viewers", async (test) => {
 	const stageRoot = await mkdtemp(join(tmpdir(), "rcarmo-webterm-stage-"));
-	const stagedPlugin = join(stageRoot, "webterm");
-	await cp(ROOT, stagedPlugin, { recursive: true });
+	test.after(() => rm(stageRoot, { recursive: true, force: true }));
+	const stagedPlugin = await stagePlugin(stageRoot, "webterm");
 
-	const server = await testServer({ plugins: [stagedPlugin, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [stageRoot, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const harness = await testHarness(server, { plugins: [stagedPlugin, TEST_PLACES] }, context);
 		try {
@@ -100,12 +99,35 @@ it("publishes agent-opened Webterms to current and late authorized viewers", asy
 				return result.text;
 			};
 
+			await harness.host.root(async (call) => {
+				const shown = await call.get(ShownThings, { session });
+				const pane = Promise.withResolvers<ShownPart>();
+				assert.ok(shown.shownPart);
+				const subscription = await shown.shownPart.on(({ value }) => pane.resolve(value), call);
+				let deadline: ReturnType<typeof setTimeout> | undefined;
+				try {
+					const shownResult = await runTools("return await tools.rcarmo__webterm__pane__open({});");
+					assert.match(shownResult, /"opened":true/);
+					const event = await Promise.race([
+						pane.promise,
+						new Promise<never>((_, reject) => {
+							deadline = setTimeout(() => reject(new Error("Missing Webterm pane open event")), 5000);
+						}),
+					]);
+					assert.deepEqual(event, { part: "rcarmo.webterm.pane", value: "" });
+				} finally {
+					clearTimeout(deadline);
+					await subscription.stop();
+				}
+			}, context);
+
 			await admin.root(async (call) => {
 				const service = await call.get(WebtermService, { session });
 				const followed = await service.terminals.watch(call);
 				let socket: WebSocket | undefined;
 				try {
 					assert.deepEqual(followed.value, []);
+					assert.deepEqual((await service.listTerminals({ session }, call)).terminals, []);
 					const result = await runTools(`
 						const opened = await tools.rcarmo__webterm__terminal__open({
 							name: "build",
@@ -197,6 +219,5 @@ it("publishes agent-opened Webterms to current and late authorized viewers", asy
 		}
 	} finally {
 		await server.close(context);
-		await rm(stageRoot, { recursive: true, force: true });
 	}
 });

@@ -3,7 +3,7 @@
 import { checkValue, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
-import type { EditorSpot } from "./contract.ts";
+import { type EditorSpot, encodeShowPartSpot } from "./contract.ts";
 
 export { encodeShowPartSpot } from "./contract.ts";
 
@@ -52,6 +52,11 @@ export const editorPaneRoute: RouteShape<EditorSpot | undefined> = {
 	format: (spot) => {
 		if (!spot) return [];
 		if (typeof spot === "string") return spot ? [spot] : [];
+		if (spot.line !== undefined) return [encodeShowPartSpot(spot)];
 		return [spot.machine, ...pathSegments(spot.path)];
 	},
 };
+
+export function editorPaneKey(spot: EditorSpot | undefined): string {
+	return spot ? encodeShowPartSpot(spot) : "";
+}

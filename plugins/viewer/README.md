@@ -32,6 +32,10 @@ Opening a folder by path loads `index.html` if present. Otherwise, you can filte
 
 In **Your preferences → Viewer**, set the default backdrop for images and diagrams. You can also hide the pane from the **+** menu, turn off automatic file watching or change the interval to 1, 2 or 5 seconds.
 
+## Share the current preview
+
+In the session’s **Viewer** pane, choose **Send to Agent** to preview the current file or folder reference. This includes the path, machine and preview type. It leaves out file contents, directory listings and preview links. You need permission to send to the session. The **File** pane’s Viewer previews do not show this action.
+
 ## Run an HTML scene offline
 
 Choose **Interactive** for `.html`, `.htm` or `.xhtml` files. Scripts and downloads are enabled, so open scenes you trust. Keep each scene and its assets in a dedicated folder. A scene can load relative stylesheets, ES modules, JSON, textures and meshes from that folder and its subfolders, as well as embedded assets. Links to files outside that tree are refused, even if you have access to them.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { Ghostty, SearchAddon, Terminal } from "ghostty-web";
-import { createScrollbackSearch } from "../ghostty-client.ts";
+import { createScrollbackSearch, visibleGhosttySelection } from "../ghostty-client.ts";
 
 it("moves to older and newer matches in Ghostty's real scrollback order", async () => {
 	const bytes = await readFile(new URL(import.meta.resolve("ghostty-web/ghostty-vt.wasm")));
@@ -26,4 +26,32 @@ it("moves to older and newer matches in Ghostty's real scrollback order", async 
 		addon.dispose();
 		terminal.dispose();
 	}
+});
+
+it("does not ask Ghostty for selection text when the selection may include rows outside the viewport", () => {
+	let selection: ReturnType<Terminal["getSelectionPosition"]>;
+	let reads = 0;
+	const terminal = {
+		rows: 5,
+		getSelectionPosition: () => selection,
+		getSelection: () => {
+			reads++;
+			return "explicit excerpt";
+		},
+	};
+	for (const [start, end] of [
+		[0, 3],
+		[2, 4],
+		[-1, 2],
+		[1, 5],
+	] as const) {
+		selection = { start: { x: 0, y: start }, end: { x: 0, y: end } };
+		assert.equal(visibleGhosttySelection(terminal), null);
+	}
+	selection = undefined;
+	assert.equal(visibleGhosttySelection(terminal), null);
+	assert.equal(reads, 0, "a possibly clipped selection must never read hidden text");
+	selection = { start: { x: 0, y: 1 }, end: { x: 6, y: 3 } };
+	assert.equal(visibleGhosttySelection(terminal), "explicit excerpt");
+	assert.equal(reads, 1);
 });

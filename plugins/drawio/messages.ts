@@ -1,7 +1,15 @@
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { drawioPlugin } from "./plugin.ts";
 
 export const messages = drawioPlugin.messages({
 	en: {
+		...sendLabels,
+		shareFile: (path: string) => `Diagram: ${path}`,
+		sharePage: (page: string) => `Current page: ${page}`,
+		shareDraft: "The diagram has unsaved edits.",
+		reloadTitle: "Reload and discard edits?",
+		reloadWarning: "Your unsaved changes in this tab will be lost.",
+		reloadConfirm: "Discard edits and reload",
 		drawio: "Draw.io",
 		svg: "SVG preview / Draw.io",
 		loading: "Opening diagram…",

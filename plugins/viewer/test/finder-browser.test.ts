@@ -89,6 +89,33 @@ async function verifyViewerControls(browser: Browser, root: string, finder: stri
 	await browser.wait(
 		`(${root})?.querySelector('.rcarmo-viewer-stage[data-backdrop="grid"][data-zoom="actual"]') != null`,
 	);
+
+	// Exercise the shared preview only. Never submit to a live agent in browser tests.
+	const triggerSend = `(${root}).querySelector('button[aria-label="Send to Agent"]')`;
+	await browser.wait(`!!${triggerSend}`);
+	await browser.evaluate(`${triggerSend}.focus()`);
+	await browser.enter();
+	const preview = `document.querySelector('[data-pane-send-preview]')`;
+	await browser.wait(`${preview}?.textContent.includes('drawing.svg')`);
+	const note = `document.querySelector('textarea[aria-label="Optional note"]')`;
+	await browser.wait(`document.activeElement === ${note}`);
+	await browser.call("Input.insertText", { text: "Check the drawing" });
+	const dark = await browser.evaluate<boolean>(`matchMedia('(prefers-color-scheme: dark)').matches`);
+	for (const mode of dark ? (["light", "dark"] as const) : (["dark", "light"] as const)) {
+		await browser.colorScheme(mode);
+		await browser.wait(`matchMedia('(prefers-color-scheme: ${mode})').matches`);
+		assert.ok(
+			await browser.evaluate(`(() => {
+			const dlg = ${preview}.closest('[role="dialog"]');
+			const box = dlg.getBoundingClientRect();
+			return box.left >= 0 && box.right <= innerWidth && box.height > 0 && box.bottom <= innerHeight+1 && dlg.scrollWidth <= dlg.clientWidth+1 &&
+			document.activeElement === ${note} && ${note}.value === 'Check the drawing';
+		})()`),
+			"Send preview fits the viewport and keeps focus and text",
+		);
+	}
+	await browser.escape();
+	await browser.wait(`!${preview} && document.activeElement === ${triggerSend}`);
 }
 
 it(

@@ -49,6 +49,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import {
 	EDITOR_FILE_EXTENSIONS,
 	type EditorFontSize,
@@ -72,7 +73,7 @@ import {
 	parseMarkdownFrontmatter,
 	tokenizeFrontmatterSpans,
 } from "./contract.ts";
-import { EditorPane, editorPaneRoute } from "./contract.web.ts";
+import { EditorPane, editorPaneKey, editorPaneRoute } from "./contract.web.ts";
 import { EditorFileViewer, EditorMarkdownFileViewer, EditorSidePane } from "./editor-view.tsx";
 import { buildFrontmatterDomElement } from "./frontmatter-dom.tsx";
 import { EditorIcon } from "./icon.tsx";
@@ -108,7 +109,11 @@ export function EditorPaneCloseWatcher({ session }: { readonly session: SessionI
 			EditorPane.part,
 			target === undefined ? undefined : (piece) => matchesCloseTarget(piece, target),
 		);
-		if (ids.length > 0) tabs.close(ids);
+		const clean = unprotectedSidePaneIds(tabs.area, ids, EditorPane.part, (piece) => {
+			const parsed = editorPaneRoute.parse(piece);
+			return parsed && editorPaneKey(parsed.value);
+		});
+		if (clean.length > 0) tabs.close(clean);
 	});
 	return null;
 }
@@ -155,6 +160,7 @@ function makeEditorSidePart(inMenu: boolean): SessionPart {
 		tabName: EditorPaneCloseWatcher,
 		route: editorPaneRoute,
 		tabs: "each",
+		keepMounted: true,
 		tabTitle: (spot) => (spot ? lastName(spot.path) || spot.path : undefined),
 
 		opens: inMenu ? "menu" : "open",

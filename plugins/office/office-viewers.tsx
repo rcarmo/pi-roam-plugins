@@ -7,7 +7,7 @@
 
 import * as XLSX from "@e965/xlsx";
 import { Button, EmptyState, IconButton, Tabs } from "@earendil-works/elanor-react";
-import { type Context, lastName, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { type Context, lastName, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { type DownloadLasts, Files } from "@earendil-works/pi-roam/v1/files";
 import {
@@ -36,6 +36,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { readPackage } from "./archive.ts";
 import {
 	OFFICE_DOC_EXTENSIONS,
@@ -58,6 +59,57 @@ const EMPTY_HOLD_READ = [] as const;
 function markSelectable(region: HTMLElement | null, hasContent: boolean) {
 	// Files keeps previously opened viewers mounted in hidden wrappers. The pane command looks for a marker, not visibility.
 	region?.toggleAttribute("data-selectable", hasContent && region.closest("[hidden]") === null);
+}
+
+interface OfficeShareFile {
+	readonly target: SendTarget;
+	readonly machine: MachineId;
+}
+
+type OfficeViewerProps = FileViewerProps & { readonly shareFile?: OfficeShareFile };
+
+function selectedGridEndpoints(region: HTMLTableSectionElement | null): readonly [string, string] | undefined {
+	if (!region?.isConnected || region.closest("[hidden]")) return undefined;
+	const selection = region.ownerDocument.getSelection();
+	if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return undefined;
+	const { startContainer, endContainer } = selection.getRangeAt(0);
+	const addressOf = (node: Node) => {
+		const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
+		const cell = element?.closest("td[data-office-cell]");
+		return cell?.closest("tbody") === region ? cell.getAttribute("data-office-cell") : undefined;
+	};
+	const start = addressOf(startContainer);
+	const end = addressOf(endContainer);
+	return start && end ? [start, end] : undefined;
+}
+
+function ShareOfficeFile({
+	file,
+	shareFile,
+	detail,
+	gridRef,
+}: {
+	readonly file: ViewedFile;
+	readonly shareFile: OfficeShareFile;
+	readonly detail?: string | undefined;
+	readonly gridRef?: { readonly current: HTMLTableSectionElement | null };
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<SendToAgent
+			compact
+			context={() => {
+				const details = [t("shareFile", file.path, shareFile.machine)];
+				if (detail) details.push(detail);
+				const cells = selectedGridEndpoints(gridRef?.current ?? null);
+				if (cells) details.push(cells[0] === cells[1] ? t("shareCell", cells[0]) : t("shareCells", ...cells));
+				return details.join("\n");
+			}}
+			source={t("paneTitle")}
+			t={t}
+			target={shareFile.target}
+		/>
+	);
 }
 
 // ── Shared Async Viewer Loader ────────────────────────────────────────────────
@@ -264,7 +316,7 @@ function highlightShadowTextNodes(root: ParentNode, rawQuery: string): number {
 	return count;
 }
 
-export function OfficeDocumentViewer({ file, onStatus }: FileViewerProps) {
+export function OfficeDocumentViewer({ file, onStatus, shareFile }: OfficeViewerProps) {
 	const { t } = useMessages(messages);
 	const loaded = useOfficeLoader(file, loadDocxFile, onStatus);
 	const shadowHostRef = useRef<HTMLDivElement>(null);
@@ -437,6 +489,7 @@ export function OfficeDocumentViewer({ file, onStatus }: FileViewerProps) {
 				{loaded.summary ? <span className={styles.metaSummary}>{loaded.summary}</span> : null}
 				{matchCount !== undefined ? <span className={styles.badge}>{t("searchMatches", matchCount)}</span> : null}
 				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
+				{shareFile ? <ShareOfficeFile file={file} shareFile={shareFile} /> : null}
 			</div>
 			<div className={styles.scrollArea}>
 				{/* The pane's light-DOM Select All cannot reach the shadow text. */}
@@ -565,9 +618,10 @@ function buildSheetModel(ws: XLSX.WorkSheet | undefined): ParsedSheetModel {
 	};
 }
 
-export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
+export function OfficeSpreadsheetViewer({ file, onStatus, shareFile }: OfficeViewerProps) {
 	const { t } = useMessages(messages);
 	const loaded = useOfficeLoader(file, loadSpreadsheetFile, onStatus);
+	const gridRef = useRef<HTMLTableSectionElement>(null);
 
 	const [selectedSheet, setSelectedSheet] = useState<string>("");
 	const [showFormulae, setShowFormulae] = useState(false);
@@ -620,7 +674,13 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 			<div className={styles.scrollArea}>
 				<table className={styles.gridTable}>
 					<OfficeGridHead columns={sheetModel.colLetters} onSort={toggleSortColumn} sort={sortState} />
-					<tbody className={styles.gridBody} ref={(region) => markSelectable(region, cappedRows.length > 0)}>
+					<tbody
+						className={styles.gridBody}
+						ref={(region) => {
+							gridRef.current = region;
+							markSelectable(region, cappedRows.length > 0);
+						}}
+					>
 						{cappedRows.map((rowItem, visualIdx) => {
 							const zeroBasedOffset = rowItem.sourceRowNumber - 1;
 							const absRow = sheetModel.startRow + zeroBasedOffset;
@@ -647,6 +707,7 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 											<td
 												className={`${styles.dataCell}${isFormulaShown ? ` ${styles.formulaText}` : ""}`}
 												colSpan={mergeSpan?.colSpan}
+												data-office-cell={shareFile ? `${colLetter}${absRow + 1}` : undefined}
 												key={colLetter}
 												rowSpan={mergeSpan?.rowSpan}
 												title={commentText}
@@ -724,6 +785,14 @@ export function OfficeSpreadsheetViewer({ file, onStatus }: FileViewerProps) {
 					{visibleRows.length} × {sheetModel.colLetters.length}
 				</span>
 				<OfficeFind onChange={changeQuery} value={searchQuery} />
+				{shareFile ? (
+					<ShareOfficeFile
+						detail={activeSheet ? t("shareSheet", activeSheet) : undefined}
+						file={file}
+						gridRef={gridRef}
+						shareFile={shareFile}
+					/>
+				) : null}
 			</div>
 
 			<Tabs.Root
@@ -853,7 +922,7 @@ function supportsBrowserCanvas2d(): boolean {
 	return typeof probe.getContext === "function" && probe.getContext("2d") !== null;
 }
 
-export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
+export function OfficePresentationViewer({ file, onStatus, shareFile }: OfficeViewerProps) {
 	const { t } = useMessages(messages);
 	const loaded = useOfficeLoader(file, loadPptxFile, onStatus);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1056,6 +1125,13 @@ export function OfficePresentationViewer({ file, onStatus }: FileViewerProps) {
 					<span className={styles.badge}>{t("searchSlides", matchingSlides.length)}</span>
 				) : null}
 				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
+				{shareFile ? (
+					<ShareOfficeFile
+						detail={totalSlides ? t("slidePosition", clampedSlideIndex + 1, totalSlides) : undefined}
+						file={file}
+						shareFile={shareFile}
+					/>
+				) : null}
 			</div>
 
 			{totalSlides === 0 && !canRenderCanvas ? (
@@ -1139,9 +1215,10 @@ async function loadDelimitedText(file: ViewedFile, ctx: Context): Promise<string
 	return new TextDecoder("utf-8").decode(bytes);
 }
 
-export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
+export function OfficeGridViewer({ file, line, onStatus, shareFile }: OfficeViewerProps) {
 	const { t } = useMessages(messages);
 	const text = useOfficeLoader(file, loadDelimitedText, onStatus);
+	const gridRef = useRef<HTMLTableSectionElement>(null);
 
 	const { searchQuery, changeQuery, sortState, toggleSortColumn, rowLimit, loadMore } = useOfficeGridControls();
 
@@ -1168,6 +1245,7 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 				</span>
 				<span className={styles.toolbarSpacer} />
 				<OfficeFind onChange={changeQuery} value={searchQuery} />
+				{shareFile ? <ShareOfficeFile file={file} gridRef={gridRef} shareFile={shareFile} /> : null}
 			</div>
 
 			{parsed.headers.length === 0 ? (
@@ -1176,7 +1254,13 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 				<div className={styles.scrollArea}>
 					<table className={styles.gridTable}>
 						<OfficeGridHead columns={parsed.headers} onSort={toggleSortColumn} sort={sortState} />
-						<tbody className={styles.gridBody} ref={(region) => markSelectable(region, cappedRows.length > 0)}>
+						<tbody
+							className={styles.gridBody}
+							ref={(region) => {
+								gridRef.current = region;
+								markSelectable(region, cappedRows.length > 0);
+							}}
+						>
 							{cappedRows.map((rowItem, visualIdx) => {
 								const isMarked = targetDataRow === rowItem.sourceRowNumber;
 								const rowCls = [
@@ -1192,12 +1276,18 @@ export function OfficeGridViewer({ file, line, onStatus }: FileViewerProps) {
 										key={rowItem.sourceRowNumber}
 									>
 										<td className={styles.rowNumberCell}>{rowItem.sourceRowNumber}</td>
-										{parsed.headers.map((_, colIdx) => (
-											// biome-ignore lint/suspicious/noArrayIndexKey: column index is stable
-											<td className={styles.dataCell} key={colIdx}>
-												<HighlightedOfficeText query={searchQuery} text={rowItem.cells[colIdx] ?? ""} />
-											</td>
-										))}
+										{parsed.headers.map((_header, colIdx) => {
+											const address = XLSX.utils.encode_cell({ c: colIdx, r: rowItem.sourceRowNumber - 1 });
+											return (
+												<td
+													className={styles.dataCell}
+													data-office-cell={shareFile ? address : undefined}
+													key={address}
+												>
+													<HighlightedOfficeText query={searchQuery} text={rowItem.cells[colIdx] ?? ""} />
+												</td>
+											);
+										})}
 									</tr>
 								);
 							})}
@@ -1224,16 +1314,16 @@ function pickViewerKindForExtension(
 }
 
 function SidePaneOpenedFile({
-	session,
+	target,
 	machine,
 	path,
 }: {
-	readonly session: SessionId;
+	readonly target: SendTarget;
 	readonly machine: MachineId;
 	readonly path: string;
 }) {
 	const { t } = useMessages(messages);
-	const filesHold = useHeld(Files, { workspace: session, machine }, EMPTY_HOLD_READ);
+	const filesHold = useHeld(Files, { workspace: target.session, machine }, EMPTY_HOLD_READ);
 	const [status, setStatus] = useState<ViewerStatus>({ kind: "loading" });
 
 	const viewedFile = useMemo<ViewedFile | undefined>(() => {
@@ -1283,19 +1373,19 @@ function SidePaneOpenedFile({
 			</div>
 			<ErrorLine text={status.kind === "failed" ? status.text : undefined} />
 			{viewerKind === "document" ? (
-				<OfficeDocumentViewer file={viewedFile} onStatus={setStatus} />
+				<OfficeDocumentViewer file={viewedFile} onStatus={setStatus} shareFile={{ target, machine }} />
 			) : viewerKind === "spreadsheet" ? (
-				<OfficeSpreadsheetViewer file={viewedFile} onStatus={setStatus} />
+				<OfficeSpreadsheetViewer file={viewedFile} onStatus={setStatus} shareFile={{ target, machine }} />
 			) : viewerKind === "presentation" ? (
-				<OfficePresentationViewer file={viewedFile} onStatus={setStatus} />
+				<OfficePresentationViewer file={viewedFile} onStatus={setStatus} shareFile={{ target, machine }} />
 			) : (
-				<OfficeGridViewer file={viewedFile} onStatus={setStatus} />
+				<OfficeGridViewer file={viewedFile} onStatus={setStatus} shareFile={{ target, machine }} />
 			)}
 		</div>
 	);
 }
 
-export function OfficeSidePane({ session, route }: SidePartProps<OfficeSpot | undefined>) {
+export function OfficeSidePane({ session, conversation, route }: SidePartProps<OfficeSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const spot = route.value;
 	if (!spot) {
@@ -1303,10 +1393,10 @@ export function OfficeSidePane({ session, route }: SidePartProps<OfficeSpot | un
 	}
 	return (
 		<SidePaneOpenedFile
-			key={`${session}:${spot.machine}:${spot.path}`}
+			key={`${session}:${conversation}:${spot.machine}:${spot.path}`}
 			machine={spot.machine}
 			path={spot.path}
-			session={session}
+			target={{ session, conversation }}
 		/>
 	);
 }

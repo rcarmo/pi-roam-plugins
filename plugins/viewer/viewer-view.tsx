@@ -36,6 +36,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { BackdropPicker } from "./backdrop-picker.tsx";
 import {
@@ -494,6 +495,8 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 	const [backdrop, setBackdrop] = useState<ViewerBackdrop>(prefs.backdropDefault);
 	const [localReload, setLocalReload] = useState(0);
 	const [opened, setOpened] = useState<{
+		readonly session: SessionId;
+		readonly requestedFolder: string | undefined;
 		readonly cap: ViewerCapabilitySnapshot;
 		readonly requestedPath: string;
 		readonly requestedMachine: MachineId | undefined;
@@ -502,13 +505,15 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 		readonly entries?: readonly ViewerDirectoryEntry[];
 	}>();
 	const cap = opened?.cap;
+	const targetFolder = resolvedTarget?.machine === convLoc?.machine ? convLoc?.folder : undefined;
 	const matchesTarget =
-		opened?.requestedPath === resolvedTarget?.path &&
+		opened?.session === session &&
+		opened.requestedFolder === targetFolder &&
+		opened.requestedPath === resolvedTarget?.path &&
 		opened?.requestedMachine === resolvedTarget?.machine &&
 		opened?.requestedTree === resolvedTarget?.tree;
 	const activeMachine = resolvedTarget?.machine ?? (matchesTarget ? cap?.machine : undefined) ?? convLoc?.machine;
 	const activeFolder = activeMachine === convLoc?.machine ? convLoc?.folder : undefined;
-	const targetFolder = resolvedTarget?.machine === convLoc?.machine ? convLoc?.folder : undefined;
 	const [errorText, setErrorText] = useState<string>();
 	const [cadMesh, setCadMesh] = useState<ParsedCadMesh>();
 	const [blobUrl, setBlobUrl] = useState<string>();
@@ -571,6 +576,8 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				}
 				mintedToken = nextCap.token;
 				const next = {
+					session,
+					requestedFolder: targetFolder,
 					cap: nextCap,
 					requestedPath: resolvedTarget.path,
 					requestedMachine: resolvedTarget.machine,
@@ -792,6 +799,7 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 		return `${cap.frameUrl}${sep}v=${Math.round(cap.mtimeMs)}.${localReload}.${serverReloadRev}`;
 	}, [cap, localReload, serverReloadRev]);
 
+	const shareCurrent = matchesTarget && !errorText && cap?.status === "ready" ? cap : undefined;
 	const parentDir = cap ? parentViewerPath(cap.resolvedPath) : null;
 
 	if (serviceHold.kind === "unavailable") {
@@ -855,6 +863,21 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				>
 					{t("reloadButton")}
 				</button>
+				{shareCurrent ? (
+					<SendToAgent
+						compact
+						context={t(
+							"shareReference",
+							shareCurrent.resolvedPath,
+							shareCurrent.machine,
+							shareCurrent.kind.toUpperCase(),
+						)}
+						key={JSON.stringify([shareCurrent.machine, shareCurrent.resolvedPath, shareCurrent.kind])}
+						source={t("paneTitle")}
+						t={t}
+						target={{ session, conversation }}
+					/>
+				) : null}
 				{frameSrc && cap?.kind === "html" ? (
 					<button
 						className="rcarmo-viewer-pill-btn"

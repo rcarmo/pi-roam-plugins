@@ -1,9 +1,18 @@
 // English strings for `rcarmo.editor` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { editorPlugin } from "./plugin.ts";
 
 export const messages = editorPlugin.messages({
 	en: {
+		...sendLabels,
+		shareFile: (path: string) => `File: ${path}`,
+		shareSelected: (first: number, last: number) =>
+			first === last ? `Selected text on line ${first}:` : `Selected text on lines ${first}–${last}:`,
+		shareTruncated: "Selection shortened.",
+		shareDraft: "This selection may include unsaved edits.",
+		missingFile: "File not found.",
+		discardBeforeOpen: "Save or revert your changes before opening another file in this view.",
 		sectionTitle: "Editor",
 		sectionLead:
 			"CodeMirror 6 + Shiki code editor integrated into File tabs and the Editor pane, with conflict detection and machine RBAC.",

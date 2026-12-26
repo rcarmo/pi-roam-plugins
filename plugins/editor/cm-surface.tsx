@@ -19,7 +19,7 @@ import {
 	lineNumbers,
 } from "@codemirror/view";
 import { type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
-import { Vim, vim } from "@replit/codemirror-vim";
+import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import {
 	type EditorFontSize,
@@ -29,6 +29,7 @@ import {
 	parseMarkdownFrontmatter,
 } from "./contract.ts";
 import { createMarkdownLivePreviewExtension } from "./live-preview.ts";
+import { selectedExcerpt } from "./share-context.ts";
 import {
 	askedLineField,
 	ELANOR_SHADOW_EDITOR_THEME,
@@ -43,6 +44,7 @@ import {
 
 export interface CodeMirrorHandle {
 	openFind(): void;
+	selectedExcerpt(): ReturnType<typeof selectedExcerpt>;
 	replaceDocument(nextText: string): void;
 	focus(): void;
 }
@@ -69,14 +71,14 @@ export interface CodeMirrorSurfaceProps {
 }
 
 let vimExRegistered = false;
-let activeSaveCallback: (() => void) | undefined;
+const saveByView = new WeakMap<EditorView, () => void>();
 
 function ensureVimWriteEx(): void {
 	if (vimExRegistered) return;
 	vimExRegistered = true;
 	try {
-		Vim.defineEx("write", "w", () => {
-			activeSaveCallback?.();
+		Vim.defineEx("write", "w", (cm) => {
+			if (cm instanceof CodeMirror) saveByView.get(cm.cm6)?.();
 		});
 	} catch {
 		// Ignore duplicate registration across hot reloads.
@@ -199,6 +201,12 @@ export function CodeMirrorShikiSurface({
 					openSearchPanel(v);
 				}
 			},
+			selectedExcerpt: () => {
+				const state = viewRef.current?.state;
+				if (!state) return null;
+				const { from, to } = state.selection.main;
+				return selectedExcerpt(state.doc, from, to);
+			},
 			replaceDocument: (nextText: string) => {
 				const v = viewRef.current;
 				if (!v) return;
@@ -286,11 +294,6 @@ export function CodeMirrorShikiSurface({
 						...historyKeymap,
 						...searchKeymap,
 					]),
-					EditorView.domEventHandlers({
-						focus: () => {
-							activeSaveCallback = () => onSaveRef.current();
-						},
-					}),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged) {
 							const next = update.state.doc.toString();
@@ -314,7 +317,7 @@ export function CodeMirrorShikiSurface({
 		});
 
 		viewRef.current = view;
-		activeSaveCallback = () => onSaveRef.current();
+		saveByView.set(view, () => onSaveRef.current());
 		syncViewport(view);
 
 		if (shikiColorsRef.current.lines.length > 0) {
@@ -327,6 +330,7 @@ export function CodeMirrorShikiSurface({
 
 		return () => {
 			if (viewRef.current === view) viewRef.current = null;
+			saveByView.delete(view);
 			view.destroy();
 			holder.remove();
 		};

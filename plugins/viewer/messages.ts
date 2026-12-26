@@ -1,10 +1,14 @@
 // Localized message catalog for `rcarmo.viewer` (sentence case per `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { viewerPlugin } from "./plugin.ts";
 
 export const messages = viewerPlugin.messages({
 	en: {
+		...sendLabels,
 		paneTitle: "Viewer",
+		shareReference: (path: string, machine: string, kind: string) =>
+			`Path: ${path}\nMachine: ${machine}\nPreview type: ${kind}`,
 		sectionTitle: "Viewer",
 		sectionLead:
 			"Preview SVG diagrams, STEP/IGES/STL and glTF 3D models, interactive Three.js HTML scenes, and filtered directory trees with live file watch.",
