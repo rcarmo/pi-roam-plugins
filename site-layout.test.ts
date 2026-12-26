@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { pluginsByReadmeUpdate } from "./scripts/lib/catalog-order.ts";
 import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
 import type { Catalog } from "./scripts/sync-catalog.ts";
 
@@ -149,15 +151,57 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(wrapSocialDescription("💻💻💻💻", (s) => s.length <= 6)).toEqual(["💻💻…"]);
 	});
 
-	test("lists available plugins by newest release date, then alphabetically by title", () => {
+	test("renders available plugins in README commit order", () => {
 		const { plugins } = JSON.parse(readFileSync(join(DOCS, "catalog.json"), "utf8")) as Catalog;
 		const html = readFileSync(join(DOCS, "index.html"), "utf8");
 		const slugs = [...html.matchAll(/class="card-title" href="plugins\/([^/]+)\/"/g)].map(([, slug]) => slug);
-		const expected = plugins
-			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title, "en") || a.slug.localeCompare(b.slug))
-			.map((p) => p.slug);
-		expect(slugs).toEqual(expected);
-		expect(html).toContain("Newest releases first");
+		expect(slugs).toEqual(pluginsByReadmeUpdate(ROOT, plugins).map((p) => p.slug));
+		expect(html).toContain("Latest README updates first");
+	});
+
+	test("ranks same-day README commits and breaks batch ties by version commit time", () => {
+		const root = mkdtempSync(join(tmpdir(), "catalog-order-"));
+		const alpha = { path: "plugins/alpha", updatedAt: "2026-01-03" };
+		const zeta = { path: "plugins/zeta", updatedAt: "2026-01-01" };
+		const mu = { path: "plugins/mu", updatedAt: "2026-01-02" };
+		const plugins = [alpha, zeta, mu];
+		const git = (args: string[], env = process.env) => {
+			const result = Bun.spawnSync(["git", ...args], { cwd: root, env });
+			expect(result.exitCode, result.stderr.toString()).toBe(0);
+		};
+		const commit = (time: string) => {
+			git(["add", "."]);
+			const date = `2026-01-03T${time}Z`;
+			git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--no-gpg-sign", "-qm", time], {
+				...process.env,
+				GIT_AUTHOR_DATE: date,
+				GIT_COMMITTER_DATE: date,
+			});
+		};
+		const change = (plugin: typeof alpha, file: string, text: string) => writeFileSync(join(root, plugin.path, file), text);
+
+		try {
+			expect(pluginsByReadmeUpdate(root, plugins)).toEqual([alpha, mu, zeta]);
+			git(["init", "-q"]);
+			for (const plugin of plugins) {
+				mkdirSync(join(root, plugin.path), { recursive: true });
+				change(plugin, "README.md", "Initial README.\n");
+				change(plugin, "plugin.json", '{\n  "version": "0.1.0"\n}\n');
+			}
+			commit("09:00:00");
+			change(zeta, "plugin.json", '{\n  "version": "0.2.0"\n}\n');
+			commit("10:00:00");
+			change(alpha, "plugin.json", '{\n  "icon": "box",\n  "version": "0.1.0"\n}\n');
+			commit("11:00:00");
+			change(alpha, "README.md", "Batch edit.\n");
+			change(zeta, "README.md", "Batch edit.\n");
+			commit("12:00:00");
+			change(mu, "README.md", "Later the same day.\n");
+			commit("13:00:00");
+			expect(pluginsByReadmeUpdate(root, plugins)).toEqual([mu, zeta, alpha]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	test("includes the Clarity project once in each page head", () => {

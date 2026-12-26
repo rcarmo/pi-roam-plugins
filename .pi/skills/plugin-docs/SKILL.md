@@ -30,7 +30,7 @@ pi-roam plugin on rcarmo.example
 ```
 ````
 
-For a release, add `## [<version>] - YYYY-MM-DD` to `CHANGELOG.md` with the user-visible changes. `bun run sync:catalog` reads the date for the current version. The site build uses it to list new releases first. Keep release notes out of the README. Do not bump a plugin version just to illustrate the template.
+For a release, add `## [<version>] - YYYY-MM-DD` to `CHANGELOG.md` with the user-visible changes. `bun run sync:catalog` records the date for the current version. The site build orders the homepage by README commit time. If two READMEs share a timestamp, it uses the times of their version changes. Keep release notes out of the README. Do not bump a plugin version just to illustrate the template.
 
 ## Draw a horizontal flow
 

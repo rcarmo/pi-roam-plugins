@@ -24,6 +24,7 @@ import {
 	renderMosaicIconInner,
 	TIER_COLOR_TOKEN,
 } from "./scripts/generate-icons.ts";
+import { pluginsByReadmeUpdate } from "./scripts/lib/catalog-order.ts";
 import { CATALOG_COLOURS, CATALOG_FONTS, publishCatalogFonts } from "./scripts/lib/catalog-theme.ts";
 import { OG_HEIGHT, OG_WIDTH, type SocialCard, writeSocialCards } from "./scripts/lib/social-cards.ts";
 import type { Catalog, CatalogEntry, CatalogPerson } from "./scripts/sync-catalog.ts";
@@ -1131,8 +1132,7 @@ ${componentList}
 // Build Catalog Index (`docs/index.html`)
 const plannedItems = ICON_ITEMS.filter((i) => i.slug !== "brand" && !shippedSlugs.has(i.slug));
 
-const shippedCardsHtml = [...catalog.plugins]
-	.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title, "en") || a.slug.localeCompare(b.slug))
+const shippedCardsHtml = pluginsByReadmeUpdate(ROOT, catalog.plugins)
 	.map((p) => {
 		const meta = iconBySlug.get(p.slug);
 		const tierLabel = meta?.tierLabel ?? "SEED";
@@ -1231,7 +1231,7 @@ const indexBody = `    <section class="hero col-prose">
     <section class="col-wide" id="available-section">
       <div class="section-head">
         <h2>Available Plugins</h2>
-        <span class="section-note">Newest releases first</span>
+        <span class="section-note">Latest README updates first</span>
       </div>
       <div class="grid" id="shipped-grid">
 ${shippedCardsHtml}
