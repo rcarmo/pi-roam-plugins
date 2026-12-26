@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { type LinkPreview, LinkPreviewsPreference, LocalImagesPreference, PowertoysLinkPreviews } from "./contract.ts";
 import styles from "./link-previews.module.css";
 import { LocalFiles, localPaths } from "./local-images.tsx";
+import { PreviewTooltip } from "./preview-tooltip.tsx";
 import { previewUrl } from "./preview-url.ts";
 
 // Pi has a replaceable answer footer, but no equivalent for ordinary people's messages.
@@ -248,29 +249,37 @@ export function LinkCard({ url, preview }: { url: string; preview: LinkPreview }
 	const hasImage = preview.image !== null && /^data:image\/(png|jpeg|webp);base64,/.test(preview.image);
 	const cover = hasImage && preview.cover;
 	return (
-		<a
-			className={cover ? `${styles.card} ${styles.coverCard}` : styles.card}
-			href={url}
-			rel="noopener noreferrer"
-			target="_blank"
-			referrerPolicy="no-referrer"
-		>
-			{hasImage ? (
-				<img
-					className={cover ? styles.coverImage : styles.thumbnail}
-					src={preview.image ?? undefined}
-					alt=""
-					decoding="async"
-					onError={(e) => {
-						e.currentTarget.hidden = true;
-					}}
-				/>
-			) : null}
-			<span className={styles.body}>
-				<span className={styles.host}>{host}</span>
-				{preview.title ? <strong dir="auto">{preview.title}</strong> : null}
-				{preview.description ? <span dir="auto">{preview.description}</span> : null}
-			</span>
-		</a>
+		<PreviewTooltip
+			description={preview.description}
+			image={hasImage ? preview.imageMetadata : undefined}
+			title={preview.title || host}
+			trigger={
+				<a
+					className={cover ? `${styles.card} ${styles.coverCard}` : styles.card}
+					href={url}
+					rel="noopener noreferrer"
+					target="_blank"
+					referrerPolicy="no-referrer"
+				>
+					{hasImage ? (
+						<img
+							className={cover ? styles.coverImage : styles.thumbnail}
+							src={preview.image ?? undefined}
+							alt=""
+							decoding="async"
+							onError={(e) => {
+								e.currentTarget.hidden = true;
+							}}
+						/>
+					) : null}
+					<span className={styles.body}>
+						<span className={styles.host}>{host}</span>
+						{preview.title ? <strong dir="auto">{preview.title}</strong> : null}
+						{preview.description ? <span dir="auto">{preview.description}</span> : null}
+					</span>
+				</a>
+			}
+			url={url}
+		/>
 	);
 }

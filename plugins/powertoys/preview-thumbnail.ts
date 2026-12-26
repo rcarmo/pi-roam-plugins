@@ -2,8 +2,9 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { compileImages, openImageJob } from "@earendil-works/pi-images";
+import type { PreviewImageMetadata } from "./contract.ts";
 import type { Payload } from "./preview-fetch.ts";
-import { rasterInfo } from "./preview-raster.ts";
+import { rasterInfo, rasterMetadata } from "./preview-raster.ts";
 
 const WASM = "@earendil-works/pi-images/pi-images.wasm";
 const MAX_THUMBNAIL_BYTES = 128 * 1024;
@@ -11,7 +12,11 @@ const JPEG_QUALITY = 80;
 
 export function createPreviewThumbnailer(resolveWasm: () => string) {
 	let compiled: Promise<WebAssembly.Module> | undefined;
-	return async ({ mime, bytes }: Payload, cover: boolean, signal: AbortSignal): Promise<string | null> => {
+	return async (
+		{ mime, bytes }: Payload,
+		cover: boolean,
+		signal: AbortSignal,
+	): Promise<{ image: string; imageMetadata: PreviewImageMetadata } | null> => {
 		const source = rasterInfo(bytes);
 		if (signal.aborted || source?.mime !== mime) return null;
 		try {
@@ -37,7 +42,10 @@ export function createPreviewThumbnailer(resolveWasm: () => string) {
 				const jpeg = png[25] === 2 ? job.jpeg(JPEG_QUALITY) : undefined;
 				const output = jpeg && jpeg.byteLength < fallback.byteLength ? Buffer.from(jpeg) : fallback;
 				if (signal.aborted || output.byteLength > MAX_THUMBNAIL_BYTES) return null;
-				return `data:image/${output === fallback ? "png" : "jpeg"};base64,${output.toString("base64")}`;
+				return {
+					image: `data:image/${output === fallback ? "png" : "jpeg"};base64,${output.toString("base64")}`,
+					imageMetadata: rasterMetadata(source, bytes.length),
+				};
 			} finally {
 				job.close();
 			}

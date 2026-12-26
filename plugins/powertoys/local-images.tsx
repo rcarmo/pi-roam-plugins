@@ -8,8 +8,10 @@ import { AgentConversation, type ChatData, ChatEntry } from "@earendil-works/pi-
 import { type EntryRecord, useHeld, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { MentionTypes, type PathReaderProps, type PathReading } from "@earendil-works/pi-roam/v1/web/mentions";
 import { useEffect, useState } from "react";
+import type { PreviewImageMetadata } from "./contract.ts";
 import styles from "./link-previews.module.css";
-import { rasterMime } from "./preview-raster.ts";
+import { rasterInfo, rasterMetadata } from "./preview-raster.ts";
+import { PreviewTooltip } from "./preview-tooltip.tsx";
 
 const MAX = 5 * 1024 * 1024;
 const EMPTY = [] as const;
@@ -166,7 +168,7 @@ function LocalImage({
 }) {
 	const hold = useHeld(Files, { workspace: session, machine }, EMPTY);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [src, setSrc] = useState<string>();
+	const [preview, setPreview] = useState<{ src: string; metadata: PreviewImageMetadata }>();
 	useEffect(() => {
 		if (!files) return;
 		const controller = new AbortController();
@@ -204,21 +206,27 @@ function LocalImage({
 				void reader.cancel().catch(() => {});
 			}
 			if (signal.aborted || offset !== bytes.length) return;
-			const mime = rasterMime(bytes);
-			if (!mime) return;
-			objectUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
-			setSrc(objectUrl);
+			const raster = rasterInfo(bytes);
+			if (!raster) return;
+			objectUrl = URL.createObjectURL(new Blob([bytes], { type: raster.mime }));
+			setPreview({ src: objectUrl, metadata: rasterMetadata(raster, bytes.length) });
 		}
 		void load().catch(() => {});
 		return () => {
 			controller.abort();
 			if (objectUrl) URL.revokeObjectURL(objectUrl);
-			setSrc(undefined);
+			setPreview(undefined);
 		};
 	}, [files, path]);
-	return src && files ? (
-		<button type="button" className={styles.local} onClick={() => button.click()}>
-			<img src={src} alt={label(button)} onError={() => setSrc(undefined)} />
-		</button>
+	return preview && files ? (
+		<PreviewTooltip
+			image={preview.metadata}
+			title={path.split(/[\\/]/).at(-1) || label(button)}
+			trigger={
+				<button type="button" className={styles.local} onClick={() => button.click()}>
+					<img src={preview.src} alt={label(button)} onError={() => setPreview(undefined)} />
+				</button>
+			}
+		/>
 	) : null;
 }

@@ -9,6 +9,7 @@ import {
 	nul,
 	num,
 	obj,
+	oneOf,
 	opt,
 	Server,
 	SessionId,
@@ -322,15 +323,23 @@ export const LocalImagesPreference = powertoysPlugin.preference<boolean>("local-
 	schema: bool(),
 	default: false,
 });
+const PreviewImageMetadataSchema = obj({
+	mime: oneOf("image/png", "image/jpeg", "image/webp"),
+	width: int({ min: 1, max: 8192 }),
+	height: int({ min: 1, max: 8192 }),
+	bytes: int({ min: 1, max: 5 * 1024 * 1024 }),
+});
+export type PreviewImageMetadata = Static<typeof PreviewImageMetadataSchema>;
 const LinkPreviewSchema = obj({
-	title: str({ max: 160 }),
-	description: str({ max: 240 }),
+	title: str({ max: 512 }),
+	description: str({ max: 2048 }),
 	image: union([str({ max: 700000 }), nul()]),
+	imageMetadata: opt(PreviewImageMetadataSchema),
 	cover: opt(lit(true)),
 });
 export type LinkPreview = Static<typeof LinkPreviewSchema>;
 export const PowertoysLinkPreviews = powertoysPlugin.remote("link-previews-service", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

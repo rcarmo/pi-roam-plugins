@@ -17,6 +17,8 @@ export const messages = powertoysPlugin.messages({
 		linkPreviewsLabel: "Preview remote links in the timeline",
 		linkPreviewsDescription:
 			"The Pi server fetches public pages and images without cookies. Sites can see the URL and the server’s IP address.",
+		previewImageMetadata: (format: string, width: string, height: string, bytes: string) =>
+			`${format} · ${width} × ${height} px · ${bytes} B`,
 		localImagesLabel: "Preview local images in the timeline",
 		localImagesDescription:
 			"Show compact thumbnails for attachments and image paths that you can open in Files. No external websites are contacted.",
