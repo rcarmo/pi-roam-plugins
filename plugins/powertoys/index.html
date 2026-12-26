@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>PowerToys — pi-roam-plugins</title>
+  <meta name="description" content="Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/powertoys/"/>
+  <meta property="og:title" content="PowerToys — pi-roam-plugins"/>
+  <meta property="og:description" content="Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/powertoys.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="PowerToys — Customise Pi Roam with Quick Actions, pane controls, host meters and a session timing waterfall."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="PowerToys — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/powertoys.png"/>
+  <meta name="twitter:image:alt" content="PowerToys — Customise Pi Roam with Quick Actions, pane controls, host meters and a session timing waterfall."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.powertoys</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>
+  </g>
+  <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="22" y="16.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="16.5" y="22" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="36" y="36" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42" y="36" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="36" y="42" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42" y="42" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+        <h1>PowerToys</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.7.15</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Use PowerToys to find slow steps in a session, monitor the Pi server or preview links and images beside messages. In <strong>Your preferences → PowerToys</strong>, you can also filter the model picker and customise panes, terminals and the compose box.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.powertoys</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.powertoys">Copy</button>
+    </div>
+
+    <article class="prose"><h2>Preview links and images</h2>
+<p>Local and remote previews are separate settings. Both are off by default. Previews sit side by side and wrap to fit the pane. If a preview fails, you can still open the original link or file.</p>
+<p>Hover over or focus a preview to read the full page title, description and URL. Image previews show the original format, pixel dimensions and byte count. Dimensions account for orientation when PowerToys can read it from JPEG or PNG metadata. WebP previews show the stored dimensions. Use the arrow keys to scroll through longer details and Escape to dismiss them.</p>
+<p><a href="../../assets/screenshots/powertoys-previews.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/powertoys-previews-dark.png"><img width="504" height="257" src="../../assets/screenshots/powertoys-previews.png" alt="A route map attached to a message beside previews of the South Quay walk and island ferry timetable."></picture></a></p>
+<p><strong>Preview local images in the timeline</strong> shows thumbnails for image attachments and file paths Pi recognises in completed answers. Select a thumbnail to open the original in Files. Your Files permissions apply. Local previews stay on your Pi. This option also makes existing image grids more compact without changing the full-size viewer.</p>
+<p><strong>Preview remote links in the timeline</strong> is available to owners. For each visible message or completed answer, the Pi server automatically visits up to three public links. These can include links posted by other people or an agent. The site sees the requested URL and your Pi server’s IP address. Leave this option off if links might contain private information.</p>
+<p>A web page can supply an Open Graph title, description and image. Direct image links and Markdown images also work without a file extension. The timeline displays images at about 61 × 41 pixels. Page artwork fits without cropping in a frame up to 154 pixels wide with a 40:21 aspect ratio.</p>
+<h3>What the server fetches and stores</h3>
+<p>Pi sends no cookies, credentials or referrer. It connects only on standard HTTP and HTTPS ports and checks for public addresses on each redirect and image request.</p>
+<p>PowerToys accepts static PNG, JPEG and WebP files up to 512 KiB from remote sites or 5 MiB through Files. Pi’s <code>pi-images</code> library fits remote page artwork within 240 × 126 pixels and direct images within 96 × 64 pixels. It never enlarges them. Transparent thumbnails use PNG. For opaque images the server sends whichever is smaller: PNG or JPEG at quality 80. If encoding fails, the server omits the image.</p>
+<p>The Pi server saves remote preview metadata and thumbnails in a private SQLite cache in its data directory. It uses a hash of the reader and URL as the lookup key, so each person has separate entries. If the cache is unavailable, the server fetches previews without saving them.</p>
+<p>The cache survives restarts. Successful entries expire after 30 days and failed lookups after five minutes, even if nobody opens the link again. The cache holds up to 128 entries or 12 MiB of preview data across all users, whichever limit comes first.</p>
+<h2>Filter the model picker</h2>
+<p>Under <strong>Active model allowlist</strong>, search <strong>Available models</strong>. Double-click a model to move it to <strong>Allowed models</strong>. To move all the search results, choose <strong>Select visible</strong> and use the arrow. You can save up to 512 models.</p>
+<p>With <strong>Filter model picker with active model allowlist</strong> on, the picker shows only matching models when you start a session or change models. Existing sessions and subagents keep their selected models. If none of your choices are available in a workspace, <strong>Show all workspace models</strong> bypasses the filter once. Clear the list or turn the filter off to see all available models again.</p>
+<h2>Monitor the Pi server</h2>
+<p>Owners can see <strong>System</strong> at the bottom of the sidebar, below <strong>Subscriptions</strong> if present. Each graph keeps 30 samples. You can compare CPU use, system memory, free disk space, I/O and the Pi server’s own memory use. GPU and swap readings depend on the host. The sidebar polls for samples only while the section is expanded and visible.</p>
+<p><a href="../../assets/screenshots/powertoys-meters.png"><img src="../../assets/screenshots/powertoys-meters.png" alt="System graphs below Subscriptions, with CPU, memory, storage, server process and GPU readings open."></a></p>
+<p>Select the meters for more detail. The readings depend on the host and runtime:</p>
+<ul>
+<li>Check load averages, disk reads and writes, operations per second and memory used by buffers and dirty pages. Linux pressure stall information (PSI) shows how often tasks wait for CPU, memory or I/O over 10 seconds, one minute and five minutes.</li>
+<li>Compare the resident memory (RSS) of the Pi server and session workers. Inspect open file descriptors, cgroup limits, event loop delays, Node.js or Bun memory counters and GPU activity by engine.</li>
+</ul>
+<p>To hide the graphs, turn off <strong>Show system resource meters in sidebar</strong>. Owners can also use the command menu to show or hide <strong>System</strong> and <strong>Subscriptions</strong> independently. Agents can read a sample with <code>rcarmo__powertoys__system_metrics</code> in Code Mode.</p>
+<h2>Find slow steps in a session</h2>
+<p>Choose <strong>Timing</strong> from the session’s <strong>+</strong> menu or run <strong>Open timing pane</strong> from <code>Cmd+K</code> or <code>Ctrl+K</code>. Each turn has its own chart. Read it from left to right to separate the wait for the first token from the time the model spent streaming its answer.</p>
+<p><a href="../../assets/screenshots/powertoys-timing.png"><img src="../../assets/screenshots/powertoys-timing.png" alt="Two turns showing the wait for the first token, streaming time, nested calls, a subagent and a failed shell command."></a></p>
+<p>The chart also shows tools, nested Code Mode calls, prompt updates, compaction and waits. When Pi can identify which model call started a subagent, an arrow connects the two. Use the conversation selector to inspect a subagent separately, including a one-off run that has finished.</p>
+<ul>
+<li>Use <strong>−</strong>, <strong>+</strong> or <code>Ctrl</code>/<code>Cmd</code> with the mouse wheel to zoom a single chart from 1.5× to 16×. <strong>Fit</strong> restores the full turn.</li>
+<li>In a long turn, select a zigzag break to reveal another 20 rows. The header and time scale stay visible as you scroll.</li>
+<li>Run <strong>Close timing pane</strong> to close the view. Turn off <strong>Enable timing pane</strong> to hide it from session menus. Agents can use <code>rcarmo__powertoys__timing__open</code> and <code>rcarmo__powertoys__timing__close</code>.</li>
+</ul>
+<p>In the Timing pane, <strong>Send to Agent</strong> previews the selected waterfall’s loaded turn and call counts and the latest turn’s duration, if recorded. The recipient is the pane’s own conversation, even when the waterfall inspects another conversation. The preview omits prompts, names, tool inputs and tool results.</p>
+<h3>What Timing records</h3>
+<p>The session worker records requests, tool calls and compactions. It observes live events to measure the wait for the first token and pauses in execution. When you open <strong>Timing</strong>, the pane combines saved history with work still in progress.</p>
+<p>Timing records argument or edit counts instead of argument text. The chart and tooltips hide argument previews in older records too. For a failed nested call, open the original tool call to read the error. Timing leaves the conversation and existing records unchanged.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 589px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 687 233" width="687" height="233" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Worker"><rect x="8" y="8" width="225.5" height="217" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="69.85" y="31.4" text-anchor="middle">Session worker</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Hooks_Merge_0"><path d="M193.5,75L245.5,75Q257.5,75 257.5,87L257.5,105Q257.5,117 269.5,117L274.5,117"/><path class="pele-marker" d="M281.5,117L273.5,120.36L273.5,113.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Live_Merge_0"><path d="M193.5,175L245.5,175Q257.5,175 257.5,163L257.5,145Q257.5,133 269.5,133L274.5,133"/><path class="pele-marker" d="M281.5,133L273.5,136.36L273.5,129.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Merge_Pane_0"><path d="M454.46,125L495.46,125"/><path class="pele-marker" d="M502.46,125L494.46,128.36L494.46,121.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Hooks" transform="translate(110.75,75)"><rect x="-82.75" y="-30" width="165.5" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Recorded events</tspan><tspan x="0" y="13.9">Requests · tool calls</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Live" transform="translate(118.93,175)"><rect x="-74.57" y="-30" width="149.15" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Live state</tspan><tspan x="0" y="13.9">First token · waits</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Merge" transform="translate(367.98,125)"><rect x="-86.48" y="-30" width="172.96" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session timing</tspan><tspan x="0" y="13.9">Saved and live events</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Pane" transform="translate(590.62,125)"><rect x="-88.15" y="-30" width="176.31" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Timing pane</tspan><tspan x="0" y="13.9">Fit · 1.5× to 16× zoom</tspan></text></g></g></svg></figure>
+<h2>Resize the compose box</h2>
+<p>Turn on <strong>Enable resizable compose box</strong>. Drag the handle above the compose box in a session or on the start screen. The minimum height is 32 pixels on narrow screens and 34 pixels at widths of 1,024 pixels or more. The maximum is half the window height or 520 pixels, whichever is smaller. The browser remembers your choice across tabs.</p>
+<p>Double-click the handle to restore automatic sizing. With the handle focused, use <code>ArrowUp</code> or <code>ArrowDown</code> to adjust the height in 24-pixel steps. <code>Home</code>, <code>0</code>, <code>Backspace</code> and <code>Delete</code> restore automatic sizing.</p>
+<h2>Arrange panes and identify tabs</h2>
+<ul>
+<li><strong>Show quick pane zoom and split controls</strong> adds buttons to desktop pane tabs. Use <code>Shift+Mod+Enter</code> to zoom or restore a pane. Use the arrows to move a pane. You can split a group to the right or below when it contains at least two tabs.</li>
+<li><strong>Hide &quot;Invite people&quot; from the compose box</strong> removes the invitation when you work alone. You still see who is present in shared sessions.</li>
+<li><strong>Update browser title with current focus</strong> puts the session name and focused pane in the browser tab. It also shows the parent project where applicable, the active view or dialog and the turn status: <code>⟳</code> working, <code>●</code> needs attention or <code>!</code> failed. Turn it off to restore Pi Roam’s title.</li>
+</ul>
+<h2>Drop files or paste images into a terminal</h2>
+<p>Turn on <strong>Enable file drop and clipboard image paste in terminals</strong>. Drop files or paste an image into a connected session terminal. PowerToys saves the files in the session’s uploads folder and inserts paths quoted for a POSIX shell or PowerShell. You can check the command before pressing <code>Enter</code>.</p>
+<p>The session must show a single machine, and you need <strong>Use</strong> access to it. If the destination is unclear, upload through <strong>Files</strong> on the intended machine.</p>
+<p>Upload up to eight files at once, with a limit of 16 MiB per file and 32 MiB in total. PowerToys checks the batch before writing. If a later write fails, earlier files may remain. If the terminal changes during the upload, files may remain on that machine but PowerToys does not insert their paths.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.7.15] - 2026-12-26</h2>
+<ul>
+<li>Share a Timing waterfall summary with the pane’s conversation without including prompts, tool inputs or results.</li>
+</ul>
+<h2>[0.7.14] - 2026-12-26</h2>
+<ul>
+<li>Keep selected models if a save fails. If a selection would exceed the 512-model limit, the picker asks you to choose fewer instead of saving only some of them.</li>
+</ul>
+<h2>[0.7.13] - 2026-12-26</h2>
+<ul>
+<li>Stop the browser tab title accumulating repeated pane names such as “Chat” when PowerToys reloads or several page views overlap. Turning the preference off restores the original title.</li>
+</ul>
+<h2>[0.7.12] - 2026-12-26</h2>
+<ul>
+<li>Release closed session panes and their resize handles without waiting for another resize. Closing a pane during a drag also ends the drag.</li>
+<li>Update system meters once per reading. Streaming text and meter updates no longer trigger page-wide searches for the window title, pane controls or sidebar footer.</li>
+</ul>
+<h2>[0.7.11] - 2026-12-26</h2>
+<ul>
+<li>Hover over or focus a timeline preview to read the full page title, description and URL. Image previews also show the original format, pixel dimensions and byte count.</li>
+<li>Clear previews saved before this release once so the next lookup can collect the new details. New previews still survive restarts.</li>
+</ul>
+<h2>[0.7.10] - 2026-12-26</h2>
+<ul>
+<li>Give the System metrics popover a screen reader label. Long readings wrap on narrow screens and you can select the text to copy it.</li>
+</ul>
+<h2>[0.7.9] - 2026-12-26</h2>
+<ul>
+<li>Store remote link previews in a private, bounded SQLite cache so they survive Pi Roam restarts. When the disk cache is unavailable, fetch previews without saving them.</li>
+</ul>
+<h2>[0.7.8] - 2026-12-26</h2>
+<ul>
+<li>Use Pi Roam’s <code>pi-images</code> codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.</li>
+</ul>
+<h2>[0.7.7] - 2026-12-26</h2>
+<ul>
+<li>Lay out timeline previews side by side within each message, wrapping to the next line as needed.</li>
+<li>Reduce thumbnail and Open Graph artwork width and height by another 20%. The full-size viewer is unchanged.</li>
+</ul>
+<h2>[0.7.6] - 2026-12-25</h2>
+<ul>
+<li>Reduce the width and height of timeline thumbnails and Open Graph artwork by 20%. The full-size viewer is unchanged.</li>
+</ul>
+<h2>[0.7.5] - 2026-12-25</h2>
+<ul>
+<li>Share the System meters’ theme palette with Proxmox. Meter colours and warning thresholds are unchanged.</li>
+</ul>
+<h2>[0.7.4] - 2026-12-25</h2>
+<ul>
+<li>Check terminal upload names, destinations and batch sizes before writing. Drop up to eight files, at most 16 MiB each and 32 MiB in total.</li>
+<li>Paste Windows upload paths as literal PowerShell arguments.</li>
+<li>Keep uploads and pasted paths tied to the receiving terminal. If its machine cannot be verified, use Files on the intended machine.</li>
+<li>Show argument and edit counts in Timing instead of commands, paths or code. New timing records keep counts, and old argument previews stay hidden.</li>
+</ul>
+<h2>[0.7.3] - 2026-12-25</h2>
+<ul>
+<li>Use the same sparkline renderer as Proxmox. The sidebar meters keep their 30-sample window and gaps for missed readings.</li>
+</ul>
+<h2>[0.7.2] - 2026-12-25</h2>
+<ul>
+<li>Cap Open Graph artwork at 240 × 126 pixels to match the proportions of a standard 1200 × 630 Open Graph image, keeping the whole image visible. It shrinks further in narrow panes.</li>
+</ul>
+<h2>[0.7.1] - 2026-12-25</h2>
+<ul>
+<li>Show Open Graph artwork in a larger, uncropped 16:9 frame. Direct images and local files keep their compact thumbnails.</li>
+<li>Keep successful previews and thumbnails for up to 30 days and purge them automatically, even if no one requests the URL again.</li>
+<li>Keep one transfer arrow per direction in the model allowlist. Use <strong>Select visible</strong> to move a batch.</li>
+</ul>
+<h2>[0.7.0] - 2026-12-25</h2>
+<ul>
+<li>Add independent, opt-in timeline previews for remote links and local images. Both use 96 × 64 pixel thumbnails.</li>
+<li>Fetch public page metadata and direct images on the Pi server without browser credentials. Limit requests and cache sizes, and check each redirect.</li>
+<li>Show local images through the reader’s Files permissions and keep Pi’s image viewer available.</li>
+</ul>
+<h2>[0.6.3] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for Timing pane closes. An earlier close request still leaves a newly mounted Timing pane open.</li>
+</ul>
+<h2>[0.6.2] - 2026-12-25</h2>
+<ul>
+<li>Keep system meters mounted across sidebar footer changes and leave the Subscriptions slot in place when system meters close.</li>
+</ul>
+<h2>[0.6.1]</h2>
+<ul>
+<li>Keep the Timing toolbar controls on one row and keep the elision label in view after scrolling, resizing, or zooming.</li>
+<li>Place prompt and context updates before or between the work they accompany, including in inline subagent lanes. Untimed updates retain their position without a fabricated timestamp.</li>
+<li>Link subagent launches to the originating model call when the recorded tool evidence identifies it.</li>
+</ul>
+<h2>[0.6.0] - 2026-12-24</h2>
+<ul>
+<li>Add a personal model allowlist under <strong>Your preferences → PowerToys</strong>, with searchable lists grouped by provider and controls to move individual or multiple models.</li>
+<li>Filter session and New Session pickers and <strong>Change model…</strong> commands when the allowlist is enabled and populated. Keep existing session and subagent selections, and offer a temporary bypass in pickers when a workspace has no matching models.</li>
+</ul>
+<h2>[0.5.3] - 2026-12-24</h2>
+<ul>
+<li>Recognized <code>pi.harness.input</code> and drawn-input submissions (<code>inputAuthor(entry) !== undefined</code>) alongside <code>pi.user</code> as turn-starting entries in <code>SessionTiming</code> while keeping synthetic context entries (<code>rcarmo.plan.context</code>) attached inside the active turn.</li>
+</ul>
+<h2>[0.5.2] - 2026-12-24</h2>
+<ul>
+<li>Fixed a catastrophic Timing pane freeze when sessions contain non-<code>pi.user</code> context entries (<code>rcarmo.plan.context</code>) or <code>NO_TIME</code> (<code>timestamp: 0</code>) messages, which previously anchored <code>t0 = 0</code> (<code>spanSec = 57 years</code>), clamped <code>pxPerSec &gt;= 0.05</code> (<code>~90M px</code> SVG width), and generated ~500k SVG tick nodes per turn; non-<code>pi.user</code> context entries now attach inside the active turn, <code>pxPerSec</code> scales cleanly without a minimum floor, SVG width is capped at <code>32,768px</code>, and axis ticks are hard-capped at <code>64</code>.</li>
+<li>Eliminated browser main-thread layout and re-render bottlenecks in the <strong>Timing</strong> waterfall pane: replaced the synchronous <code>useLayoutEffect</code> + <code>getComputedTextLength()</code> reflow loop with pure layout math, isolated <code>TimingTooltipController</code> so <code>pointermove</code> updates <code>translate3d</code> without re-rendering turn cards, memoized <code>TurnWaterfallCard</code> (preserving completed turn identity and skipping 1s live ticks on finished turns), auto-collapsed older historical turns beyond the latest 3 on initial open (<code>content-visibility: auto</code>), and merged obstacle intervals with <code>O(1)</code> call lookups in <code>computeTurnChartLayout</code>.</li>
+<li>Optimized <code>SessionTiming</code> on the session worker: cached immutable <code>EntryRecord</code> step conversions (<code>LRU 2,000</code>) and idle/archived subagent turn builds, parallelized subagent reads, eliminated 50 KB <code>toolResult</code> string concatenations and full-payload <code>JSON.stringify</code> allocations, split structural (<code>180ms</code>) vs streaming (<code>1,200ms</code>) pulse throttles, and fixed <code>rcarmo__powertoys__timing__read</code> <code>durationMs</code> units (<code>s -&gt; ms</code>).</li>
+</ul>
+<h2>[0.5.1] - 2026-12-24</h2>
+<ul>
+<li>Added <strong>Show quick pane zoom and split controls</strong> (<code>rcarmo.powertoys.pane-controls</code>, default on): injects 1-click <strong>Zoom pane</strong> / <strong>Restore pane</strong> (with <code>Shift+Mod+Enter</code> keyboard toggle and visible <strong>Restore</strong> pill while zoomed), <strong>Split right</strong>, <strong>Split down</strong>, and directional <strong>Move pane</strong> actions onto desktop pane tab bars via <code>commandsAt</code> and <code>runCommand</code>.</li>
+<li>Added <strong>Enable file drop and clipboard image paste in terminals</strong> (<code>rcarmo.powertoys.terminal-drop-paste</code>, default on): intercepts file <code>drop</code> and non-text image <code>paste</code> events over <code>[data-terminal]</code>, saves up to 8 files (<code>&lt;= 16 MiB</code> each) atomically into <code>&lt;uploads&gt;/&lt;session&gt;/</code> on the session&#39;s <code>pi-env</code> machine (enforcing <code>Use</code> access), and pastes shell-quoted paths without pressing <code>Enter</code>.</li>
+<li>Fixed <strong>Timing</strong> waterfall pane <code>Close timing pane</code> command scope (<code>SessionTabsProvider</code>), dynamic sticky header offset measurement when turn headers wrap, and viewport-centered horizontal sawtooth elision labels at <code>1.5×–16×</code> zoom.</li>
+</ul>
+<h2>[0.5.0] - 2026-12-24</h2>
+<ul>
+<li>Enhanced the <strong>Timing</strong> waterfall pane with scrubbed, truncated tool-call argument previews (in sidebar rows, wide bars, and hover tooltips), sticky turn headers and time-axis rulers for vertical scrolling on tall turns (<code>Collapse all</code> / <code>Expand all</code> + <code>↓ Latest turn</code>), and clickable horizontal sawtooth middle-elision break bands that cap large turns at 24 rows and expand hidden steps in 20-row chunks.</li>
+<li>Added <code>rcarmo__powertoys__timing__close</code> so agents can close open Timing panes programmatically, plus native <code>Cmd+K</code> / <code>Ctrl+K</code> commands (<strong>Close timing pane</strong>, <strong>Show/Hide system resource meters</strong>, and <strong>Show/Hide subscriptions sidebar dock</strong>).</li>
+</ul>
+<h2>[0.4.2] - 2026-12-24</h2>
+<ul>
+<li>Replaced PSI-only <code>I/O</code> sampling with layered, zero-hardcoding storage and process I/O discovery (<code>dev_t</code> + sysfs partition/mapper/RAID DAG walk, <code>/sys/fs/btrfs</code>, <code>/proc/swaps</code> swap exclusion, cgroup v2 <code>io.stat</code>, <code>/proc/&lt;pid&gt;/io</code>, and <code>getrusage</code> block ops) so the sidebar <code>I/O</code> sparkline tracks live read/write throughput (<code>B/s–G/s</code>) and queue busy <code>%</code> even when <code>/proc/pressure/io</code> is <code>0%</code> or disabled, while expanding Linux PSI reporting to <code>10s / 60s / 5m</code> + burst stall windows across CPU, memory, and I/O.</li>
+<li>Expanded the <strong>System</strong> diagnostic popover and <code>rcarmo__powertoys__system_metrics</code> with demand-leased Node.js and Bun runtime telemetry: active session worker fleet counts and combined RSS/I/O (<code>ServerRuntime.runner</code>), process CPU (<code>user</code>/<code>sys</code>), event-loop utilization (ELU) and <code>p95</code>/<code>p99</code> lag (<code>monitorEventLoopDelay</code>), heap limits and V8 space breakdown (<code>old</code>/<code>new</code>/<code>code</code>) or Bun <code>bun:jsc</code> + <code>mimalloc</code> stats, allocation rate and GC pause counts/durations, <code>External</code>/<code>ArrayBuffers</code>, peak RSS (<code>VmHWM</code>), normalized cgroup memory limits, active libuv handle summaries, open file descriptors, and major page faults.</li>
+</ul>
+<h2>[0.4.1] - 2026-12-24</h2>
+<ul>
+<li>Prefixed <code>rcarmo__powertoys__system_metrics</code> consistently under the <code>rcarmo__powertoys</code> namespace and added <code>rcarmo__powertoys__timing__read</code> and <code>rcarmo__powertoys__timing__open</code> so agents can inspect turn timing waterfalls and open the Timing pane.</li>
+</ul>
+<h2>[0.4.0] - 2026-12-24</h2>
+<ul>
+<li>Added demand-driven <strong>System</strong> resource meters (<code>CPU</code>, <code>RAM</code>, <code>Free</code> disk space, Linux <code>I/O</code> PSI stall pressure, server <code>RSS</code>, <code>GPU</code> / <code>VRAM</code>, and <code>SWP</code>) docked directly below Subscriptions in the left sidebar (<code>[data-rcarmo-rail-slot=&quot;powertoys-meters&quot;]</code>, order <code>20</code>), with live 30-sample OKLCH sparklines, collapsible summary mode, and an Elanor diagnostic <code>Popover</code>.</li>
+<li>Added <strong>Show system resource meters in sidebar</strong> (<code>rcarmo.powertoys.system-meters</code>, default on) under <strong>Your preferences -&gt; PowerToys</strong>.</li>
+<li>Added the <code>rcarmo__powertoys__system_metrics</code> Code Mode tool so agents can inspect host CPU, RAM, storage, Linux PSI, server RSS/heap, and GPU metrics programmatically.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-23</h2>
+<ul>
+<li>Added a splittable <strong>Timing</strong> waterfall pane (<code>~side/rcarmo.powertoys.timing</code>) tracking every turn, provider request (time-to-first-token wait vs streaming), tool execution, nested Code Mode call, spawned subagent run (both inline on the parent turn and selectable in the conversation picker, including archived one-shot subagents), compaction, prompt update, and parked wait with obstacle-avoiding orthogonal dependency arrows, per-chart horizontal auto-fit (<code>Fit</code>) + <code>1.5×–16×</code> zoom, and theme-derived OKLCH colours.</li>
+<li>Added <strong>Enable timing pane</strong> (default on) under <strong>Your preferences -&gt; PowerToys</strong> to hide or show the Timing pane in session <code>+</code> menus and the command palette.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-23</h2>
+<ul>
+<li>Lowered the compose-box minimum drag height to <code>34px</code> on desktop and <code>32px</code> on mobile (tightening prompt vertical padding proportionally when shrunk) so the thumb dragger can shrink the composer down to a compact single-line box.</li>
+<li>Cleaned user-facing documentation to remove internal project references.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-23</h2>
+<ul>
+<li>Replaced <code>SessionHere</code> (<code>replaces: true</code>) when <strong>Hide &quot;Invite people&quot; from the compose box</strong> is enabled so solo sessions return <code>null</code>, collapsing <code>.dockLine</code> and resetting <code>--transcript-dock-overlap</code> to <code>0px</code> to maximise timeline content space while preserving collaborator chips in shared sessions.</li>
+<li>Removed the inline plugin icon from inside the PowerToys preference pane body while keeping the frameless <code>PowertoysIcon</code> on the left sidebar section tab.</li>
+<li>Preserved the host&#39;s initial <code>document.title</code> without hardcoded app-name fallbacks, moved screen fallback labels into <code>messages.ts</code>, and guarded queued title microtasks on unmount.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-23</h2>
+<ul>
+<li>Moved PowerToys controls into <strong>Your preferences -&gt; PowerToys</strong> (<code>?modal=pi.chrome.me/powertoys</code> and <code>Cmd+K</code> / <code>Ctrl+K</code> command) and removed rows from the main Preferences and Global Things listings.</li>
+<li>Added <strong>Update browser title with current focus</strong> (<code>rcarmo.powertoys.focus-title</code>) and <strong>Hide &quot;Invite people&quot; from the compose box</strong> (<code>rcarmo.powertoys.hide-invite</code>).</li>
+</ul>
+<h2>[0.1.0] - 2026-12-23</h2>
+<ul>
+<li>Added a top thumb dragger to Pi Roam compose boxes with mouse/touch vertical resizing, <code>localStorage</code> persistence, double-click and keyboard reset, and clean zero-residue teardown (#27).</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

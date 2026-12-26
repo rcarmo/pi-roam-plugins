@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Pi Mosaic &amp; Wire — Design System</title>
+  <meta name="description" content="Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/design/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/design/"/>
+  <meta property="og:title" content="Pi Mosaic &amp; Wire — Design System"/>
+  <meta property="og:description" content="Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/design.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Pi Mosaic &amp; Wire — Light and dark palettes, editorial typography and the 64×64 plugin icon system."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Pi Mosaic &amp; Wire — Design System"/>
+  <meta name="twitter:description" content="Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/design.png"/>
+  <meta name="twitter:image:alt" content="Pi Mosaic &amp; Wire — Light and dark palettes, editorial typography and the 64×64 plugin icon system."/>
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../" class="">Catalog</a>
+        <a href="../#roadmap">Roadmap</a>
+        <a href="../design/" class="active">Design</a>
+        <a href="../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <div class="col-prose"><div class="topical"><a href="../">← All plugins</a><span>·</span><span>Visual Specification</span></div></div>
+    <article class="prose"><h1>Pi Mosaic &amp; Wire — Design System, Typography &amp; Icon Specification</h1>
+<p>Plugin panes follow Pi Roam’s active theme. The web catalogue and adaptive SVG icons follow the operating system’s colour scheme. Social cards use a fixed PNG for each scheme.</p>
+<img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic &amp; Wire icon sheet"/>
+<h2>Plugin controls and themes</h2>
+<p>Choose controls by what the person needs to do. In Viewer, for example, <code>PickRow</code> sets the default backdrop, <code>TargetPicker</code> changes it for the current view and <code>SearchField</code> filters directory entries. The <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/README.md">component index</a> lists Pi Roam and Elanor controls, shared components and examples.</p>
+<p>Use the host’s semantic tokens for text, surfaces, spacing and type. For example, use <code>var(--semantic-color-text-secondary)</code> for supporting text and <code>var(--semantic-dimension-space-gap-small)</code> between related controls. Avoid copying the catalogue’s type scale and colours into plugin styles.</p>
+<p>Check narrow and wide panes in both schemes. Change the theme with a field in focus. The draft, selection and focus should survive the change. Check that charts and canvas drawings update too, and preserve the original colours of images and documents.</p>
+<hr>
+<h3>Review before sending</h3>
+<p>Use <a href="shared/send-to-agent/README.md">Send to Agent</a> beside the selection or in the pane toolbar. Keep the accessible name on compact triggers. Show what will leave the pane and identify the source. Keep a long preview scrollable and the note editable without resetting either when live data updates. Dismiss with Escape and return focus to the trigger. Keep <strong>Post to chat</strong> distinct from <strong>Send</strong>; explain who can read the message before the person confirms.</p>
+<h2>1. Dual-Scheme Color &amp; Surface Tokens</h2>
+<p>The catalogue and adaptive SVGs set <code>color-scheme: light dark</code>, use light colours by default and switch under <code>@media (prefers-color-scheme: dark)</code>. <code>scripts/check-icons.ts</code> rejects colours outside the icon palette.</p>
+<h3>Icon Tokens (<code>--pmw-*</code>)</h3>
+<p>Pi Mosaic &amp; Wire combines the pixel grid from Pi Roam Home (<code>AppTile</code> and <code>intro-blocks.ts</code>) with 1.8 px line drawings. The grid leaves 1 px between cells.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Token</th>
+<th>Light Mode (<code>:root</code>)</th>
+<th>Dark Mode (<code>prefers-color-scheme: dark</code>)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--pmw-bg</code></td>
+<td><code>#F7F7F5</code></td>
+<td><code>#16181F</code></td>
+<td>Squircle instrument tile fill (<code>x=&quot;2&quot; y=&quot;2&quot; width=&quot;60&quot; height=&quot;60&quot; rx=&quot;14&quot;</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-frame</code></td>
+<td><code>#D4D7DF</code></td>
+<td><code>#2B3240</code></td>
+<td>Outer <code>1.5px</code> squircle stroke &amp; <code>1.2px</code> corner registration crosshairs</td>
+</tr>
+<tr>
+<td><code>--pmw-wire</code></td>
+<td><code>#1D2330</code></td>
+<td><code>#B8C4D6</code></td>
+<td><code>1.8px</code> monoline structural wireframe (<strong>dark lines on light; light lines on dark</strong>)</td>
+</tr>
+<tr>
+<td><code>--pmw-coral</code></td>
+<td><code>#E26B63</code></td>
+<td><code>#F08F88</code></td>
+<td>Active focal core, Tier 1 (<code>CORE</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-blue</code></td>
+<td><code>#3683AA</code></td>
+<td><code>#4D9ABF</code></td>
+<td>Primary structural data, Tier 3 (<code>STUDIO</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-yellow</code></td>
+<td><code>#DC9D26</code></td>
+<td><code>#F1BE58</code></td>
+<td>Time, energy, spark, Tier 2 (<code>OBS</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-cyan</code></td>
+<td><code>#45A3AE</code></td>
+<td><code>#83CCD2</code></td>
+<td>Secondary flow, starter (<code>SEED</code>), network</td>
+</tr>
+<tr>
+<td><code>--pmw-green</code></td>
+<td><code>#469B6E</code></td>
+<td><code>#6AB98E</code></td>
+<td>Healthy state, storage, Tier 4 (<code>INFRA</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-violet</code></td>
+<td><code>#8471BE</code></td>
+<td><code>#A798D6</code></td>
+<td>Channels, synthesis, Tier 5 (<code>BRIDGE</code> / <code>LAB</code>)</td>
+</tr>
+<tr>
+<td><code>--pmw-claw</code></td>
+<td><code>#D64D3B</code></td>
+<td><code>#E05A47</code></td>
+<td>High-priority alert pips &amp; brand accents</td>
+</tr>
+</tbody></table></div>
+<h3>Web Catalog Surface Tokens (<code>build.ts</code>)</h3>
+<p>Surfaces use warm-achromatic graphite steps (aligned with <code>@earendil-works/design-tokens</code> <code>graphite-10..900</code>) rather than blue-saturated SaaS slates:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Light Mode (<code>:root</code>)</th>
+<th>Dark Mode (<code>prefers-color-scheme: dark</code>)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--bg</code></td>
+<td><code>#FCFCFA</code></td>
+<td><code>#161615</code></td>
+<td>Page canvas (<code>graphite-10</code> / <code>graphite-900</code>)</td>
+</tr>
+<tr>
+<td><code>--surface</code></td>
+<td><code>#F4F4F0</code></td>
+<td><code>#1D1D1C</code></td>
+<td>Inset code blocks, wells, and table headers</td>
+</tr>
+<tr>
+<td><code>--card</code></td>
+<td><code>#FFFFFF</code></td>
+<td><code>#20201F</code></td>
+<td>Plugin cards and framed callouts</td>
+</tr>
+<tr>
+<td><code>--border</code></td>
+<td><code>#E3E3DE</code></td>
+<td><code>#2E2E2C</code></td>
+<td>Hairline rules and card borders</td>
+</tr>
+<tr>
+<td><code>--border-strong</code></td>
+<td><code>#C7C7C0</code></td>
+<td><code>#464642</code></td>
+<td>Interactive focus/hover borders</td>
+</tr>
+<tr>
+<td><code>--fg</code></td>
+<td><code>#171716</code></td>
+<td><code>#F2F2EE</code></td>
+<td>Primary ink</td>
+</tr>
+<tr>
+<td><code>--muted</code></td>
+<td><code>#575752</code></td>
+<td><code>#A8A8A2</code></td>
+<td>Secondary body text and summaries</td>
+</tr>
+<tr>
+<td><code>--subtle</code></td>
+<td><code>#767670</code></td>
+<td><code>#7E7E78</code></td>
+<td>Metadata timestamps, versions, and captions</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2>2. Typography &amp; Butterick Conventions</h2>
+<p>The catalogue follows Matthew Butterick’s <em>Practical Typography</em>. It self-hosts Pi Roam’s Niphra Serif, Sans and Mono from the pinned <code>@earendil-works/elanor-fonts</code> package. The build copies the original WOFF2 subsets and SIL Open Font License notices to <code>docs/assets/fonts/</code>. Browsers download only the subsets the page uses; the site makes no external font requests.</p>
+<h3>Font Stacks</h3>
+<ul>
+<li><strong>Titles &amp; headings (<code>--font-serif</code>):</strong>
+<code>&quot;Niphra Serif&quot;, &quot;Niphra Serif Fallback&quot;, Georgia, serif</code></li>
+<li><strong>Body text, descriptions &amp; UI (<code>--font-sans</code>):</strong>
+<code>&quot;Niphra Sans&quot;, &quot;Helvetica Neue&quot;, Arial, sans-serif</code></li>
+<li><strong>Code &amp; Identifiers (<code>--font-mono</code>):</strong>
+<code>&quot;Niphra Mono&quot;, &quot;SFMono-Regular&quot;, ui-monospace, Menlo, Monaco, Consolas, monospace</code></li>
+</ul>
+<h3>Typographical Rules</h3>
+<ol>
+<li><strong>Body Point Size &amp; Leading:</strong> Body text is set at <code>1.125rem</code> (<code>18px</code> desktop, <code>1.0625rem</code> mobile) with <code>1.54</code> line spacing.</li>
+<li><strong>Line Length (Measure):</strong> Prose paragraphs, hero introductions and documentation articles use the <code>42rem</code> reading column. Media and tables can extend past it.</li>
+<li><strong>Restrained Heading Weights:</strong> Serif <code>h1</code>–<code>h3</code> headings use <strong>book weight (<code>font-weight: 400</code>)</strong> with tight leading (<code>1.15</code>–<code>1.22</code>). Hierarchy comes from proportion, topical sans-serif eyebrows, and asymmetric vertical spacing (<code>margin-top: 2.2em; margin-bottom: 0.45em</code>), never heavy <code>700</code>–<code>800</code> bold display text.</li>
+<li><strong>Tracked Uppercase Topicals Only:</strong> All-caps sans-serif topicals (<code>eyebrow</code>, <code>tier-badge</code>, table <code>th</code>) carry <strong><code>0.065em–0.08em</code> letterspacing</strong>. Lowercase serif and sans text never receives artificial letterspacing (<code>letter-spacing: normal</code>).</li>
+<li><strong>OpenType Features &amp; Figures:</strong> Enable <code>font-kerning: normal</code> and <code>font-variant-ligatures: common-ligatures contextual</code> globally; use proportional lining numerals in running text and tabular lining numerals in tables, version badges and code.</li>
+<li><strong>Real Punctuation &amp; Understated Links:</strong> Use true typographic punctuation (<code>—</code>, <code>’</code>, <code>“</code>, <code>”</code>, <code>←</code>) in generated copy. Style prose links with <code>1px</code> <code>text-underline-offset: 0.18em</code> rules in muted border/accent tones rather than high-saturation blue underlines.</li>
+</ol>
+<hr>
+<h2>3. Dual-Scheme <code>64×64</code> SVG Icon Rules</h2>
+<p>Every icon is generated by <code>scripts/generate-icons.ts</code> in <strong>three coordinated forms</strong> (all verified by <code>bun run check:icons</code>):</p>
+<ol>
+<li><strong><code>assets/icons/&lt;slug&gt;.svg</code> &amp; <code>plugins/&lt;slug&gt;/icon.svg</code> (System-Adaptive Standalone SVG):</strong><ul>
+<li>Contains a single root <code>&lt;style&gt;</code> token block setting Light <code>:root</code> custom properties (<code>#F7F7F5</code> tile + <code>#1D2330</code> dark lines) and switching automatically under <code>@media (prefers-color-scheme: dark)</code> (<code>#16181F</code> tile + <code>#B8C4D6</code> light lines).</li>
+</ul>
+</li>
+<li><strong><code>assets/icons/light/&lt;slug&gt;.svg</code> (Static Light Variant):</strong><ul>
+<li>Pure attribute-only SVG with light background (<code>#F7F7F5</code>), <code>#D4D7DF</code> registration crosshairs, <code>#1D2330</code> dark wireframe lines, and light-balanced mosaic cells. Used in <code>&lt;picture&gt;</code> fallbacks (e.g., GitHub.com Markdown, whose image proxy strips internal SVG media queries) and light specimen wells.</li>
+</ul>
+</li>
+<li><strong><code>assets/icons/dark/&lt;slug&gt;.svg</code> (Static Dark Variant):</strong><ul>
+<li>Pure attribute-only SVG with dark background (<code>#16181F</code>), <code>#2B3240</code> registration crosshairs, <code>#B8C4D6</code> light wireframe lines, and luminous mosaic cells. Used in <code>&lt;source media=&quot;(prefers-color-scheme: dark)&quot;&gt;</code> and dark specimen wells.</li>
+</ul>
+</li>
+</ol>
+<h3>4-Layer Geometry (<code>viewBox=&quot;0 0 64 64&quot;</code>)</h3>
+<pre><code class="language-xml">&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 64 64&quot; fill=&quot;none&quot;&gt;
+  &lt;!-- Optional adaptive :root / @media(prefers-color-scheme:dark) &lt;style&gt; in standalone icon.svg --&gt;
+  &lt;!-- Layer 1: Squircle instrument tile --&gt;
+  &lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;60&quot; height=&quot;60&quot; rx=&quot;14&quot; fill=&quot;var(--pmw-bg, #F7F7F5)&quot; stroke=&quot;var(--pmw-frame, #D4D7DF)&quot; stroke-width=&quot;1.5&quot;/&gt;
+  &lt;!-- Layer 2: Blueprint corner registration crosshairs --&gt;
+  &lt;path d=&quot;M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51&quot; stroke=&quot;var(--pmw-frame, #D4D7DF)&quot; stroke-width=&quot;1.2&quot; stroke-linecap=&quot;round&quot;/&gt;
+  &lt;!-- Layer 3: Precision 1.8px structural wireframe (dark in light mode, light in dark mode) --&gt;
+  &lt;g stroke=&quot;var(--pmw-wire, #1D2330)&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; fill=&quot;none&quot;&gt;
+    ...
+  &lt;/g&gt;
+  &lt;!-- Layer 4: Lit 1px-gapped Pi Mosaic cells --&gt;
+  &lt;rect x=&quot;...&quot; y=&quot;...&quot; width=&quot;5&quot; height=&quot;5&quot; rx=&quot;0.8&quot; fill=&quot;var(--pmw-coral, #E26B63)&quot;/&gt;
+&lt;/svg&gt;
+</code></pre>
+<h3>Mandatory Constraints</h3>
+<ul>
+<li><strong>Safe Zone:</strong> Keep all wireframe and mosaic geometry inside <code>11..53</code> so nothing touches the corner registration crosshairs.</li>
+<li><strong>1px Mosaic Pitch &amp; Perspective Facets:</strong> Place axis-aligned <code>rx=&quot;0.8&quot;</code> square cells (<code>2.8px–6px</code>) on a <code>pitch = cellSize + 1</code> grid with <code>&gt;= 1.5px</code> clearance from wireframe strokes. For isometric 3D forms (<code>restic</code>), project <code>2×2</code> mosaic squares onto each parallelogram face as <code>&lt;polygon points=&quot;…&quot; fill=&quot;…&quot;/&gt;</code> facets preserving uniform <code>&gt;= 1.4px</code> inter-tile and wireframe gaps. Limit each icon to <strong>2–4</strong> semantic cell colors.</li>
+<li><strong>Zero DOM ID Collisions:</strong> Forbidden in all icon SVGs: <code>&lt;defs&gt;</code>, <code>id=&quot;...&quot;</code>, <code>url(#...)</code>, <code>&lt;linearGradient&gt;</code>, <code>&lt;radialGradient&gt;</code>, <code>&lt;filter&gt;</code>, <code>&lt;mask&gt;</code>, <code>&lt;clipPath&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;image&gt;</code>, and <code>&lt;text&gt;</code>.</li>
+<li><strong>Byte Budget:</strong> Every <code>.svg</code> icon must stay <strong><code>&lt;= 2,560</code> bytes</strong>.</li>
+</ul>
+<hr>
+<h2>4. Social cards</h2>
+<p><code>bun run build:site</code> generates 1280 × 640 cards for the catalogue home, the design page and each shipped plugin. The layout takes its 80 px safe area and icon-plus-text composition from the <a href="https://github.com/rcarmo/rcarmo.github.io/blob/master/build.ts">portfolio card generator</a>. The cards use warm graphite surfaces and Pi Mosaic &amp; Wire tiles, with Niphra Serif titles and Niphra Sans descriptions to match Pi Roam’s UI. A coloured pip and a text label identify the plugin tier.</p>
+<p>Each card has three files in <code>docs/assets/og/</code>: <code>&lt;name&gt;.png</code> (light), <code>&lt;name&gt;-dark.png</code>, and <code>&lt;name&gt;.svg</code> (system-adaptive). The home card uses <code>index</code>. Open Graph and Twitter metadata point to the light PNG and supply alt text. The SVG outlines the same Niphra glyphs as the PNG, so it displays without a font request. The build uses resvg and the packaged Niphra fonts; it needs no browser or separate SVG conversion command.</p>
+<hr>
+<h2>5. Plugin Integration &amp; Maintainer Attribution</h2>
+<p>When implementing <code>plugins/&lt;slug&gt;/</code>:</p>
+<ol>
+<li><strong>Adaptive SVG (<code>plugins/&lt;slug&gt;/icon.svg</code>):</strong><ul>
+<li>Synced from <code>assets/icons/&lt;slug&gt;.svg</code> via <code>bun run sync:icons</code>, with explicit <code>width=&quot;64&quot; height=&quot;64&quot;</code> and <code>viewBox=&quot;0 0 64 64&quot;</code>.</li>
+<li>Embedded directly as inline <code>&lt;svg&gt;</code> across the web catalog (<code>build.ts</code>) and OpenGraph cards.</li>
+<li><em>(Note on Pi Roam’s <strong>Settings → Plugins</strong> Markdown viewer: <code>plugins/chrome/plugin-view.tsx</code> renders <code>README.md</code> via <code>@earendil-works/elanor-markdown</code> with raw HTML disabled—<code>&#39;svg&#39;</code> is in <code>undrawnElements</code> and prints as <code>&amp;lt;svg&amp;gt;</code> text, <code>safeSrc()</code> strips <code>data:</code> URLs to plain alt text, and Pi Roam’s baseline <code>img-src &#39;self&#39; data: blob:</code> CSP blocks external <code>https://</code> URLs. Keep <code>plugins/&lt;slug&gt;/README.md</code> pure text CommonMark without CSP workarounds.)</em></li>
+</ul>
+</li>
+<li><strong>Theme-Adaptive React Component (<code>plugins/&lt;slug&gt;/icon.tsx</code>):</strong><ul>
+<li>Generated via <code>renderPluginIconTsx(slug, &quot;&lt;Pascal&gt;Icon&quot;)</code> with <code>size = 20</code> default (matching <code>@earendil-works/elanor-icons-react</code>). At small UI sizes (<code>&lt;= 24px</code>, such as <code>20px</code> sidebar navigation and command menu rows), it omits the outer squircle pill outline and corner registration ticks (<code>viewBox=&quot;8 8 48 48&quot;</code>, <code>stroke=&quot;var(--pmw-wire, currentColor)&quot;</code>) to sit natively beside Elanor icons; at larger sizes (<code>&gt; 24px</code>), it renders the full 4-layer <code>64×64</code> tile.</li>
+</ul>
+</li>
+<li><strong>Host Manifest Token (<code>plugins/&lt;slug&gt;/plugin.json</code>):</strong> Because Pi Roam’s <strong>Settings → This Pi → Plugins</strong> list inspects <code>plugin.json</code> <em>without executing plugin code</em>, it exclusively maps <code>&quot;icon&quot;</code> against Pi Roam’s built-in 87-icon Material <code>PLUGIN_ICONS</code> table (<code>shown-plugins.ts</code>) and falls back to <code>ShapesIcon</code> (<code>&quot;shapes&quot;</code>) when unset. Always choose a distinct semantic token from the roster below rather than <code>&quot;shapes&quot;</code>.</li>
+<li><strong>Maintainer Metadata (<code>plugins/&lt;slug&gt;/package.json</code>):</strong> Declare <code>&quot;roam&quot;: { &quot;owner&quot;: &quot;&lt;github-login&gt;&quot;, &quot;contributors&quot;: [...], &quot;tags&quot;: [...] }</code>. <code>sync-catalog.ts</code> publishes <code>owner</code> and <code>contributors</code> into <code>catalog.json</code>, <code>build.ts</code> displays <code>@login</code> attribution chips, and <code>.github/workflows/triage-issues.yml</code> automatically applies <code>plugin:&lt;slug&gt;</code> and notifies <code>@owner</code> on matching new issues.</li>
+</ol>
+<h3>Roadmap Icon Roster</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Issue</th>
+<th>Slug</th>
+<th>Plugin ID</th>
+<th>Tier</th>
+<th>Light / Dark Assets</th>
+<th><code>plugin.json</code> <code>&quot;icon&quot;</code></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Repo</td>
+<td><code>brand</code></td>
+<td>—</td>
+<td><code>BRAND</code></td>
+<td><code>assets/icons/{light,dark}/brand.svg</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>Default</td>
+<td><code>_default</code></td>
+<td><em>(fallback)</em></td>
+<td><code>PKG</code></td>
+<td><code>assets/icons/{light,dark}/_default.svg</code></td>
+<td><code>&quot;archive&quot;</code></td>
+</tr>
+<tr>
+<td>Shipped</td>
+<td><code>sample</code></td>
+<td><code>rcarmo.sample</code></td>
+<td><code>SEED</code></td>
+<td><code>assets/icons/{light,dark}/sample.svg</code></td>
+<td><code>&quot;plug_connect&quot;</code></td>
+</tr>
+<tr>
+<td>#1</td>
+<td><code>scheduler</code></td>
+<td><code>rcarmo.scheduler</code></td>
+<td><code>CORE</code></td>
+<td><code>assets/icons/{light,dark}/scheduler.svg</code></td>
+<td><code>&quot;calendar_month&quot;</code></td>
+</tr>
+<tr>
+<td>#2</td>
+<td><code>dream</code></td>
+<td><code>rcarmo.dream</code></td>
+<td><code>CORE</code></td>
+<td><code>assets/icons/{light,dark}/dream.svg</code></td>
+<td><code>&quot;neurology&quot;</code></td>
+</tr>
+<tr>
+<td>#3</td>
+<td><code>goals</code></td>
+<td><code>rcarmo.goals</code></td>
+<td><code>CORE</code></td>
+<td><code>assets/icons/{light,dark}/goals.svg</code></td>
+<td><code>&quot;task_alt&quot;</code></td>
+</tr>
+<tr>
+<td>#24</td>
+<td><code>plan</code></td>
+<td><code>rcarmo.plan</code></td>
+<td><code>CORE</code></td>
+<td><code>assets/icons/{light,dark}/plan.svg</code></td>
+<td><code>&quot;view_agenda&quot;</code></td>
+</tr>
+<tr>
+<td>#4</td>
+<td><code>notify</code></td>
+<td><code>rcarmo.notify</code></td>
+<td><code>CORE</code></td>
+<td><code>assets/icons/{light,dark}/notify.svg</code></td>
+<td><code>&quot;bolt&quot;</code></td>
+</tr>
+<tr>
+<td>#5</td>
+<td><code>usage</code></td>
+<td><code>rcarmo.usage</code></td>
+<td><code>OBS</code></td>
+<td><code>assets/icons/{light,dark}/usage.svg</code></td>
+<td><code>&quot;monitoring&quot;</code></td>
+</tr>
+<tr>
+<td>#159</td>
+<td><code>github</code></td>
+<td><code>rcarmo.github</code></td>
+<td><code>OBS</code></td>
+<td><code>assets/icons/{light,dark}/github.svg</code></td>
+<td><code>&quot;published_with_changes&quot;</code></td>
+</tr>
+<tr>
+<td>Shipped</td>
+<td><code>subscriptions</code></td>
+<td><code>rcarmo.subscriptions</code></td>
+<td><code>OBS</code></td>
+<td><code>assets/icons/{light,dark}/subscriptions.svg</code></td>
+<td><code>&quot;dock_to_right&quot;</code></td>
+</tr>
+<tr>
+<td>#6</td>
+<td><code>telemetry</code></td>
+<td><code>rcarmo.telemetry</code></td>
+<td><code>OBS</code></td>
+<td><code>assets/icons/{light,dark}/telemetry.svg</code></td>
+<td><code>&quot;steps&quot;</code></td>
+</tr>
+<tr>
+<td>#7</td>
+<td><code>editor</code></td>
+<td><code>rcarmo.editor</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/editor.svg</code></td>
+<td><code>&quot;code&quot;</code></td>
+</tr>
+<tr>
+<td>#8</td>
+<td><code>office</code></td>
+<td><code>rcarmo.office</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/office.svg</code></td>
+<td><code>&quot;description&quot;</code></td>
+</tr>
+<tr>
+<td>#9</td>
+<td><code>drawio</code></td>
+<td><code>rcarmo.drawio</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/drawio.svg</code></td>
+<td><code>&quot;draw&quot;</code></td>
+</tr>
+<tr>
+<td>#155</td>
+<td><code>kanban</code></td>
+<td><code>rcarmo.kanban</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/kanban.svg</code></td>
+<td><code>&quot;view_column_2&quot;</code></td>
+</tr>
+<tr>
+<td>#156</td>
+<td><code>mindmap</code></td>
+<td><code>rcarmo.mindmap</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/mindmap.svg</code></td>
+<td><code>&quot;call_split&quot;</code></td>
+</tr>
+<tr>
+<td>#10</td>
+<td><code>images</code></td>
+<td><code>rcarmo.images</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/images.svg</code></td>
+<td><code>&quot;image&quot;</code></td>
+</tr>
+<tr>
+<td>Shipped</td>
+<td><code>themes</code></td>
+<td><code>rcarmo.themes</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/themes.svg</code></td>
+<td><code>&quot;visibility&quot;</code></td>
+</tr>
+<tr>
+<td>Shipped</td>
+<td><code>powertoys</code></td>
+<td><code>rcarmo.powertoys</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/powertoys.svg</code></td>
+<td><code>&quot;build&quot;</code></td>
+</tr>
+<tr>
+<td>#67</td>
+<td><code>viewer</code></td>
+<td><code>rcarmo.viewer</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/viewer.svg</code></td>
+<td><code>&quot;open_in_full&quot;</code></td>
+</tr>
+<tr>
+<td>#70</td>
+<td><code>webterm</code></td>
+<td><code>rcarmo.webterm</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/webterm.svg</code></td>
+<td><code>&quot;terminal&quot;</code></td>
+</tr>
+<tr>
+<td>Shipped</td>
+<td><code>systemmap</code></td>
+<td><code>rcarmo.systemmap</code></td>
+<td><code>STUDIO</code></td>
+<td><code>assets/icons/{light,dark}/systemmap.svg</code></td>
+<td><code>&quot;lan&quot;</code></td>
+</tr>
+<tr>
+<td>#11</td>
+<td><code>proxmox</code></td>
+<td><code>rcarmo.proxmox</code></td>
+<td><code>INFRA</code></td>
+<td><code>assets/icons/{light,dark}/proxmox.svg</code></td>
+<td><code>&quot;computer&quot;</code></td>
+</tr>
+<tr>
+<td>#12</td>
+<td><code>portainer</code></td>
+<td><code>rcarmo.portainer</code></td>
+<td><code>INFRA</code></td>
+<td><code>assets/icons/{light,dark}/portainer.svg</code></td>
+<td><code>&quot;layers&quot;</code></td>
+</tr>
+<tr>
+<td>#13</td>
+<td><code>restic</code></td>
+<td><code>rcarmo.restic</code></td>
+<td><code>INFRA</code></td>
+<td><code>assets/icons/{light,dark}/restic.svg</code></td>
+<td><code>&quot;archive&quot;</code></td>
+</tr>
+<tr>
+<td>#25</td>
+<td><code>keepass</code></td>
+<td><code>rcarmo.keepass</code></td>
+<td><code>INFRA</code></td>
+<td><code>assets/icons/{light,dark}/keepass.svg</code></td>
+<td><code>&quot;key&quot;</code></td>
+</tr>
+<tr>
+<td>#14</td>
+<td><code>browser</code></td>
+<td><code>rcarmo.browser</code></td>
+<td><code>INFRA</code></td>
+<td><code>assets/icons/{light,dark}/browser.svg</code></td>
+<td><code>&quot;public&quot;</code></td>
+</tr>
+<tr>
+<td>#15</td>
+<td><code>telegram</code></td>
+<td><code>rcarmo.telegram</code></td>
+<td><code>BRIDGE</code></td>
+<td><code>assets/icons/{light,dark}/telegram.svg</code></td>
+<td><code>&quot;forum&quot;</code></td>
+</tr>
+<tr>
+<td>#16</td>
+<td><code>mail</code></td>
+<td><code>rcarmo.mail</code></td>
+<td><code>BRIDGE</code></td>
+<td><code>assets/icons/{light,dark}/mail.svg</code></td>
+<td><code>&quot;inbox&quot;</code></td>
+</tr>
+<tr>
+<td>#17</td>
+<td><code>astgrep</code></td>
+<td><code>rcarmo.astgrep</code></td>
+<td><code>DEV</code></td>
+<td><code>assets/icons/{light,dark}/astgrep.svg</code></td>
+<td><code>&quot;search&quot;</code></td>
+</tr>
+<tr>
+<td>#18</td>
+<td><code>autoresearch</code></td>
+<td><code>rcarmo.autoresearch</code></td>
+<td><code>LAB</code></td>
+<td><code>assets/icons/{light,dark}/autoresearch.svg</code></td>
+<td><code>&quot;auto_awesome&quot;</code></td>
+</tr>
+</tbody></table></div>
+</article>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Plan — pi-roam-plugins</title>
+  <meta name="description" content="Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/plan/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/plan/"/>
+  <meta property="og:title" content="Plan — pi-roam-plugins"/>
+  <meta property="og:description" content="Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/plan.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Plan — Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Plan — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/plan.png"/>
+  <meta name="twitter:image:alt" content="Plan — Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.plan</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="25" y="12" width="14" height="5" rx="2"/>
+    <path d="M25 14.5H18.5C16.6 14.5 15 16.1 15 18V47.5C15 49.4 16.6 51 18.5 51H45.5C47.4 51 49 49.4 49 47.5V18C49 16.1 47.4 14.5 45.5 14.5H39"/>
+    <rect x="20" y="40" width="4.8" height="4.8" rx="0.9"/>
+    <line x1="28.5" y1="42.4" x2="41.5" y2="42.4"/>
+  </g>
+  <rect x="20" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="28.5" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.3" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="40.1" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="20" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="28.5" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.3" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Plan</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.10</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+        </span>
+      </div>
+      <p class="hero-lead">Share a checklist with the agent and other people in a session. Open <strong>Plan</strong> from the session’s <strong>+</strong> menu to see what’s finished, what’s in progress and what’s next.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.plan</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.plan">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/plan-pane.png"><img src="../../assets/screenshots/plan-pane.png" alt="Three of six steps complete, one in progress and two pending. The Plan pane shows 50% progress."></a></p>
+<h2>Work through a plan</h2>
+<p>Anyone with read access can follow progress. You need <strong>Send</strong> access to edit the plan or submit it to the agent.</p>
+<ul>
+<li>Choose <strong>Edit</strong> to replace the five starter items with your own Markdown checklist. The editor highlights headings, links and code, and colours each checklist marker by status as you type. Save with <strong>Done</strong>, <code>Cmd+S</code> or <code>Ctrl+S</code>. The plan can contain up to 64 KiB of Markdown.</li>
+<li>Click the circle beside a step to cycle through pending (<code>[ ]</code>), in progress (<code>[-]</code>) and complete (<code>[x]</code>). Only one step can be in progress. Starting another returns the previous one to pending.</li>
+<li>Choose <strong>Send</strong> to ask the agent in the pane’s conversation to continue with the next relevant step. In edit mode, <strong>Save and send</strong> publishes your draft and submits the continuation request together. If the agent is busy, the request can steer its current turn at the next step.</li>
+<li>To restore the five starter items for everyone, choose <strong>Reset</strong> and confirm the change. Resetting the conversation leaves the plan intact.</li>
+</ul>
+<p>Drafts stay in your pane until you save or send them. A newer shared edit can block saving or sending; your draft stays open. Use <strong>Cancel</strong> to discard it or <strong>Overwrite remote</strong> to review and replace the specific shared revision. If another edit lands before confirmation, the replacement is refused.</p>
+<p>Switching tabs keeps your draft. An agent’s close request skips panes with unsaved edits or a draft being saved. Closing the tab yourself discards the draft.</p>
+<p>You can also run <strong>Open plan pane</strong> from <code>Cmd+K</code> or <code>Ctrl+K</code>. To hide the pane from session menus, turn off <strong>Enable plan pane</strong> in <strong>Your preferences → Plan</strong>.</p>
+<h2>How the agent follows the checklist</h2>
+<p>The pane and Code Mode tools share a session document (<code>rcarmo.plan.session</code>). The checklist survives restarts and stays available when Pi Roam compacts a long conversation. The worker keeps the system instructions fixed and adds a checklist snapshot to the model’s context only when the plan changes. This lets providers reuse the unchanged prompt prefix.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 582px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 678 176" width="678" height="176" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Tools_Doc_0"><path d="M156.78,84L197.78,84"/><path class="pele-marker" d="M204.78,84L196.78,87.36L196.78,80.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Pane_Doc_0"><path d="M468.87,30L450.87,30Q438.87,30 438.87,42L438.87,59.75Q438.87,68 430.62,68L427.87,68"/><path class="pele-marker" d="M420.87,68L428.87,64.64L428.87,71.36Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Doc_Pane_0"><path d="M420.87,84L438.87,84Q450.87,84 450.87,72L450.87,54.25Q450.87,46 459.12,46L461.87,46"/><path class="pele-marker" d="M468.87,46L460.87,49.36L460.87,42.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Doc_Hook_0"><path d="M420.87,100L428.74,100Q438.87,100 438.87,110.13L438.87,126Q438.87,138 450.87,138L461.87,138"/><path class="pele-marker" d="M468.87,138L460.87,141.36L460.87,134.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Tools" transform="translate(82.39,84)"><rect x="-74.39" y="-30" width="148.78" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Code Mode tools</tspan><tspan x="0" y="13.9">rcarmo__plan</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Pane" transform="translate(569.14,38)"><rect x="-100.27" y="-30" width="200.54" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Plan pane</tspan><tspan x="0" y="13.9">Edit steps · change status</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Doc" transform="translate(312.83,84)"><rect x="-108.04" y="-30" width="216.08" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session checklist</tspan><tspan x="0" y="13.9">64 KiB limit · one active step</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Hook" transform="translate(548.73,138)"><rect x="-79.87" y="-30" width="159.73" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Model context</tspan><tspan x="0" y="13.9">Only when changed</tspan></text></g></g></svg></figure>
+<h3>Code Mode and plugin access</h3>
+<p>Use <code>rcarmo__plan__read</code> to inspect the checklist, <code>rcarmo__plan__patch</code> to add, change or remove several steps and <code>rcarmo__plan__edit</code> for exact text replacements. To replace the whole plan, use <code>rcarmo__plan__update</code> for structured items or <code>rcarmo__plan__write</code> for Markdown. <code>rcarmo__plan__reset</code> restores the starter items.</p>
+<p><code>rcarmo__plan__plan</code> accepts the same actions, including <code>get</code> for <code>read</code> and <code>set</code> for <code>write</code>. Pass <code>expectedRevision</code> from your read to guard a change against concurrent edits. <code>rcarmo__plan__pane__open</code> opens the pane (<code>~side/rcarmo.plan.pane</code>); <code>rcarmo__plan__pane__close</code> requests a close in current viewers’ panes. Its <code>closed: true</code> result acknowledges the request, even if a pane keeps an unsaved draft open.</p>
+<p>Other plugins can inspect progress through <code>./contract.server</code>, which exports <code>SessionPlan</code>, <code>readActiveSessionPlan</code>, <code>hasIncompletePlanWork</code> and <code>nextActivePlanItem</code>.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.10] - 2026-12-26</h2>
+<ul>
+<li>Restore Markdown highlighting for headings, links, code and all three checklist states when installed through Pi Roam.</li>
+</ul>
+<h2>[0.1.9] - 2026-12-26</h2>
+<ul>
+<li>Highlight <code>[ ]</code>, <code>[-]</code> and <code>[x]</code> in the Markdown editor using the same status colours as the checklist. The markers remain editable and change colour as you type.</li>
+</ul>
+<h2>[0.1.8] - 2026-12-26</h2>
+<ul>
+<li>Add <strong>Save and send</strong> to the source editor. The plan and continuation request are committed together; a stale revision or rejected request leaves the draft intact.</li>
+<li>Review and confirm the exact shared revision before overwriting it.</li>
+<li>Preserve drafts in background tabs and skip panes with unsaved edits on agent close requests.</li>
+</ul>
+<h2>[0.1.7] - 2026-12-26</h2>
+<ul>
+<li>Confirm before replacing the session plan with the default checklist. If someone changes the plan while the question is open, review the new revision before resetting it.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-25</h2>
+<ul>
+<li>Expose a labelled progress bar with the completed item count and percentage. An empty plan shows zero progress.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-24</h2>
+<ul>
+<li><p>Added <code>rcarmo__plan__pane__close</code> so agents can close the <strong>Plan</strong> pane in the current session.</p>
+</li>
+<li><p>Match Editor’s Markdown syntax colours in Plan’s source editor while keeping checklist markers and formatting editable.</p>
+</li>
+</ul>
+<h2>[0.1.3] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__plan__pane__open</code> so agents can open the <strong>Plan</strong> side-pane beside the conversation using Pi Roam&#39;s <code>Shows.showPart</code> pattern.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-24</h2>
+<ul>
+<li>Replaced the raw <code>&lt;textarea&gt;</code> in <code>Plan</code> edit mode with Pi Roam&#39;s built-in CodeMirror 6 <code>TextEditor</code> (<code>language=&quot;markdown&quot;</code>), giving full-pane Markdown syntax highlighting, undo/redo history, and line wrapping while preserving optimistic revision conflict protection.</li>
+<li>Aligned <code>Plan</code> bar placement and button hierarchy with Elanor&#39;s <code>markdown-documents</code> and <code>vcs</code> side-panes (<code>Reset</code> and <code>Edit</code> / <code>Cancel</code> as quiet <code>tertiary</code> actions, <code>Done</code> and <code>Send</code> as compact <code>secondary</code> buttons).</li>
+</ul>
+<h2>[0.1.1] - 2026-12-24</h2>
+<ul>
+<li>Redesigned <code>Plan</code> side-pane to match Pi Roam&#39;s <code>markdown-documents</code> UX: removed individual item card bubbles in favour of flat hairline rows, moved actions into the top bar, and made Edit mode a full-pane borderless Markdown editor with smart <code>Enter</code> checklist continuation and <code>Cmd/Ctrl+S</code> save.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-23</h2>
+<ul>
+<li>Added session-scoped <code>SessionPlanDoc</code> (<code>&lt;= 64 KiB</code>, retaining state across conversation resets and compactions) normalizing 3-state checklist items (<code>pending</code> <code>[ ]</code>, <code>in_progress</code> <code>[-]</code>, <code>completed</code> <code>[x]</code>) with at most one <code>in_progress</code> item (#24).</li>
+<li>Added the <code>rcarmo__plan</code> Code Mode tool suite (<code>plan</code>, <code>read</code>, <code>patch</code>, <code>update</code>, <code>edit</code>, <code>write</code>, <code>reset</code>) and cross-plugin <code>contract.server.ts</code> composition helpers.</li>
+<li>Added the splittable <strong>Plan</strong> side-pane (<code>~side/rcarmo.plan.pane</code>) with completion progress meter, custom 3-state SVG status glyphs, 1-click item toggling, Markdown edit mode with optimistic revision conflict protection, <strong>Submit to model</strong>, and <strong>Enable plan pane</strong> preference.</li>
+<li>Added prefix-preserving plan context materialization so unchanged turns emit zero duplicate context entries.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Subscriptions — pi-roam-plugins</title>
+  <meta name="description" content="Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/subscriptions/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/subscriptions/"/>
+  <meta property="og:title" content="Subscriptions — pi-roam-plugins"/>
+  <meta property="og:description" content="Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/subscriptions.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Subscriptions — Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Subscriptions — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/subscriptions.png"/>
+  <meta name="twitter:image:alt" content="Subscriptions — Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.subscriptions</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>
+  </g>
+  <rect x="17.5" y="20" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="17.5" y="25.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="34.4" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="39.8" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.4" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="39.8" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="38.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="34.4" y="38.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+        <h1>Subscriptions</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.11</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+        </span>
+      </div>
+      <p class="hero-lead">The Coding sidebar and <strong>Subscriptions</strong> session pane show Pi owners the allowances, reset times and prepaid balances reported by their providers.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.subscriptions</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.subscriptions">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/subscriptions-pane.png"><img src="../../assets/screenshots/subscriptions-pane.png" alt="Light-mode Subscriptions pane. Kiteforge AI has used 64% of its five-hour allowance and 27% of its weekly allowance. Mint Lantern has $48.60 in available credit."></a></p>
+<h2>Check whether an allowance will last</h2>
+<p>Choose <strong>+ → Subscriptions</strong> in a session or run <strong>Open subscriptions pane</strong> from <code>Cmd+K</code> / <code>Ctrl+K</code>. Compare the percentage of the allowance used with the percentage of time elapsed in each window. The coloured gap shows how far ahead of or behind a steady pace you are.</p>
+<p>In this example, Kiteforge AI is <strong>ahead of pace</strong> in its five-hour window (64% used, about 40% elapsed) and <strong>behind pace</strong> for the week (27% used, 50% elapsed). Both screenshots use fictional providers, original logos and sample data.</p>
+<p><strong>Forecast</strong> estimates when you will reach the limit at the average rate since the window began. <strong>Not before reset</strong> means the allowance should last at that rate. Prepaid accounts show available credit and, where the provider reports it, spending this month. For local token counts and cost estimates, use <strong>Usage</strong>.</p>
+<p>In the session pane, <strong>Send to Agent</strong> previews the active provider’s quota percentages. It does not include other accounts, account names, credit balances or billing details.</p>
+<h2>Check the active account in the sidebar</h2>
+<p>Open the ring beside <strong>Inbox</strong> to see how much of the current allowance remains. The ring stays visible when you collapse the sidebar or hide its account list.</p>
+<p><a href="../../assets/screenshots/subscriptions-footer.png"><img src="../../assets/screenshots/subscriptions-footer.png" alt="Dark-mode sidebar with the footer gauge expanded beside Inbox. The popover shows 36% of Kiteforge AI’s current allowance left and $48.60 in Mint Lantern credit."></a></p>
+<p>The sidebar puts the active account first and expands its meter. It follows the selected model in the conversation, focused subagent tab or New Session composer. If the active provider has no meter, the ring shows no quota. Open it to see other accounts.</p>
+<p>Choose <strong>Show in sidebar</strong> or <strong>Hide in sidebar</strong> in the footer, or change <strong>Show subscriptions in the sidebar</strong> in <strong>Your preferences → Subscriptions</strong>. The list sits above the optional PowerToys host meters (<code>order: 20</code>). Both the list and the ring disappear when there are no supported accounts.</p>
+<h2>Supported accounts</h2>
+<p>Pi Roam finds configured model providers (<code>ModelProvider</code> things) in Global and other workspaces. It uses their <code>ProviderMark</code> icons to identify accounts.</p>
+<ul>
+<li>GitHub Copilot and OpenCode Go report subscription limits. Anthropic and xAI require a subscription OAuth sign-in.</li>
+<li>Radius, OpenRouter, DeepSeek, Moonshot AI and Moonshot AI CN report balances. Radius supports both the Global account and custom HTTPS gateways.</li>
+<li>For <strong>OpenAI</strong> with <strong>Sign in with ChatGPT</strong>, select <a href="https://chatgpt.com/settings/usage">ChatGPT usage</a>. This opens the account signed in to ChatGPT in your browser, which may differ from the one in Pi Roam. This sign-in does not grant access to the Codex usage endpoint.</li>
+<li><strong>OpenAI Codex</strong> shows its own usage windows in Pi Roam. Subscriptions skips OpenAI and OpenAI Codex accounts that use API keys, including keys that override stored sign-ins.</li>
+</ul>
+<h2>Refresh readings and check access</h2>
+<p>The server queries providers and caches the results. Choose <strong>Refresh subscriptions</strong> to request an update. If a check fails, <strong>Stale</strong> marks the last successful reading and <strong>Unavailable</strong> means there is no reading to show.</p>
+<p>API keys and OAuth tokens stay on the server. In Code Mode, <code>rcarmo__subscriptions__status</code> returns details only for providers the session has permission to <strong>Use</strong>. Agents can open or close the session pane with <code>rcarmo__subscriptions__pane__open</code> and <code>rcarmo__subscriptions__pane__close</code>.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 733px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 855 309" width="855" height="309" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Client"><rect x="467.36" y="8" width="379.62" height="293" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="507.03" y="31.4" text-anchor="middle">Browser</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_APIs_Service_0"><path d="M163.83,163L183.83,163"/><path class="pele-marker" d="M156.83,163L164.83,159.64L164.83,166.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M190.83,163L182.83,166.36L182.83,159.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Tracker_Footer_0"><path d="M636.73,147L642.73,147Q654.73,147 654.73,135L654.73,83.25Q654.73,75 662.98,75L665.73,75"/><path class="pele-marker" d="M672.73,75L664.73,78.36L664.73,71.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Tracker_Rail_0"><path d="M636.73,163L665.73,163"/><path class="pele-marker" d="M672.73,163L664.73,166.36L664.73,159.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Tracker_Pane_0"><path d="M636.73,179L642.73,179Q654.73,179 654.73,191L654.73,242.75Q654.73,251 662.98,251L665.73,251"/><path class="pele-marker" d="M672.73,251L664.73,254.36L664.73,247.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Service_Tracker_0"><path d="M360.68,163L500.36,163"/><path class="pele-marker" d="M507.36,163L499.36,166.36L499.36,159.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="12"><g class="pele-edge-label" data-id="L_Service_Tracker_0"><rect x="379.68" y="154" width="68.68" height="18" rx="3" fill="var(--_bg)"/><text x="414.02" y="167.2" text-anchor="middle">Owner only</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="APIs" transform="translate(82.41,163)"><rect x="-74.41" y="-30" width="148.83" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Provider APIs</tspan><tspan x="0" y="13.9">Usage and credits</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Service" transform="translate(275.75,163)"><rect x="-84.93" y="-30" width="169.85" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Pi Roam server</tspan><tspan x="0" y="13.9">Poll and cache usage</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Tracker" transform="translate(572.05,163)"><rect x="-64.68" y="-30" width="129.37" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Active model</tspan><tspan x="0" y="13.9">Select provider</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Footer" transform="translate(749.86,75)"><rect x="-77.13" y="-30" width="154.26" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Footer gauge</tspan><tspan x="0" y="13.9">Allowance or credit</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Rail" transform="translate(739.36,163)"><rect x="-66.63" y="-30" width="133.26" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Sidebar</tspan><tspan x="0" y="13.9">Account meters</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Pane" transform="translate(735.86,251)"><rect x="-63.13" y="-30" width="126.26" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session pane</tspan><tspan x="0" y="13.9">Usage details</tspan></text></g></g></svg></figure>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.11] - 2026-12-26</h2>
+<ul>
+<li>Share the active provider’s quota percentages from the session pane. The sidebar and footer gauge do not offer this action.</li>
+</ul>
+<h2>[0.1.10] - 2026-12-26</h2>
+<ul>
+<li>Skip the scroll reset when the account list is already at the top. This avoids forcing the browser to recalculate styles during session and provider switches.</li>
+</ul>
+<h2>[0.1.9] - 2026-12-26</h2>
+<ul>
+<li>Keep the sidebar dock and quota gauge in sync with the selected provider without searching the page for the footer and model picker on every streamed reply or meter update.</li>
+</ul>
+<h2>[0.1.8] - 2026-12-25</h2>
+<ul>
+<li>Require HTTPS for custom Radius billing gateways. Refuse invalid addresses instead of sending the request to a fallback gateway.</li>
+</ul>
+<h2>[0.1.7] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-25</h2>
+<ul>
+<li>Keep the subscription dock in place when Pi Roam replaces the sidebar footer. The dock preserves its order relative to PowerToys meters.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-24</h2>
+<ul>
+<li>OpenAI accounts signed in with ChatGPT now link to ChatGPT usage instead of asking you to reconnect OpenAI Codex. Codex accounts still show their own usage windows.</li>
+<li>Agents can check only providers their session can use. OpenAI and Codex accounts using API keys no longer show another login’s usage.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__subscriptions__pane__close</code> so agents can close the <strong>Subscriptions</strong> pane in the current session.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__subscriptions__status</code> and <code>rcarmo__subscriptions__pane__open</code> in Code Mode so agents can inspect redacted provider subscription windows/balances and open the Subscriptions pane.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-23</h2>
+<ul>
+<li>Simplified plugin description and settings copy to focus directly on Pi Roam provider subscriptions and credit meters.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-23</h2>
+<ul>
+<li>Opened external API JSON validation schemas (<code>toOpenSchema</code>) so extra vendor fields returned by GitHub Copilot (<code>/copilot_internal/user</code>), Anthropic, OpenAI Codex, OpenRouter, Radius, xAI, OpenCode Go, DeepSeek, and Moonshot AI validate cleanly.</li>
+<li>Scaled down the footer gauge <code>Popover</code> title and headline typography to compact single-line <code>ui-secondary</code> (<code>500</code> weight) with compact <code>K</code>/<code>M</code> credit counts.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-23</h2>
+<ul>
+<li>Initial release of <code>rcarmo.subscriptions</code> (<code>Subscriptions</code>, #30) with 11-provider quota and credit adapters, frameless bottom sidebar dock, permanent Inbox-side gauge with rich popover, and <code>SubscriptionsPane</code> session split.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

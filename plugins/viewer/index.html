@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Viewer — pi-roam-plugins</title>
+  <meta name="description" content="3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/viewer/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/viewer/"/>
+  <meta property="og:title" content="Viewer — pi-roam-plugins"/>
+  <meta property="og:description" content="3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/viewer.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Viewer — 3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Viewer — pi-roam-plugins"/>
+  <meta name="twitter:description" content="3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/viewer.png"/>
+  <meta name="twitter:image:alt" content="Viewer — 3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.viewer</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M14 22V15H21M43 15H50V22M14 42V49H21M43 49H50V42"/>
+    <polygon points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5"/>
+    <path d="M19 24.5L32 32L45 24.5M32 32V47"/>
+  </g>
+  <polygon points="32,19.7 35.64,21.8 32,23.9 28.36,21.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="36.68,22.4 40.32,24.5 36.68,26.6 33.04,24.5" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="32,25.1 35.64,27.2 32,29.3 28.36,27.2" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="21.34,28.55 24.98,30.65 24.98,34.85 21.34,32.75" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="26.02,31.25 29.66,33.35 29.66,37.55 26.02,35.45" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="21.34,33.95 24.98,36.05 24.98,40.25 21.34,38.15" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="26.02,36.65 29.66,38.75 29.66,42.95 26.02,40.85" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="34.34,33.35 37.98,31.25 37.98,35.45 34.34,37.55" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="39.02,30.65 42.66,28.55 42.66,32.75 39.02,34.85" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="34.34,38.75 37.98,36.65 37.98,40.85 34.34,42.95" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Viewer</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.7</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Preview 3D models, SVG diagrams and interactive HTML scenes in <strong>Files</strong>. The <strong>Viewer</strong> pane can reload previews as files change on a local machine or SSH host.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.viewer</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.viewer">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/viewer-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/viewer-pane-dark.png"><img width="636" height="503" src="../../assets/screenshots/viewer-pane.png" alt="Viewer showing a 3D camera model on a grid, with its triangle count, dimensions and Wire, Spin and Reset controls."></picture></a></p>
+<p>Download the <a href="https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/viewer/camera.glb">sample 3D camera model</a> and open it in <strong>Files</strong>.</p>
+<h2>Inspect a 3D model</h2>
+<p>Open the model from <strong>Files</strong> or select its path in a message. To switch viewers, press the current viewer’s name in the <strong>File</strong> pane and choose <strong>Show as → 3D model</strong>.</p>
+<p>Drag to rotate the model and use the mouse wheel to zoom. With WebGL2, hold <code>Shift</code> while dragging to pan. <strong>Wire</strong> shows the mesh, <strong>Spin</strong> rotates the model and <strong>Reset</strong> restores the camera. The label shows the triangle count, width, height and depth, plus the number of solids when available.</p>
+<p>The viewer accepts STL (<code>.stl</code>), STEP (<code>.step</code>, <code>.stp</code>, <code>.p21</code>), IGES (<code>.iges</code>, <code>.igs</code>), glTF (<code>.glb</code>, <code>.gltf</code>), OBJ (<code>.obj</code>) and PLY (<code>.ply</code>). For glTF, package the buffers in a <code>.glb</code> file or embed them as base64 <code>data:</code> URIs. The model viewer cannot load external buffers.</p>
+<h2>Check an SVG diagram</h2>
+<p><strong>Vector</strong> displays <code>.svg</code> images and their original dimensions without running scripts. Switch between <strong>Fit</strong> and <strong>1:1</strong>. Try the <strong>Theme</strong>, <strong>Light</strong>, <strong>Dark</strong> or <strong>Checkerboard</strong> backdrop to check contrast and transparency. Choose <strong>Source</strong> to read the XML. To edit it, open the SVG by path in the separate <strong>Editor</strong> plugin.</p>
+<h2>Watch a file or browse a folder</h2>
+<p>Choose <strong>+ → Viewer</strong> or run <strong>Open viewer pane</strong> from the command menu (<code>Cmd+K</code> or <code>Ctrl+K</code>). The pane also previews images, PDFs, audio, video, Markdown and plain text.</p>
+<p>Type part of a file name to search the workspace, or start with <code>/</code> or <code>~/</code> to complete a path. Use the arrow keys to select a suggestion. <code>Enter</code> opens a file or lists a folder’s contents in the search results. <code>Tab</code> completes the path and <code>Escape</code> dismisses suggestions. Choose <strong>Open</strong> to use the path as typed.</p>
+<p>To monitor a build, open its output path before the file exists. Leave <strong>Watch</strong> on. The pane shows <strong>Waiting for file…</strong> until the file appears.</p>
+<p>By default, <strong>Watch</strong> checks once a second while the browser tab is visible. It reloads the preview when the file’s status, modification time or size changes. If only a linked asset changes, choose <strong>Reload</strong>.</p>
+<p>Opening a folder by path loads <code>index.html</code> if present. Otherwise, you can filter the directory listing and choose <strong>Preview</strong>, <strong>File pane</strong> or <strong>New tab</strong> as the destination for files you select. A listing contains up to 1,000 entries.</p>
+<p>In <strong>Your preferences → Viewer</strong>, set the default backdrop for images and diagrams. You can also hide the pane from the <strong>+</strong> menu, turn off automatic file watching or change the interval to 1, 2 or 5 seconds.</p>
+<h2>Share the current preview</h2>
+<p>In the session’s <strong>Viewer</strong> pane, choose <strong>Send to Agent</strong> to preview the current file or folder reference. This includes the path, machine and preview type. It leaves out file contents, directory listings and preview links. You need permission to send to the session. The <strong>File</strong> pane’s Viewer previews do not show this action.</p>
+<h2>Run an HTML scene offline</h2>
+<p>Choose <strong>Interactive</strong> for <code>.html</code>, <code>.htm</code> or <code>.xhtml</code> files. Scripts and downloads are enabled, so open scenes you trust. Keep each scene and its assets in a dedicated folder. A scene can load relative stylesheets, ES modules, JSON, textures and meshes from that folder and its subfolders, as well as embedded assets. Links to files outside that tree are refused, even if you have access to them.</p>
+<p>Viewer provides <code>three@0.188.0</code> at any folder depth. Use this import map to load Three.js and its add-ons without a content delivery network or port forwarding:</p>
+<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;html&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot; /&gt;
+  &lt;script type=&quot;importmap&quot;&gt;
+  {
+    &quot;imports&quot;: {
+      &quot;three&quot;: &quot;./_vendor/three/three.module.js&quot;,
+      &quot;three/addons&quot;: &quot;./_vendor/three/addons.js&quot;
+    }
+  }
+  &lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;script type=&quot;module&quot;&gt;
+    import * as THREE from &quot;three&quot;;
+    import { OrbitControls, RoomEnvironment } from &quot;three/addons&quot;;
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre>
+<h2>Control previews in Code Mode</h2>
+<p>Agents can reuse a Viewer tab by name (<code>slot</code>) without taking keyboard focus.</p>
+<ul>
+<li><code>rcarmo__viewer__view__open</code> opens a file or replaces the preview in a slot (default <code>preview</code>).</li>
+<li><code>rcarmo__viewer__view__files</code> opens a filterable directory listing, even for folders with an <code>index.html</code> file. It defaults to the conversation’s working folder and the <code>files</code> slot.</li>
+<li><code>rcarmo__viewer__view__vendor</code> returns the Three.js version, module paths, exports and import map.</li>
+<li><code>rcarmo__viewer__view__reload</code> refreshes all Viewer panes in the session. <code>rcarmo__viewer__view__close</code> closes them. Pass <code>slot</code> to either tool to target a named tab.</li>
+</ul>
+<h2>How Viewer checks access</h2>
+<p><code>ViewerService</code> uses <code>placeReachNow</code> and <code>reachablePath</code> to check access to the session’s <code>pi-env</code> machine and the requested path. The browser receives file data or a temporary URL.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 600px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 700 288" width="700" height="288" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Browser"><rect x="441.36" y="8" width="250.07" height="272" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="481.03" y="31.4" text-anchor="middle">Browser</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Files_Svc_0"><path d="M214.41,110L226.41,110Q238.41,110 238.41,122L238.41,132.5Q238.41,144.5 250.41,144.5L255.41,144.5"/><path class="pele-marker" d="M262.41,144.5L254.41,147.86L254.41,141.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Watch_Svc_0"><path d="M214.41,195L226.41,195Q238.41,195 238.41,183L238.41,172.5Q238.41,160.5 250.41,160.5L255.41,160.5"/><path class="pele-marker" d="M262.41,160.5L254.41,163.86L254.41,157.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Svc_Cad_0"><path d="M393.36,136.5L405.36,136.5Q417.36,136.5 417.36,124.5L417.36,79.5Q417.36,67.5 429.36,67.5L474.36,67.5"/><path class="pele-marker" d="M481.36,67.5L473.36,70.86L473.36,64.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Svc_Svg_0"><path d="M393.36,152.5L474.36,152.5"/><path class="pele-marker" d="M481.36,152.5L473.36,155.86L473.36,149.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Svc_Scene_0"><path d="M393.36,168.5L405.36,168.5Q417.36,168.5 417.36,180.5L417.36,225.5Q417.36,237.5 429.36,237.5L474.36,237.5"/><path class="pele-marker" d="M481.36,237.5L473.36,240.86L473.36,234.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Files" transform="translate(111.2,110)"><rect x="-103.2" y="-22.5" width="206.41" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Viewer pane or Code Mode</text></g><g class="pele-node pele-shape-rect" data-id="Svc" transform="translate(327.88,152.5)"><rect x="-65.47" y="-30" width="130.95" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">ViewerService</tspan><tspan x="0" y="13.9">Check access</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Watch" transform="translate(138.05,195)"><rect x="-76.36" y="-22.5" width="152.72" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Watch for changes</text></g><g class="pele-node pele-shape-rect" data-id="Cad" transform="translate(529.31,67.5)"><rect x="-47.95" y="-22.5" width="95.91" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">3D model</text></g><g class="pele-node pele-shape-rect" data-id="Svg" transform="translate(535.15,152.5)"><rect x="-53.79" y="-22.5" width="107.58" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">SVG image</text></g><g class="pele-node pele-shape-rect" data-id="Scene" transform="translate(576.39,237.5)"><rect x="-95.03" y="-22.5" width="190.07" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Sandboxed HTML scene</text></g></g></svg></figure>
+<p>Keep the URL private. It grants access for up to two hours. <strong>Reload</strong> requests a fresh one. Only HTML previews can load neighbouring files through the URL. Other file URLs serve just the selected file.</p>
+<p>HTML runs in a frame with <code>sandbox=&quot;allow-scripts allow-downloads&quot;</code>. Its opaque origin isolates the scene from Pi Roam’s cookies and authenticated APIs. The sandbox also applies when you choose <strong>Open in new tab</strong>.</p>
+<h2>Model and file limits</h2>
+<p>The <strong>Viewer</strong> pane reads up to 32 MiB per file, including individual scene assets. For larger models, open the file in <strong>Files</strong>, where <strong>3D model</strong> accepts up to 64 MiB.</p>
+<p>The browser loads <code>stepwright</code> on demand to turn STEP and IGES geometry into triangles using WebAssembly. WebGL2 renders the mesh with smooth normals and per-part colours where available. If WebGL2 is unavailable, Viewer uses a 2D canvas.</p>
+<p>Reduce models that exceed these limits before previewing them:</p>
+<ul>
+<li>glTF: 100,000 node visits, a maximum depth of 64, 100,000 primitives, 64 MiB of accessor copies and one million output triangles. Viewer rejects cycles in the scene graph.</li>
+<li>PLY: two million declared rows, 65,536 items per parsed list, 2,097,152 code units per ASCII row and 250,000 triangles after triangulating faces.</li>
+</ul>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.7] - 2026-12-26</h2>
+<ul>
+<li>Send the current Viewer file or directory reference to the session. The preview omits file contents, directory entries, and preview links.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-25</h2>
+<ul>
+<li>Keep HTML scenes sandboxed when opened in a new tab. Preview links expire after two hours. Reload to renew them.</li>
+<li>Limit non-HTML links to the selected file. HTML scenes can still load files from their directory and its subdirectories. Keep scene assets in a dedicated directory.</li>
+<li>Limit glTF and PLY processing and wait for each watch request to finish before starting the next.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-25</h2>
+<ul>
+<li>Select All in text and Markdown previews copies the current file content without copying controls or neighbouring panes. Loading a directory no longer shows an empty-directory message before the listing arrives.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching when closing Viewer panes from an agent request. A targeted request still matches by Viewer slot.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-25</h2>
+<ul>
+<li>Use Pi Roam search for directory entries and a common backdrop picker in both viewer toolbars. The backdrop preference uses a standard settings row.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-24</h2>
+<ul>
+<li>Added the same workspace file finder as Editor, with fuzzy matches, highlighted suggestions, and keyboard directory completion on local or SSH machines. <strong>Open</strong> still accepts a typed file, folder, or future output path.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__viewer__view__close</code> so session agents can close all Viewer tabs, or the tab for an exact named slot.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>Vector</code> (<code>.svg</code>), <code>3D model</code> (<code>.stl</code>, <code>.step</code>, <code>.stp</code>, <code>.p21</code>, <code>.iges</code>, <code>.igs</code>, <code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, <code>.ply</code>), and <code>Interactive</code> (<code>.html</code>, <code>.htm</code>, <code>.xhtml</code>) viewers to <code>pi.files</code> (<code>FileViewers</code> and <code>FileTypes</code>).</li>
+<li>Added lazy <code>stepwright</code> WebAssembly B-Rep tessellation and a single-VBO WebGL2 CAD viewport (with 2D Canvas fallback, <strong>Wire</strong>, <strong>Spin</strong>, <strong>Reset</strong>, solid/triangle counts, and <code>W×H×D</code> bounding dimensions).</li>
+<li>Added capability-confined HTML scene serving (<code>/x/rcarmo.viewer/frame/:token/*</code>) in an opaque-origin sandboxed iframe with offline vendored <code>three@0.188.0</code> ES modules (<code>./_vendor/three/three.module.js</code> and <code>./_vendor/three/addons.js</code>).</li>
+<li>Added the splittable <strong>Viewer</strong> side-pane (<code>~side/rcarmo.viewer.pane</code>) with live <code>mtime</code>/<code>size</code> <strong>Watch</strong> auto-reload, <strong>Waiting for file…</strong> pending state, filtered directory pinboard, <code>Your preferences -&gt; Viewer</code>, and <code>rcarmo__viewer__view__*</code> Code Mode tools (<code>open</code>, <code>files</code>, <code>reload</code>, <code>vendor</code>).</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

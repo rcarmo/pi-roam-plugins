@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Telemetry — pi-roam-plugins</title>
+  <meta name="description" content="Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/telemetry/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/telemetry/"/>
+  <meta property="og:title" content="Telemetry — pi-roam-plugins"/>
+  <meta property="og:description" content="Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/telemetry.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Telemetry — Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Telemetry — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/telemetry.png"/>
+  <meta name="twitter:image:alt" content="Telemetry — Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.telemetry</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <line x1="20" y1="15" x2="20" y2="49"/>
+  </g>
+  <rect x="23" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="28.8" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.6" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="28.8" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.6" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="40.4" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.6" y="31.6" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="40.4" y="31.6" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="23" y="37.4" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="28.8" y="37.4" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+        <h1>Telemetry</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.3.4</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+        </span>
+      </div>
+      <p class="hero-lead">Compare token use and estimated costs across several Pi Roam installations in the <strong>Usage</strong> pane. Telemetry sends new metrics to Graphite or VictoriaMetrics and queries that server for the combined figures.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.telemetry</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.telemetry">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/telemetry-tokens.png"><img src="../../assets/screenshots/telemetry-tokens.png" alt="Weekly token usage for three Pi Roam instances, with a combined total and a chart for each instance on the same scale."></a></p>
+<h2>Connect a metrics server</h2>
+<p>Enable <a href="../usage/">Usage (<code>rcarmo.usage</code>)</a> first. Use a trusted network or tunnel: Carbon TCP and HTTP queries send data in clear text without authentication.</p>
+<p>Only a Pi owner can change these settings. On each Pi that should send metrics:</p>
+<ol>
+<li>Open <strong>Your preferences → Telemetry</strong> or run <strong>Open Telemetry settings…</strong> from <code>Cmd+K</code> / <code>Ctrl+K</code>.</li>
+<li>Enter the <strong>Graphite / VictoriaMetrics host</strong> as a hostname or IP address, without a scheme or path. <strong>Carbon TCP port</strong> defaults to <code>2003</code> and <strong>Query HTTP port</strong> to <code>8086</code>.</li>
+<li>Set <strong>Metric prefix</strong> (default <code>piroam</code>) and give each Pi a distinct <strong>Instance name</strong>. Choose an export interval from 1 to 60 minutes (default 15).</li>
+<li>Select <strong>Test connection</strong> to check both ports and identify the query service. The test leaves settings unchanged.</li>
+<li>Turn on <strong>Export token usage</strong> and select <strong>Save settings</strong>. Export is off by default. Telemetry skips usage recorded before you enabled it.</li>
+</ol>
+<h2>Compare instances</h2>
+<p>In a session, choose <strong>+ → Usage</strong>. <strong>This instance</strong> reads the local ledger. <strong>All instances</strong> queries the saved host for 7 or 30 days of compatible metrics. The charts use the same scale and model colours for each instance. To query other installations without sending local metrics, save a host and leave export off.</p>
+<p>Signed-in readers can see the aggregate results. <strong>All instances</strong> can include other metric prefixes on the same server. Only connect to an endpoint whose results you can share with those readers.</p>
+<h2>Check delivery and clear the queue</h2>
+<p>In <strong>Your preferences → Telemetry</strong>, check <strong>Delivery status</strong> for pending series, queued and dropped batches, and the last delivery time. Agents can read the configuration and delivery status with <code>rcarmo__telemetry__status</code> in Code Mode.</p>
+<p>Before changing the host, Carbon port, prefix or instance name, empty the queue. <strong>Flush now</strong> sends pending metrics to the saved destination. Check the queue again after a large backlog. Pi Roam marks a batch as delivered when the TCP write succeeds. Verify that the figures appear in the remote charts.</p>
+<p>To delete unsent metrics, select <strong>Discard pending exports</strong> and confirm the deletion. This leaves the local Usage ledger intact.</p>
+<h2>What leaves this Pi</h2>
+<p>Usage sends counter increases since the last reading to Telemetry through <code>UsageExporters</code>. Telemetry groups these figures by provider and model and sends Carbon plaintext metrics under <code>&lt;prefix&gt;.&lt;instance&gt;.usage.&lt;provider&gt;.&lt;model&gt;</code>. Prompt text and individual cache re-bill events stay out of the export.</p>
+<p>The local SQLite database <code>telemetry/usage.sqlite</code> uses write-ahead logging (WAL) and <code>INCREMENTAL</code> auto-vacuum. It keeps deduplication records and queued batches for up to 30 days. If queued payloads exceed 10 MiB, it drops the oldest batches first.</p>
+<p>Pi Roam queries VictoriaMetrics at <code>/api/v1/export</code> or Graphite at <code>/render?format=json</code>. Use the final endpoint: Telemetry refuses redirects and stops reading query responses above 16 MiB.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 661px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 771 176" width="771" height="176" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Usage_Local_0"><path d="M135.04,80L147.04,80Q159.04,80 159.04,68L159.04,50Q159.04,38 171.04,38L200.16,38"/><path class="pele-marker" d="M207.16,38L199.16,41.36L199.16,34.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Usage_Spool_0"><path d="M135.04,96L147.04,96Q159.04,96 159.04,108L159.04,126Q159.04,138 171.04,138L176.04,138"/><path class="pele-marker" d="M183.04,138L175.04,141.36L175.04,134.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Spool_Backend_0"><path d="M349.76,138L390.76,138"/><path class="pele-marker" d="M397.76,138L389.76,141.36L389.76,134.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Backend_All_0"><path d="M599.46,138L640.46,138"/><path class="pele-marker" d="M647.46,138L639.46,141.36L639.46,134.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Usage" transform="translate(71.52,88)"><rect x="-63.52" y="-30" width="127.04" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Usage ledger</tspan><tspan x="0" y="13.9">Local readings</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Local" transform="translate(266.4,38)"><rect x="-59.24" y="-30" width="118.47" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Usage pane</tspan><tspan x="0" y="13.9">This instance</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Spool" transform="translate(266.4,138)"><rect x="-83.36" y="-30" width="166.72" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Export queue</tspan><tspan x="0" y="13.9">New usage by model</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Backend" transform="translate(498.61,138)"><rect x="-100.85" y="-30" width="201.7" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Metrics server</tspan><tspan x="0" y="13.9">Graphite or VictoriaMetrics</tspan></text></g><g class="pele-node pele-shape-rect" data-id="All" transform="translate(704.75,138)"><rect x="-57.29" y="-30" width="114.58" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Usage pane</tspan><tspan x="0" y="13.9">All instances</tspan></text></g></g></svg></figure>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.3.4] - 2026-12-26</h2>
+<ul>
+<li>Confirm before discarding pending exports. Keep unsaved settings intact and show any error in the confirmation so you can retry.</li>
+</ul>
+<h2>[0.3.3] - 2026-12-25</h2>
+<ul>
+<li>Use the configured query endpoint without following redirects. Stop reading VictoriaMetrics and Graphite responses above 16 MiB.</li>
+</ul>
+<h2>[0.3.2] - 2026-12-25</h2>
+<ul>
+<li>Use labelled shipping fields with native numeric validation. Remove styles left over from the old chart pane.</li>
+</ul>
+<h2>[0.3.1] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__telemetry__status</code> in Code Mode so session agents can introspect remote exporter configuration, pending Carbon series, queued batches, and delivery health.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-24</h2>
+<ul>
+<li>Split local collection and the charting pane into <code>rcarmo.usage</code> (#5), making <code>rcarmo.usage</code> a required prerequisite (<code>requires</code>) and registering <code>rcarmo.telemetry</code> into <code>rcarmo.usage.exporters</code> for remote Carbon TCP shipping and multi-instance VictoriaMetrics / Graphite queries.</li>
+<li>Increased local SQLite WAL spool and deduplication retention from 7 days to 30 days (<code>RETENTION_DAYS = 30</code>).</li>
+</ul>
+<h2>[0.2.1] - 2026-12-23</h2>
+<ul>
+<li>Added <strong>Enable telemetry pane</strong> preference (now migrated automatically to <code>rcarmo.usage</code>).</li>
+</ul>
+<h2>[0.2.0] - 2026-12-23</h2>
+<ul>
+<li>Added VictoriaMetrics (<code>/api/v1/export</code>) and Graphite (<code>/render</code>) query support (<code>queryPort</code> default <code>8086</code>).</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

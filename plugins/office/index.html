@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Office — pi-roam-plugins</title>
+  <meta name="description" content="Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/office/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/office/"/>
+  <meta property="og:title" content="Office — pi-roam-plugins"/>
+  <meta property="og:description" content="Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/office.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Office — Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Office — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/office.png"/>
+  <meta name="twitter:image:alt" content="Office — Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.office</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M18 13H38L46 21V50H18V13Z"/>
+    <polyline points="38,13 38,21 46,21"/>
+  </g>
+  <rect x="23" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="29" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="23" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="35" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+        <h1>Office</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.8</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Review documents, spreadsheets and slides in <strong>Files</strong> without changing the originals. In Code Mode, agents can extract text and tables or create Word documents and Excel workbooks.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.office</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.office">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/office-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/office-pane-dark.png"><img width="760" height="466" src="../../assets/screenshots/office-pane.png" alt="Office spreadsheet showing weekly film processing volumes, sales, costs and margins, with comment markers and tabs for Weekly sales and Rates."></picture></a></p>
+<p>Download the <a href="https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/office/lab-orders.xlsx">sample film lab workbook</a> and open it in <strong>Files</strong>.</p>
+<h2>Inspect a spreadsheet or table</h2>
+<p>Open a file from <strong>Files</strong> or select its path in a message. If the file opens in another view, use <strong>Show as</strong> in the <strong>File</strong> pane to switch views.</p>
+<ul>
+<li><strong>Spreadsheet</strong> (<code>.xlsx</code>, <code>.ods</code>, <code>.xls</code>) shows up to 200 columns per sheet. Use the tabs at the bottom to switch sheets. Turn on <strong>Formulae</strong> to see how values are calculated. <strong>Comments</strong> marks cells with notes. Hover over a marked cell to read its comment.</li>
+<li><strong>Grid</strong> (<code>.csv</code>, <code>.tsv</code>) detects commas, semicolons, tabs or pipes in CSV files and always uses tabs for TSV. It handles quoted fields, including line breaks and escaped quotes, following RFC 4180. Choose <strong>Source</strong> to check the original text.</li>
+</ul>
+<p>In either view, type in <strong>Filter or search…</strong> to narrow the rows. Select a column heading to sort by number, date or text. Select it again to reverse the order and a third time to clear the sort. <strong>Show more rows</strong> displays another 500 rows at a time. The spreadsheet shows merged cells only when no sort or filter is active.</p>
+<h2>Export a sheet</h2>
+<p>In <strong>Spreadsheet</strong>, choose <strong>CSV</strong> or <strong>JSON</strong> to download the active sheet. The export uses the original sheet data, including rows hidden by a filter. Sorting the view does not change the order of the exported rows.</p>
+<h2>Review a document or presentation</h2>
+<ul>
+<li><strong>Document</strong> (<code>.docx</code>) shows pages with headings, lists, tables, inline images, headers, footers and footnotes. Use <strong>Continuous</strong> to read without page breaks. Turn on <strong>Changes</strong> or <strong>Comments</strong> to review annotations. Search within the document or adjust the zoom with <strong>−</strong>, <strong>+</strong>, <strong>Fit</strong> and <strong>100%</strong>.</li>
+<li><strong>Presentation</strong> (<code>.pptx</code>) lets you search across slides and zoom in on details. Use the previous and next buttons, press the left or right arrow key, or enter a slide number.</li>
+</ul>
+<h2>Share the current view</h2>
+<p>In the <strong>Office</strong> session pane, choose <strong>Send to Agent</strong> to preview a reference to the open file and the current sheet or slide. If you select text within a spreadsheet or grid, the preview can include the cell addresses at either end of the selection. It leaves out cell values and document contents. You need permission to send to the session. The <strong>File</strong> pane’s Office previews do not show this action.</p>
+<h2>Read and create files in Code Mode</h2>
+<p>The <code>rcarmo__office</code> tools read and write files on the conversation’s active machine: <strong>This device</strong> or a <code>pi-env</code> host connected by SSH or Radius.</p>
+<ul>
+<li><code>rcarmo__office__doc__read</code> extracts structured Markdown and available metadata from all the formats above, plus <code>.odt</code> and <code>.odp</code>. These two formats have no Office viewer. Legacy OLE2 <code>.doc</code> and <code>.ppt</code> files are unsupported. The input limit is 32 MiB. Use <code>maxChars</code> to change the default output limit of 100,000 characters.</li>
+<li><code>rcarmo__office__doc__write_xlsx</code> creates an <code>.xlsx</code> workbook from Markdown pipe tables or <code>sheets: [{ name, rows }]</code>. It uses Markdown headings to name sheets and sets column widths automatically.</li>
+<li><code>rcarmo__office__doc__write_docx</code> creates a <code>.docx</code> document from Markdown. It handles headings, bold and italic text, inline code, code blocks, external links, nested bullet and numbered lists, horizontal rules and shaded tables.</li>
+</ul>
+<p>Both writers reject symbolic links at the final path. To replace an existing regular file, pass <code>overwrite: true</code>. Another process can change the target between the check and the write.</p>
+<p>Use <code>rcarmo__office__doc__open</code> to show a file in the <strong>Office</strong> pane for everyone viewing the session. Each reader needs access through <strong>Files</strong>. <code>rcarmo__office__doc__close</code> closes all Office tabs in the session, or only those matching an optional <code>path</code>.</p>
+<h2>How Office handles files</h2>
+<p>The browser reads binary files or UTF-8 text through <strong>Files</strong> and renders them locally, without an external conversion service. Code Mode tools run in the session worker.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 669px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 780 309" width="780" height="309" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Browser"><rect x="538.55" y="28.25" width="232.96" height="272" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="578.22" y="51.65" text-anchor="middle">Browser</text></g><g class="pele-cluster" data-id="Worker"><rect x="206.38" y="8" width="284.17" height="117" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="268.23" y="31.4" text-anchor="middle">Session worker</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Env_Tools_0"><path d="M165.38,109.75L170.38,109.75Q182.38,109.75 182.38,97.75L182.38,87Q182.38,75 194.38,75L239.38,75"/><path class="pele-marker" d="M158.38,109.75L166.38,106.39L166.38,113.11Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M246.38,75L238.38,78.36L238.38,71.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Env_Files_0"><path d="M158.38,125.75L170.38,125.75Q182.38,125.75 182.38,137.75L182.38,175.5Q182.38,187.5 194.38,187.5L308.69,187.5"/><path class="pele-marker" d="M315.69,187.5L307.69,190.86L307.69,184.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Files_Docx_0"><path d="M381.24,177L496.55,177Q508.55,177 508.55,165L508.55,99.75Q508.55,87.75 520.55,87.75L571.55,87.75"/><path class="pele-marker" d="M578.55,87.75L570.55,91.11L570.55,84.39Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Files_Sheet_0"><path d="M381.24,187.5L513.18,187.5Q520.55,187.5 520.55,180.13Q520.55,172.75 527.93,172.75L571.55,172.75"/><path class="pele-marker" d="M578.55,172.75L570.55,176.11L570.55,169.39Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Files_Slide_0"><path d="M381.24,198L496.55,198Q508.55,198 508.55,210L508.55,245.75Q508.55,257.75 520.55,257.75L571.55,257.75"/><path class="pele-marker" d="M578.55,257.75L570.55,261.11L570.55,254.39Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Env" transform="translate(83.19,117.75)"><rect x="-75.19" y="-30" width="150.38" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session machine</tspan><tspan x="0" y="13.9">Local or remote</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Tools" transform="translate(358.47,75)"><rect x="-112.09" y="-30" width="224.17" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">rcarmo__office</tspan><tspan x="0" y="13.9">read · write_xlsx · write_docx</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Docx" transform="translate(628.45,87.75)"><rect x="-49.9" y="-22.5" width="99.8" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Document</text></g><g class="pele-node pele-shape-rect" data-id="Sheet" transform="translate(665.04,172.75)"><rect x="-86.48" y="-22.5" width="172.96" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Spreadsheet and Grid</text></g><g class="pele-node pele-shape-rect" data-id="Slide" transform="translate(635.85,257.75)"><rect x="-57.3" y="-22.5" width="114.6" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Presentation</text></g><g class="pele-node pele-shape-rect" data-id="Files" transform="translate(348.47,187.5)"><rect x="-32.78" y="-22.5" width="65.55" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Files</text></g></g></svg></figure>
+<p>Office checks the ZIP directory before opening a package. It allows up to 4,096 entries, with declared uncompressed sizes of at most 32 MiB per entry and 128 MiB in total.</p>
+<p>For Word files, <code>docx-preview</code> runs with <code>renderAltChunks: false</code>. Before displaying the result, Office removes scripts, frames, objects, forms, inline event handlers, external image URLs and unsafe links such as <code>javascript:</code> and <code>data:text/html</code>.</p>
+<p>Office strips <code>@import</code>, <code>expression()</code> and external <code>url()</code> references from document styles. It applies the filtered styles inside a <code>ShadowRoot</code> using <code>adoptedStyleSheets</code>.</p>
+<p>The spreadsheet viewer uses <code>@e965/xlsx</code> for workbook data, including number and date formats. It checks external links before displaying them. Both table viewers render cell text through React without <code>innerHTML</code>. For presentations, <code>pptxviewjs</code> draws slides on an HTML canvas and uses <code>chart.js</code> for charts.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.8] - 2026-12-26</h2>
+<ul>
+<li>Send a reference to the current file, sheet, slide, or selected grid cells from the Office session pane. The preview does not include document text or cell values.</li>
+</ul>
+<h2>[0.1.7] - 2026-12-25</h2>
+<ul>
+<li>Both document writers now require <code>overwrite: true</code> to replace a regular file. They refuse a symbolic link at the destination.</li>
+<li>Check Office ZIP packages before preview or extraction. Limit archives to 4,096 entries, 32 MiB per expanded entry and 128 MiB of declared expanded data in total.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-25</h2>
+<ul>
+<li>Select All in spreadsheet and delimited-text grids copies the rows currently on screen, excluding the sort controls. Use Show more to include more rows. Presentation outlines also support Select All.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching when closing Office panes from an agent request. A file-specific request still matches the exact path in each split area.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-25</h2>
+<ul>
+<li>Share find and zoom controls across Office views. Expose spreadsheet and CSV sort direction to assistive technology and support keyboard navigation of sheet tabs.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__office__doc__close</code> so session agents can close open Office side-panes (all open tabs or tabs matching an optional <code>path</code>).</li>
+</ul>
+<h2>[0.1.2] - 2026-12-24</h2>
+<ul>
+<li>Fixed <code>.pptx</code> auto-fit when compressing the pane horizontally by attaching <code>ResizeObserver</code> after async slide load mounts the stage element and isolating the fit viewport (<code>position: absolute; inset: 0</code>) so canvas width never prevents the container from shrinking.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-24</h2>
+<ul>
+<li>Fixed <code>.pptx</code> slide aspect-ratio distortion when stretching or compressing the viewer pane horizontally by reading intrinsic <code>&lt;p:sldSz&gt;</code> dimensions, removing asymmetric flex clamping, and re-fitting/re-rendering via <code>ResizeObserver</code>.</li>
+<li>Defaulted <code>.csv</code> and <code>.tsv</code> files to the <strong>Grid</strong> viewer ahead of raw text/editor modes.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>FileViewers</code> renderers for Word documents (<code>.docx</code> via <code>docx-preview</code>), spreadsheets (<code>.xlsx</code>, <code>.ods</code>, <code>.xls</code> via <code>@e965/xlsx</code>), slide decks (<code>.pptx</code> via <code>pptxviewjs</code> + <code>chart.js</code>), and sortable/filterable delimited grids (<code>.csv</code>, <code>.tsv</code>).</li>
+<li>Isolated <code>.docx</code> rendering inside a sanitized <code>ShadowRoot</code> (<code>adoptedStyleSheets</code>, <code>renderAltChunks: false</code>) and scrubbed unsafe tags, event attributes, and non-<code>http(s)</code>/<code>mailto</code> links across all viewers.</li>
+<li>Added <code>rcarmo__office__doc__read</code>, <code>rcarmo__office__doc__write_xlsx</code>, <code>rcarmo__office__doc__write_docx</code>, and <code>rcarmo__office__doc__open</code> Code Mode tools operating across local and remote <code>pi-env</code> machines.</li>
+<li>Registered Office and TSV MIME types in <code>pi.files</code> <code>FileTypes</code> and added the companion <strong>Office</strong> session side-pane.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

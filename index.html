@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>pi-roam-plugins — Plugin Catalog &amp; Roadmap</title>
+  <meta name="description" content="Community and operator plugins for Pi Roam."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/"/>
+  <meta property="og:title" content="pi-roam-plugins — Plugin Catalog &amp; Roadmap"/>
+  <meta property="og:description" content="Community and operator plugins for Pi Roam."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/index.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Pi Roam plugins — Browse the catalogue, install plugins and see what’s on the roadmap."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="pi-roam-plugins — Plugin Catalog &amp; Roadmap"/>
+  <meta name="twitter:description" content="Community and operator plugins for Pi Roam."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/index.png"/>
+  <meta name="twitter:image:alt" content="Pi Roam plugins — Browse the catalogue, install plugins and see what’s on the roadmap."/>
+  <link rel="icon" type="image/svg+xml" href="assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="" class="active">Catalog</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="design/" class="">Design</a>
+        <a href="components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <span class="mosaic-pips" aria-hidden="true">
+          <span style="background:var(--pmw-coral)"></span>
+          <span style="background:var(--pmw-yellow)"></span>
+          <span style="background:var(--pmw-blue)"></span>
+          <span style="background:var(--pmw-cyan)"></span>
+        </span>
+        <span>Pi Roam Plugin Suite</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>pi-roam-plugins</h1>
+      </div>
+      <p class="hero-lead">Community and operator plugins for <strong>Pi Roam</strong>. Point your server once at this multi-plugin Git repository—every plugin ships with <code>"default": "off"</code> so you can inspect documentation and switch individual capabilities on or off without restarting.</p>
+      <div class="hero-meta">
+        <span class="stat-pill">20 Available</span>
+        <span class="stat-pill">10 Planned</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes">Copy</button>
+    </div>
+
+    <div class="toolbar col-wide">
+      <input class="search" id="q" type="search" placeholder="Filter plugins by name, capability, maintainer, or tier…"/>
+      <div class="filter-pills" id="filters">
+        <button class="filter-pill active" type="button" data-filter="ALL">All (30)</button>
+        <button class="filter-pill" type="button" data-filter="SHIPPED">Available (20)</button>
+        <button class="filter-pill" type="button" data-filter="CORE">Core</button>
+        <button class="filter-pill" type="button" data-filter="OBS">Obs</button>
+        <button class="filter-pill" type="button" data-filter="STUDIO">Studio</button>
+        <button class="filter-pill" type="button" data-filter="INFRA">Infra</button>
+        <button class="filter-pill" type="button" data-filter="LABS">Bridge &amp; Lab</button>
+      </div>
+    </div>
+
+    <section class="col-wide" id="available-section">
+      <div class="section-head">
+        <h2>Available Plugins</h2>
+        <span class="section-note">Latest plugin changes first</span>
+      </div>
+      <div class="grid" id="shipped-grid">
+      <article class="card" data-status="shipped" data-tier="OBS" data-search="github github tracker rcarmo.github track open issues and pull requests updated in the last 24 hours and compare 30 days of github repository activity. obs rcarmo activity charts github issues pull requests">
+        <div class="card-top">
+          <a href="plugins/github/" aria-label="GitHub Tracker"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M20 22V42M20 38C20 29 44 37 44 24V22"/>
+    <circle cx="20" cy="17" r="5"/>
+    <circle cx="44" cy="17" r="5"/>
+    <circle cx="20" cy="47" r="5"/>
+  </g>
+  <rect x="31" y="44" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="44" width="6" height="6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="45" y="44" width="6" height="6" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="45" y="37" width="6" height="6" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/github/">GitHub Tracker</a>
+              <span class="version-pill">v0.1.3</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+            </div>
+            <div class="card-sub">rcarmo.github</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Track open issues and pull requests updated in the last 24 hours and compare 30 days of GitHub repository activity.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">activity</span><span class="tag">charts</span><span class="tag">github</span><span class="tag">issues</span><span class="tag">pull requests</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="editor editor rcarmo.editor codemirror 6 + shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, vim mode, and rbac read-only fallback. studio rcarmo code codemirror editor files shiki vim">
+        <div class="card-top">
+          <a href="plugins/editor/" aria-label="Editor"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="11" y="15" width="42" height="34" rx="4"/>
+    <line x1="11" y1="22" x2="53" y2="22"/>
+  </g>
+  <rect x="23.6" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="19.8" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="16" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="19.8" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="23.6" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="31.2" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="27.4" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="27.4" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="38.8" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42.6" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="46.4" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42.6" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38.8" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/editor/">Editor</a>
+              <span class="version-pill">v0.5.8</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.editor</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">code</span><span class="tag">codemirror</span><span class="tag">editor</span><span class="tag">files</span><span class="tag">shiki</span><span class="tag">vim</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="CORE" data-search="plan plan rcarmo.plan session plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots. core rcarmo autonomy checklist context goals plan workflow">
+        <div class="card-top">
+          <a href="plugins/plan/" aria-label="Plan"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="25" y="12" width="14" height="5" rx="2"/>
+    <path d="M25 14.5H18.5C16.6 14.5 15 16.1 15 18V47.5C15 49.4 16.6 51 18.5 51H45.5C47.4 51 49 49.4 49 47.5V18C49 16.1 47.4 14.5 45.5 14.5H39"/>
+    <rect x="20" y="40" width="4.8" height="4.8" rx="0.9"/>
+    <line x1="28.5" y1="42.4" x2="41.5" y2="42.4"/>
+  </g>
+  <rect x="20" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="28.5" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.3" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="40.1" y="22" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="20" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="28.5" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.3" y="31" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/plan/">Plan</a>
+              <span class="version-pill">v0.1.10</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+            </div>
+            <div class="card-sub">rcarmo.plan</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">autonomy</span><span class="tag">checklist</span><span class="tag">context</span><span class="tag">goals</span><span class="tag">plan</span><span class="tag">workflow</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="INFRA" data-search="portainer portainer rcarmo.portainer workspace-inheritable portainer endpoint things with pi.secrets api keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows. infra rcarmo compose containers docker homelab infrastructure portainer">
+        <div class="card-top">
+          <a href="plugins/portainer/" aria-label="Portainer"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 36H51L46 47H18L13 36Z"/>
+    <path d="M42 20V36M36 20H46"/>
+  </g>
+  <rect x="23" y="17" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="17" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="17" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="17" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/portainer/">Portainer</a>
+              <span class="version-pill">v0.2.4</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+            </div>
+            <div class="card-sub">rcarmo.portainer</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">compose</span><span class="tag">containers</span><span class="tag">docker</span><span class="tag">homelab</span><span class="tag">infrastructure</span><span class="tag">portainer</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="INFRA" data-search="proxmox proxmox rcarmo.proxmox workspace-inheritable proxmox ve cluster things with pi.secrets api tokens, live cluster inspection, and vm, lxc, snapshot, backup, guest-agent, and rrd metrics workflows. infra rcarmo homelab infrastructure lxc proxmox qemu virtualization">
+        <div class="card-top">
+          <a href="plugins/proxmox/" aria-label="Proxmox"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="14" rx="3"/>
+    <rect x="14" y="36" width="36" height="14" rx="3"/>
+    <path d="M26 28L38 36M38 28L26 36"/>
+  </g>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/proxmox/">Proxmox</a>
+              <span class="version-pill">v0.2.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+            </div>
+            <div class="card-sub">rcarmo.proxmox</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">homelab</span><span class="tag">infrastructure</span><span class="tag">lxc</span><span class="tag">proxmox</span><span class="tag">qemu</span><span class="tag">virtualization</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="drawio draw.io rcarmo.drawio open and edit draw.io diagrams in files with a local sandboxed editor, and validate or inspect mxgraph xml from code mode. studio rcarmo diagrams drawio mxgraph svg">
+        <div class="card-top">
+          <a href="plugins/drawio/" aria-label="Draw.io"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>
+  </g>
+  <rect x="26.5" y="14" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32.5" y="14" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="15.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="21.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="37.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="43.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/drawio/">Draw.io</a>
+              <span class="version-pill">v0.1.9</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.drawio</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">diagrams</span><span class="tag">drawio</span><span class="tag">mxgraph</span><span class="tag">svg</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="CORE" data-search="dream dream rcarmo.dream nightly 4-phase memory consolidation with optional model synthesis, derived sqlite fts5 markdown chunk index, and fail-closed revision-cited note recall. core rcarmo autodream dream fts5 journal memory notes summarizer">
+        <div class="card-top">
+          <a href="plugins/dream/" aria-label="Dream"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39 42.5C30.5 42.5 23.5 35.5 23.5 27C23.5 22.8 25.2 19 28 16.2C20.8 17.8 15.5 24.2 15.5 31.8C15.5 40.7 22.8 48 31.7 48C37.6 48 42.8 44.8 45.6 40.1C43.6 41.6 41.4 42.5 39 42.5Z"/>
+  </g>
+  <rect x="37.5" y="16" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="32" y="21.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="21.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="37.5" y="27" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/dream/">Dream</a>
+              <span class="version-pill">v0.2.7</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+            </div>
+            <div class="card-sub">rcarmo.dream</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">autodream</span><span class="tag">dream</span><span class="tag">fts5</span><span class="tag">journal</span><span class="tag">memory</span><span class="tag">notes</span><span class="tag">summarizer</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="CORE" data-search="goals goals rcarmo.goals bounded autonomous session goal continuation loops with per-goal model overrides, preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition. core rcarmo autonomy budgets circuit-breaker continuation goals plan">
+        <div class="card-top">
+          <a href="plugins/goals/" aria-label="Goals"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="17"/>
+    <path d="M32 11V16M32 48V53M11 32H16M48 32H53"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/goals/">Goals</a>
+              <span class="version-pill">v0.2.3</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+            </div>
+            <div class="card-sub">rcarmo.goals</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">autonomy</span><span class="tag">budgets</span><span class="tag">circuit-breaker</span><span class="tag">continuation</span><span class="tag">goals</span><span class="tag">plan</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="CORE" data-search="notify notify rcarmo.notify pushover and https web push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression. core rcarmo alerts notifications notify pushover quiet-hours summarizer webpush">
+        <div class="card-top">
+          <a href="plugins/notify/" aria-label="Notify"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M29 16C22.5 16 18 21 18 27.5V38H40V27.5C40 21 35.5 16 29 16Z"/>
+    <path d="M14 38H44M25 42A4 4 0 0 0 33 42"/>
+  </g>
+  <rect x="42.5" y="14" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-claw, #D64D3B)"/>
+  <rect x="48" y="14" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="37" y="19.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42.5" y="19.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/notify/">Notify</a>
+              <span class="version-pill">v0.4.9</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+            </div>
+            <div class="card-sub">rcarmo.notify</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">alerts</span><span class="tag">notifications</span><span class="tag">notify</span><span class="tag">pushover</span><span class="tag">quiet-hours</span><span class="tag">summarizer</span><span class="tag">webpush</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="office office rcarmo.office client-side docx, xlsx, ods, pptx, and sortable csv/tsv file viewers alongside structured office read and generation tools. studio rcarmo csv docx office pptx spreadsheets xlsx">
+        <div class="card-top">
+          <a href="plugins/office/" aria-label="Office"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M18 13H38L46 21V50H18V13Z"/>
+    <polyline points="38,13 38,21 46,21"/>
+  </g>
+  <rect x="23" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35" y="25" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="29" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35" y="31" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="23" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="35" y="37" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/office/">Office</a>
+              <span class="version-pill">v0.1.8</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.office</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Client-side DOCX, XLSX, ODS, PPTX, and sortable CSV/TSV file viewers alongside structured Office read and generation tools.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">csv</span><span class="tag">docx</span><span class="tag">office</span><span class="tag">pptx</span><span class="tag">spreadsheets</span><span class="tag">xlsx</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="SEED" data-search="sample sample counter rcarmo.sample starter reference plugin demonstrating a pi roam thing kind, live server state, react view, and automated tests. seed rcarmo sample starter template">
+        <div class="card-top">
+          <a href="plugins/sample/" aria-label="Sample counter"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="15" y="15" width="34" height="34" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/sample/">Sample counter</a>
+              <span class="version-pill">v0.1.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-cyan) 14%, transparent);color:var(--pmw-cyan)">SEED</span>
+            </div>
+            <div class="card-sub">rcarmo.sample</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">sample</span><span class="tag">starter</span><span class="tag">template</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="CORE" data-search="scheduler scheduler rcarmo.scheduler cron and one-shot scheduled agent prompts and shell scripts with iana timezones, quiet-hour gates, per-task model overrides, preferences defaults, and a session scheduler pane. core rcarmo autonomy cron jobs quiet-hours scheduler tasks">
+        <div class="card-top">
+          <a href="plugins/scheduler/" aria-label="Scheduler"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="33" r="17"/>
+    <path d="M27 12H37M32 12V16"/>
+    <polyline points="32,23 32,33 39,38"/>
+  </g>
+  <rect x="35" y="22" width="3.8" height="3.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="39.8" y="22" width="3.8" height="3.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35" y="26.8" width="3.8" height="3.8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="39.8" y="26.8" width="3.8" height="3.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/scheduler/">Scheduler</a>
+              <span class="version-pill">v0.2.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+            </div>
+            <div class="card-sub">rcarmo.scheduler</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Cron and one-shot scheduled agent prompts and shell scripts with IANA timezones, quiet-hour gates, per-task model overrides, Preferences defaults, and a session Scheduler pane.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">autonomy</span><span class="tag">cron</span><span class="tag">jobs</span><span class="tag">quiet-hours</span><span class="tag">scheduler</span><span class="tag">tasks</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="OBS" data-search="subscriptions subscriptions rcarmo.subscriptions provider subscription window, pacing, and prepaid credit meters for pi roam with a sidebar dock, footer gauge, and session split pane. obs rcarmo finops quotas subscriptions usage">
+        <div class="card-top">
+          <a href="plugins/subscriptions/" aria-label="Subscriptions"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>
+  </g>
+  <rect x="17.5" y="20" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="17.5" y="25.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="34.4" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="39.8" y="18.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.4" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="39.8" y="28.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="38.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="34.4" y="38.5" width="4.4" height="4.4" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/subscriptions/">Subscriptions</a>
+              <span class="version-pill">v0.1.11</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+            </div>
+            <div class="card-sub">rcarmo.subscriptions</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">finops</span><span class="tag">quotas</span><span class="tag">subscriptions</span><span class="tag">usage</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="systemmap system map rcarmo.systemmap trace connections on shared system maps with live cursors, highlights and agent tools. studio rcarmo collaboration diagrams systemmap topology">
+        <div class="card-top">
+          <a href="plugins/systemmap/" aria-label="System Map"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M16 26V21Q16 16 21 16H22.5M41.5 16H43Q48 16 48 21V26"/>
+    <path d="M22 32H26M38 32H42"/>
+    <path d="M16 38V43Q16 48 21 48H22.5M41.5 48H43Q48 48 48 43V38"/>
+  </g>
+  <rect x="25.5" y="13" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32.5" y="13" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="13" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="45" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="25.5" y="45" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32.5" y="45" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/systemmap/">System Map</a>
+              <span class="version-pill">v0.1.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.systemmap</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Trace connections on shared system maps with live cursors, highlights and agent tools.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">collaboration</span><span class="tag">diagrams</span><span class="tag">systemmap</span><span class="tag">topology</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="OBS" data-search="usage usage rcarmo.usage local 30-day token and cost ledger, prompt-cache re-bill diagnostics, and usage charts pane for pi roam. obs rcarmo caching charts cost finops tokens usage">
+        <div class="card-top">
+          <a href="plugins/usage/" aria-label="Usage"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M15 16V48H49"/>
+    <path d="M18 24L29 19L44 15" stroke-dasharray="2 3"/>
+  </g>
+  <rect x="19" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="25" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="25" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="31" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="31" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="31" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="37" y="22" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="37" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="37" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="37" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/usage/">Usage</a>
+              <span class="version-pill">v0.1.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+            </div>
+            <div class="card-sub">rcarmo.usage</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Local 30-day token and cost ledger, prompt-cache re-bill diagnostics, and Usage charts pane for Pi Roam.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">caching</span><span class="tag">charts</span><span class="tag">cost</span><span class="tag">finops</span><span class="tag">tokens</span><span class="tag">usage</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="viewer viewer rcarmo.viewer 3d step/iges/stl and gltf cad viewport, vector svg stage, capability-confined three.js html scenes, and live-reloading preview pane. studio rcarmo cad files preview step stl svg threejs viewer">
+        <div class="card-top">
+          <a href="plugins/viewer/" aria-label="Viewer"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M14 22V15H21M43 15H50V22M14 42V49H21M43 49H50V42"/>
+    <polygon points="32,17 45,24.5 45,39.5 32,47 19,39.5 19,24.5"/>
+    <path d="M19 24.5L32 32L45 24.5M32 32V47"/>
+  </g>
+  <polygon points="32,19.7 35.64,21.8 32,23.9 28.36,21.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="36.68,22.4 40.32,24.5 36.68,26.6 33.04,24.5" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="32,25.1 35.64,27.2 32,29.3 28.36,27.2" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="21.34,28.55 24.98,30.65 24.98,34.85 21.34,32.75" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="26.02,31.25 29.66,33.35 29.66,37.55 26.02,35.45" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="21.34,33.95 24.98,36.05 24.98,40.25 21.34,38.15" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="26.02,36.65 29.66,38.75 29.66,42.95 26.02,40.85" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="34.34,33.35 37.98,31.25 37.98,35.45 34.34,37.55" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="39.02,30.65 42.66,28.55 42.66,32.75 39.02,34.85" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="34.34,38.75 37.98,36.65 37.98,40.85 34.34,42.95" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/viewer/">Viewer</a>
+              <span class="version-pill">v0.1.7</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.viewer</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">cad</span><span class="tag">files</span><span class="tag">preview</span><span class="tag">step</span><span class="tag">stl</span><span class="tag">svg</span><span class="tag">threejs</span><span class="tag">viewer</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="webterm webterm rcarmo.webterm persistent ghostty wasm terminal pane over keptterminals with inline kitty graphics, regex scrollback search, osc 133 prompt jumps, osc 7501 status/bell badges, drop/paste file uploads, and html/vt capture export. studio rcarmo ghostty kitty pty terminal vt webterm">
+        <div class="card-top">
+          <a href="plugins/webterm/" aria-label="Webterm"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4.5"/>
+    <path d="M13 22.5H51"/>
+    <circle cx="18" cy="18.8" r="1.1"/>
+    <polyline points="18,29.5 23.5,34.5 18,39.5"/>
+    <line x1="25" y1="40.5" x2="29.5" y2="40.5"/>
+  </g>
+  <rect x="33" y="28.5" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="38.2" y="28.5" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="33" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38.2" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43.4" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="38.2" y="38.9" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="43.4" y="38.9" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/webterm/">Webterm</a>
+              <span class="version-pill">v0.1.6</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.webterm</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">ghostty</span><span class="tag">kitty</span><span class="tag">pty</span><span class="tag">terminal</span><span class="tag">vt</span><span class="tag">webterm</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="OBS" data-search="telemetry telemetry rcarmo.telemetry remote carbon tcp and victoriametrics/graphite exporter and multi-instance query backend for rcarmo.usage. obs rcarmo carbon finops graphite metrics telemetry victoriametrics">
+        <div class="card-top">
+          <a href="plugins/telemetry/" aria-label="Telemetry"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="4"/>
+    <line x1="20" y1="15" x2="20" y2="49"/>
+  </g>
+  <rect x="23" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="28.8" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="34.6" y="20" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="28.8" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.6" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="40.4" y="25.8" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.6" y="31.6" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="40.4" y="31.6" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="23" y="37.4" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="28.8" y="37.4" width="4.8" height="4.8" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/telemetry/">Telemetry</a>
+              <span class="version-pill">v0.3.4</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--pmw-yellow)">OBS</span>
+            </div>
+            <div class="card-sub">rcarmo.telemetry</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">carbon</span><span class="tag">finops</span><span class="tag">graphite</span><span class="tag">metrics</span><span class="tag">telemetry</span><span class="tag">victoriametrics</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="powertoys powertoys rcarmo.powertoys choose which remote links and local images to preview in the timeline. filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles. studio rcarmo allowlist composer images links models powertoys timing title trace ux waterfall">
+        <div class="card-top">
+          <a href="plugins/powertoys/" aria-label="PowerToys"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39.5 16.5A9.5 9.5 0 0 0 28.2 28.8L17.8 39.2A3.8 3.8 0 0 0 23.2 44.6L33.6 34.2A9.5 9.5 0 0 0 45.9 22.9L40.6 28.2L36.2 27.2L35.2 22.8Z"/>
+  </g>
+  <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="22" y="16.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="16.5" y="22" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="36" y="36" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42" y="36" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="36" y="42" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42" y="42" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/powertoys/">PowerToys</a>
+              <span class="version-pill">v0.7.15</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.powertoys</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">allowlist</span><span class="tag">composer</span><span class="tag">images</span><span class="tag">links</span><span class="tag">models</span><span class="tag">powertoys</span><span class="tag">timing</span><span class="tag">title</span><span class="tag">trace</span><span class="tag">ux</span><span class="tag">waterfall</span>
+        </div>
+      </article>
+      <article class="card" data-status="shipped" data-tier="STUDIO" data-search="themes themes rcarmo.themes fifty-six ui, syntax, and terminal colour palettes for pi roam with custom default accent tinting. studio rcarmo appearance palettes syntax themes">
+        <div class="card-top">
+          <a href="plugins/themes/" aria-label="Themes"><svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="15" width="36" height="34" rx="5"/>
+    <path d="M14 23H50"/>
+    <circle cx="19" cy="19" r="1.2"/>
+  </g>
+  <rect x="20" y="26.5" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="27.2" y="26.5" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.4" y="26.5" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="20" y="33.7" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="27.2" y="33.7" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="34.4" y="33.7" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-violet, #8471BE)"/>
+  <rect x="20" y="40.9" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-claw, #D64D3B)"/>
+  <rect x="27.2" y="40.9" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="34.4" y="40.9" width="6.2" height="6.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg></a>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="plugins/themes/">Themes</a>
+              <span class="version-pill">v0.1.7</span>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+            </div>
+            <div class="card-sub">rcarmo.themes</div>
+            <div class="owner-row"><span class="person-chip"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</span></div>
+          </div>
+        </div>
+        <p class="card-desc">Fifty-six UI, syntax, and terminal colour palettes for Pi Roam with custom Default accent tinting.</p>
+        <div class="meta-row">
+          <span class="facet-pill">server</span><span class="facet-pill">worker</span><span class="facet-pill">web</span>
+          <span class="tag">appearance</span><span class="tag">palettes</span><span class="tag">syntax</span><span class="tag">themes</span>
+        </div>
+      </article>
+      </div>
+    </section>
+
+    <section class="col-wide" id="roadmap">
+      <div class="section-head">
+        <h2>Planned Roadmap</h2>
+        <span class="section-note">Tracked in GitHub Issues</span>
+      </div>
+      <div class="grid" id="roadmap-grid">
+      <article class="card roadmap-card" data-status="roadmap" data-tier="STUDIO" data-search="kanban kanban rcarmo.kanban markdown board editor open .kanban.md boards, edit cards, and move them between lanes. save changes to the markdown file. studio">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="12" y="14" width="40" height="36" rx="4"/>
+    <path d="M12 23H52M25 14V50M39 14V50"/>
+  </g>
+  <rect x="16" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="16" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="16" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29.5" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/155">Kanban</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/155">#155</a>
+            </div>
+            <div class="card-sub">rcarmo.kanban · Markdown board editor</div>
+          </div>
+        </div>
+        <p class="card-desc">Open .kanban.md boards, edit cards, and move them between lanes. Save changes to the Markdown file.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="STUDIO" data-search="mindmap mindmap rcarmo.mindmap yaml mind map editor open .mindmap.yaml and .mindmap.yml files. edit nodes and cross-references, switch layouts, and save to yaml. studio">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M23 32H31M39 18H31V46H39"/>
+    <rect x="12" y="26.5" width="11" height="11" rx="3"/>
+    <rect x="39" y="12.5" width="13" height="11" rx="3"/>
+    <rect x="39" y="40.5" width="13" height="11" rx="3"/>
+  </g>
+  <rect x="15" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="15.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="43" y="43.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/156">Mindmap</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/156">#156</a>
+            </div>
+            <div class="card-sub">rcarmo.mindmap · YAML mind map editor</div>
+          </div>
+        </div>
+        <p class="card-desc">Open .mindmap.yaml and .mindmap.yml files. Edit nodes and cross-references, switch layouts, and save to YAML.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="STUDIO" data-search="images images rcarmo.images mask &amp; inpaint lab gallery, comparison loupe, brush mask canvas, and region-targeted image generation / inpainting workflow. studio">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="16" width="36" height="32" rx="4"/>
+    <circle cx="23" cy="25" r="3.2"/>
+  </g>
+  <rect x="20" y="40" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="25.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="25.5" y="40" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="31" y="40" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="36.5" y="29" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="31" y="34.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="36.5" y="34.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42" y="34.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="36.5" y="40" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42" y="40" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/10">Images</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/10">#10</a>
+            </div>
+            <div class="card-sub">rcarmo.images · Mask &amp; Inpaint Lab</div>
+          </div>
+        </div>
+        <p class="card-desc">Gallery, comparison loupe, brush mask canvas, and region-targeted image generation / inpainting workflow.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="INFRA" data-search="restic restic rcarmo.restic encrypted backups encrypted restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills. infra">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>
+    <path d="M15 22.5L32 32L49 22.5M32 32V51"/>
+  </g>
+  <polygon points="32,16.42 36.76,19.08 32,21.74 27.24,19.08" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="38.12,19.84 42.88,22.5 38.12,25.16 33.36,22.5" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="32,23.26 36.76,25.92 32,28.58 27.24,25.92" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="18.06,27.63 22.82,30.29 22.82,35.61 18.06,32.95" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="24.18,31.05 28.94,33.71 28.94,39.03 24.18,36.37" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="18.06,34.47 22.82,37.13 22.82,42.45 18.06,39.79" fill="var(--pmw-green, #469B6E)"/>
+  <polygon points="24.18,37.89 28.94,40.55 28.94,45.87 24.18,43.21" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="35.06,33.71 39.82,31.05 39.82,36.37 35.06,39.03" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="41.18,30.29 45.94,27.63 45.94,32.95 41.18,35.61" fill="var(--pmw-green, #469B6E)"/>
+  <polygon points="35.06,40.55 39.82,37.89 39.82,43.21 35.06,45.87" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/13">Restic</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/13">#13</a>
+            </div>
+            <div class="card-sub">rcarmo.restic · Encrypted Backups</div>
+          </div>
+        </div>
+        <p class="card-desc">Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="INFRA" data-search="keepass keepass rcarmo.keepass kdbx vault &amp; otp wrapper for keepass-mcp providing pi.secrets-unlocked .kdbx lookup, live totp codes, and ssh key inspection. infra">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M22 27V21A10 10 0 0 1 42 21V27"/>
+    <rect x="16" y="27" width="32" height="22" rx="4"/>
+  </g>
+  <rect x="23.5" y="32.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="29.5" y="32.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35.5" y="32.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="23.5" y="38.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="38.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.5" y="38.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/25">KeePass</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/25">#25</a>
+            </div>
+            <div class="card-sub">rcarmo.keepass · KDBX Vault &amp; OTP</div>
+          </div>
+        </div>
+        <p class="card-desc">Wrapper for keepass-mcp providing pi.secrets-unlocked .kdbx lookup, live TOTP codes, and SSH key inspection.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="INFRA" data-search="browser browser rcarmo.browser cdp automation managed chromium cdp session controller, accessibility tree snapshots, visual viewport preview, and web actions. infra">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4"/>
+    <line x1="13" y1="23" x2="51" y2="23"/>
+    <polygon points="35,31 46,36 40.5,38.5 38,44"/>
+  </g>
+  <rect x="18" y="27" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="24" y="27" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="18" y="33" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="24" y="33" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="18" y="39" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/14">Browser</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/14">#14</a>
+            </div>
+            <div class="card-sub">rcarmo.browser · CDP Automation</div>
+          </div>
+        </div>
+        <p class="card-desc">Managed Chromium CDP session controller, accessibility tree snapshots, visual viewport preview, and web actions.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="BRIDGE" data-search="telegram telegram rcarmo.telegram forum topic bridge bidirectional telegram bot &amp; supergroup forum-topic bridge mapping threads cleanly to pi roam sessions. bridge">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="14,30 49,16 39,48 29,37"/>
+    <line x1="29" y1="37" x2="49" y2="16"/>
+  </g>
+  <rect x="15" y="39" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="20.5" y="39" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="15" y="44.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20.5" y="44.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/15">Telegram</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--pmw-violet)">BRIDGE</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/15">#15</a>
+            </div>
+            <div class="card-sub">rcarmo.telegram · Forum Topic Bridge</div>
+          </div>
+        </div>
+        <p class="card-desc">Bidirectional Telegram Bot &amp; supergroup forum-topic bridge mapping threads cleanly to Pi Roam sessions.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="BRIDGE" data-search="mail mail rcarmo.mail eml &amp; outbound mail inbound `.eml` / imap triage thing view, attachment extraction, and human-approved outbound smtp/api dispatch. bridge">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="18" width="38" height="28" rx="4"/>
+    <polyline points="14,19 32,33 50,19"/>
+  </g>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="23.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/16">Mail</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--pmw-violet)">BRIDGE</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/16">#16</a>
+            </div>
+            <div class="card-sub">rcarmo.mail · EML &amp; Outbound Mail</div>
+          </div>
+        </div>
+        <p class="card-desc">Inbound `.eml` / IMAP triage thing view, attachment extraction, and human-approved outbound SMTP/API dispatch.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="DEV" data-search="astgrep ast-grep rcarmo.astgrep structural ast rewrite syntax-aware structural code search, rule linting, and previewable multi-file ast rewrites powered by ast-grep. dev">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="40" cy="40" r="8.5"/>
+    <line x1="46" y1="46" x2="51" y2="51"/>
+    <path d="M28 22L20 34M31 22L36 32"/>
+  </g>
+  <rect x="27" y="14" width="6" height="6" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="15.5" y="35" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="21.5" y="35" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="37.75" y="37.75" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/17">AST-Grep</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--pmw-violet)">DEV</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/17">#17</a>
+            </div>
+            <div class="card-sub">rcarmo.astgrep · Structural AST Rewrite</div>
+          </div>
+        </div>
+        <p class="card-desc">Syntax-aware structural code search, rule linting, and previewable multi-file AST rewrites powered by ast-grep.</p>
+      </article>
+      <article class="card roadmap-card" data-status="roadmap" data-tier="LAB" data-search="autoresearch autoresearch rcarmo.autoresearch experiment loops hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks. lab">
+        <div class="card-top">
+          <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="46" height="46" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>
+  </g>
+  <rect x="29.7" y="31" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="24.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29.7" y="36.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35.2" y="36.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-violet, #8471BE)"/>
+  <rect x="24.2" y="42" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29.7" y="42" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.2" y="42" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+          <div style="min-width:0">
+            <div class="card-title-row">
+              <a class="card-title" href="https://github.com/rcarmo/pi-roam-plugins/issues/18">Autoresearch</a>
+              <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--pmw-violet)">LAB</span>
+              <a class="facet-pill" href="https://github.com/rcarmo/pi-roam-plugins/issues/18">#18</a>
+            </div>
+            <div class="card-sub">rcarmo.autoresearch · Experiment Loops</div>
+          </div>
+        </div>
+        <p class="card-desc">Hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks.</p>
+      </article>
+      </div>
+    </section>
+
+    <script>
+      const q = document.getElementById('q');
+      const cards = [...document.querySelectorAll('.card')];
+      const filterBtns = [...document.querySelectorAll('#filters .filter-pill')];
+      let activeFilter = 'ALL';
+
+      function applyFilter() {
+        const term = q.value.trim().toLowerCase();
+        for (const c of cards) {
+          const matchesText = !term || (c.dataset.search || '').includes(term);
+          const tier = c.dataset.tier || '';
+          const status = c.dataset.status || '';
+          let matchesPill = true;
+          if (activeFilter === 'SHIPPED') matchesPill = status === 'shipped';
+          else if (activeFilter === 'LABS') matchesPill = ['BRIDGE', 'DEV', 'LAB'].includes(tier);
+          else if (activeFilter !== 'ALL') matchesPill = tier === activeFilter;
+          c.style.display = matchesText && matchesPill ? '' : 'none';
+        }
+      }
+
+      q.addEventListener('input', applyFilter);
+      for (const b of filterBtns) {
+        b.addEventListener('click', () => {
+          activeFilter = b.dataset.filter || 'ALL';
+          for (const x of filterBtns) x.classList.toggle('active', x === b);
+          applyFilter();
+        });
+      }
+    </script>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

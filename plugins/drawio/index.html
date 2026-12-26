@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Draw.io — pi-roam-plugins</title>
+  <meta name="description" content="Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/drawio/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/drawio/"/>
+  <meta property="og:title" content="Draw.io — pi-roam-plugins"/>
+  <meta property="og:description" content="Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/drawio.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Draw.io — Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Draw.io — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/drawio.png"/>
+  <meta name="twitter:image:alt" content="Draw.io — Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.drawio</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>
+  </g>
+  <rect x="26.5" y="14" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32.5" y="14" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="15.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="21.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="37.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="43.5" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+        <h1>Draw.io</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.9</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Open a diagram from <strong>Files</strong> to edit it in Pi Roam or download the current page as a PNG or SVG image. The plugin includes the offline Draw.io editor.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.drawio</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.drawio">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/drawio-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/drawio-pane-dark.png"><img width="724" height="459" src="../../assets/screenshots/drawio-pane.png" alt="Draw.io editor showing how photo proofs are approved or sent back for edits, with Save, Export PNG and Export SVG above the diagram."></picture></a></p>
+<p>Download the <a href="https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/drawio/workflow.drawio">sample photo approval diagram</a> and open it in <strong>Files</strong>.</p>
+<h2>Open a diagram</h2>
+<p>In <strong>Show as</strong>, choose <strong>Draw.io</strong> for <code>.drawio</code> or <code>.dio</code> files, or <strong>SVG preview / Draw.io</strong> for <code>.drawio.svg</code> or <code>.dio.svg</code> files. Pi Roam 1.10 and 1.11 match only the final suffix, so the SVG option also appears for ordinary SVG files. It displays those as images without starting the editor. Choose <strong>Source</strong> to read the XML.</p>
+<p>With <strong>Read</strong> access to the machine, you can preview diagrams in the folders and uploads you can reach through <strong>Files</strong>. For a multi-page diagram, use <strong>Page</strong> above the read-only preview to switch pages with the mouse or keyboard. This leaves the file unchanged.</p>
+<h2>Save your edits</h2>
+<p>You need <strong>Use</strong> access to the file’s machine to edit a diagram. Choose <strong>Save</strong> above the diagram or inside Draw.io to write to the same file. For <code>.drawio.svg</code> and <code>.dio.svg</code>, Draw.io redraws the current page as the visible image and embeds the editable XML for all pages. The plugin has no autosave, <strong>Save As</strong> or cloud storage.</p>
+<p>Before saving, the server checks the file’s revision. If someone has changed or removed the file, the editor stops the save and keeps your edits in the tab. <strong>Reload from disk</strong> asks before discarding those edits. Another process can still change the file between the revision check and the write.</p>
+<h2>Send a diagram page reference</h2>
+<p>In the session’s <strong>Draw.io</strong> pane, choose <strong>Send to Agent</strong> to preview a reference to the file and current page. The preview includes no image, XML or diagram cells. The <strong>Files</strong> viewer does not offer this action.</p>
+<h2>Export the current page</h2>
+<p>Choose <strong>Export PNG</strong> or <strong>Export SVG</strong> to download an image to your browser. Both work offline, even in a read-only preview. Export leaves the original file untouched. An exported SVG contains no editable diagram XML.</p>
+<p>Exports are limited to 4 MiB. Draw.io scales down PNG images if either dimension would exceed 4,096 pixels. Remote images and fonts may be missing.</p>
+<h2>Check and write diagrams in Code Mode</h2>
+<p>The parser accepts a bare <code>mxGraphModel</code>, an <code>mxfile</code> with plain or compressed pages, or an SVG with embedded diagram XML. Diagrams must be UTF-8, no larger than 2 MiB and contain at most 100 pages.</p>
+<ul>
+<li><code>rcarmo__drawio__diagram__validate({ xml })</code> checks inline XML. Pass <code>{ path }</code> instead to check a file on the conversation’s machine.</li>
+<li><code>rcarmo__drawio__diagram__inspect({ xml })</code> or <code>{ path }</code> reports page names, cell counts, nodes, edges and geometry. Results include at most 250 node and edge records in total. Treat labels as untrusted text.</li>
+<li><code>rcarmo__drawio__diagram__write({ path, xml })</code> validates the XML and writes a <code>.drawio</code> or <code>.dio</code> file. Pass <code>overwrite: true</code> to replace an existing file. This tool does not check the file’s revision.</li>
+<li><code>rcarmo__drawio__diagram__open({ path })</code> opens an existing diagram in a Draw.io pane. Each reader needs access to the file.</li>
+<li><code>rcarmo__drawio__diagram__close({ path? })</code> requests closing Draw.io tabs in the session. Supply <code>path</code> to target tabs for that exact file. Tabs with unsaved edits or a save in progress stay open. Switching tabs keeps the current page and draft. Diagrams are not live co-edited.</li>
+</ul>
+<h2>How the offline editor works</h2>
+<p>The server checks your <strong>Files</strong> access when you open or save a diagram. The browser sends the diagram over a private message channel to a sandboxed frame. The frame cannot access the Pi Roam page or its storage.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 820px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 956 189" width="956" height="189" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Disk_Access_0"><path d="M118.68,90.25L130.68,90.25Q142.68,90.25 142.68,78.25L142.68,42.5Q142.68,30.5 154.68,30.5L159.68,30.5"/><path class="pele-marker" d="M166.68,30.5L158.68,33.86L158.68,27.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Access_Viewer_0"><path d="M320.15,30.5L400.83,30.5"/><path class="pele-marker" d="M407.83,30.5L399.83,33.86L399.83,27.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Viewer_Frame_0"><path d="M508.42,20L752.82,20"/><path class="pele-marker" d="M501.42,20L509.42,16.64L509.42,23.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M759.82,20L751.82,23.36L751.82,16.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Archive_Frame_0"><path d="M541.1,115.5L729.82,115.5Q741.82,115.5 741.82,103.5L741.82,44.25Q741.82,36 750.07,36L752.82,36"/><path class="pele-marker" d="M759.82,36L751.82,39.36L751.82,32.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Viewer_Save_0"><path d="M501.42,36L547.1,36Q559.1,36 559.1,48L559.1,138Q559.1,150 571.1,150L752.82,150"/><path class="pele-marker" d="M759.82,150L751.82,153.36L751.82,146.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Save_Disk_0"><path d="M759.82,166L154.68,166Q142.68,166 142.68,154L142.68,118.25Q142.68,106.25 130.68,106.25L125.68,106.25"/><path class="pele-marker" d="M118.68,106.25L126.68,102.89L126.68,109.61Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="12"><g class="pele-edge-label" data-id="L_Viewer_Frame_0"><rect x="579.1" y="11" width="142.72" height="18" rx="3" fill="var(--_bg)"/><text x="650.46" y="24.2" text-anchor="middle">Private message channel</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Disk" transform="translate(63.34,98.25)"><rect x="-55.34" y="-22.5" width="110.68" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Diagram file</text></g><g class="pele-node pele-shape-rect" data-id="Access" transform="translate(243.41,30.5)"><rect x="-76.74" y="-22.5" width="153.47" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Files access check</text></g><g class="pele-node pele-shape-rect" data-id="Viewer" transform="translate(454.62,30.5)"><rect x="-46.79" y="-22.5" width="93.58" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">File pane</text></g><g class="pele-node pele-shape-rect" data-id="Frame" transform="translate(838.9,30.5)"><rect x="-79.08" y="-22.5" width="158.16" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Sandboxed Draw.io</text></g><g class="pele-node pele-shape-rect" data-id="Archive" transform="translate(454.62,115.5)"><rect x="-86.47" y="-22.5" width="172.95" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Bundled client archive</text></g><g class="pele-node pele-shape-rect" data-id="Save" transform="translate(853.68,158)"><rect x="-93.86" y="-22.5" width="187.72" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Save if revision matches</text></g></g></svg></figure>
+<p>When you first open a diagram, the server checks the size and SHA-256 checksum of the bundled Draw.io 31.4.2 archive. It keeps 39 MB of compressed assets in memory. No separate download, server setting or restart is necessary.</p>
+<p>The frame can fetch verified local assets under its own URL for up to two hours. Reopen the diagram if an old tab can no longer load assets. Remote images, bundled web fonts and features that need WebAssembly may be unavailable.</p>
+<p>If the archive is missing or damaged, reinstall or update the plugin. The server does not fetch a replacement or use a hosted editor. <strong>Source</strong>, SVG image previews and Code Mode tools still work.</p>
+<h2>Client source and tests</h2>
+<p>Draw.io is from JGraph Holdings Ltd and draw.io AG. See the <a href="https://github.com/jgraph/drawio/tree/v31.4.2">upstream source and licence</a>. The plugin’s <code>notices/</code> directory contains the upstream licence and the separate licences for artwork, templates and libavoid. The <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/drawio/vendor/PROVENANCE.md">bundle provenance</a> lists the source, checksums and steps to refresh the archive.</p>
+<p>The tests use the bundled ZIP. If <code>chromium</code> or <code>chromium-browser</code> is on <code>PATH</code>, they also edit and save XML and SVG files in a browser. Set <code>CHROMIUM_BIN</code> to use another Chromium executable or <code>PI_ROAM_BROWSER_TESTS=0</code> to skip the browser test.</p>
+<pre><code class="language-sh">SELECTED_PLUGINS=drawio bun run test:plugins
+</code></pre>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.9] - 2026-12-26</h2>
+<ul>
+<li>Preview and send a reference to the current diagram page from a session Draw.io pane.</li>
+<li>Keep the page and draft when switching tabs. Agent close requests skip unsaved diagrams, and reloading after a conflict requires confirmation.</li>
+</ul>
+<h2>[0.1.8] - 2026-12-26</h2>
+<ul>
+<li>Follow Pi Roam’s light or dark theme in the editor and read-only viewer. Changing the theme keeps the current page and unsaved edits.</li>
+</ul>
+<h2>[0.1.7] - 2026-12-25</h2>
+<ul>
+<li>Share concurrent requests for the same bundled editor asset and limit how many different assets load at once.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching when closing diagram panes from an agent request. A file-specific request still matches the exact path in each split area.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-25</h2>
+<ul>
+<li>Use standard buttons for reload, save, and export, plus a keyboard-operable picker for read-only pages.</li>
+</ul>
+<h2>[0.1.4]</h2>
+<ul>
+<li>Download a standalone PNG or SVG of the current diagram page. Export works offline and leaves the diagram unchanged, including in read-only previews.</li>
+</ul>
+<h2>[0.1.3]</h2>
+<ul>
+<li>Open any page of a read-only Draw.io diagram from the <strong>Page</strong> picker above the preview. The picker supports the keyboard and only appears for multi-page diagrams.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__drawio__diagram__close</code> so session agents can close open Draw.io side-panes (all open tabs or tabs matching an optional <code>path</code>).</li>
+</ul>
+<h2>[0.1.1]</h2>
+<ul>
+<li>Bundle the verified Draw.io 31.4.2 client. Enable the plugin without downloading a WAR, setting an environment variable or restarting Pi Roam.</li>
+<li>If the bundle is missing or damaged, the editor asks you to reinstall or update the plugin. Files Source and Code Mode remain available.</li>
+</ul>
+<h2>[0.1.0]</h2>
+<ul>
+<li>Open and save <code>.drawio</code>, <code>.dio</code>, <code>.drawio.svg</code> and <code>.dio.svg</code> from Files with a separately provisioned local Draw.io editor.</li>
+<li>Open diagrams read-only if you can read the file but do not have Use on its machine. Saves refuse stale revisions.</li>
+<li>Validate, inspect, write and open diagrams from Code Mode.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

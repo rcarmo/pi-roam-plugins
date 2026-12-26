@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Sample counter — pi-roam-plugins</title>
+  <meta name="description" content="Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/sample/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/sample/"/>
+  <meta property="og:title" content="Sample counter — pi-roam-plugins"/>
+  <meta property="og:description" content="Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/sample.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Sample counter — Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Sample counter — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/sample.png"/>
+  <meta name="twitter:image:alt" content="Sample counter — Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.sample</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="15" y="15" width="34" height="34" rx="5" stroke-dasharray="4 3"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Sample counter</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.6</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-cyan) 14%, transparent);color:var(--pmw-cyan)">SEED</span>
+        </span>
+      </div>
+      <p class="hero-lead">Use this small plugin to see how Pi Roam shares state. Create a <strong>Sample counter</strong> in a workspace or session and press <strong>+1</strong>. Everyone viewing that counter sees the number change.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.sample</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.sample">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/sample-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/sample-pane-dark.png"><img width="232" height="158" src="../../assets/screenshots/sample-pane.png" alt="Sample counter showing 12 above the +1 button."></picture></a></p>
+<h2>Try it with another person</h2>
+<p>An editor can create a counter. Each counter starts at zero and the server saves its value separately. Viewers can follow the count. Participants and editors can increase it.</p>
+<h3>Share a reading in chat</h3>
+<p>Open a counter that belongs to the current Coding session and choose <strong>Send to Agent</strong>. The preview captures the counter’s name and current value. Check the preview and add an optional note. <strong>Send</strong> asks the agent; <strong>Post to chat</strong> shares the reading without starting a turn. Chat can appear in the agent’s next digest. You need permission to send in the session.</p>
+<h3>Open or close a tab from Code Mode</h3>
+<p>Use <code>pi__things__workspace__things</code> to find the counter’s <code>thing</code> ID. Call <code>pi__things__workspace__open({ thing })</code> to show it beside the conversation. <code>rcarmo__sample__counter__close({ thing })</code> requests closing its tab if the counter lives in the current session. It returns <code>{ requested: true }</code> once the request is sent. A detached view or a tab that has not mounted does not act on it. Closing leaves the counter and its value intact.</p>
+<h2>Where to look in the source</h2>
+<ul>
+<li><code>contract.ts</code> defines the <code>rcarmo.sample.counter</code> kind and who can read or change it.</li>
+<li><code>server.ts</code> stores the count and adds one for each <code>increment</code> call.</li>
+<li><code>web.tsx</code> displays the live value in <code>CounterScreen</code> and shows <strong>+1</strong> to people with write access. <code>SampleIcon</code> in <code>icon.tsx</code> follows the light or dark appearance.</li>
+</ul>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.6] - 2026-12-26</h2>
+<ul>
+<li>Preview the name and current value of a counter from its own session before sharing it in chat or asking the agent.</li>
+<li>Agents can request closing a specific local counter tab without deleting the counter.</li>
+</ul>
+<h2>[0.1.5]</h2>
+<h3>Changed</h3>
+<ul>
+<li>Restored pure text-only CommonMark <code>README.md</code> without external CSP-patching plugins (<code>@earendil-works/elanor-markdown</code> escapes raw <code>&lt;svg&gt;</code> tags and strips <code>data:</code> image URLs inside Pi Roam’s <strong>Plugins</strong> settings dialog; the SVG remains embedded inline in <code>icon.tsx</code> and on the web catalog).</li>
+</ul>
+<h2>[0.1.4]</h2>
+<h3>Added</h3>
+<ul>
+<li>Added pure-CommonMark linked <strong>Pi Mosaic &amp; Wire</strong> SVG icon badge to <code>README.md</code>.</li>
+</ul>
+<h2>[0.1.3]</h2>
+<h3>Fixed</h3>
+<ul>
+<li>Removed raw <code>&lt;picture&gt;</code>/<code>&lt;img&gt;</code> HTML from <code>README.md</code> (Pi Roam’s Plugins page renders pure CommonMark without raw HTML pass-through).</li>
+<li>Changed <code>plugin.json</code> <code>&quot;icon&quot;</code> from Pi Roam’s generic <code>&quot;shapes&quot;</code> fallback to <code>&quot;plug_connect&quot;</code>, adopted sentence-case title (<code>&quot;Sample counter&quot;</code>), and aligned <code>SampleIcon</code> default <code>size = 20</code> with Elanor’s icon contract.</li>
+</ul>
+<h2>[0.1.2]</h2>
+<h3>Added</h3>
+<ul>
+<li>Declared <code>roam.owner</code> maintainer metadata (<code>rcarmo</code>) for automated issue triage and catalog attribution.</li>
+</ul>
+<h3>Changed</h3>
+<ul>
+<li>Upgraded <code>icon.svg</code> and <code>SampleIcon</code> (<code>icon.tsx</code>) to full light/dark system-default adaptivity (light <code>#F7F7F5</code> tile with <code>#1D2330</code> dark lines in light mode; <code>#16181F</code> tile with <code>#B8C4D6</code> lines in dark mode).</li>
+</ul>
+<h2>[0.1.1]</h2>
+<h3>Added</h3>
+<ul>
+<li>Adopted the <strong>Pi Mosaic &amp; Wire</strong> plugin icon (<code>icon.svg</code> and <code>SampleIcon</code> React component in <code>icon.tsx</code>) wired into <code>thingPage</code> and <code>CounterScreen</code>.</li>
+</ul>
+<h2>[0.1.0]</h2>
+<h3>Added</h3>
+<ul>
+<li>Initial reference counter kind (<code>rcarmo.sample.counter</code>), server value store, React view, and server/page tests.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

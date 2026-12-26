@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Editor — pi-roam-plugins</title>
+  <meta name="description" content="CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/editor/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/editor/"/>
+  <meta property="og:title" content="Editor — pi-roam-plugins"/>
+  <meta property="og:description" content="CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/editor.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Editor — CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Editor — pi-roam-plugins"/>
+  <meta name="twitter:description" content="CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/editor.png"/>
+  <meta name="twitter:image:alt" content="Editor — CodeMirror 6 + Shiki in-pane file editor for local and remote pi-env machines with optimistic concurrency, Vim mode, and RBAC read-only fallback."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.editor</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="11" y="15" width="42" height="34" rx="4"/>
+    <line x1="11" y1="22" x2="53" y2="22"/>
+  </g>
+  <rect x="23.6" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="19.8" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="16" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="19.8" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="23.6" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="35" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="31.2" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="27.4" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="27.4" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="38.8" y="26" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42.6" y="29.8" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="46.4" y="33.6" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="42.6" y="37.4" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38.8" y="41.2" width="2.8" height="2.8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>Editor</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.5.8</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Edit code, configuration files and Markdown on a local machine or SSH host. Open files from <strong>Files</strong> or search for them in the <strong>Editor</strong> pane beside the conversation.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.editor</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.editor">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/editor-pane.png"><img src="../../assets/screenshots/editor-pane.png" alt="Editor suggesting files that match “file-ops” above a TypeScript file, with Wrap and Vim enabled and Find, Revert and Save in the toolbar."></a></p>
+<h2>Open and search a file</h2>
+<p>In <strong>Files</strong>, open a source file, shell script, SQL query or Markdown document. If it opens in another view, choose <strong>Show as → Edit</strong> in the <strong>File</strong> pane.</p>
+<p>For files without an extension, such as <code>Makefile</code> and <code>Dockerfile</code>, choose <strong>+ → Editor</strong> or run <strong>Open editor pane</strong>. Type part of a name, use the arrow keys to select a match and press <code>Enter</code>. You can also type a path and choose <strong>Open</strong>. Use <code>Tab</code> to complete a path such as <code>/dir/prefix</code>.</p>
+<p><strong>Read</strong> access to the machine lets you view permitted files with line numbers and search with <strong>Find</strong> (<code>Mod+F</code>). <code>Mod</code> means <code>Cmd</code> on macOS and <code>Ctrl</code> elsewhere. Editing requires <strong>Use</strong> access and a UTF-8 file no larger than 2 MiB.</p>
+<h2>Save or discard changes</h2>
+<p>Choose <strong>Save</strong> (<code>Mod+S</code>) to write your changes to the same file. With <strong>Vim</strong> enabled, you can also use <code>:w</code>. <strong>Revert</strong> discards your edits and restores the version you last opened or saved, without reading the file again.</p>
+<p>Before saving, the server checks the file’s SHA-256 hash. If the contents have changed since you opened or saved the file, the editor keeps your draft and offers two choices:</p>
+<ul>
+<li><strong>Reload disk</strong> discards your draft and loads the version the server found during the check.</li>
+<li><strong>Overwrite remote</strong> replaces the version reported by the conflict. If the file changes again before you choose this, the editor reports another conflict instead of overwriting the newer version.</li>
+</ul>
+<p>A save never creates a replacement for a file that was removed. Editor saves to the same file cannot overlap, but another process can still write between the check and the write. Drafts are local to the tab, not live co-edited.</p>
+<h2>Edit and preview Markdown</h2>
+<p><strong>Live</strong> is on by default. It shows the Markdown syntax on the line you’re editing and formats the surrounding text, including bold, italics, strikethrough and inline code. Turn it off to see the raw markup throughout the file. Headings, links and code stay highlighted.</p>
+<p>You can fold headings, use <strong>Copy</strong> on fenced code blocks and read GitHub or Obsidian callouts such as <code>&gt; [!note]</code> and <code>&gt; [!warning]</code>. Ticking a task changes <code>- [ ]</code> to <code>- [x]</code> in the draft. Save to keep the change.</p>
+<p><strong>View</strong> switches between editing and reading the rendered draft, including unsaved edits. To start in reading mode, choose <strong>Show as → Rich Markdown</strong> for <code>.md</code>, <code>.markdown</code>, <code>.mdown</code>, <code>.mkd</code> or <code>.mdx</code> files.</p>
+<ul>
+<li>Follow <code>./SPEC.md</code> to open another file or <code>../src/app.ts#L42</code> to jump to line 42. <code>Mod+Click</code> opens a separate tab without moving focus. Folder links open <strong>Files</strong>. In <strong>View</strong>, <code>#heading</code> scrolls to the matching heading.</li>
+<li>Relative images such as <code>./assets/arch.svg</code> and <code>../docs/plot.png</code> resolve from the document’s folder. The limit is 16 MiB per image. <strong>View</strong> uses an image’s title as its caption unless the image is itself a link.</li>
+<li><strong>View</strong> displays YAML or TOML frontmatter as properties with field types, dates and tags. <strong>Edit</strong> highlights the original syntax. The plugin also formats frontmatter in the built-in Markdown viewer and highlights it in <strong>Source</strong> where the browser supports <code>CSS.highlights</code>.</li>
+</ul>
+<h2>Send a file reference or excerpt</h2>
+<p>In the session’s <strong>Editor</strong> pane, choose <strong>Send to Agent</strong> to preview a file reference. To include a short excerpt, first select a range in the source editor. The action never includes the entire buffer, and it omits excerpts from common credential files. In Markdown, turn off both <strong>View</strong> and <strong>Live</strong> to include source text. Check the preview for private material before sending. The <strong>Files</strong> viewers do not offer this action.</p>
+<h2>Set editing preferences</h2>
+<p>The <strong>Wrap</strong>, <strong>Vim</strong> and <strong>Live</strong> buttons change your personal preferences. Soft wrapping is on by default in <strong>Edit</strong> and <strong>Source</strong>. It fits long lines to the pane without inserting line breaks. Vim keybindings are off by default.</p>
+<p>In <strong>Your preferences → Editor</strong>, turn on whitespace markers or set the tab width to 2, 4 or 8 spaces (default 2). Choose a font size from 12 to 16 pixels or 18 pixels. <strong>View</strong>, <strong>Edit</strong> and <strong>Source</strong> default to 14 pixels (<code>0.875rem</code>). For rendered prose, choose <strong>Sans-serif</strong> (Niphra Sans, the default) or <strong>Serif</strong>.</p>
+<h2>Open a file at a line in Code Mode</h2>
+<p><code>rcarmo__editor__open({ path: &quot;src/app.ts&quot;, line: 42 })</code> opens the file at line 42 in the session’s <strong>Editor</strong> pane. The <code>path</code> can be absolute or relative to the conversation’s working folder. The optional <code>line</code> starts at 1.</p>
+<p><code>rcarmo__editor__close</code> requests closing Editor tabs in the session. Pass <code>path</code> to target tabs for that exact file. Tabs with unsaved edits or a save in progress stay open. Switching tabs keeps the draft, and opening another file in the Editor pane uses a separate tab.</p>
+<h2>How the editor handles files</h2>
+<p><code>EditorService</code> checks machine and path access with <code>placeReachNow</code> and <code>reachablePath</code> on each read and save. It uses <code>pi-env</code> to read and write files. The browser handles editing and syntax highlighting.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 633px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 738 146" width="738" height="146" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Files_CM_0"><path d="M158.38,30.5L170.38,30.5Q182.38,30.5 182.38,42.5L182.38,53Q182.38,65 194.38,65L199.38,65"/><path class="pele-marker" d="M206.38,65L198.38,68.36L198.38,61.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Shiki_CM_0"><path d="M158.38,115.5L170.38,115.5Q182.38,115.5 182.38,103.5L182.38,93Q182.38,81 194.38,81L199.38,81"/><path class="pele-marker" d="M206.38,81L198.38,84.36L198.38,77.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_CM_Server_0"><path d="M331.06,73L365.06,73"/><path class="pele-marker" d="M324.06,73L332.06,69.64L332.06,76.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M372.06,73L364.06,76.36L364.06,69.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Server_Disk_0"><path d="M581.56,73L615.56,73"/><path class="pele-marker" d="M574.56,73L582.56,69.64L582.56,76.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M622.56,73L614.56,76.36L614.56,69.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Files" transform="translate(83.19,30.5)"><rect x="-75.19" y="-22.5" width="150.38" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">File or Editor pane</text></g><g class="pele-node pele-shape-rect" data-id="CM" transform="translate(265.22,73)"><rect x="-58.84" y="-22.5" width="117.68" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">CodeMirror 6</text></g><g class="pele-node pele-shape-rect" data-id="Shiki" transform="translate(87.86,115.5)"><rect x="-70.52" y="-22.5" width="141.04" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Shiki highlighting</text></g><g class="pele-node pele-shape-rect" data-id="Server" transform="translate(473.31,73)"><rect x="-101.25" y="-30" width="202.5" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">EditorService</tspan><tspan x="0" y="13.9">Check access and revision</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Disk" transform="translate(675.96,73)"><rect x="-53.4" y="-22.5" width="106.8" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">File on disk</text></g></g></svg></figure>
+<p>The plugin registers <strong>Edit</strong> (<code>rcarmo.editor.edit</code>) and <strong>Rich Markdown</strong> (<code>rcarmo.editor.markdown</code>) with <code>pi.files</code> through <code>FileViewers</code>. The <strong>Editor</strong> pane (<code>~side/rcarmo.editor.pane</code>) shares Viewer’s file finder. It waits 140 ms after typing, caches recent searches and uses <code>openFileSearch</code> when available.</p>
+<p>CodeMirror 6 runs in a <code>ShadowRoot</code> with <code>adoptedStyleSheets</code>. <code>@replit/codemirror-vim</code> provides Vim mode. The browser displays local images through temporary <code>Blob</code> URLs.</p>
+<p><code>useCodeColors</code> highlights visible code with Pi Roam’s shared Shiki engine. Shiki has grammars for over 200 languages, including <code>yaml</code> and <code>toml</code> for frontmatter. Colours come from <code>@earendil-works/elanor-code-themes</code> and follow your chosen palette, including all 56 in <strong>Themes</strong>.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.5.8] - 2026-12-26</h2>
+<ul>
+<li>Restore Markdown source highlighting when installed through Pi Roam. The editor and its highlighter now use the same CodeMirror View.</li>
+</ul>
+<h2>[0.5.7] - 2026-12-26</h2>
+<ul>
+<li>Preview and send the current file reference or a selected source excerpt from a session Editor pane.</li>
+<li>Keep drafts when switching tabs and skip them when an agent requests a close. Open each file in its own tab.</li>
+<li>Refuse a save if another Editor save is in progress or the file has been removed. Recheck the version before overwriting a conflict.</li>
+</ul>
+<h2>[0.5.6] - 2026-12-25</h2>
+<ul>
+<li>Check the 2 MiB limit before reading an open file or checking for save conflicts. Refuse saves that exceed the limit when encoded as UTF-8.</li>
+</ul>
+<h2>[0.5.5] - 2026-12-25</h2>
+<ul>
+<li>Select All in the Markdown preview copies the rendered content in that pane. The source editor keeps its own selection shortcuts.</li>
+</ul>
+<h2>[0.5.4] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching when closing editor panes from an agent request. A file-specific request still matches the exact path in each split area.</li>
+</ul>
+<h2>[0.5.3] - 2026-12-25</h2>
+<ul>
+<li>Use a standard settings row for the prose font and fix saving the selected font.</li>
+</ul>
+<h2>[0.5.2] - 2026-12-24</h2>
+<ul>
+<li>Moved the file finder into a component shared with Viewer. Suggestions and cached results reset when the workspace, machine, or folder changes.</li>
+</ul>
+<h2>[0.5.1] - 2026-12-24</h2>
+<ul>
+<li><p>Added <code>rcarmo__editor__close</code> so session agents can close open Editor side-panes (all open tabs or tabs matching an optional <code>path</code>).</p>
+</li>
+<li><p>Keep inline Markdown code and link colours inside lists and quotes.</p>
+</li>
+</ul>
+<h2>[0.5.0] - 2026-12-24</h2>
+<ul>
+<li>Added relative workspace link and image resolution across Editor <strong>View</strong>, cursor-aware <strong>Live</strong> preview, and a new <strong>Rich Markdown</strong> (<code>rcarmo.editor.markdown</code>, <code>.md</code>/<code>.mdx</code>) <code>FileViewers</code> entry: resolves <code>./SPEC.md</code>, <code>../src/app.ts#L42</code> line jumps, <code>#heading</code> smooth-scrolling, directory links to <strong>Files</strong>, and <code>Mod+Click</code> kept tabs, while loading relative SVG/PNG/JPEG/WebP/GIF/AVIF images via RBAC-checked <code>Blob</code> URLs (<code>placeReachNow</code> + <code>reachablePath</code> with <code>noFollow</code>) revoked cleanly on unmount.</li>
+</ul>
+<h2>[0.4.2] - 2026-12-24</h2>
+<ul>
+<li>Added required <code>migrate</code> functions to <code>EditorFontSizePreference</code> (v4) and <code>EditorLineWrapPreference</code> (v2) so Pi Roam&#39;s <code>pi.preferences</code> server registers both declarations cleanly without <code>invalid preference declaration</code> errors at startup.</li>
+</ul>
+<h2>[0.4.1] - 2026-12-24</h2>
+<ul>
+<li>Fixed YAML frontmatter syntax highlighting in Edit view by adding a <code>FrontMatter</code> Lezer block parser (<code>before: &quot;HorizontalRule&quot;</code>, eliminating CommonMark <code>SetextHeading2</code> blue-heading bleed) and running Pi Roam&#39;s real Shiki <code>yaml</code>/<code>toml</code> grammar (<code>useCodeColors</code>) over frontmatter (<code>variable</code> keys, <code>punctuation</code> delimiters, <code>string</code> scalars, <code>number</code> numbers/booleans, <code>comment</code> comments), with matching <code>CSS.highlights</code> in <code>pi.files</code> Source view.</li>
+<li>Upgraded Rendered View frontmatter (across both <code>rcarmo.editor</code> <strong>View</strong> and <code>pi.files.markdown</code> <strong>Markdown</strong>, including multi-block YAML lists) to full Obsidian-style Properties: property-type icons (text, clock/date, tag, list, checkbox, number, link), bold field names, formatted human-readable dates with calendar icons, rounded tag pills, and Elanor horizontal lines with no outer box.</li>
+<li>Standardized font size (<code>EditorFontSizePreference</code> v4, <code>default: 14</code> = <code>0.875rem</code>) across <strong>View</strong>, <strong>Edit</strong>, and <strong>Source</strong> and removed all fractional <code>0.94em</code> / <code>0.9em</code> / <code>0.88em</code> overrides so prose, YAML frontmatter, inline code, fenced code blocks, and Source lines share one exact <code>14px</code> (<code>1em</code>) scale.</li>
+</ul>
+<h2>[0.4.0] - 2026-12-24</h2>
+<ul>
+<li>Restored crisp caret rendering in CodeMirror across WebKit and Blink by setting <code>-webkit-user-select: text; user-select: text</code> inside <code>ShadowRoot</code>, using the native browser caret (<code>caret-color: var(--semantic-color-text-primary)</code>) in standard mode, styling <code>.cm-cursor</code> for Vim mode, and keeping <code>.cm-line</code> block padding/margins zeroed so caret measurement never drifts.</li>
+<li>Aligned font sizes (<code>EditorFontSizePreference</code> v3, <code>default: 16</code> = <code>1rem</code>) consistently across <strong>View</strong>, <strong>Edit</strong>, and <strong>Source</strong> (<code>pi.files.text</code>) without clobbering <code>.cm-line</code> heading specificity, while keeping <code>Source</code> soft-wrapped by default.</li>
+<li>Added cursor-aware <strong>Markdown Live Preview</strong> (<code>Live</code> toolbar toggle, on by default for Markdown files): inline headings with section fold chevrons, bold/italic/strikethrough, inline code pills, clickable links, interactive task checkboxes (<code>[ ]</code> / <code>[x]</code>), blockquotes &amp; GitHub/Obsidian callouts (<code>[!note]</code>, <code>[!tip]</code>, <code>[!warning]</code>, <code>[!caution]</code>), horizontal rules, and fenced code headers — revealing raw Markdown syntax on the active cursor line.</li>
+<li>Separated frontmatter rendering cleanly by mode: <strong>prettified with bold field names</strong> and Elanor horizontal lines in Rendered View (both <code>rcarmo.editor</code> View and <code>pi.files.markdown</code>), and <strong>YAML/TOML syntax-highlighted</strong> in both Edit view (<code>.cm-md-fm-yaml-line</code> + token spans) and <code>pi.files.text</code> Source view (<code>CSS.highlights</code> <code>::highlight(rcarmo-fm-*)</code>).</li>
+<li>Standardized vertical padding and caption styling across figures, drawings, Pele/Mermaid diagrams, and captioned images (<code>1.4em</code> symmetrical block rhythm, <code>0.75em</code> SVG breathing room, and unified secondary captions).</li>
+</ul>
+<h2>[0.3.1] - 2026-12-24</h2>
+<ul>
+<li>Unified font sizes (<code>--editor-font-size</code>, default <code>14px</code>) across <strong>View</strong> (<code>[data-files-markdown]</code> and <code>rcarmo.editor</code> Preview), <strong>Edit</strong> (CodeMirror), and <strong>Source</strong> (<code>pi.files.text</code>), and enabled soft line wrapping by default on <strong>Source</strong> as well.</li>
+<li>Defaulted rendered Markdown prose and headings to <strong>sans-serif</strong> (<code>Niphra Sans</code>) and added a <strong>Rendered typeface</strong> (<code>Sans-serif</code> / <code>Serif</code>) Elanor dropdown in <strong>Your preferences -&gt; Editor</strong>.</li>
+<li>Revised heading scale (<code>1.75em / 1.45em / 1.24em / 1.1em</code>) and vertical spacing/padding across both View and Edit (<code>markdownHeadingLinesField</code>).</li>
+<li>Replaced the collapsible frontmatter card with consistent <strong>Obsidian-style frontmatter</strong> across View and Edit: Elanor horizontal lines (<code>Separator</code>) and bold property headers with zero box chrome.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-24</h2>
+<ul>
+<li>Enabled soft line wrapping by default (<code>EditorLineWrapPreference</code> v2, <code>default: true</code>).</li>
+<li>Enabled full Markdown + YAML/TOML frontmatter syntax highlighting in CodeMirror (<code>@codemirror/lang-markdown</code> + <code>MARKDOWN_HIGHLIGHT_STYLE</code> + <code>markdownFrontmatterField</code>) and fixed immediate Shiki token synchronization on initial buffer mount across all 200+ code languages.</li>
+<li>Added a compact collapsible <strong>Frontmatter</strong> preview bar (<code>parseMarkdownFrontmatter</code>) rendering scalar fields and list/tag pills cleanly above Markdown buffers, plus a 1-click <strong>Preview</strong> toolbar toggle.</li>
+<li>Added Butterick (<em>Practical Typography</em>) Markdown CSS (<code>64ch</code> measure, <code>1.52</code> leading, restrained <code>1.28rem / 1.13rem / 1.02rem</code> headings with ~3:1 top:bottom spacing, and compact Setext frontmatter handling) across both <code>rcarmo.editor</code> previews and <code>pi.files</code> Markdown tabs.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-24</h2>
+<ul>
+<li>Fixed full-pane height layout when switching a <code>pi.files</code> File tab to <strong>Edit</strong> (<code>[data-files-shown=&quot;rcarmo.editor.edit&quot;]</code>): promoted <code>.sheetBody</code> and its active viewer wrapper <code>&lt;div&gt;</code> to a <code>flex: 1 1 0</code> column and anchored the Shadow-DOM CodeMirror container with <code>position: absolute; inset: 0</code> so the editor fills 100% of the pane above the footer without double scrollbars.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-24</h2>
+<ul>
+<li>Added workspace fuzzy file typeahead (<code>EditorService.findFiles</code> + <code>WorkspaceSearchPool</code>) to the <strong>Editor</strong> pane&#39;s path input, backed by a 90s-lingering <code>pi-env</code> <code>openFileSearch</code> in-memory index, <code>/dir/prefix</code> &amp; <code>~/dir/prefix</code> step completion, <code>140 ms</code> adaptive debouncing, <code>AbortController</code> cancellation, 0ms optimistic narrowing, and a 64-entry LRU query cache.</li>
+<li>Added inline <strong>Wrap</strong> (<code>EditorLineWrapPreference</code>) and <strong>Vim</strong> (<code>EditorVimPreference</code>) toggle buttons directly in the editor toolbar so line wrapping and modal Vim editing can be switched in one click without opening Preferences.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo.editor</code> (#7) contributing an interactive CodeMirror 6 + Shiki <strong>Edit</strong> viewer to <code>pi.files</code> (<code>FileViewers</code>) plus a companion splittable <strong>Editor</strong> side-pane (<code>~side/rcarmo.editor.pane</code>) for extensionless files (<code>Makefile</code>, <code>Dockerfile</code>, <code>.env</code>).</li>
+<li>Mounted CodeMirror 6 inside an open Shadow Root (<code>adoptedStyleSheets</code>, zero <code>&lt;style&gt;</code> or inline <code>style=</code> CSP violations) powered by Pi Roam&#39;s shared Shiki tokenizer (<code>useCodeColors</code>, 200+ languages) and <code>@earendil-works/elanor-code-themes</code> variables.</li>
+<li>Enforced machine RBAC (<code>placeReachNow</code>: <code>Use</code> required to save; <code>Read</code>-only viewers fall back cleanly to read-only buffers) and SHA-256 / <code>mtimeMs</code> optimistic concurrency across local and remote SSH <code>pi-env</code> machines (<strong>Reload disk</strong> / <strong>Overwrite remote</strong> on concurrent agent edits).</li>
+<li>Added personal preferences under <strong>Your preferences -&gt; Editor</strong> (Vim keybindings via <code>@replit/codemirror-vim</code> with <code>:w</code> save, font size <code>12–18px</code>, tab width <code>2/4/8</code>, whitespace markers, and line wrapping) and <code>rcarmo__editor__open</code> in Code Mode.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

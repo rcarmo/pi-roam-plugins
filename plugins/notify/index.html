@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Notify — pi-roam-plugins</title>
+  <meta name="description" content="Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/notify/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/notify/"/>
+  <meta property="og:title" content="Notify — pi-roam-plugins"/>
+  <meta property="og:description" content="Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/notify.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Notify — Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Notify — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/notify.png"/>
+  <meta name="twitter:image:alt" content="Notify — Pushover and HTTPS Web Push / webhook operator alerts with pi.secrets vault sealing, optional model summarizer, session triggers, and quiet-hour suppression."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.notify</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M29 16C22.5 16 18 21 18 27.5V38H40V27.5C40 21 35.5 16 29 16Z"/>
+    <path d="M14 38H44M25 42A4 4 0 0 0 33 42"/>
+  </g>
+  <rect x="42.5" y="14" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-claw, #D64D3B)"/>
+  <rect x="48" y="14" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="37" y="19.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="42.5" y="19.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg>
+        <h1>Notify</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.4.9</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+        </span>
+      </div>
+      <p class="hero-lead">Get a Pushover or webhook alert when an agent finishes a turn or encounters an error. Set up delivery in <strong>Your preferences → Notify</strong> and open <strong>+ → Notify</strong> in a session to check the log.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.notify</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.notify">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/notify-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/notify-pane-dark.png"><img width="680" height="407" src="../../assets/screenshots/notify-pane.png" alt="Notify delivery log showing three alerts sent through Pushover and a webhook, and one backup alert suppressed during quiet hours."></picture></a></p>
+<h2>Connect and test a channel</h2>
+<p>Channel settings and the delivery log require Pi owner access. Open <strong>Your settings → Your preferences → Notify</strong> or run <strong>Open notify settings…</strong> from the command palette. Configure either or both channels:</p>
+<ul>
+<li><strong>Pushover</strong>: Enter the <strong>App token</strong> and <strong>User key</strong>, optionally name a device, then select <strong>Seal Pushover</strong>.</li>
+<li><strong>HTTPS Web Push / webhook</strong>: Enter the final public HTTPS URL and select <strong>Seal endpoint</strong>. The endpoint must accept a JSON POST with <code>trigger</code>, <code>priority</code>, <code>title</code>, <code>message</code> and <code>timestamp</code>. If you supply an <strong>HMAC signing secret</strong>, Notify signs the body with HMAC-SHA256 and sends the signature in <code>x-notify-signature</code>.</li>
+</ul>
+<p>Choose <strong>Send test notification</strong>. Notify gives each channel ten seconds to respond, refuses redirects and requires every address returned for the webhook host to be public. To stop sending to a channel, select <strong>Clear Pushover</strong> or <strong>Clear Web Push / webhook</strong>.</p>
+<h2>Choose when to send alerts</h2>
+<ul>
+<li><strong>Alert when a session fails</strong> is on by default. A generation error produces a high-priority alert with up to 300 characters of the error message.</li>
+<li><strong>Alert when a background run completes</strong> is off by default. The built-in worker reports every normally completed turn, including interactive replies. The alert includes up to 240 characters of the reply.</li>
+<li><strong>Alert when a session needs input</strong> is on by default, but requires another source to report <code>needs_you</code>. The built-in worker reports only errors and completions.</li>
+</ul>
+<p>Agents can also send alerts directly with <code>rcarmo__notify__push__send</code>, independently of the automatic triggers.</p>
+<p>Quiet hours are off by default. Enable <strong>Suppress low and normal alerts during quiet hours</strong> and save an <code>HH:MM</code> interval and IANA time zone (initially 23:00–07:00 UTC). Notify logs suppressed alerts without sending them later. High-priority alerts (<code>high</code>), tests and agent requests with <code>force: true</code> bypass quiet hours.</p>
+<h2>Control what leaves the server</h2>
+<p><strong>Summarize notifications before sending</strong> is off by default. To use it, enable the option, choose a model and edit or reset the <strong>Summarizer prompt</strong>. Notify sends the original title, message, trigger and priority to the selected provider through <code>pi.providers</code>. It skips the model call for disabled triggers, suppressed alerts and alerts with no configured channel.</p>
+<p><strong>Strip Markdown from notifications</strong> is also off by default. It converts headings, emphasis, links, lists, tables and code fences to plain text after any summary and before delivery.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 754px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 879 218" width="879" height="218" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Server"><rect x="172.92" y="13.5" width="477.75" height="187" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="235.15" y="36.9" text-anchor="middle">Pi Roam server</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Worker_Check_0"><path d="M124.92,30.5L136.92,30.5Q148.92,30.5 148.92,42.5L148.92,53Q148.92,65 160.92,65L205.92,65"/><path class="pele-marker" d="M212.92,65L204.92,68.36L204.92,61.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Test_Check_0"><path d="M124.92,115.5L136.92,115.5Q148.92,115.5 148.92,103.5L148.92,93Q148.92,81 160.92,81L205.92,81"/><path class="pele-marker" d="M212.92,81L204.92,84.36L204.92,77.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Send_0"><path d="M322.83,78.5L334.83,78.5Q346.83,78.5 346.83,90.5L346.83,130Q346.83,142 358.83,142L363.83,142"/><path class="pele-marker" d="M370.83,142L362.83,145.36L362.83,138.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Log_0"><path d="M322.83,62.5L511.64,62.5"/><path class="pele-marker" d="M518.64,62.5L510.64,65.86L510.64,59.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Vault_Send_0"><path d="M315.83,158L363.83,158"/><path class="pele-marker" d="M370.83,158L362.83,161.36L362.83,154.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Send_Log_0"><path d="M470.64,139.5L478.51,139.5Q488.64,139.5 488.64,129.38L488.64,90.5Q488.64,78.5 500.64,78.5L511.64,78.5"/><path class="pele-marker" d="M518.64,78.5L510.64,81.86L510.64,75.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Send_Model_0"><path d="M477.64,150L490.26,150Q500.64,150 500.64,139.63Q500.64,129.25 511.01,129.25L662.67,129.25Q674.67,129.25 674.67,117.25L674.67,114.38Q674.67,102.38 686.67,102.38L691.67,102.38"/><path class="pele-marker" d="M470.64,150L478.64,146.64L478.64,153.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M698.67,102.38L690.67,105.74L690.67,99.02Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Send_Out_0"><path d="M470.64,160.5L662.67,160.5Q674.67,160.5 674.67,172.5L674.67,175.38Q674.67,187.38 686.67,187.38L691.67,187.38"/><path class="pele-marker" d="M698.67,187.38L690.67,190.74L690.67,184.02Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="12"><g class="pele-edge-label" data-id="L_Check_Log_0"><rect x="395.05" y="53.5" width="51.36" height="18" rx="3" fill="var(--_bg)"/><text x="420.73" y="66.7" text-anchor="middle">Skipped</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Worker" transform="translate(66.46,30.5)"><rect x="-58.46" y="-22.5" width="116.92" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Session alert</text></g><g class="pele-node pele-shape-rect" data-id="Check" transform="translate(267.87,73)"><rect x="-54.95" y="-22.5" width="109.91" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Check rules</text></g><g class="pele-node pele-shape-rect" data-id="Test" transform="translate(77.74,115.5)"><rect x="-47.18" y="-22.5" width="94.35" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Test alert</text></g><g class="pele-node pele-shape-rect" data-id="Send" transform="translate(420.73,150)"><rect x="-49.91" y="-22.5" width="99.81" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Send alert</text></g><g class="pele-node pele-shape-rect" data-id="Log" transform="translate(564.65,73)"><rect x="-46.01" y="-22.5" width="92.03" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Local log</text></g><g class="pele-node pele-shape-rect" data-id="Vault" transform="translate(267.87,158)"><rect x="-47.95" y="-22.5" width="95.91" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">pi.secrets</text></g><g class="pele-node pele-shape-rect" data-id="Model" transform="translate(773.46,102.38)"><rect x="-74.79" y="-22.5" width="149.58" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Optional summary</text></g><g class="pele-node pele-shape-rect" data-id="Out" transform="translate(784.36,187.38)"><rect x="-85.7" y="-22.5" width="171.39" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Pushover or webhook</text></g></g></svg></figure>
+<p>The server uses the active <code>pi.secrets</code> vault key to encrypt credentials (<code>Secrets.seal</code>, AES-256-GCM) and decrypts them in memory for delivery (<code>Secrets.unseal</code>). After saving, the form and workers receive only hints such as <code>user ••••1234</code> or <code>https://host</code>. Notify keeps credentials out of browser storage, transcripts and <code>pi.preferences</code>.</p>
+<p>The server keeps a copy of the delivery rules so they apply with the browser closed. <code>pi.preferences</code> stores <code>pane</code>, <code>log-format</code>, <code>summarizer</code>, <code>strip-markdown</code>, <code>triggers</code> and <code>quiet-hours</code>.</p>
+<h2>Check the delivery log</h2>
+<p>The read-only pane shows up to 200 recent entries across sessions, including tests and older entries without a session. <code>sent</code> means at least one channel returned an HTTP 2xx response. Check the channel names and any errors for partial failures. Use the header controls to refresh the list, open preferences or switch between <strong>Markdown</strong> and <strong>Plaintext</strong>.</p>
+<p>Switch to <strong>This session</strong> to choose a delivery and use <strong>Send to Agent</strong>. The preview contains the time, status, trigger, priority and delivery channel names for that entry. Titles, message bodies, error details and settings stay out of the conversation. <strong>All notifications</strong> still opens by default.</p>
+<p>The pane shows token counts for summaries when available. Notify displays total tokens and estimated API costs in preferences and reports them to Usage (<code>rcarmo.usage</code>) when enabled. Telemetry can export these metrics.</p>
+<p>Notify keeps up to 500 records for 30 days in local SQLite storage, including message text for skipped alerts. <strong>Clear local log</strong> permanently deletes the records and leaves channels and settings intact.</p>
+<p><strong>Enable notify pane</strong> controls visibility in the session menu and command palette. Hiding the pane does not stop alerts. In Code Mode, <code>rcarmo__notify__pane__open</code> and <code>rcarmo__notify__pane__close</code> control the pane. <code>rcarmo__notify__status</code> returns recent deliveries only for the agent’s own session.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.4.9] - 2026-12-26</h2>
+<ul>
+<li>Filter the owner’s log to <strong>This session</strong> to select a delivery for <strong>Send to Agent</strong>. The preview contains delivery metadata only, without titles, message bodies, channel settings or error details.</li>
+</ul>
+<h2>[0.4.8] - 2026-12-25</h2>
+<ul>
+<li>Workers now see only their own session’s deliveries. Owners retain the full log, including older entries without a session.</li>
+<li>Webhooks require public HTTPS destinations and do not follow redirects. Pushover and webhook requests each have a ten-second deadline.</li>
+</ul>
+<h2>[0.4.7] - 2026-12-25</h2>
+<ul>
+<li>Use Select All in the Notify pane to copy delivery messages and their metadata. The empty log message appears only after a successful read.</li>
+</ul>
+<h2>[0.4.6] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.4.5] - 2026-12-25</h2>
+<ul>
+<li>Use labelled channel, summarizer, and quiet-hours fields while preserving password masking and existing saved secrets.</li>
+</ul>
+<h2>[0.4.4] - 2026-12-25</h2>
+<ul>
+<li>Ask for confirmation before clearing local delivery records. Cancelling leaves the log and notification settings unchanged.</li>
+</ul>
+<h2>[0.4.3] - 2026-12-25</h2>
+<ul>
+<li>Switch delivery message formats with the standard keyboard-operable Markdown and Plaintext selector.</li>
+</ul>
+<h2>[0.4.2] - 2026-12-25</h2>
+<ul>
+<li>Share compact Markdown rendering with Dream. Delivery messages retain compact headings, image links, and copy support.</li>
+</ul>
+<h2>[0.4.1] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__notify__pane__close</code> so agents can close the <strong>Notify</strong> pane in the current session.</li>
+</ul>
+<h2>[0.4.0] - 2026-12-24</h2>
+<ul>
+<li>Added an optional <strong>Notification summarizer</strong> in <strong>Your preferences → Notify</strong> (<code>rcarmo.notify.summarizer</code>, defaulting to <strong>off</strong>) with Pi Roam&#39;s native provider/model picker (<code>ModelPicker</code>) and an editable synthesis prompt (<code>DEFAULT_NOTIFY_SUMMARIZER_PROMPT</code> + <strong>Reset default prompt</strong>).</li>
+<li>Tracked summarizer token and cost spend per provider/model in <code>notify_summarizer_usage</code> (surfaced in Preferences, <code>rcarmo__notify__status</code>, and per-delivery viewer badges) and forwarded cumulative counters into <code>rcarmo.usage</code> (<code>SessionUsageFeed</code>) so summarizer spend appears in <strong>Usage</strong> and <strong>Telemetry</strong> charts.</li>
+<li>Skipped LLM synthesis whenever triggers are disabled, quiet hours suppress an alert, or no outbound channel is configured so zero tokens are wasted.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-24</h2>
+<ul>
+<li>Added compact Markdown preview with downsized headings (<code>h4</code>–<code>h6</code>) and a small <strong>Markdown</strong> / <strong>Plaintext</strong> toggle (<code>rcarmo.notify.log-format</code>) in the <strong>Notify</strong> viewer pane (<code>~side/rcarmo.notify.pane</code>).</li>
+<li>Capped local notification log retention at <strong>30 days</strong> (<code>pruneExpired</code> on startup, dispatch, and status reads) and added <strong>Clear local log</strong> in <strong>Your preferences → Notify</strong>.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-24</h2>
+<ul>
+<li>Moved all channel credential forms, session trigger toggles, quiet-hour controls (<code>start</code>, <code>end</code>, <code>timezone</code>), and <strong>Send test notification</strong> exclusively into <strong>Your preferences → Notify</strong>, turning the session <strong>Notify</strong> side-pane (<code>~side/rcarmo.notify.pane</code>) into a pure read-only notification viewer.</li>
+<li>Added <strong>Strip Markdown from notifications</strong> (<code>stripMarkdown</code>), converting CommonMark and GFM headings, emphasis, links, lists, tables, and code fences into clean plain text while preserving <code>snake_case</code> identifiers and literal code spans.</li>
+<li>Registered <code>strip-markdown</code>, <code>triggers</code>, and <code>quiet-hours</code> in <code>pi.preferences</code> (<code>MyPreferences</code>) with live synchronization to the server dispatcher mirror.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-24</h2>
+<ul>
+<li>Separated browser-safe URL policy and quiet-hour helpers (<code>policy.ts</code>) from the server SQLite dispatcher so the web bundle contains zero Node built-in imports, and normalized side-part route formatting for <code>rcarmo__notify__pane__open</code>.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo.notify</code> (#4) delivering Pushover and HMAC-signed HTTPS Web Push / webhook notifications with credentials sealed exclusively in <code>pi.secrets</code> (<code>Secrets.seal</code> / <code>Secrets.unseal</code>).</li>
+<li>Enforced strict outbound HTTPS destination bounds (rejecting cleartext HTTP, loopback, and private/link-local addresses), per-trigger toggles (<code>failed</code>, <code>needs_you</code>, <code>completed</code>), and quiet-hour suppression (<code>low</code> / <code>normal</code> suppressed; <code>high</code> priority and test deliveries bypass).</li>
+<li>Exposed <code>rcarmo__notify__push__send</code>, <code>rcarmo__notify__status</code>, and <code>rcarmo__notify__pane__open</code> in Code Mode via a worker-scoped gateway that never exposes secret material.</li>
+<li>Added <strong>Your preferences -&gt; Notify</strong> and the splittable <strong>Notify</strong> side-pane (<code>~side/rcarmo.notify.pane</code>) with <strong>Send test notification</strong> and delivery history.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

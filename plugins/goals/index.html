@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Goals — pi-roam-plugins</title>
+  <meta name="description" content="Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/goals/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/goals/"/>
+  <meta property="og:title" content="Goals — pi-roam-plugins"/>
+  <meta property="og:description" content="Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/goals.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Goals — Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Goals — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/goals.png"/>
+  <meta name="twitter:image:alt" content="Goals — Bounded autonomous session goal continuation loops with per-goal model overrides, Preferences defaults, token/turn/time budgets, 3-strike no-progress circuit breaker, and rcarmo.plan composition."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.goals</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="17"/>
+    <path d="M32 11V16M32 48V53M11 32H16M48 32H53"/>
+  </g>
+  <rect x="29.5" y="23.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="35.5" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Goals</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.2.3</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+        </span>
+      </div>
+      <p class="hero-lead">Goals lets an agent keep working across turns until it meets an objective or reaches a limit. Set the objective and limits in <strong>+ → Goals</strong> in a session.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.goals</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.goals">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/goals-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/goals-pane-dark.png"><img width="680" height="373" src="../../assets/screenshots/goals-pane.png" alt="Active goal for resumable photo uploads, showing turn and token budgets, 60% Plan progress and three checkpoints."></picture></a></p>
+<h2>Set a goal</h2>
+<p>You need session <code>send</code> access to change a goal. With <code>read</code> access you can follow the live status, model choice, budgets, Plan progress and checkpoints.</p>
+<ol>
+<li>Choose <strong>Set goal</strong> and enter an <strong>Objective</strong>. Use <strong>Acceptance rubric</strong> to specify how the agent should check its work.</li>
+<li>Set <strong>Max turns</strong> (12 by default), <strong>Max tokens</strong> and <strong>Max minutes</strong>. A blank field leaves that limit unset.</li>
+<li>Choose <strong>Activate goal</strong>. If the conversation is idle, send a message to start the first turn.</li>
+</ol>
+<p>The session saves one goal and up to 30 checkpoints. <strong>Edit</strong> followed by <strong>Activate goal</strong> resets the counters and start time. If the goal changes while your form is open, the worker refuses the stale edit and keeps your draft visible. An agent’s close request also leaves the editor open.</p>
+<p>Use <strong>Send to Agent</strong> to review and send the saved objective, status and turn count to the conversation beside the pane. You need send access to that conversation. The preview excludes the draft, acceptance rubric and checkpoints.</p>
+<h2>Check why work stopped</h2>
+<p>After a turn finishes normally, Goals checks the active goal before sending a follow-up to the same conversation. The message includes the objective, any acceptance criteria and the next step from the session’s Plan, if available.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 664px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 774 177" width="774" height="177" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Turn_Check_0"><path d="M177.07,38L189.07,38Q201.07,38 201.07,50L201.07,64.25Q201.07,76.25 213.07,76.25L218.07,76.25"/><path class="pele-marker" d="M225.07,76.25L217.07,79.61L217.07,72.89Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Progress_Check_0"><path d="M177.07,130.5L189.07,130.5Q201.07,130.5 201.07,118.5L201.07,104.25Q201.07,92.25 213.07,92.25L218.07,92.25"/><path class="pele-marker" d="M225.07,92.25L217.07,95.61L217.07,88.89Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Halt_0"><path d="M394.11,76.25L406.11,76.25Q418.11,76.25 418.11,64.25L418.11,47.5Q418.11,35.5 430.11,35.5L600.8,35.5"/><path class="pele-marker" d="M607.8,35.5L599.8,38.86L599.8,32.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Model_0"><path d="M394.11,92.25L406.11,92.25Q418.11,92.25 418.11,104.25L418.11,116Q418.11,128 430.11,128L435.11,128"/><path class="pele-marker" d="M442.11,128L434.11,131.36L434.11,124.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Model_Next_0"><path d="M559.8,138.5L600.8,138.5"/><path class="pele-marker" d="M607.8,138.5L599.8,141.86L599.8,135.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Model_Halt_0"><path d="M559.8,122.5L571.8,122.5Q583.8,122.5 583.8,110.5L583.8,63.5Q583.8,51.5 595.8,51.5L600.8,51.5"/><path class="pele-marker" d="M607.8,51.5L599.8,54.86L599.8,48.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Turn" transform="translate(113.55,38)"><rect x="-63.52" y="-30" width="127.04" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Turn ends</tspan><tspan x="0" y="13.9">afterResponse</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Check" transform="translate(309.59,84.25)"><rect x="-84.52" y="-22.5" width="169.04" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Check goal and limits</text></g><g class="pele-node pele-shape-rect" data-id="Progress" transform="translate(92.54,130.5)"><rect x="-84.53" y="-22.5" width="169.07" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Plan and checkpoints</text></g><g class="pele-node pele-shape-rect" data-id="Halt" transform="translate(686.88,46)"><rect x="-79.08" y="-22.5" width="158.16" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Record stop reason</text></g><g class="pele-node pele-shape-rect" data-id="Model" transform="translate(500.96,128)"><rect x="-58.84" y="-22.5" width="117.69" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Check model</text></g><g class="pele-node pele-shape-rect" data-id="Next" transform="translate(684.75,138.5)"><rect x="-76.95" y="-30" width="153.89" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Queue follow-up</tspan><tspan x="0" y="13.9">sender kind=plugin</tspan></text></g></g></svg></figure>
+<ul>
+<li><code>complete</code>: The agent marks the goal complete in a checkpoint, or all steps in the adopted Plan are complete. When Plan (<code>rcarmo.plan</code>) is available, Goals reads its <code>SessionPlan</code> checklist directly.</li>
+<li><code>budget_limited</code>: The agent has reached a limit. Goals counts input, output and cache writes. It checks limits between turns, so a turn can exceed a token or time limit.</li>
+<li><code>blocked</code>: The agent marks a checkpoint as blocked, no model is available, or three consecutive turns show no progress. The first turn after activation counts as progress. Revising the Plan, completing more steps or recording progress in a checkpoint clears the strikes.</li>
+</ul>
+<p><strong>Pause</strong> and <strong>Stop</strong> prevent further follow-ups. Neither cancels work already queued or running. <strong>Resume</strong> clears the strikes but keeps the counters and original start time, including time spent paused. If you reached a limit, edit the goal before continuing.</p>
+<h2>Choose a model for follow-ups</h2>
+<p>A Pi owner can set a default in <strong>Your preferences → Goals</strong>. Choose a model in the pane to override it for one goal. Both pickers (<code>ModelPicker</code>) respect the PowerToys allowlist when enabled.</p>
+<p>Before each follow-up, Goals checks which models the session can use. It tries the goal override, the global default, then the conversation and session models. If none is available, select a permitted model before resuming.</p>
+<p>Pi Roam saves the model and thinking level for the conversation. You cannot pin a model to a single input. Changing the main conversation’s model also changes the default for new conversations in that session. Pausing or editing during selection prevents the follow-up, but a model switch already in progress can still take effect. Use the conversation picker to switch back.</p>
+<h2>Manage a goal from Code Mode</h2>
+<p>Use the <code>rcarmo__goals</code> tools to inspect or change the session’s saved goal (<code>SessionGoalDoc</code>).</p>
+<ul>
+<li><code>goal__read</code> returns the goal and its status (<code>idle</code>, <code>active</code>, <code>paused</code>, <code>blocked</code>, <code>budget_limited</code>, <code>complete</code> or <code>stopped</code>). Use <code>settings__read</code> for defaults.</li>
+<li><code>rcarmo__goals__goal__set</code> accepts <code>modelOverride</code>. Omit it to keep the current override or pass <code>null</code> to clear it.</li>
+<li><code>goal__checkpoint</code> records a note. It counts as progress unless you pass <code>progressMade: false</code>. Set <code>status</code> to <code>complete</code> or <code>blocked</code> to end automatic follow-ups.</li>
+<li><code>goal__pause</code>, <code>goal__resume</code> and <code>goal__stop</code> control the goal. <code>pane__open</code> and <code>pane__close</code> control the pane (<code>~side/rcarmo.goals.pane</code>).</li>
+</ul>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.2.3] - 2026-12-26</h2>
+<ul>
+<li>Use <strong>Send to Agent</strong> to preview and send the live goal’s objective, status and turn count to the pane’s conversation. Drafts, acceptance rubrics and checkpoints stay out of the preview.</li>
+<li>Keep open goal drafts when an agent requests a pane close. A stale submission leaves the draft visible without replacing the newer goal.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-25</h2>
+<ul>
+<li>Use labelled objective, rubric, and budget fields. Budget inputs retain native number validation.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-24</h2>
+<ul>
+<li>The owner can set a default continuation model in <strong>Your preferences → Goals</strong>. Set a per-goal override in the <strong>Goals</strong> pane or through <code>rcarmo__goals__goal__set</code>. Both pickers respect the PowerToys allowlist when enabled.</li>
+<li>Goals checks model access before queuing each continuation and skips the dispatch if the goal changed during the check. A model change persists for later chat and updates the session default when applied to the main conversation.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__goals__pane__close</code> so agents can close the <strong>Goals</strong> pane in the current session.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo.goals</code> (#3) providing bounded autonomous session goal continuation loops (<code>SessionGoalDoc</code> + <code>SessionGoal</code>) with token, turn, and duration budgets (<code>budget_limited</code>) and a 3-strike consecutive no-progress circuit breaker (<code>blocked</code>).</li>
+<li>Composed loosely with <code>rcarmo.plan</code> (#24) when active in the session so goal progress and completion read live Plan checklist revisions and completed step counts without duplicating storage.</li>
+<li>Exposed <code>rcarmo__goals</code> Code Mode tools (<code>goal__read</code>, <code>goal__set</code>, <code>goal__checkpoint</code>, <code>goal__pause</code>, <code>goal__resume</code>, <code>goal__stop</code>, <code>pane__open</code>).</li>
+<li>Added the splittable <strong>Goals</strong> session side-pane (<code>~side/rcarmo.goals.pane</code>) with Pause/Resume/Stop operator controls, read-only RBAC ticks, and <strong>Your preferences -&gt; Goals</strong>.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

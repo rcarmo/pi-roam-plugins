@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>System Map — pi-roam-plugins</title>
+  <meta name="description" content="Trace connections on shared system maps with live cursors, highlights and agent tools."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/systemmap/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/systemmap/"/>
+  <meta property="og:title" content="System Map — pi-roam-plugins"/>
+  <meta property="og:description" content="Trace connections on shared system maps with live cursors, highlights and agent tools."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/systemmap.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="System Map — Trace connections on shared system maps with live cursors, highlights and agent tools."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="System Map — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Trace connections on shared system maps with live cursors, highlights and agent tools."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/systemmap.png"/>
+  <meta name="twitter:image:alt" content="System Map — Trace connections on shared system maps with live cursors, highlights and agent tools."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.systemmap</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M16 26V21Q16 16 21 16H22.5M41.5 16H43Q48 16 48 21V26"/>
+    <path d="M22 32H26M38 32H42"/>
+    <path d="M16 38V43Q16 48 21 48H22.5M41.5 48H43Q48 48 48 43V38"/>
+  </g>
+  <rect x="25.5" y="13" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32.5" y="13" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="13" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="45" y="29" width="6" height="6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="25.5" y="45" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32.5" y="45" width="6" height="6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>System Map</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.6</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--pmw-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Choose <strong>+ New → System Map</strong> in a session to trace requests between services. Use the charts to spot bottlenecks and follow the same path with a colleague or the session’s agent.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.systemmap</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.systemmap">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/systemmap-demo.mp4"><img src="../../assets/screenshots/systemmap-demo.webp" alt="The agent traces 36 photos from upload to the gallery. The Resize worker’s queue falls to zero as the Burst worker helps process the previews."></a></p>
+<p><a href="../../assets/screenshots/systemmap-demo.mp4">Replay the simulation (35 seconds, MP4)</a>. The line shows how many previews are waiting. The bars show how many extra previews the Burst worker completes per interval, peaking at six.</p>
+<h2>Trace a path</h2>
+<p>You need <strong>Editor</strong> access to the place to create a map. Under <strong>Start with</strong>, choose one of five examples or select <strong>Custom JSON</strong> to paste your own map. All five examples, including the default <strong>Photo service</strong>, use sample data.</p>
+<p>Select a card to highlight its immediate neighbours, or choose a path above the diagram to follow a series of connections. For example, in <strong>Billing</strong>, select <strong>Webhook retry storm</strong> to see how a database lock delays webhook acknowledgements and triggers retries.</p>
+<p><a href="../../assets/screenshots/systemmap-billing.png"><img src="../../assets/screenshots/systemmap-billing.png" alt="The Billing map highlights the webhook consumer, the row lock on the primary database and the dead-letter queue."></a></p>
+<p>Drag to pan and scroll to zoom. Double-click the background or choose <strong>Fit</strong> (<code>0</code>) to see the whole map. From the keyboard, use <code>+</code> and <code>-</code> to zoom, then tab to a card and press <code>Enter</code> or <code>Space</code> to select it. <strong>Export SVG</strong> saves the diagram with the selected card or path.</p>
+<h2>Share and edit a map</h2>
+<p>Use Pi Roam’s <strong>Share</strong> controls to grant access. Viewers can inspect the map and see each other’s cursors. Select a person’s name to follow their selection and view. Pan or zoom to stop following. Participants can also edit the map.</p>
+<p>Open <strong>Map spec</strong> to edit the JSON. A map can contain up to 128 KiB of JSON, 20 zones, 64 cards and 100 connections. Choose <strong>Save</strong> (<code>Cmd/Ctrl+S</code>) to publish a new revision.</p>
+<p>If another edit or a chart update changes the revision first, the panel keeps your draft on this device. Copy it before choosing <strong>Reload</strong>, which replaces the draft with the latest map.</p>
+<p>Pi Roam saves the map and its revision. People and agents in the same workspace share live cursors, selections, callouts and viewports. Viewing or editing the map does not send a message to the conversation.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 615px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 717 189" width="717" height="189" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Person_Map_0"><path d="M114.04,20L280.58,20Q290.08,20 290.08,29.5Q290.08,39 299.58,39L311.08,39"/><path class="pele-marker" d="M318.08,39L310.08,42.36L310.08,35.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Agent_Map_0"><path d="M114.04,132L278.08,132Q290.08,132 290.08,120L290.08,67Q290.08,55 302.08,55L311.08,55"/><path class="pele-marker" d="M318.08,55L310.08,58.36L310.08,51.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Person_Views_0"><path d="M114.04,36L121.04,36Q132.04,36 132.04,47Q132.04,58 143.04,58L288.08,58Q300.08,58 300.08,70L300.08,112Q300.08,124 312.08,124L353.89,124"/><path class="pele-marker" d="M360.89,124L352.89,127.36L352.89,120.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Agent_Views_0"><path d="M114.04,148L121.04,148Q132.04,148 132.04,159Q132.04,170 143.04,170L278.08,170Q290.08,170 290.08,158L290.08,152Q290.08,140 302.08,140L353.89,140"/><path class="pele-marker" d="M360.89,140L352.89,143.36L352.89,136.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Map_Readers_0"><path d="M504.26,47L516.26,47Q528.26,47 528.26,59L528.26,69.5Q528.26,81.5 540.26,81.5L545.26,81.5"/><path class="pele-marker" d="M552.26,81.5L544.26,84.86L544.26,78.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Views_Readers_0"><path d="M461.46,132L516.26,132Q528.26,132 528.26,120L528.26,109.5Q528.26,97.5 540.26,97.5L545.26,97.5"/><path class="pele-marker" d="M552.26,97.5L544.26,100.86L544.26,94.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="12"><g class="pele-edge-label" data-id="L_Person_Map_0"><rect x="193.39" y="11" width="35.35" height="18" rx="3" fill="var(--_bg)"/><text x="211.06" y="24.2" text-anchor="middle">Save</text></g><g class="pele-edge-label" data-id="L_Agent_Map_0"><rect x="196.72" y="123" width="28.68" height="18" rx="3" fill="var(--_bg)"/><text x="211.06" y="136.2" text-anchor="middle">Edit</text></g><g class="pele-edge-label" data-id="L_Person_Views_0"><rect x="152.04" y="49" width="118.04" height="18" rx="3" fill="var(--_bg)"/><text x="211.06" y="62.2" text-anchor="middle">Cursor and selection</text></g><g class="pele-edge-label" data-id="L_Agent_Views_0"><rect x="157.7" y="161" width="106.72" height="18" rx="3" fill="var(--_bg)"/><text x="211.06" y="174.2" text-anchor="middle">Point and highlight</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Person" transform="translate(64.91,30.5)"><rect x="-49.13" y="-22.5" width="98.26" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Map pane</text></g><g class="pele-node pele-shape-rect" data-id="Map" transform="translate(411.17,47)"><rect x="-93.09" y="-22.5" width="186.18" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Saved map and revision</text></g><g class="pele-node pele-shape-rect" data-id="Agent" transform="translate(61.02,140)"><rect x="-53.02" y="-22.5" width="106.04" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Agent tools</text></g><g class="pele-node pele-shape-rect" data-id="Views" transform="translate(411.17,132)"><rect x="-50.28" y="-22.5" width="100.57" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Live views</text></g><g class="pele-node pele-shape-rect" data-id="Readers" transform="translate(630.17,89.5)"><rect x="-77.91" y="-22.5" width="155.83" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">People with access</text></g></g></svg></figure>
+<h2>Ask an agent to investigate</h2>
+<p>Mention the map in a message to share a snapshot. To ask about a particular path, select <strong>Resize</strong> in <strong>Photo service</strong> and choose <strong>Send to Agent</strong>. Check the preview, add an optional note such as “Which step is holding up the previews?” and choose <strong>Send</strong> (<code>Cmd/Ctrl+Enter</code>). The preview holds the selection and revision from when it opened. If the map changes revision, reopen the preview. The selection goes to the map’s own session. You need permission to send messages there.</p>
+<p><a href="../../assets/screenshots/systemmap-photos.png"><img src="../../assets/screenshots/systemmap-photos.png" alt="The agent points to the Resize worker, adds a warning callout and highlights the Upload API and Object store."></a></p>
+<p>Select <strong>Agent</strong> in the header to follow its view. The arrow pauses at each edit. A line connects each callout to a pin on the named card. Guidance expires after five minutes or as soon as the map revision changes.</p>
+<p>In Code Mode, the agent can use <code>make</code> to create a map, <code>read</code> to inspect the JSON and live views, and <code>view</code> to render an SVG with card positions. Use <code>pi__things__workspace__open({ thing: map })</code> to open a map beside the conversation. <code>rcarmo__systemmap__map__close({ map })</code> requests closing its Coding tab when the map lives in the current session. The response <code>{ requested: true }</code> confirms the request, not the closure. A mounted tab acts on it unless an editor or Send preview is open or a map spec draft is unsaved. The map and its scheduled scripts remain.</p>
+<p>With edit access and the current revision, the agent can also:</p>
+<ul>
+<li>Use <code>change</code> to edit cards, connections, paths, the headline or alerts, or <code>write</code> to replace the entire map.</li>
+<li>Use <code>point</code>, <code>highlight</code> and <code>annotate</code> to draw attention to cards or paths, then <code>clear</code> to remove its guidance.</li>
+</ul>
+<h2>Update a chart from Code Mode</h2>
+<p>Use <code>change</code> to add or remove a chart. To update an existing chart without moving the Agent arrow, use <code>sample</code>. Supply the map ID as <code>map</code> and the measured queue depth as <code>depth</code>. This example appends one reading to the <strong>Resize worker</strong> chart in <strong>Photo service</strong> and keeps the last 60 values.</p>
+<pre><code class="language-js">const { revision } = await tools.rcarmo__systemmap__map__read({ map });
+return await tools.rcarmo__systemmap__map__sample({
+  map, revision,
+  samples: [{ node: &quot;worker&quot;, append: [depth], keep: 60 }]
+});
+</code></pre>
+<p>For bars and sparklines, <code>append</code> adds readings and <code>values</code> replaces the series. Both accept up to 512 numbers. With <code>append</code>, set <code>keep</code> to retain the last 2–512 values (default 512). Use <code>level</code> to set a reference line on a sparkline. For a threshold chart, supply only <code>node</code> and a <code>level</code> from 0 to 1.</p>
+<p>A batch can update up to 64 distinct cards. Pi Roam saves the whole batch as one revision or rejects it. If the revision has changed, read the map again before deciding whether to retry.</p>
+<h2>Schedule chart updates</h2>
+<p>Pi can fetch data from a workspace file or an HTTPS endpoint and run a chart script at regular intervals, even when the map is closed. This requires no model turn or shell. Each map can have up to eight scripts. New scripts start disabled.</p>
+<p>Ask the session’s agent to prepare a script, for example: “Read <code>metrics/queue.json</code> every minute. Show the queue depth on the Resize worker and flag it when more than 30 previews are waiting.” Only a Pi owner with edit access can test, enable or remove a script or enter a bearer token. Everyone with map access can see the results.</p>
+<h3>Track queue depth</h3>
+<p>In the map’s own session, open <strong>Chart scripts</strong> beside <strong>Map spec</strong>. Select the script the agent prepared, or choose <strong>New script</strong> and name it <code>queue</code>. The interval defaults to 60 seconds. You can set it from 10 seconds to 24 hours.</p>
+<p>For <strong>Photo service</strong>, set <strong>Workspace file</strong> to <code>metrics/queue.json</code> if it contains a record such as <code>{&quot;depth&quot;: 4}</code>. Alternatively, set <strong>HTTPS JSON URL</strong> to a trusted endpoint that returns the same record. Enter this code in <strong>JavaScript</strong>:</p>
+<pre><code class="language-js">const { depth } = api ?? JSON.parse(file);
+if (!Number.isFinite(depth)) throw Error(&quot;Missing depth&quot;);
+return [{
+  node: &quot;worker&quot;,
+  append: [depth], keep: 60,
+  subtitle: `${depth} previews waiting`,
+  status: depth &gt; 30 ? &quot;warning&quot; : &quot;normal&quot;
+}];
+</code></pre>
+<ol>
+<li>If you created or edited the script, choose <strong>Save disabled</strong>. Saving stops any existing schedule.</li>
+<li>Review the code, URL and file path before choosing <strong>Test</strong>. The test reads the sources and previews the updates without changing the map.</li>
+<li>Choose <strong>Enable</strong> and confirm. The first run is due one interval later. Choose <strong>Reload</strong> to check the latest result or <strong>Disable</strong> to stop future runs.</li>
+</ol>
+<h3>Choose what a script can read and publish</h3>
+<p>Each run receives <code>now</code> (milliseconds since the Unix epoch), <code>charts</code> (current charts by card ID), <code>api</code> (parsed JSON) and <code>file</code> (UTF-8 text). Pi reads each configured source once, up to 64 KiB per source. An unconfigured source has the value <code>null</code>.</p>
+<ul>
+<li>For HTTPS, Pi sends a GET request with a five-second timeout and refuses redirects. If the endpoint requires authentication, enter a read-only token in the <strong>Bearer token</strong> field. Keep it out of the URL, script and chat. Pi stores the token in the vault and sends it only to that endpoint. Changing the URL removes the saved token.</li>
+<li>For a file, use a relative path in the session’s single local Linux workspace folder. You need <strong>Use</strong> access to <strong>This device</strong>. Pi refuses hidden entries, links and paths outside the folder. If the folder changes, review the path and save again.</li>
+</ul>
+<p>The JavaScript runs in a fresh sandbox with an 8 MiB heap and a one-second deadline. It cannot issue requests, browse files or call tools. Pi stores scripts and source settings separately from the map’s JSON and excludes them from SVG exports and mentions.</p>
+<p>Return up to 64 updates totalling at most 64 KiB, one per existing card. Scripts can update a chart, a caption or a status. They cannot change titles, layout settings or connections.</p>
+<ul>
+<li>Set <code>subtitle</code> to change the caption below a card’s title (up to 160 characters), or <code>null</code> to clear it. A selected path can show its own caption instead.</li>
+<li>Set <code>status</code> to <code>normal</code>, <code>active</code>, <code>warning</code> or <code>offline</code>. Cards without charts can receive both <code>status</code> and <code>subtitle</code> updates. Omitted fields keep their values.</li>
+</ul>
+<p>Pi discards invalid output and any reading based on an outdated revision. It skips missed intervals and stops the schedule after three consecutive failures.</p>
+<h3>Replay the demo readings</h3>
+<p>Choose <strong>+ New → System Map → Custom JSON</strong> and paste the <a href="https://raw.githubusercontent.com/rcarmo/pi-roam-plugins/main/demo-data/photo-service-map.json">demo map</a>. It adds a Burst worker and a Retry queue to <strong>Photo service</strong>. Save the <a href="https://raw.githubusercontent.com/rcarmo/pi-roam-plugins/main/demo-data/photo-service.json">14 simulated readings</a> as <code>demo-data/photo-service.json</code> in the workspace.</p>
+<p>In <strong>Chart scripts</strong>, name the script <code>photo-replay</code>, set <strong>Workspace file</strong> to <code>demo-data/photo-service.json</code> and set the interval to 10 seconds. The script cycles through both series together. It updates only the charts and leaves out the labels and Agent callouts from the recording.</p>
+<pre><code class="language-js">const { queue, extra } = JSON.parse(file);
+if (!queue.length || queue.length !== extra.length) throw Error(&quot;Mismatched series&quot;);
+const i = Math.floor(now / 10000) % queue.length;
+return [
+  { node: &quot;worker&quot;, append: [queue[i]], keep: queue.length },
+  { node: &quot;scaler&quot;, append: [extra[i]], keep: queue.length }
+];
+</code></pre>
+<p>Choose <strong>Save disabled</strong>, then <strong>Test</strong> to preview a pair of readings. <strong>Enable</strong> starts the replay at the current clock position in the series. <strong>Disable</strong> stops it.</p>
+<h3>Configure sources with agent tools</h3>
+<p>With edit access, the session’s agent can set <code>url</code> and <code>path</code> in <code>script</code> or revise them with <code>sources</code> while the script is disabled. Neither tool fetches the URL or reads the file. <code>sources</code> lists names, versions and which inputs are set. It omits URLs, paths, code and credentials.</p>
+<p>To switch a disabled <code>queue</code> script to a workspace file, supply the map ID as <code>map</code>. The empty <code>url</code> clears the HTTPS source. Only the owner can change the URL of a script with its own saved token.</p>
+<pre><code class="language-js">const { revision } = await tools.rcarmo__systemmap__map__read({ map });
+const sources = tools.rcarmo__systemmap__map__sources;
+const { scripts } = await sources({ map, revision });
+const { name, version } = scripts.find(s =&gt; s.name === &quot;queue&quot;);
+return await sources({ map, revision, set: {
+  name, version, path: &quot;metrics/queue.json&quot;, url: &quot;&quot;
+} });
+</code></pre>
+<p>To reuse a bearer token, set <code>tokenFrom</code> to the name of a script on the same map with its own saved token. Omit <code>url</code> on a new script to inherit that endpoint. Pi checks for an exact URL match on every run. Changing or removing the original endpoint breaks the link. An agent cannot redirect a saved token or edit a running script.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.6] - 2026-12-26</h2>
+<ul>
+<li><strong>Send to Agent</strong> checks the session’s Send permission and previews a fixed selection and revision. Reopen the preview after a revision change.</li>
+<li>Agents can request closing a specific local map tab without deleting the map, losing a draft or stopping its chart scripts.</li>
+</ul>
+<h2>[0.1.5]</h2>
+<ul>
+<li>Scheduled scripts can update a card’s caption and status, with or without a chart reading. <strong>Test</strong> previews all changes without saving them.</li>
+</ul>
+<h2>[0.1.4]</h2>
+<ul>
+<li>Schedule JavaScript chart updates on a session map. Agents can configure an HTTPS source, reference a saved token and choose a read-only workspace file. Pi owners review, test and enable each script.</li>
+<li>Keep the Agent arrow visible between successive edits. Move the pointer and badge together and remove the SVG shadow filter to reduce trails.</li>
+<li>Append or replace live chart readings with <code>sample</code> without moving the cursor. Show the first sparkline reading as a single point on the map and in SVG exports.</li>
+<li>Point at the affected card when a full map edit changes only chart data.</li>
+</ul>
+<h2>[0.1.3]</h2>
+<ul>
+<li>The Agent cursor is now an arrow. It moves more slowly and pauses on each edit or annotation. Other viewers still appear as dots.</li>
+<li>Callouts name their card and connect to it with a solid line and pin. The map measures wrapped notes and uses the margins when space is tight.</li>
+</ul>
+<h2>[0.1.2]</h2>
+<ul>
+<li>Walk an <code>Agent</code>-labelled cursor along curved minimum-jerk trajectories to each card or connection being edited or annotated, using shared <code>presence-cursor</code> motion helpers.</li>
+<li>Stream live staged edit previews as the agent cursor lands on each target so multi-part <code>change</code> and <code>write</code> updates unfold in real time and viewers can follow <code>Agent</code> while it works.</li>
+<li>Animate added cards, updated cards, shifted card/zone positions, drawn connections, callouts and removed items quickly in <code>SystemMap</code>, respecting <code>prefers-reduced-motion: reduce</code>.</li>
+<li>Keep remote human viewer chips and cursors steady across map revision saves instead of blinking between heartbeats.</li>
+</ul>
+<h2>[0.1.1]</h2>
+<ul>
+<li>Fill the full session split pane height and automatically re-fit the map when resizing panes or toggling the JSON editor, while preserving manual zoom and pan.</li>
+<li>Stream remote viewer cursors live over an ephemeral motion channel matching Pi Roam Canvas, and remove stale self-tab presence chips on navigation.</li>
+<li>Add live agent callout annotations (<code>annotate</code>) anchored to cards and expand <code>change</code> so agents can add or remove cards, connections, loops, headlines and alerts live.</li>
+<li>Allow dragging to pan starting anywhere on the map, double-clicking empty canvas to fit, keyboard zoom/fit (<code>+</code>, <code>-</code>, <code>0</code>, <code>Escape</code>), <code>Cmd/Ctrl+S</code> in Map JSON, and <code>Cmd/Ctrl+Enter</code> in Send to Agent.</li>
+</ul>
+<h2>[0.1.0]</h2>
+<ul>
+<li>Create a shared system map from JSON or one of five examples. Trace paths, inspect charts and export the selected view as SVG.</li>
+<li>Follow another viewer or ask an agent to point out a card and highlight a path. Use <strong>Send to Agent</strong> to discuss a selection in the session.</li>
+<li>Keep an unsaved draft when another editor changes the map. Agent edits also check the revision before saving.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

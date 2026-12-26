@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Portainer — pi-roam-plugins</title>
+  <meta name="description" content="Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/portainer/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/portainer/"/>
+  <meta property="og:title" content="Portainer — pi-roam-plugins"/>
+  <meta property="og:description" content="Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/portainer.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Portainer — Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Portainer — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/portainer.png"/>
+  <meta name="twitter:image:alt" content="Portainer — Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.portainer</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 36H51L46 47H18L13 36Z"/>
+    <path d="M42 20V36M36 20H46"/>
+  </g>
+  <rect x="23" y="17" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29" y="17" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="17" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="23" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="17" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="23" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29" y="29" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Portainer</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.2.4</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--pmw-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">The <strong>Portainer</strong> session pane shows running containers, Compose stacks and Docker disk usage by host. The dashboard is read-only. Agents need permission to change a host through Code Mode.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.portainer</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.portainer">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/portainer-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/portainer-pane-dark.png"><img width="890" height="932" src="../../assets/screenshots/portainer-pane.png" alt="Portainer pane showing two Docker hosts, the selected host’s Compose stacks and disk usage, and a Docker stats snapshot for the Prometheus container."></picture></a></p>
+<h2>Connect a Portainer server</h2>
+<ol>
+<li>In <strong>This Pi</strong>, a project or a session, open <strong>Settings → Things → + New → Portainer endpoint</strong>. Sessions below that workspace can inherit the connection.</li>
+<li>Enter a hostname, IP address or full URL. A bare hostname uses HTTPS on port 9443. Paste a Portainer access token (<code>ptr_…</code>) into <strong>API key</strong>. Use an account with access only to the environments and actions you want to share.</li>
+<li>Select <strong>Test connection</strong> to count the Docker environments the key can see. Pi Roam also checks the Portainer version and stack count where available. If the test succeeds but shows no Docker environments, check the account’s access. After a failed test, <strong>Save anyway</strong> lets you add an offline server.</li>
+</ol>
+<p>Pi Roam verifies TLS certificates by default. Use <strong>Allow self-signed TLS</strong> only on a trusted network. Prefer HTTPS: an <code>http://</code> proxy URL sends <code>X-API-Key</code> to the proxy in clear text. If you change the API URL, enter the key again.</p>
+<h2>Inspect a Docker host</h2>
+<p>Choose <strong>+ → Portainer</strong> in a session. If several servers are available, select a <strong>Portainer endpoint</strong>. Choose <strong>View host</strong> under <strong>Docker hosts</strong> or select a host from <strong>Docker environment</strong>. Each card shows the Docker version, capacity and time of Portainer’s last host snapshot when available.</p>
+<p>Filter <strong>Docker hosts</strong>, <strong>Compose stacks</strong>, <strong>Containers</strong> and <strong>Disk usage</strong> independently. <strong>All</strong>, <strong>Running</strong> and <strong>Standalone</strong> apply only to containers. Disk usage covers images, volumes, writable container layers and the build cache.</p>
+<p>Open <strong>Details</strong> on a running container to see its <strong>Docker stats snapshot</strong>. CPU usage of 100% represents one core, so a container can exceed 100%. Network and disk I/O counters show totals since the container started. Choose <strong>Refresh sample</strong> for another reading. This view has no history.</p>
+<h2>Share a resource with the agent</h2>
+<p>In the session pane, choose <strong>Send to Agent</strong> on a Docker host, stack, container or disk usage card. The preview identifies the Portainer endpoint by its Pi Roam Thing ID and includes the Docker host number. It also shows the host name, stack name and ID, container name and short ID, or disk category, depending on the card. You can reference another host without switching to it.</p>
+<p>To share counts instead, use <strong>Send to Agent</strong> in the header. This previews the selected host number, status and known container counts, without resource names.</p>
+<p>Check the preview, add an optional note and choose <strong>Send</strong>. Everyone who can read the conversation can see the message. Neither action includes connection URLs, API keys, logs or the rest of the inventory.</p>
+<h2>Refresh the inventory</h2>
+<p>The header shows when Pi Roam last fetched the inventory. <strong>Refresh</strong> updates it and the open container’s stats. If the refresh fails, the last successful inventory for that host stays on screen. Offline hosts and refused requests can leave counts unavailable.</p>
+<p>In <strong>Your preferences → Portainer</strong>, choose the initial container filter (default <strong>All</strong>), hide the pane from session menus or turn off <strong>Auto-refresh while visible</strong>. <strong>Refresh scale</strong> controls how often Pi Roam checks the host. With <strong>Refresh minutes per hour of scale</strong> set to the default of 5, <strong>Hour</strong> refreshes every five minutes, <strong>Day</strong> every two hours and <strong>Week</strong> every 14 hours.</p>
+<h2>Control what agents can change</h2>
+<p>People with <strong>Edit</strong> manage the connection, key and <strong>Workflow guardrails</strong>. Changes apply to everyone with <strong>Use</strong>, including agents and people who inherit access. Portainer also checks the account’s permissions.</p>
+<ul>
+<li>New endpoints have <strong>Read-only mode</strong> on and <strong>Allow destructive workflows</strong> off. Agents can inspect the host and make raw <code>GET</code> requests.</li>
+<li>Turning off <strong>Read-only mode</strong> allows actions such as redeploying a stack or running commands inside a container (<code>container.exec</code>).</li>
+<li>Deleting a container, pruning images and sending raw requests other than <code>GET</code> also require <strong>Allow destructive workflows</strong>.</li>
+</ul>
+<h2>Run a workflow in Code Mode</h2>
+<p>Under <code>rcarmo__portainer__endpoint</code>, use <code>discover</code> to find available connections and <code>overview</code> to inspect environments, stacks, containers and disk usage. <code>open_pane</code> opens the dashboard beside the conversation. <code>close_pane</code> asks connected browsers to close Portainer tabs in that session.</p>
+<p>Use <code>capabilities</code> to browse 42 workflows by family (<code>container</code>, <code>endpoint</code>, <code>image</code>, <code>network</code>, <code>stack</code>, <code>volume</code>) or <code>recommend</code> to search by task. Check the arguments and restrictions with <code>workflow_help</code> before calling <code>workflow</code>.</p>
+<ul>
+<li>For a Compose stack, <code>stack.pull_and_update</code> pulls images and redeploys the stack.</li>
+<li>For a standalone container, <code>container.upgrade</code> pulls the image before stopping the original. If the original was stopped, the replacement stays stopped. If the replacement fails to start, the workflow attempts to restore the original. After a lost connection or an incomplete rollback, inspect the containers before retrying.</li>
+</ul>
+<p>For other operations, see <code>request_help</code>. Use <code>request</code> for raw <code>/api</code> or Docker Engine proxy calls, individually or in sequential batches. Batch retries apply only to <code>GET</code> requests.</p>
+<h2>Where the API key goes</h2>
+<p>The browser sends the key to Pi Roam when you enter it. The server stores it in the active vault, checks the workflow rules and authenticates requests to Portainer. It clears the temporary key buffer after each operation. Dashboard reads and session tools never receive the stored key.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 782px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 912 212" width="912" height="212" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Server"><rect x="274.1" y="31" width="423.3" height="173" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="336.33" y="54.4" text-anchor="middle">Pi Roam server</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Browser_Endpoint_0"><path d="M226.1,38L238.1,38Q250.1,38 250.1,50L250.1,68Q250.1,80 262.1,80L486.82,80"/><path class="pele-marker" d="M493.82,80L485.82,83.36L485.82,76.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Worker_Endpoint_0"><path d="M226.1,138L238.1,138Q250.1,138 250.1,126L250.1,108Q250.1,96 262.1,96L486.82,96"/><path class="pele-marker" d="M493.82,96L485.82,99.36L485.82,92.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Vault_Endpoint_0"><path d="M452.82,154L457.82,154Q469.82,154 469.82,142L469.82,124Q469.82,112 481.82,112L486.82,112"/><path class="pele-marker" d="M445.82,154L453.82,150.64L453.82,157.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M493.82,112L485.82,115.36L485.82,108.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Endpoint_Portainer_0"><path d="M664.4,98L738.4,98"/><path class="pele-marker" d="M657.4,98L665.4,94.64L665.4,101.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M745.4,98L737.4,101.36L737.4,94.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Browser" transform="translate(117.05,38)"><rect x="-109.05" y="-30" width="218.1" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Browser</tspan><tspan x="0" y="13.9">Endpoint view, pane, settings</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Worker" transform="translate(155.19,138)"><rect x="-70.91" y="-30" width="141.83" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session worker</tspan><tspan x="0" y="13.9">Code Mode tools</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Endpoint" transform="translate(575.61,98)"><rect x="-81.79" y="-30" width="163.58" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Portainer endpoint</tspan><tspan x="0" y="13.9">Apply workflow rules</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Vault" transform="translate(379.96,154)"><rect x="-65.86" y="-30" width="131.72" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Active vault</tspan><tspan x="0" y="13.9">Sealed API key</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Portainer" transform="translate(824.47,98)"><rect x="-79.07" y="-30" width="158.15" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Portainer</tspan><tspan x="0" y="13.9">/api &amp; Docker proxy</tspan></text></g></g></svg></figure>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.2.4] - 2026-12-26</h2>
+<ul>
+<li>Send a reference to one Docker host, stack, container or disk usage category from its card. The header still shares host status and counts.</li>
+</ul>
+<h2>[0.2.3] - 2026-12-26</h2>
+<ul>
+<li>Share a preview of the selected Docker host’s status and known container counts from the session pane.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-26</h2>
+<ul>
+<li>Hover over a relative time or focus it with the keyboard to see the exact local date and time. Elanor tooltips also label the section, paging and settings icons.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-25</h2>
+<ul>
+<li>Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-25</h2>
+<ul>
+<li>Show Docker environments as host cards. Filter hosts, Compose stacks, containers and disk usage separately. Expand one running container for a timestamped Docker stats snapshot.</li>
+<li>Show a successful test with no visible environments separately from a failed test. Scope live inventory and storage to the selected host, and retain the prior inventory on a failed refresh.</li>
+<li>Refresh the visible dashboard in place. Preferences set the minutes per hour of scale or turn off automatic refresh.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-25</h2>
+<ul>
+<li>Use labelled endpoint and API key fields. Connection checks and secret rotation are unchanged.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-25</h2>
+<ul>
+<li>Use Pi Roam’s search field for containers. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-25</h2>
+<ul>
+<li>Share the endpoint and environment picker with Proxmox. Long environment names no longer push toolbar actions outside narrow panes.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Add workspace-inheritable Portainer endpoints with vault-backed API keys, a connection test, and separate <strong>Use</strong> and <strong>Edit</strong> permissions. New endpoints verify TLS certificates and are read-only by default.</li>
+<li>Add 42 server-side workflows for Docker environments, Compose stacks, containers (including standalone <code>container.upgrade</code> with rollback on failed start), images, networks, and volumes. Code Mode tools support progressive discovery and bounded raw API requests.</li>
+<li>Add a Portainer dashboard and session pane with environment switching, Compose stack listing, and container filters. Agents can open and close the pane. <strong>Your preferences → Portainer</strong> controls pane visibility and the default container filter.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

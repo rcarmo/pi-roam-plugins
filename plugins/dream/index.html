@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Dream — pi-roam-plugins</title>
+  <meta name="description" content="Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/dream/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/dream/"/>
+  <meta property="og:title" content="Dream — pi-roam-plugins"/>
+  <meta property="og:description" content="Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/dream.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Dream — Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Dream — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/dream.png"/>
+  <meta name="twitter:image:alt" content="Dream — Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../design/" class="">Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.dream</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M39 42.5C30.5 42.5 23.5 35.5 23.5 27C23.5 22.8 25.2 19 28 16.2C20.8 17.8 15.5 24.2 15.5 31.8C15.5 40.7 22.8 48 31.7 48C37.6 48 42.8 44.8 45.6 40.1C43.6 41.6 41.4 42.5 39 42.5Z"/>
+  </g>
+  <rect x="37.5" y="16" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="32" y="21.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="21.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="37.5" y="27" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>Dream</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.2.7</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-coral) 14%, transparent);color:var(--pmw-coral)">CORE</span>
+        </span>
+      </div>
+      <p class="hero-lead">Dream collects excerpts from agent replies in a daily Markdown journal. Open <strong>+ → Dream</strong> in a session to search the journal and other notes by keyword.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.dream</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.dream">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/dream-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/dream-pane-dark.png"><img width="680" height="499" src="../../assets/screenshots/dream-pane.png" alt="Dream search for “tile cache” showing file names, line ranges and revisions for three matches above the consolidation history."></picture></a></p>
+<h2>Find a note</h2>
+<p>The pane and consolidation settings require Pi owner access. Agents in all sessions can search the same notes directory.</p>
+<ol>
+<li>Open <strong>Your settings → Your preferences → Dream</strong> or run <strong>Open dream settings…</strong> from the command palette. The default <strong>Notes directory</strong> is <code>dream/notes</code> under Pi Roam’s data directory. To use existing notes, change the directory and select <strong>Save storage &amp; schedule</strong>.</li>
+<li>In <strong>+ → Dream</strong>, enter words such as <code>tile cache</code> and select <strong>Search</strong>. Dream matches word prefixes and returns passages containing all the terms, with a file name, line range and revision. Switch between <strong>Markdown</strong> (compact <code>h4</code>–<code>h6</code> headings) and <strong>Plaintext</strong> to inspect the text.</li>
+<li>If a matching file has changed or disappeared since indexing, the search fails with <code>source_stale</code>. Choose <strong>Rebuild index</strong> in preferences and search again. Rebuilding reads the Markdown files without writing a journal entry.</li>
+</ol>
+<p>To share a result, choose one passage under <strong>Note excerpt to send</strong> and open <strong>Send to Agent</strong>. Review the excerpt and revision citation before sending to the conversation beside the pane. Other results and the consolidation history are not included.</p>
+<p>The read-only pane also lists <strong>Recent consolidations</strong>. <strong>Enable dream pane</strong> controls its appearance in the session menu and command palette. Hiding the pane does not stop recording or scheduled runs.</p>
+<h2>Keep a daily journal</h2>
+<p>After each response, the session worker records up to 600 characters of assistant text as an activity signal. Dream groups these signals by session and includes the latest three excerpts per session in the digest.</p>
+<ul>
+<li><strong>Nightly AutoDream consolidation</strong> is on by default and requires Scheduler (<code>rcarmo.scheduler</code>). It skips the run if there are no new signals in the past 24 hours. Turning it off stops scheduled entries. The worker still records signals.</li>
+<li>Scheduler runs the job at 03:00 in the server’s time zone (<code>0 3 * * *</code>). Dream saves <strong>Schedule cron (UTC)</strong>, but changing that field does not change the registered job.</li>
+<li><strong>Consolidate now</strong> uses the past seven days, including previously processed signals. Each click appends an entry, even if there is no activity.</li>
+</ul>
+<p>To have a model write the entry, turn on <strong>Synthesize consolidations with a model</strong> (off by default), choose a provider and model, and edit or reset the <strong>Consolidation prompt</strong>. Dream sends the digest to that provider through <code>pi.providers</code> only when there is activity to summarise. If the model returns no summary, Dream uses the digest itself.</p>
+<p>Dream shows token counts and estimated API costs in preferences and reports them to Usage (<code>rcarmo.usage</code>) when available. Telemetry can export these metrics.</p>
+<h2>How the journal and search index work</h2>
+<p>Consolidation has four phases (<code>Orient → Signal → Consolidate → Prune &amp; Index</code>). Dream prepares the directory, gathers signals, appends the entry to <code>notes/daily/YYYY-MM-DD.md</code> using the UTC date, then deletes signals older than 30 days and rebuilds the SQLite FTS5 search index. Journal entries have no such expiry.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 835px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 974 234" width="974" height="234" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Worker_Dream_0"><path d="M150.6,73L162.6,73Q174.6,73 174.6,85L174.6,95.5Q174.6,107.5 186.6,107.5L191.6,107.5"/><path class="pele-marker" d="M198.6,107.5L190.6,110.86L190.6,104.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Prefs_Dream_0"><path d="M150.6,158L162.6,158Q174.6,158 174.6,146L174.6,135.5Q174.6,123.5 186.6,123.5L191.6,123.5"/><path class="pele-marker" d="M198.6,123.5L190.6,126.86L190.6,120.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Dream_Model_0"><path d="M315.52,105L320.52,105Q332.52,105 332.52,93L332.52,42.5Q332.52,30.5 344.52,30.5L349.52,30.5"/><path class="pele-marker" d="M308.52,105L316.52,101.64L316.52,108.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M356.52,30.5L348.52,33.86L348.52,27.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Dream_Usage_0"><path d="M308.52,115.5L359.25,115.5"/><path class="pele-marker" d="M366.25,115.5L358.25,118.86L358.25,112.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Dream_Disk_0"><path d="M308.52,126L320.52,126Q332.52,126 332.52,138L332.52,188.5Q332.52,200.5 344.52,200.5L349.92,200.5"/><path class="pele-marker" d="M356.92,200.5L348.92,203.86L348.92,197.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Disk_Index_0"><path d="M486.27,192.5L502.04,192.5Q510.67,192.5 510.67,183.88Q510.67,175.25 519.29,175.25L527.67,175.25"/><path class="pele-marker" d="M534.67,175.25L526.67,178.61L526.67,171.89Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Index_Check_0"><path d="M651.59,175.25L666.96,175.25Q675.59,175.25 675.59,183.88Q675.59,192.5 684.21,192.5L692.59,192.5"/><path class="pele-marker" d="M699.59,192.5L691.59,195.86L691.59,189.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Disk_Check_0"><path d="M486.27,208.5L502.04,208.5Q510.67,208.5 510.67,217.13Q510.67,225.75 519.29,225.75L666.96,225.75Q675.59,225.75 675.59,217.13Q675.59,208.5 684.21,208.5L692.59,208.5"/><path class="pele-marker" d="M699.59,208.5L691.59,211.86L691.59,205.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Viewer_0"><path d="M793.15,200.5L834.15,200.5"/><path class="pele-marker" d="M841.15,200.5L833.15,203.86L833.15,197.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Worker" transform="translate(79.3,73)"><rect x="-71.3" y="-22.5" width="142.6" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Session excerpts</text></g><g class="pele-node pele-shape-rect" data-id="Dream" transform="translate(253.56,115.5)"><rect x="-54.96" y="-22.5" width="109.92" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Consolidate</text></g><g class="pele-node pele-shape-rect" data-id="Prefs" transform="translate(79.3,158)"><rect x="-71.3" y="-22.5" width="142.6" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Manual or nightly</text></g><g class="pele-node pele-shape-rect" data-id="Model" transform="translate(421.59,30.5)"><rect x="-65.07" y="-22.5" width="130.15" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Optional model</text></g><g class="pele-node pele-shape-rect" data-id="Usage" transform="translate(421.59,115.5)"><rect x="-55.34" y="-22.5" width="110.69" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Model costs</text></g><g class="pele-node pele-shape-rect" data-id="Disk" transform="translate(421.59,200.5)"><rect x="-64.68" y="-22.5" width="129.35" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Markdown files</text></g><g class="pele-node pele-shape-rect" data-id="Index" transform="translate(593.13,175.25)"><rect x="-58.46" y="-22.5" width="116.92" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">SQLite FTS5</text></g><g class="pele-node pele-shape-rect" data-id="Check" transform="translate(746.37,200.5)"><rect x="-46.78" y="-22.5" width="93.57" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Verify file</text></g><g class="pele-node pele-shape-rect" data-id="Viewer" transform="translate(903.13,200.5)"><rect x="-61.97" y="-22.5" width="123.95" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Pane or agent</text></g></g></svg></figure>
+<p>In Code Mode, <code>rcarmo__dream__notes__query</code> returns passages with a <code>chunkId</code>, file path, one-based <code>startLine</code> and <code>endLine</code>, and the file’s SHA-256 <code>sourceRevision</code>. Pass the ID and optional <code>expectedRevision</code> to <code>rcarmo__dream__notes__get</code> to read a passage again. Both tools verify the revision against the file on disk.</p>
+<p>Agents can also rebuild the index (<code>rcarmo__dream__index__rebuild</code>), run a consolidation (<code>rcarmo__dream__run</code>) or control the pane (<code>rcarmo__dream__pane__open</code> and <code>rcarmo__dream__pane__close</code>).</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.2.7] - 2026-12-26</h2>
+<ul>
+<li>Choose one search result and use <strong>Send to Agent</strong> to review its excerpt and revision citation before sending it to the pane’s conversation.</li>
+</ul>
+<h2>[0.2.6] - 2026-12-25</h2>
+<ul>
+<li>Use Select All in the Dream pane to copy search results with citations, or the run history when there are no results. Loading and search failures no longer look like empty results.</li>
+</ul>
+<h2>[0.2.5] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.2.4] - 2026-12-25</h2>
+<ul>
+<li>Use labelled settings fields. Clear the notes query with the clear button or Escape; searches still require Search or Enter.</li>
+</ul>
+<h2>[0.2.3] - 2026-12-25</h2>
+<ul>
+<li>Switch search result formats with the standard keyboard-operable Markdown and Plaintext selector.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-25</h2>
+<ul>
+<li>Share compact Markdown rendering with Notify. Search excerpts retain compact headings, image links, and copy support.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo__dream__pane__close</code> so agents can close the <strong>Dream</strong> pane in the current session.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-24</h2>
+<ul>
+<li>Moved all Dream configuration and management controls (<strong>Nightly AutoDream consolidation</strong>, <strong>Notes directory</strong>, <strong>Schedule cron</strong>, <strong>Rebuild index</strong>, and <strong>Consolidate now</strong>) exclusively into <strong>Your preferences → Dream</strong>, leaving the session <strong>Dream</strong> side-pane (<code>~side/rcarmo.dream.pane</code>) as a clean search and consolidation viewer.</li>
+<li>Added <strong>Dream synthesis</strong> (<code>rcarmo.dream.synthesizer</code>, defaulting to <strong>off</strong>) in <strong>Your preferences → Dream</strong> with Pi Roam&#39;s native provider/model picker (<code>ModelPicker</code>), an editable consolidation prompt (<code>DEFAULT_DREAM_PROMPT</code> + <strong>Reset default prompt</strong>), and cumulative token/cost tracking reported into <code>rcarmo.usage</code> (<code>SessionUsageFeed</code>).</li>
+<li>Unified result rendering and header UX with <code>rcarmo.notify</code>: search hits render as compact Markdown with downsized headings (<code>h4</code>–<code>h6</code>) and a small <strong>Markdown</strong> / <strong>Plaintext</strong> toggle (<code>rcarmo.dream.log-format</code>).</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added <code>rcarmo.dream</code> (#2) maintaining a strictly-derived SQLite FTS5 chunk index over authoritative Markdown <code>notes/</code> files with SHA-256 <code>sourceRevision</code> hashes and exact 1-based <code>startLine</code>/<code>endLine</code> citations.</li>
+<li>Exposed <code>rcarmo__dream__notes__query</code> and <code>rcarmo__dream__notes__get</code> failing closed (<code>source_stale</code>) whenever an underlying Markdown file changes on disk, plus <code>rcarmo__dream__status</code>, <code>rcarmo__dream__index__rebuild</code>, <code>rcarmo__dream__run</code>, and <code>rcarmo__dream__pane__open</code>.</li>
+<li>Implemented 4-phase Dream consolidation (<code>Orient -&gt; Signal -&gt; Consolidate -&gt; Prune &amp; Index</code>) writing <code>notes/daily/YYYY-MM-DD.md</code> journals, skipping automatically when no session turn signals arrived since the last run, and loosely contributing a nightly <code>0 3 * * *</code> job to <code>rcarmo.scheduler</code>.</li>
+<li>Added the splittable <strong>Dream</strong> session side-pane (<code>~side/rcarmo.dream.pane</code>) and <strong>Your preferences -&gt; Dream</strong> toggle.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

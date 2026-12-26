@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Shared UX components — Pi Roam plugins</title>
+  <meta name="description" content="Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/components/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/components/"/>
+  <meta property="og:title" content="Shared UX components — Pi Roam plugins"/>
+  <meta property="og:description" content="Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/components.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Shared UX components — Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Shared UX components — Pi Roam plugins"/>
+  <meta name="twitter:description" content="Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/components.png"/>
+  <meta name="twitter:image:alt" content="Shared UX components — Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue."/>
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../assets/style.css?v=28b2723da2"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../" class="">Catalog</a>
+        <a href="../#roadmap">Roadmap</a>
+        <a href="../design/" class="">Design</a>
+        <a href="../components/" class="active" aria-current="page">Components</a>
+        <div class="nav-links-aux">
+          <a href="../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <h1>Shared UX components</h1>
+      <p class="hero-lead">Import these components from <code>shared/</code> without enabling another plugin. Each component links to its adoption guide on GitHub.</p>
+      <p>Start with a <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/README.md#host-controls">Pi Roam or Elanor control</a> when it already handles the interaction.</p>
+    </section>
+    <article class="prose" aria-label="Shared component index">
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/README.md">Compact Markdown</a></h2>
+<p><code>CompactMarkdown</code> renders the body of a note excerpt or log record in a narrow pane. Dream uses it for search hits and Notify for delivery messages.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/dom-observer/README.md">DOM change filter</a></h2>
+<p>Use <code>changesSubtree</code> in a web facet when a host element can move or disappear and the host has no equivalent subscription. It checks the roots and descendants of added and removed nodes, including a whole pane removed in one operation.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/README.md">Markdown source</a></h2>
+<p>Use <code>CodeMirrorSource</code> for a local draft that needs a caret, undo history and save shortcuts. Add <code>markdownSource()</code> to highlight raw Markdown without hiding the markup. For read-only excerpts, use <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/README.md">Compact Markdown</a>.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/metric-grid/README.md">Metric grid</a></h2>
+<p>Portainer and Proxmox use <code>MetricGrid</code> and <code>MetricCell</code> for short, read-only dashboard measurements. A definition list keeps each label with its reading and optional detail. The grid wraps to fit the pane and breaks long text without truncating it.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/README.md">Pane close matching</a></h2>
+<p><code>closableSidePaneIds</code> in <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/pane-close.ts"><code>pane-close.ts</code></a> selects side-tab IDs from one area&#39;s <code>useSessionTabs().views</code>, including background tabs. It matches the exact <code>side:&lt;part&gt;</code> ID and slash-delimited descendants, in view order, and skips tabs marked non-closable.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/README.md">Presence cursor</a></h2>
+<p><code>PresenceCursor</code> renders a labelled pointer. Pass <code>shape=&quot;arrow&quot;</code> for an agent or use the default eight-pixel dot for other viewers. The coordinates mark the arrow tip or dot centre. The overlay disables transitions and touch rings for reduced motion. Workers can import <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/motion.ts"><code>motion.ts</code></a> without React or the DOM.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/rail-slot/README.md">Rail slots</a></h2>
+<p><code>useRailSlots</code> gives web facets one named portal target per Coding rail, immediately before its footer. Subscriptions uses <code>subscriptions</code> at order <code>10</code>; PowerToys uses <code>powertoys-meters</code> at order <code>20</code>. DOM order and visual order agree regardless of which plugin mounts first.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/README.md">Resource dashboard</a></h2>
+<p><code>ResourceSection</code> owns an independent SearchField, match count, collapse and pagination. Give it translated labels, the current list, a function that exposes searchable terms, and a renderer using <code>ResourceCard</code>. Pass <code>loading</code> for an initial load and <code>unavailable</code> for a refused or offline source; neither should look like a valid empty inventory. The parent owns permissions, data reads and actions and can reset the page when an extra filter changes.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/README.md">Send to Agent</a></h2>
+<p>Let a person review a snapshot from a session pane and add a note before sending it. The same preview can post to the main conversation’s chat without starting a turn. Chat is visible to the agent in the next digest.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/README.md">Shared workspace file finder</a></h2>
+<p>Editor and Viewer use this source for workspace file search. Pi Roam bundles it from the Git catalog into each plugin&#39;s facets. Neither plugin needs the other enabled or installed. A detached plugin directory does not include these files; install the catalog root or keep its <code>plugins/</code> and <code>shared/</code> layout when staging one plugin for tests.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/README.md">Sparkline</a></h2>
+<p>PowerToys uses the chart for system meters, Proxmox for node history and GitHub Tracker for daily repository activity. The caller owns access checks, sampling, retention and labels. The chart makes no requests.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/README.md">System Map</a></h2>
+<p><code>SystemMap</code> displays services and their connections from a <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/schema.ts">map spec</a>. Select a card to trace its neighbours or a named path to follow several connections. The five <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/examples.ts">examples</a> use illustrative data.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/target-picker/README.md">Target picker</a></h2>
+<p><code>TargetPicker</code> is a controlled, compact Elanor dropdown for choosing an inline view target or option. Portainer uses it for endpoints and Docker environments, Proxmox for clusters and CPU history nodes, Viewer for image backdrops, and Draw.io for read-only diagram pages.</p>
+
+<h2><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/README.md">Transfer picker</a></h2>
+<p>Use <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/transfer-picker.tsx">TransferPicker</a> to move items between two searchable lists in preferences. It uses Elanor’s inline, multiple-selection <code>SearchableDropdown</code> and two <code>IconButton</code> controls. The lists stack when their container is narrow.</p>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License</span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>
