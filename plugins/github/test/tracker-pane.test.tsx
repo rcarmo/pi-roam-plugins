@@ -17,6 +17,7 @@ async function mount(
 	refuse = false,
 	repos = ["team/one", "team/quiet", "team/second"],
 	beforeSave?: () => Promise<void>,
+	calls?: string[],
 ) {
 	const now = Date.now();
 	const row = {
@@ -85,7 +86,10 @@ async function mount(
 								const cell = self.writable(snapshot);
 								return {
 									snapshot: self.derive([cell], ([value]) => value),
-									discover: async () => ["team/one", "team/quiet", "team/new", "team/other"],
+									discover: async ({ force }) => {
+										calls?.push(force ? "force" : "list");
+										return ["team/one", "team/quiet", "team/new", "team/other"];
+									},
 									configure: async (settings) => {
 										await beforeSave?.();
 										saved = settings;
@@ -93,6 +97,7 @@ async function mount(
 										return true;
 									},
 									refresh: async () => {
+										calls?.push("refresh");
 										cell.set({ ...snapshot, rows: [] });
 										return true;
 									},
@@ -218,4 +223,26 @@ it("does not render a refused tracker", async () => {
 	await mount(false, true);
 	await waitFor(() => assert.match(document.body.textContent ?? "", /Only Pi owners/));
 	assert.ok(!document.querySelector("table"));
+});
+
+it("opens dashboards without requests and lists repositories only on preferences entry or explicit reload", async () => {
+	const calls: string[] = [];
+	await mount(false, false, undefined, undefined, calls);
+	await waitFor(() => assert.ok(document.querySelector("tbody")));
+	page!.render(<TrackerPane />);
+	fireEvent.click(button("Show 2 more"));
+	await waitFor(() => assert.ok(button("Show fewer")));
+	assert.deepEqual(calls, []);
+	page!.render(<TrackerPane preferences />);
+	await waitFor(() => assert.ok(document.body.textContent?.includes("team/new")));
+	fireEvent.click(getByRole(document.body, "checkbox", { name: "Refresh hourly" }));
+	await waitFor(() =>
+		assert.equal(
+			getByRole(document.body, "checkbox", { name: "Refresh hourly" }).getAttribute("aria-checked"),
+			"false",
+		),
+	);
+	assert.deepEqual(calls, ["list"]);
+	fireEvent.click(button("Reload repositories"));
+	await waitFor(() => assert.deepEqual(calls, ["list", "force"]));
 });

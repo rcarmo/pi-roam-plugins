@@ -1,20 +1,8 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import type { Cli } from "./api.ts";
 import { DAY, type Daily, type Item, type Repo } from "./contract.ts";
 
-const run = promisify(execFile);
-export type Cli = (args: string[], signal?: AbortSignal) => Promise<string>;
-const gh: Cli = async (args, signal) => {
-	const { stdout } = await run("gh", ["api", "--hostname", "github.com", ...args], {
-		signal,
-		timeout: 30_000,
-		maxBuffer: 4 * 1024 * 1024,
-		env: { ...process.env, GH_PROMPT_DISABLED: "1" },
-	});
-	return stdout;
-};
 const fullName = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
-export async function discover(cli = gh, signal?: AbortSignal) {
+export async function discover(cli: Cli, signal?: AbortSignal) {
 	const names = await cli(
 		[
 			"user/repos?per_page=100&affiliation=owner,collaborator,organization_member",
@@ -27,17 +15,6 @@ export async function discover(cli = gh, signal?: AbortSignal) {
 	return [...new Set(names.split(/\r?\n/).filter((name) => fullName.test(name)))].sort((a, b) => a.localeCompare(b));
 }
 
-// Stop each connection independently once its newest-first cursor crosses the window.
-const query = `query($owner:String!,$name:String!,$issues:String,$pulls:String,$stars:String,$getIssues:Boolean!,$getPulls:Boolean!,$getStars:Boolean!){
- repository(owner:$owner,name:$name){
- pushedAt stargazerCount visibility
- issues(first:100,after:$issues,orderBy:{field:UPDATED_AT,direction:DESC}) @include(if:$getIssues){
- pageInfo{hasNextPage endCursor} nodes{number title state createdAt updatedAt}}
- pulls:pullRequests(first:100,after:$pulls,orderBy:{field:UPDATED_AT,direction:DESC}) @include(if:$getPulls){
- pageInfo{hasNextPage endCursor} nodes{number title state createdAt updatedAt}}
- stars:stargazers(first:100,after:$stars,orderBy:{field:STARRED_AT,direction:DESC}) @include(if:$getStars){
- pageInfo{hasNextPage endCursor} edges{starredAt}}
- }} `;
 interface Page {
 	pageInfo: { hasNextPage: boolean; endCursor: string | null };
 }
@@ -67,15 +44,84 @@ export function overview({ work, ...row }: CachedRepo, now: number): Repo {
 	};
 }
 
+type Cursors = Record<(typeof keys)[number], string | null>;
+const fields = {
+	issues: "issues",
+	pulls: "pullRequests",
+	stars: "stargazers",
+};
+// One bounded request at a time. Only aliases and field names come from here;
+// pass repository names and opaque cursors as raw GraphQL variables.
+function query(batch: { name: string; cursors: Cursors }[]) {
+	const args = ["graphql"];
+	const variables: string[] = [];
+	const parts = batch.map(({ name, cursors }, i) => {
+		const variable = (key: string, value: string) => {
+			const id = `${key}${i}`;
+			args.push("-f", `${id}=${value}`);
+			variables.push(`$${id}:String!`);
+			return `$${id}`;
+		};
+		const connections = keys.map((key) => {
+			const cursor = cursors[key];
+			if (cursor === null) return "";
+			const after = cursor ? `after:${variable(key, cursor)},` : "";
+			const order = key === "stars" ? "STARRED_AT" : "UPDATED_AT";
+			const selection = key === "stars" ? "edges{starredAt}" : "nodes{number title state createdAt updatedAt}";
+			return `${key}:${fields[key]}(first:100,${after}orderBy:{field:${order},direction:DESC}){pageInfo{hasNextPage endCursor} ${selection}}`;
+		});
+		const [owner, repo] = name.split("/");
+		return `r${i}:repository(owner:${variable("owner", owner!)},name:${variable("name", repo!)}){pushedAt stargazerCount visibility ${connections.join(" ")}}`;
+	});
+	args.push("-f", `query=query(${variables.join(",")}){${parts.join(" ")}}`);
+	return args;
+}
+
+// Feed each repository's independent pagination loop one response at a time.
+// A missing result (including a failed continuation) leaves the old row stale.
 export async function collect(
-	repo: string,
+	names: Set<string>,
 	at: number,
-	previous?: CachedRepo,
+	previous: Map<string, CachedRepo>,
+	cli: Cli,
 	signal?: AbortSignal,
-	cli = gh,
-): Promise<CachedRepo> {
-	if (!fullName.test(repo)) throw new Error("Invalid repository");
-	const [owner, name] = repo.split("/");
+) {
+	const rows = new Map<string, CachedRepo>();
+	const queue = [...names]
+		.filter((name) => fullName.test(name))
+		.map((name) => {
+			const pages = history(name, at, previous.get(name));
+			const first = pages.next();
+			if (first.done) throw new Error("Missing initial request");
+			return { name, pages, cursors: first.value };
+		});
+	while (queue.length && !signal?.aborted) {
+		const batch = queue.splice(0, 5).filter(({ name }) => names.has(name));
+		if (!batch.length) continue;
+		let reply: { data?: Record<string, Result | null>; errors?: { path?: unknown[] }[] };
+		try {
+			reply = JSON.parse(await cli(query(batch), signal));
+			if (!reply.data || reply.errors?.some((e) => !batch.some((_, i) => e.path?.[0] === `r${i}`))) continue;
+		} catch {
+			continue;
+		}
+		for (const [i, job] of batch.entries()) {
+			const alias = `r${i}`;
+			const result = reply.data[alias];
+			if (!result || reply.errors?.some((e) => e.path?.[0] === alias) || !names.has(job.name)) continue;
+			try {
+				const next = job.pages.next(result);
+				if (next.done) rows.set(job.name, next.value);
+				else queue.push({ ...job, cursors: next.value });
+			} catch {
+				/* Incomplete page: fail this repository only. */
+			}
+		}
+	}
+	return rows;
+}
+
+function* history(repo: string, at: number, previous?: CachedRepo): Generator<Cursors, CachedRepo, Result> {
 	const start = historyStart(at);
 	// Reconcile once each UTC day (deletions, transfers, missed updates). Between
 	// reconciliations overlap the last successful poll by a minute for clock skew.
@@ -88,15 +134,15 @@ export async function collect(
 	let active = previous?.active ?? 0,
 		total = 0,
 		isPublic = true;
-	const cursors: Record<(typeof keys)[number], string | null> = { issues: "", pulls: "", stars: "" };
+	const cursors: Cursors = { issues: "", pulls: "", stars: "" };
 	const covered = { issues: Infinity, pulls: Infinity, stars: Infinity };
 	for (let page = 0; page < 10 && keys.some((k) => cursors[k] !== null); page++) {
-		const args = ["graphql", "-f", `query=${query}`, "-f", `owner=${owner}`, "-f", `name=${name}`];
-		for (const key of keys) {
-			args.push("-F", `get${key[0]?.toUpperCase()}${key.slice(1)}=${cursors[key] !== null}`);
-			if (cursors[key]) args.push("-f", `${key}=${cursors[key]}`);
-		}
-		const data: Result = JSON.parse(await cli(args, signal)).data.repository;
+		const data = yield cursors;
+		if (
+			!Number.isInteger(data.stargazerCount) ||
+			(data.pushedAt !== null && !Number.isFinite(Date.parse(data.pushedAt)))
+		)
+			throw new Error("Incomplete repository");
 		isPublic &&= data.visibility === "PUBLIC";
 		if (page === 0) {
 			// Once a repository is public, discard private or unverified cached references before sharing any of them.
@@ -111,10 +157,16 @@ export async function collect(
 		for (const key of keys) {
 			if (cursors[key] === null) continue;
 			const connection = data[key];
-			if (!connection) throw new Error("Incomplete response");
+			if (
+				!connection ||
+				typeof connection.pageInfo?.hasNextPage !== "boolean" ||
+				(connection.pageInfo.hasNextPage && !connection.pageInfo.endCursor)
+			)
+				throw new Error("Incomplete response");
 			if ("edges" in connection) {
 				for (const edge of connection.edges) {
 					const time = Date.parse(edge.starredAt);
+					if (!Number.isFinite(time)) throw new Error("Invalid star");
 					covered.stars = time;
 					active = Math.max(active, time);
 					const bucket = byTime(time);
@@ -124,6 +176,14 @@ export async function collect(
 				for (const node of connection.nodes) {
 					const updated = Date.parse(node.updatedAt),
 						created = Date.parse(node.createdAt);
+					if (
+						!Number.isInteger(node.number) ||
+						typeof node.title !== "string" ||
+						typeof node.state !== "string" ||
+						!Number.isFinite(created) ||
+						!Number.isFinite(updated)
+					)
+						throw new Error("Incomplete item");
 					covered[key] = updated;
 					active = Math.max(active, updated);
 					if (updated < start) continue;

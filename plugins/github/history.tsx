@@ -1,4 +1,5 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { memo } from "react";
 import { SparklineInspector } from "../../shared/sparkline/inspector.tsx";
 import { sparklinePath } from "../../shared/sparkline/path.ts";
 import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
@@ -10,15 +11,15 @@ const metrics = ["stars", "issues", "pulls"] as const;
 const width = 160,
 	height = 24;
 const format = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
-export function History({ row }: { row: Repo }) {
+export const History = memo(function History({ name, days }: Pick<Repo, "name" | "days">) {
 	const { t } = useMessages(messages);
-	const times = row.days.map((day) => day.day);
-	const peak = Math.max(1, ...row.days.flatMap((d) => [d.issues ?? 0, d.pulls ?? 0]));
+	const times = days.map((day) => day.day);
+	const peak = Math.max(1, ...days.flatMap((d) => [d.issues ?? 0, d.pulls ?? 0]));
 	return (
 		<div className={styles.charts}>
 			<small>{t("history")}</small>
 			{metrics.map((key) => {
-				const series = row.days.map((day) => day[key]);
+				const series = days.map((day) => day[key]);
 				const values = series.filter((n) => n !== null);
 				const min = key === "stars" ? Math.min(...values) : 0,
 					max = key === "stars" ? Math.max(...values) : peak;
@@ -36,7 +37,7 @@ export function History({ row }: { row: Repo }) {
 							<span>{t(key)}</span> <strong>{total == null ? "—" : format.format(total)}</strong>
 						</div>
 						<SparklineInspector
-							label={t("inspect", row.name, label)}
+							label={t("inspect", name, label)}
 							summary={summary}
 							times={times}
 							values={series}
@@ -44,7 +45,7 @@ export function History({ row }: { row: Repo }) {
 							max={max}
 							height={height}
 							describe={(index) => {
-								const day = row.days[index]!;
+								const day = days[index]!;
 								const stamp = new Date(day.day).toISOString().slice(0, 10);
 								const value = day[key];
 								const note =
@@ -52,7 +53,7 @@ export function History({ row }: { row: Repo }) {
 										? t("missing")
 										: key === "stars" && !day.observed
 											? t("estimated")
-											: index === row.days.length - 1
+											: index === days.length - 1
 												? t("today")
 												: null;
 								const reading = `${label} · ${value ?? "—"}`;
@@ -80,4 +81,4 @@ export function History({ row }: { row: Repo }) {
 			})}
 		</div>
 	);
-}
+});

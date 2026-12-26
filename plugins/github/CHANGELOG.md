@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.3] - 2026-12-26
+
+- Refresh up to five repositories per GitHub request. Adding repositories no longer repeats the current hour’s checks.
+- Share repository list requests across owners, limit repeated reloads and pause requests when GitHub reports a rate limit.
+- Keep unchanged charts in place while you expand a list or choose a public reference.
+
 ## [0.1.2] - 2026-12-26
 
 - Agents can open and close GitHub Tracker tabs in their session. The tracker data stays owner-only.
