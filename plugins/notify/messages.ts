@@ -1,9 +1,20 @@
 // English strings for `rcarmo.notify` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { notifyPlugin } from "./plugin.ts";
 
 export const messages = notifyPlugin.messages({
 	en: {
+		...sendLabels,
+		deliveryScope: "Notification log scope",
+		scopeAllDeliveries: "All notifications",
+		scopeSessionDeliveries: "This session",
+		pickDelivery: "Delivery status to send",
+		noDelivery: "Choose a delivery",
+		deliveryOption: (title: string, time: string) => `${title} · ${time}`,
+		noDeliveryChannel: "None",
+		sendDeliveryContext: (time: string, status: string, trigger: string, priority: string, channels: string) =>
+			`Delivery: ${time} · ${status}\nTrigger: ${trigger} · Priority: ${priority}\nChannels delivered: ${channels}`,
 		sectionTitle: "Notify",
 		sectionLead:
 			"Configure Pushover and HTTPS Web Push / webhook channels sealed in pi.secrets, optional model-backed notification synthesis, session triggers, Markdown stripping, quiet hours, and 30-day log retention.",

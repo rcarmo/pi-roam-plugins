@@ -8,6 +8,9 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, getByRole, queryByRole, waitFor, within } from "@testing-library/dom";
+import { CloseReady, closeTabFixture } from "../../../shared/pane-close/test/close-request.tsx";
+import { TabNameReporters, TestSessionTabsProvider } from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { modelPageServices } from "../../goals/test/model-page-services.ts";
 import { anthropic, gpt, modelRows, openai, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import {
@@ -20,8 +23,9 @@ import {
 	SchedulerService,
 	type SchedulerSettings,
 } from "../contract.ts";
-import { schedulerPaneRoute } from "../contract.web.ts";
+import { SchedulerPane, schedulerPaneRoute } from "../contract.web.ts";
 import { isValidIanaTimezone } from "../cron.ts";
+import { SchedulerPaneClose } from "../pane-close.ts";
 import { SchedulerStore } from "../store.ts";
 import schedulerWeb, { SchedulerIcon, SchedulerSidePane } from "../web.tsx";
 
@@ -78,7 +82,22 @@ afterEach(async () => {
 	taskStore = undefined;
 });
 
-async function taskFormFixture(defaults: SchedulerConfigureInput) {
+async function taskFormFixture(defaults: SchedulerConfigureInput, { protect = false, allowSend = false } = {}) {
+	const area = closeTabFixture(SchedulerPane.part);
+	let closeRequest: (() => void) | undefined;
+	const serveClose: StandIn = {
+		session: testSession,
+		serve: (host) =>
+			host.serve(
+				SchedulerPaneClose,
+				(_params, _principal, _admitted, self) => {
+					const event = self.events<Record<string, never>>();
+					closeRequest = () => event.emit({});
+					return { requested: () => event };
+				},
+				{ admit: () => constant(allow({ granted: ["read"] })) },
+			),
+	};
 	const store = new SchedulerStore(":memory:");
 	taskStore = store;
 	store.updateSettings({ defaultTimezone: "UTC", ...defaults });
@@ -94,6 +113,8 @@ async function taskFormFixture(defaults: SchedulerConfigureInput) {
 			},
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
+				...(allowSend ? [sendStandIn(testSession)] : []),
+				...(protect ? [serveClose] : []),
 				PI_KEYS,
 				modelPageServices(modelRows),
 				{
@@ -171,10 +192,23 @@ async function taskFormFixture(defaults: SchedulerConfigureInput) {
 		},
 		context,
 	);
-	page.render(<StandaloneSchedulerPane />);
+	page.render(
+		protect ? (
+			<>
+				<TabNameReporters part={SchedulerPane.part} pieces={[[]]} session={testSession} tabs={area.tabs} />
+				<TestSessionTabsProvider value={area.tabs}>
+					<StandaloneSchedulerPane />
+				</TestSessionTabsProvider>
+				<CloseReady contract={SchedulerPaneClose} session={testSession} />
+			</>
+		) : (
+			<StandaloneSchedulerPane />
+		),
+	);
 
 	await waitFor(() => assert.ok(!button("New task").disabled));
-	return { ...page, store };
+	if (protect) await waitFor(() => assert.ok(document.querySelector("[data-close-ready]")));
+	return { ...page, store, area, closeRequest };
 }
 
 const button = (name: string) => getByRole<HTMLButtonElement>(document.body, "button", { name });
@@ -183,6 +217,85 @@ const textBox = (name: string) => getByRole<HTMLInputElement | HTMLTextAreaEleme
 const spinButton = (name: string) => getByRole<HTMLInputElement>(document.body, "spinbutton", { name });
 const setValue = (field: HTMLInputElement | HTMLTextAreaElement, value: string) =>
 	fireEvent.change(field, { target: { value } });
+
+it("protects a stale edit draft from agent close and refuses to overwrite a newer schedule", async () => {
+	const { area, closeRequest, user, store, screen } = await taskFormFixture({}, { protect: true });
+	assert.ok(closeRequest);
+	const original = store.createTask({
+		name: "Original schedule",
+		session: testSession,
+		conversation: ROOT_CONVERSATION,
+		kind: "cron",
+		cron: "0 2 * * *",
+		prompt: "Check",
+	});
+	await user.click(button("Refresh schedules"));
+	await screen.findByText("Original schedule");
+	const row = document.querySelector<HTMLElement>(`[data-scheduler-task="${original.id}"]`)!;
+	await user.click(within(row).getByRole("button", { name: "Edit" }));
+	const field = textBox("Name");
+	setValue(field, "My draft");
+	closeRequest();
+	await waitFor(() => assert.deepEqual(area.closed, [area.expected.slice(1)]));
+	assert.equal(field.value, "My draft");
+
+	store.updateTask({ id: original.id, name: "Edited by another viewer" });
+	await user.click(taskForm().getByRole("button", { name: "Save" }));
+	assert.match((await screen.findByRole("alert")).textContent ?? "", /changed while you were editing/);
+	assert.equal(field.value, "My draft");
+	assert.equal(store.getTask(original.id)?.name, "Edited by another viewer");
+	await user.click(taskForm().getByRole("button", { name: "Cancel" }));
+	closeRequest();
+	await waitFor(() => assert.deepEqual(area.closed, [area.expected.slice(1), area.expected]));
+});
+
+it("previews only selected current-session task or run metadata", async () => {
+	const { user, store, screen, errors } = await taskFormFixture({}, { allowSend: true });
+	const task = store.createTask({
+		name: "Nightly backup",
+		session: testSession,
+		conversation: ROOT_CONVERSATION,
+		kind: "cron",
+		cron: "0 2 * * *",
+		executionKind: "script",
+		command: "private fixture command",
+		cwd: "/private/fixture",
+	});
+	store.createTask({
+		name: "Other session backup",
+		session: ids.session("sched-other"),
+		conversation: ROOT_CONVERSATION,
+		kind: "cron",
+		cron: "0 2 * * *",
+		prompt: "other session private prompt",
+	});
+	await user.click(button("Refresh schedules"));
+	const selectTask = await screen.findByRole("button", { name: "Select task Nightly backup to send" });
+	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null);
+	await user.click(selectTask);
+	assert.equal(selectTask.getAttribute("aria-pressed"), "true");
+	await user.click(await screen.findByRole("button", { name: "Send to Agent" }));
+	let dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+	assert.equal(
+		dialog.querySelector("[data-pane-send-preview]")?.textContent,
+		"Task: Nightly backup\nState: Enabled · Execution: Shell script\nSchedule: 0 2 * * * · UTC",
+	);
+	await user.keyboard("{Escape}");
+	const row = document.querySelector<HTMLElement>(`[data-scheduler-task="${task.id}"]`)!;
+	await user.click(within(row).getByRole("button", { name: "Run now" }));
+	await user.click(await screen.findByRole("button", { name: /Select run of Nightly backup/ }));
+	await user.click(await screen.findByRole("button", { name: "Send to Agent" }));
+	dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+	const preview = dialog.querySelector("[data-pane-send-preview]")?.textContent ?? "";
+	assert.match(preview, /^Run of Nightly backup\nStatus: succeeded \(exit 0\) · Started:/);
+	assert.doesNotMatch(preview, /backup ok|private/);
+	await user.keyboard("{Escape}");
+	await user.click(document.querySelector<HTMLElement>('[data-scheduler-scope="all"]')!);
+	await screen.findByText("Other session backup");
+	assert.equal(screen.queryByRole("button", { name: "Select task Other session backup to send" }), null);
+	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null);
+	assert.deepEqual(errors, []);
+});
 
 it("creates and edits an agent task, cancels drafts, and clears stored instruction and model overrides", async () => {
 	const { user, store, errors } = await taskFormFixture({

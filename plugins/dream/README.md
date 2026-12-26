@@ -12,6 +12,8 @@ The pane and consolidation settings require Pi owner access. Agents in all sessi
 2. In **+ → Dream**, enter words such as `tile cache` and select **Search**. Dream matches word prefixes and returns passages containing all the terms, with a file name, line range and revision. Switch between **Markdown** (compact `h4`–`h6` headings) and **Plaintext** to inspect the text.
 3. If a matching file has changed or disappeared since indexing, the search fails with `source_stale`. Choose **Rebuild index** in preferences and search again. Rebuilding reads the Markdown files without writing a journal entry.
 
+To share a result, choose one passage under **Note excerpt to send** and open **Send to Agent**. Review the excerpt and revision citation before sending to the conversation beside the pane. Other results and the consolidation history are not included.
+
 The read-only pane also lists **Recent consolidations**. **Enable dream pane** controls its appearance in the session menu and command palette. Hiding the pane does not stop recording or scheduled runs.
 
 ## Keep a daily journal

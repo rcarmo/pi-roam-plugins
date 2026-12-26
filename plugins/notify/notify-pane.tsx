@@ -25,6 +25,8 @@ import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/pr
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	DEFAULT_NOTIFY_SUMMARIZER_PROMPT,
 	NotifyAdmin,
@@ -39,6 +41,7 @@ import { messages } from "./messages.ts";
 import styles from "./notify.module.css";
 
 const REVISION_READ = ["revision"] as const;
+type ViewerScope = "all" | "session";
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 
 const timeFmt = new Intl.DateTimeFormat(undefined, {
@@ -79,7 +82,7 @@ function formatSummarizerUsageBadge(usage: NotifySummarizerUsage): string {
  * Pure read-only notification viewer for `~side/rcarmo.notify.pane`.
  * All channel credentials, summarizer settings, trigger toggles, Markdown stripping, quiet hours, and log clearing live in `Your preferences -> Notify`.
  */
-export function NotifySidePane(_props: SidePartProps<ConversationKey | undefined>) {
+export function NotifySidePane({ session, conversation }: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(NotifyAdmin, {}, REVISION_READ);
 
@@ -106,15 +109,24 @@ export function NotifySidePane(_props: SidePartProps<ConversationKey | undefined
 		);
 	}
 
-	return <NotifyViewerPanel client={hold.held.plain} revision={hold.held.data.revision} />;
+	return (
+		<NotifyViewerPanel
+			client={hold.held.plain}
+			key={`${session}/${conversation}`}
+			revision={hold.held.data.revision}
+			sendTarget={{ session, conversation }}
+		/>
+	);
 }
 
 export function NotifyViewerPanel({
 	client,
 	revision,
+	sendTarget,
 }: {
 	readonly client: Held<typeof NotifyAdmin, typeof REVISION_READ>["plain"];
 	readonly revision: number;
+	readonly sendTarget?: SendTarget | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const [prefFormat, setPrefFormat] = usePreference(NotifyLogFormatPreference);
@@ -124,8 +136,14 @@ export function NotifyViewerPanel({
 	const format =
 		formatPick !== undefined && (!formatPick.saved || formatAction.pending) ? formatPick.value : prefFormat;
 
-	const [status, setStatus] = useState<NotifyPublicStatus | null>(null);
-	const [busy, setBusy] = useState(false);
+	const [scope, setScope] = useState<ViewerScope>("all");
+	const session = scope === "session" ? sendTarget?.session : undefined;
+	const [snapshot, setSnapshot] = useState<{ session: typeof session; value: NotifyPublicStatus } | null>(null);
+	const [selectedId, setSelectedId] = useState("");
+	const loadId = useRef(0);
+	const status = snapshot && snapshot.session === session ? snapshot.value : null;
+	const delivery = session && selectedId ? status?.recentDeliveries.find((row) => row.id === selectedId) : undefined;
+	const [busy, setBusy] = useState(true);
 	const [error, setError] = useState<string | undefined>(undefined);
 
 	const selectFormat = (next: NotifyLogFormat) => {
@@ -139,22 +157,46 @@ export function NotifyViewerPanel({
 	};
 
 	const load = useCallback(async () => {
+		const id = ++loadId.current;
 		setBusy(true);
 		setError(undefined);
 		try {
-			const next = await client.status({}, BACKGROUND_CONTEXT);
-			setStatus(next);
+			const next = await client.status(session === undefined ? {} : { session }, BACKGROUND_CONTEXT);
+			if (id !== loadId.current) return;
+			setSnapshot({ session, value: next });
+			setSelectedId((before) => (next.recentDeliveries.some((row) => row.id === before) ? before : ""));
 		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			if (id === loadId.current) setError(err instanceof Error ? err.message : String(err));
 		} finally {
-			setBusy(false);
+			if (id === loadId.current) setBusy(false);
 		}
-	}, [client]);
+	}, [client, session]);
 
 	useEffect(() => {
 		void revision;
-		void load();
+		// A strict-mode remount or immediate scope change can invalidate this read before it starts.
+		const pending = loadId.current;
+		queueMicrotask(() => {
+			if (pending === loadId.current) void load();
+		});
+		return () => {
+			loadId.current++;
+		};
 	}, [load, revision]);
+
+	const sendContext = (): string | null => {
+		if (!delivery || busy || error !== undefined) return null;
+		// These are transport kinds, not configured hosts or destinations. Never forward title/body/error text.
+		const channels = delivery.channels.filter((channel) => channel === "pushover" || channel === "webhook");
+		return t(
+			"sendDeliveryContext",
+			timeFmt.format(delivery.timestampMs),
+			formatDeliveryStatus(delivery.status),
+			delivery.trigger,
+			delivery.priority,
+			channels.join(", ") || t("noDeliveryChannel"),
+		);
+	};
 
 	const configuredCount = (status?.pushoverConfigured ? 1 : 0) + (status?.webhookConfigured ? 1 : 0);
 	const deliveryCount = status?.recentDeliveries.length ?? 0;
@@ -216,6 +258,53 @@ export function NotifyViewerPanel({
 			<ErrorLine text={error} />
 
 			<div className={styles.scrollBody}>
+				{sendTarget ? (
+					<div className={styles.deliveryTools}>
+						<SegmentedControl.Root<ViewerScope>
+							aria-label={t("deliveryScope")}
+							density="compact"
+							onValueChange={([next]) => {
+								if (!next || next === scope) return;
+								loadId.current++;
+								setBusy(true);
+								setSnapshot(null);
+								setSelectedId("");
+								setScope(next);
+							}}
+							value={[scope]}
+						>
+							<SegmentedControl.Item value="all">{t("scopeAllDeliveries")}</SegmentedControl.Item>
+							<SegmentedControl.Item value="session">{t("scopeSessionDeliveries")}</SegmentedControl.Item>
+						</SegmentedControl.Root>
+						{session && status && status.recentDeliveries.length > 0 ? (
+							<div className={styles.deliveryTools}>
+								<TargetPicker
+									items={[
+										{ value: "", label: t("noDelivery") },
+										...status.recentDeliveries.map((row) => ({
+											value: row.id,
+											label: t("deliveryOption", row.title, timeFmt.format(row.timestampMs)),
+										})),
+									]}
+									label={t("pickDelivery")}
+									onChange={setSelectedId}
+									value={delivery?.id ?? ""}
+								/>
+								{delivery ? (
+									<SendToAgent
+										compact
+										context={sendContext}
+										disabled={busy || error !== undefined}
+										key={selectedId}
+										source={t("paneTitle")}
+										t={t}
+										target={sendTarget}
+									/>
+								) : null}
+							</div>
+						) : null}
+					</div>
+				) : null}
 				{status === null ? (
 					error === undefined ? (
 						<RowNote>{t("loading")}</RowNote>

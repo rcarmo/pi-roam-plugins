@@ -185,6 +185,8 @@ export const SessionPlan = planPlugin.remote("session-plan", {
 			}),
 			PlanMutationResultSchema,
 		),
+		// Use the shown revision for either a saved plan or an edited draft. A draft and the
+		// conversation input land in one commit; when busy, the input steers at the next step.
 		submit: method(
 			obj({
 				conversation: ConversationKey,

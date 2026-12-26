@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.8] - 2026-12-26
+
+- Add **Save and send** to the source editor. The plan and continuation request are committed together; a stale revision or rejected request leaves the draft intact.
+- Review and confirm the exact shared revision before overwriting it.
+- Preserve drafts in background tabs and skip panes with unsaved edits on agent close requests.
+
 ## [0.1.7] - 2026-12-26
 
 - Confirm before replacing the session plan with the default checklist. If someone changes the plan while the question is open, review the new revision before resetting it.

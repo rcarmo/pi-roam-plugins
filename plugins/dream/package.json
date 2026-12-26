@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-dream",
-	"version": "0.2.6",
+	"version": "0.2.7",
 	"description": "Nightly 4-phase memory consolidation with optional model synthesis, derived SQLite FTS5 Markdown chunk index, and fail-closed revision-cited note recall.",
 	"type": "module",
 	"license": "MIT",

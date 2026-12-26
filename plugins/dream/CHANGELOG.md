@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.7] - 2026-12-26
+
+- Choose one search result and use **Send to Agent** to review its excerpt and revision citation before sending it to the pane’s conversation.
+
 ## [0.2.6] - 2026-12-25
 
 - Use Select All in the Dream pane to copy search results with citations, or the run history when there are no results. Loading and search failures no longer look like empty results.

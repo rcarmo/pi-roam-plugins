@@ -2,7 +2,7 @@
 // `GoalsSettingsPanel` (`Your preferences -> Goals`) for `rcarmo.goals`.
 
 import { Button, Field, Input, TextArea } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, PI_WORKSPACE, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
@@ -19,6 +19,8 @@ import {
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	formatGoalModelLabel,
 	type GoalsConfigureInput,
@@ -27,6 +29,7 @@ import {
 	SessionGoal,
 	type SessionGoalSnapshot,
 } from "./contract.ts";
+import { GoalsPane } from "./contract.web.ts";
 import styles from "./goals.module.css";
 import { messages } from "./messages.ts";
 
@@ -34,11 +37,12 @@ const GOAL_READ = ["goal"] as const;
 const SETTINGS_READ = ["revision"] as const;
 const WORKSPACE_INFO = ["info"] as const;
 
-export function GoalsSidePane({ session }: SidePartProps<ConversationKey | undefined>) {
-	return <GoalsSessionHost key={session} session={session} />;
+export function GoalsSidePane({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
+	return <GoalsSessionHost closeKey={route.value ?? ""} key={session} target={{ session, conversation }} />;
 }
 
-function GoalsSessionHost({ session }: { readonly session: SessionId }) {
+function GoalsSessionHost({ closeKey, target }: { readonly closeKey: string; readonly target: SendTarget }) {
+	const { session } = target;
 	const { t } = useMessages(messages);
 	const hold = useHeld(SessionGoal, { session }, GOAL_READ);
 	const offeredModels = useSessionModels(session, "own");
@@ -89,9 +93,11 @@ function GoalsSessionHost({ session }: { readonly session: SessionId }) {
 
 	return (
 		<GoalsPaneView
+			closeKey={closeKey}
 			defaultModel={defaultModel}
 			liveGoal={hold.held.data.goal}
 			sessionModels={sessionModels}
+			sendTarget={target}
 			writer={hold.held.can.send}
 		/>
 	);
@@ -102,16 +108,21 @@ export function GoalsPaneView({
 	writer,
 	sessionModels,
 	defaultModel = null,
+	sendTarget,
+	closeKey,
 }: {
 	readonly liveGoal: SessionGoalSnapshot;
 	readonly writer: Access<typeof SessionGoal, "send"> | undefined;
 	readonly sessionModels?: readonly ProviderRows[] | undefined;
 	readonly defaultModel?: ModelChoice | null | undefined;
+	readonly sendTarget?: SendTarget | undefined;
+	readonly closeKey?: string | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const canWrite = writer !== undefined;
 
 	const [editing, setEditing] = useState(false);
+	const revisionAtEdit = useRef(liveGoal.revision);
 	const [objective, setObjective] = useState(liveGoal.objective);
 	const [rubric, setRubric] = useState(liveGoal.rubric ?? "");
 	const [modelOverride, setModelOverride] = useState<ModelChoice | null>(liveGoal.modelOverride);
@@ -125,8 +136,10 @@ export function GoalsPaneView({
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const editButton = useRef<HTMLButtonElement>(null);
+	usePaneCloseProtection(GoalsPane.part, closeKey, editing || busy);
 
 	const openEditor = () => {
+		revisionAtEdit.current = liveGoal.revision;
 		setObjective(liveGoal.objective);
 		setRubric(liveGoal.rubric ?? "");
 		setModelOverride(liveGoal.modelOverride);
@@ -167,6 +180,7 @@ export function GoalsPaneView({
 					maxTokens: maxTokens.trim() ? Number(maxTokens) : null,
 					maxDurationMinutes: maxMinutes.trim() ? Number(maxMinutes) : null,
 					activate: true,
+					expectedRevision: revisionAtEdit.current,
 				},
 				BACKGROUND_CONTEXT,
 			);
@@ -250,6 +264,15 @@ export function GoalsPaneView({
 							</Button>
 						</span>
 					</div>
+				) : null}
+				{sendTarget?.session === liveGoal.session && liveGoal.objective.trim() ? (
+					<SendToAgent
+						compact
+						context={() => t("sendGoalContext", liveGoal.status, liveGoal.turnsUsed, liveGoal.objective)}
+						source={t("paneTitle")}
+						t={t}
+						target={sendTarget}
+					/>
 				) : null}
 			</header>
 

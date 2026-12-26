@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { applyCheckpointMutation, emptyStoredGoalState, evaluateTurnBoundary } from "../contract.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 it("enforces token/turn/time budgets, rcarmo.plan completion, and the 3-strike no-progress circuit breaker", () => {
 	const doc = emptyStoredGoalState();
@@ -69,10 +67,9 @@ it("enforces token/turn/time budgets, rcarmo.plan completion, and the 3-strike n
 
 it("executes rcarmo__goals Code Mode tools end-to-end in an isolated session worker", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "goals-isolated-"));
-	await cp(ROOT, join(isolated, "goals"), { recursive: true });
-	const pluginDir = join(isolated, "goals");
+	const pluginDir = await stagePlugin(isolated, "goals");
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
 		try {

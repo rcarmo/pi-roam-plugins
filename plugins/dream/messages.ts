@@ -1,9 +1,15 @@
 // English strings for `rcarmo.dream` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { dreamPlugin } from "./plugin.ts";
 
 export const messages = dreamPlugin.messages({
 	en: {
+		...sendLabels,
+		pickExcerpt: "Note excerpt to send",
+		noExcerpt: "Choose a note excerpt",
+		sendExcerpt: (citation: string, revision: string, excerpt: string) =>
+			`${citation} · rev ${revision}\n\n${excerpt}`,
 		sectionTitle: "Dream",
 		sectionLead:
 			"Configure nightly 4-phase memory consolidation, optional model-backed journal synthesis, and FTS5 Markdown note indexing.",

@@ -119,6 +119,13 @@
 	flex: 1;
 }
 
+.excerptTools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
 .rowActions {
 	display: flex;
 	justify-content: flex-end;

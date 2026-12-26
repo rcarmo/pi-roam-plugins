@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import dns, { type LookupAddress, type LookupAllOptions } from "node:dns";
 import { EventEmitter } from "node:events";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it, type MockTracker } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/pi-roam/v1";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -23,6 +22,7 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { UsageAdmin } from "../../usage/contract.ts";
 import { DEFAULT_NOTIFY_SUMMARIZER_PROMPT, NotifyAdmin, NotifyWorkerGateway } from "../contract.ts";
 import {
@@ -34,8 +34,6 @@ import {
 } from "../dispatcher.ts";
 import { postPublicWebhook } from "../webhook-transport.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const USAGE_ROOT = fileURLToPath(new URL("../../usage/", import.meta.url));
 const fakeVaultId = ids.thing("vault") as ThingId;
 
 const fixtureWebhook = "https://notify.invalid/hook";
@@ -336,12 +334,10 @@ it("seals secrets, defaults summarizer to off, skips LLM spend on suppressed ale
 it("synthesizes notifications with a selected ModelProvider and tracks spent tokens in rcarmo.usage", async (test) => {
 	const { connected } = stubWebhook(test.mock, 204);
 	const isolated = await mkdtemp(join(tmpdir(), "notify-isolated-"));
-	await cp(ROOT, join(isolated, "notify"), { recursive: true });
-	await cp(USAGE_ROOT, join(isolated, "usage"), { recursive: true });
-	const notifyDir = join(isolated, "notify");
-	const usageDir = join(isolated, "usage");
+	const notifyDir = await stagePlugin(isolated, "notify");
+	const usageDir = await stagePlugin(isolated, "usage");
 
-	const server = await testServer({ plugins: [notifyDir, usageDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -451,9 +447,8 @@ it("synthesizes notifications with a selected ModelProvider and tracks spent tok
 
 it("worker history is scoped to the authenticated session; the owner keeps all rows", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "notify-history-"));
-	const notifyDir = join(isolated, "notify");
-	await cp(ROOT, notifyDir, { recursive: true });
-	const server = await testServer({ plugins: [notifyDir, TEST_PLACES] }, context);
+	await stagePlugin(isolated, "notify");
+	const server = await testServer({ plugins: [isolated, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const first = ids.session("notify-one");
@@ -497,6 +492,15 @@ it("worker history is scoped to the authenticated session; the owner keeps all r
 						"Owner test",
 						"Second session",
 					]);
+					for (const [session, expected] of [
+						[first, "First session"],
+						[second, "Second session"],
+					] as const) {
+						assert.deepEqual(
+							(await admin.status({ session }, ctx)).recentDeliveries.map((row) => row.message),
+							[expected],
+						);
+					}
 				} finally {
 					admin.release();
 				}

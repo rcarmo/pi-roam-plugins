@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-plan",
-	"version": "0.1.7",
+	"version": "0.1.8",
 	"description": "Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.",
 	"type": "module",
 	"license": "MIT",

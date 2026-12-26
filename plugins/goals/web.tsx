@@ -32,6 +32,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import { GoalsPaneClose, GoalsPanePreference } from "./contract.ts";
 import { GoalsPane, goalsPaneRoute } from "./contract.web.ts";
 import { GoalsSettingsPanel, GoalsSidePane } from "./goals-pane.tsx";
@@ -53,7 +54,11 @@ function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
 	useEvents(read?.requested, () => {
 		if (!tabs) return;
 		const ids = closableSidePaneIds(tabs.views, GoalsPane.part);
-		if (ids.length > 0) tabs.close(ids);
+		const clean = unprotectedSidePaneIds(tabs.area, ids, GoalsPane.part, (piece) => {
+			const parsed = goalsPaneRoute.parse(piece);
+			return parsed && (parsed.value ?? "");
+		});
+		if (clean.length > 0) tabs.close(clean);
 	});
 	return null;
 }
@@ -83,7 +88,7 @@ function makeGoalsSidePart(inMenu: boolean): SessionPart {
 		component: GoalsSidePane,
 		tabName: PaneCloseWatcher,
 		route: goalsPaneRoute,
-		keepMounted: false,
+		keepMounted: true,
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: GoalsSessionCommands } : {}),
 	});

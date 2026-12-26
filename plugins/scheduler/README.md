@@ -29,7 +29,11 @@ Scheduler disables scripts saved by version 0.2.0 on upgrade. That version did n
 
 **Pause** prevents future scheduled runs until you select **Resume**. **Remove** deletes the schedule. Neither cancels work already under way. **Run now** works even on a paused task, bypasses quiet hours and mute settings, and leaves the schedule unchanged. Scheduler skips archived sessions even for manual runs.
 
+The server refuses a stale edit if another viewer or an execution changes the task while your form is open. Your draft stays visible. An agent’s close request leaves an open task form alone.
+
 Check **Recent runs** before retrying. For prompts, `dispatched` means the worker submitted the message. Check the conversation for the agent’s result. For scripts, the log includes the exit code when available and up to 1,000 characters of output. An interrupted call can appear as `failed` even if the worker accepted it.
+
+Use **Select** on one task or recent run, then **Send to Agent** to preview its metadata for the pane’s conversation. The preview omits prompts, scripts, overrides, working directories, run output and error text. The **All sessions** view still lists tasks from other sessions, but those tasks and runs cannot be sent from this pane.
 
 The server claims due tasks in a SQLite transaction, advances recurring schedules and disables one-off tasks before calling the worker.
 

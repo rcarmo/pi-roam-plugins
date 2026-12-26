@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.3] - 2026-12-26
+
+- Use **Send to Agent** to preview and send the live goal’s objective, status and turn count to the pane’s conversation. Drafts, acceptance rubrics and checkpoints stay out of the preview.
+- Keep open goal drafts when an agent requests a pane close. A stale submission leaves the draft visible without replacing the newer goal.
+
 ## [0.2.2] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

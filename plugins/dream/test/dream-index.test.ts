@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { Things } from "@earendil-works/pi-roam/v1/server";
@@ -17,12 +16,10 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { UsageAdmin } from "../../usage/contract.ts";
 import { DEFAULT_DREAM_PROMPT, DreamService } from "../contract.ts";
 import { DreamIndexStore, SourceStaleError } from "../index-store.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const USAGE_ROOT = fileURLToPath(new URL("../../usage/", import.meta.url));
 
 it("indexes Markdown with exact 1-based line ranges, fails closed on source_stale, skips synthesis on idle runs, and tracks model tokens", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "dream-store-"));
@@ -131,12 +128,10 @@ it("indexes Markdown with exact 1-based line ranges, fails closed on source_stal
 
 it("synthesizes Dream consolidations via a selected ModelProvider and tracks spent tokens in rcarmo.usage", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "dream-isolated-"));
-	await cp(ROOT, join(isolated, "dream"), { recursive: true });
-	await cp(USAGE_ROOT, join(isolated, "usage"), { recursive: true });
-	const dreamDir = join(isolated, "dream");
-	const usageDir = join(isolated, "usage");
+	const dreamDir = await stagePlugin(isolated, "dream");
+	const usageDir = await stagePlugin(isolated, "usage");
 
-	const server = await testServer({ plugins: [dreamDir, usageDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

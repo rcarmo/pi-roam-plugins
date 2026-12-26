@@ -2,7 +2,7 @@
 // Uses a local Markdown draft and adheres to Elanor's side-pane bar and button hierarchy.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Context, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type Access,
@@ -10,11 +10,13 @@ import {
 	ErrorLine,
 	NotAvailable,
 	RowNote,
+	useAction,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import {
 	type PlanItemStatus,
 	type PlanMutationResult,
@@ -23,13 +25,31 @@ import {
 	type StructuredSessionPlan,
 	summarisePlan,
 } from "./contract.ts";
+import { PlanPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./plan.module.css";
 import { PlanSource } from "./plan-source.tsx";
 
 const PLAN_STATE_READ = ["plan"] as const;
 
-type PlanStatusKind = "info" | "ok" | "warning" | "error";
+type Draft = {
+	readonly base: StructuredSessionPlan;
+	readonly markdown: string;
+};
+
+type Confirmation = {
+	readonly kind: "reset" | "overwrite";
+	readonly plan: StructuredSessionPlan;
+};
+
+// A revision with the same base text or the same intended result needs no overwrite.
+function hasDraftConflict(draft: Draft, current: StructuredSessionPlan, markdown = draft.markdown): boolean {
+	return (
+		current.revision !== draft.base.revision &&
+		current.markdown !== draft.base.markdown &&
+		current.markdown !== markdown
+	);
+}
 
 export function PlanStatusGlyph({ status }: { readonly status: PlanItemStatus }) {
 	if (status === "completed") {
@@ -118,156 +138,126 @@ export function PlanChecklistView({
 	const { t } = useMessages(messages);
 	const canWrite = writer !== undefined;
 
-	const [draft, setDraft] = useState<string | null>(null);
-	const [draftBaseRevision, setDraftBaseRevision] = useState<number>(livePlan.revision);
-	const [conflictRemote, setConflictRemote] = useState<StructuredSessionPlan | null>(null);
-	const [busy, setBusy] = useState(false);
-	// Confirmation and any retries apply only to the revision visible when Reset was pressed.
-	const [resetRevision, setResetRevision] = useState<number | null>(null);
-	const [status, setStatus] = useState<{ text: string; kind: PlanStatusKind }>(() => ({
-		text: livePlan.adopted ? `v${livePlan.revision}` : t("statusDefault"),
-		kind: "info",
-	}));
+	const action = useAction(writer);
+	const [draft, setDraft] = useState<Draft | null>(null);
+	const [responsePlan, setResponsePlan] = useState<StructuredSessionPlan | null>(null);
+	const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+	const [confirmPending, setConfirmPending] = useState(false);
+	useLayoutEffect(() => {
+		if (!canWrite) setConfirmation(null);
+	}, [canWrite]);
+	const [feedback, setFeedback] = useState<{ revision: number; text: string; kind: "ok" | "warning" | "info" }>();
 
+	// An RPC result may arrive before its state update, or after a newer revision has already arrived.
+	const currentPlan = responsePlan && responsePlan.revision > livePlan.revision ? responsePlan : livePlan;
 	const editing = draft !== null;
-	const prevRevisionRef = useRef(livePlan.revision);
-
-	// Preserve local CodeMirror draft on remote concurrent updates without overwriting user typing.
-	useEffect(() => {
-		if (livePlan.revision === prevRevisionRef.current) return;
-		prevRevisionRef.current = livePlan.revision;
-		if (editing && draft !== livePlan.markdown && livePlan.revision !== draftBaseRevision) {
-			setConflictRemote(livePlan);
-			setStatus({ text: t("statusConflict"), kind: "warning" });
-		} else if (!editing) {
-			setStatus({
-				text: livePlan.adopted ? `v${livePlan.revision}` : t("statusDefault"),
-				kind: "info",
-			});
-		}
-	}, [draft, draftBaseRevision, editing, livePlan, t]);
-
-	const activeMarkdown = editing ? draft : livePlan.markdown;
+	const busy = action.pending || confirmPending;
+	// The Plan entry has one tab per area even with a conversation in its route.
+	usePaneCloseProtection(
+		PlanPane.part,
+		livePlan.session,
+		draft !== null && (busy || (draft.markdown !== draft.base.markdown && draft.markdown !== currentPlan.markdown)),
+	);
+	const draftConflict = draft !== null && hasDraftConflict(draft, currentPlan);
+	const activeMarkdown = draft?.markdown ?? currentPlan.markdown;
+	const canSendPlan = !busy && !draftConflict && activeMarkdown.trim() !== "";
 	const parsed = useMemo(() => parsePlanMarkdown(activeMarkdown), [activeMarkdown]);
 	const summary = useMemo(() => summarisePlan(parsed.plan), [parsed.plan]);
 
-	const applyMutationOutcome = useCallback(
-		(result: PlanMutationResult, okText: string): StructuredSessionPlan | null => {
-			if (!result.ok) {
-				setConflictRemote(result.current);
-				setStatus({ text: t("statusConflict"), kind: "warning" });
-				return null;
-			}
-			prevRevisionRef.current = result.plan.revision;
-			setConflictRemote(null);
-			setDraft(null);
-			setStatus({ text: okText, kind: "ok" });
-			return result.plan;
-		},
-		[t],
-	);
+	function applyMutationOutcome(result: PlanMutationResult, success: string) {
+		const snapshot = result.ok ? result.plan : result.current;
+		setResponsePlan((previous) => (previous && previous.revision > snapshot.revision ? previous : snapshot));
+		if (result.ok) setDraft(null);
+		setFeedback({
+			revision: snapshot.revision,
+			text: result.ok ? success : t("statusConflict"),
+			kind: result.ok ? "ok" : "warning",
+		});
+	}
 
-	const startEditing = useCallback(() => {
-		setDraft(livePlan.markdown);
-		setDraftBaseRevision(livePlan.revision);
-		setConflictRemote(null);
-	}, [livePlan.markdown, livePlan.revision]);
+	function startEditing() {
+		if (busy || !writer) return;
+		setDraft({ base: currentPlan, markdown: currentPlan.markdown });
+		setFeedback(undefined);
+	}
 
-	const cancelEditing = useCallback(() => {
+	function cancelEditing() {
+		if (busy) return;
 		setDraft(null);
-		setConflictRemote(null);
-		setStatus({ text: t("statusDiscarded"), kind: "info" });
-	}, [t]);
+		setFeedback({ revision: currentPlan.revision, text: t("statusDiscarded"), kind: "info" });
+	}
 
-	const saveDraft = useCallback(
-		async (forceOverwrite = false, markdown = draft): Promise<StructuredSessionPlan | null> => {
-			if (!writer || busy || markdown === null) return null;
-			setBusy(true);
-			try {
-				const expectedRevision = forceOverwrite
-					? (conflictRemote?.revision ?? livePlan.revision)
-					: draftBaseRevision;
-				const res = await writer.write({ markdown, expectedRevision }, BACKGROUND_CONTEXT);
-				return applyMutationOutcome(res, t("statusSaved"));
-			} catch (err) {
-				setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
-				return null;
-			} finally {
-				setBusy(false);
+	function saveDraft(markdown: string) {
+		if (!writer || busy || confirmation || !draft || hasDraftConflict(draft, currentPlan, markdown)) return;
+		void action.run(async (ctx) => {
+			if (markdown === currentPlan.markdown && currentPlan.adopted) {
+				setDraft(null);
+				return;
 			}
-		},
-		[applyMutationOutcome, busy, conflictRemote?.revision, draft, draftBaseRevision, livePlan.revision, t, writer],
-	);
+			const result = await writer.write({ markdown, expectedRevision: currentPlan.revision }, ctx);
+			applyMutationOutcome(result, t("statusSaved"));
+		});
+	}
 
-	const handleToggleItem = useCallback(
-		async (itemIndex: number) => {
-			if (!writer || busy || editing) return;
-			setBusy(true);
-			try {
-				const res = await writer.toggle(
-					{ index: itemIndex, expectedRevision: livePlan.revision },
-					BACKGROUND_CONTEXT,
-				);
-				applyMutationOutcome(res, `v${res.ok ? res.plan.revision : livePlan.revision}`);
-			} catch (err) {
-				setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
-			} finally {
-				setBusy(false);
-			}
-		},
-		[applyMutationOutcome, busy, editing, livePlan.revision, writer],
-	);
+	function handleToggleItem(index: number) {
+		if (!writer || busy || confirmation || editing) return;
+		void action.run(async (ctx) => {
+			const result = await writer.toggle({ index, expectedRevision: currentPlan.revision }, ctx);
+			applyMutationOutcome(result, result.ok ? `v${result.plan.revision}` : "");
+		});
+	}
 
-	const handleReset = async (ctx: Context) => {
-		if (!writer || busy || resetRevision === null) return;
-		if (resetRevision !== livePlan.revision) throw new Error(t("resetConflict"));
-		setBusy(true);
+	async function handleConfirm(ctx: Context) {
+		if (!writer || action.pending || !confirmation) return;
+		const { kind, plan } = confirmation;
+		const { revision } = plan;
+		const conflictMessage = t(kind === "reset" ? "resetConflict" : "overwriteConflict");
+		if (revision !== currentPlan.revision || (kind === "overwrite" && !draft)) throw new Error(conflictMessage);
+		setConfirmPending(true);
 		try {
-			const res = await writer.reset({ expectedRevision: resetRevision }, ctx);
+			const result =
+				kind === "reset"
+					? await writer.reset({ expectedRevision: revision }, ctx)
+					: await writer.write({ markdown: draft!.markdown, expectedRevision: revision }, ctx);
 			if (ctx.abortSignal?.aborted) return;
-			if (!res.ok) throw new Error(t("resetConflict"));
-			applyMutationOutcome(res, t("statusReset"));
+			if (!result.ok) {
+				setResponsePlan((previous) =>
+					previous && previous.revision > result.current.revision ? previous : result.current,
+				);
+				throw new Error(conflictMessage);
+			}
+			applyMutationOutcome(result, t(kind === "reset" ? "statusReset" : "statusSaved"));
 		} finally {
-			setBusy(false);
+			setConfirmPending(false);
 		}
-	};
+	}
 
-	const handleSubmitToModel = useCallback(async () => {
-		if (!writer || busy) return;
-		const markdownCandidate = editing ? (draft ?? "") : livePlan.markdown;
-		if (!markdownCandidate.trim()) {
-			setStatus({ text: t("statusEmptyError"), kind: "error" });
-			return;
-		}
-		setBusy(true);
-		try {
-			const res = await writer.submit(
+	function handleSubmitToModel() {
+		if (!writer || confirmation || !canSendPlan) return;
+		void action.run(async (ctx) => {
+			const result = await writer.submit(
 				{
 					conversation,
-					...(editing ? { markdown: markdownCandidate, expectedRevision: draftBaseRevision } : {}),
-					requestId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+					expectedRevision: currentPlan.revision,
+					...(activeMarkdown !== currentPlan.markdown ? { markdown: activeMarkdown } : {}),
+					requestId: uuidv7(),
 				},
-				BACKGROUND_CONTEXT,
+				ctx,
 			);
-			applyMutationOutcome(res, t("statusSubmitted"));
-		} catch (err) {
-			setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
-		} finally {
-			setBusy(false);
-		}
-	}, [applyMutationOutcome, busy, conversation, draft, draftBaseRevision, editing, livePlan.markdown, t, writer]);
+			applyMutationOutcome(result, t("statusSubmitted"));
+		});
+	}
 
 	const statusLabelFor = (s: PlanItemStatus): string =>
 		s === "completed" ? t("statusCompleted") : s === "in_progress" ? t("statusInProgress") : t("statusPending");
 
+	const status = feedback?.revision === currentPlan.revision ? feedback : undefined;
 	const statusClass =
-		status.kind === "warning"
+		status?.kind === "warning"
 			? `${styles.statusInline} ${styles.statusInlineWarning}`
-			: status.kind === "error"
-				? `${styles.statusInline} ${styles.statusInlineError}`
-				: status.kind === "ok"
-					? `${styles.statusInline} ${styles.statusInlineOk}`
-					: styles.statusInline;
+			: status?.kind === "ok"
+				? `${styles.statusInline} ${styles.statusInlineOk}`
+				: styles.statusInline;
 
 	return (
 		<section
@@ -291,11 +281,11 @@ export function PlanChecklistView({
 						</span>
 					</div>
 					<output className={statusClass} data-plan-footer="" data-plan-revision="">
-						{status.text}
+						{status?.text ?? (currentPlan.adopted ? `v${currentPlan.revision}` : t("statusDefault"))}
 					</output>
 				</div>
 
-				{canWrite ? (
+				{canWrite || editing ? (
 					<div className={styles.headTools} data-plan-toolbar="">
 						{editing ? (
 							<>
@@ -310,23 +300,32 @@ export function PlanChecklistView({
 										{t("cancelButton")}
 									</Button>
 								</span>
-								{conflictRemote ? (
-									<span data-plan-overwrite="" style={{ display: "contents" }}>
-										<Button
-											density="compact"
-											disabled={busy}
-											hierarchy="secondary"
-											onClick={() => void saveDraft(true)}
-										>
-											{t("overwriteButton")}
-										</Button>
-									</span>
+								{canWrite ? (
+									<>
+										{draftConflict ? (
+											<span data-plan-overwrite="" style={{ display: "contents" }}>
+												<Button
+													aria-haspopup="dialog"
+													density="compact"
+													disabled={busy}
+													hierarchy="secondary"
+													onClick={() => setConfirmation({ kind: "overwrite", plan: currentPlan })}
+												>
+													{t("overwriteButton")}
+												</Button>
+											</span>
+										) : null}
+										<span data-plan-save="" style={{ display: "contents" }}>
+											<Button
+												density="compact"
+												disabled={busy || draftConflict}
+												onClick={() => saveDraft(draft.markdown)}
+											>
+												{t("doneButton")}
+											</Button>
+										</span>
+									</>
 								) : null}
-								<span data-plan-save="" style={{ display: "contents" }}>
-									<Button density="compact" disabled={busy} onClick={() => void saveDraft(false)}>
-										{t("doneButton")}
-									</Button>
-								</span>
 							</>
 						) : (
 							<>
@@ -337,7 +336,7 @@ export function PlanChecklistView({
 										density="compact"
 										disabled={busy}
 										hierarchy="tertiary"
-										onClick={() => setResetRevision(livePlan.revision)}
+										onClick={() => setConfirmation({ kind: "reset", plan: currentPlan })}
 										type="button"
 									>
 										{t("resetButton")}
@@ -354,45 +353,47 @@ export function PlanChecklistView({
 										{t("editButton")}
 									</Button>
 								</span>
-								<span data-plan-submit="" style={{ display: "contents" }}>
-									<Button
-										density="compact"
-										disabled={busy || conflictRemote !== null}
-										hierarchy="secondary"
-										onClick={() => void handleSubmitToModel()}
-									>
-										{t("sendButton")}
-									</Button>
-								</span>
 							</>
 						)}
+						{canWrite ? (
+							<span data-plan-submit="" style={{ display: "contents" }}>
+								<Button
+									density="compact"
+									disabled={!canSendPlan}
+									hierarchy="secondary"
+									onClick={handleSubmitToModel}
+								>
+									{t(editing ? "saveAndSendButton" : "sendButton")}
+								</Button>
+							</span>
+						) : null}
 					</div>
 				) : null}
 			</header>
 
-			{conflictRemote ? (
+			<ErrorLine text={action.error} />
+			{!canWrite ? (
+				<div data-plan-readonly="">
+					<RowNote>{t("readOnlyNotice")}</RowNote>
+				</div>
+			) : null}
+			{draftConflict ? (
 				<div className={styles.conflictBanner} data-plan-conflict="" role="alert">
-					{t("statusConflict")} (v{draftBaseRevision} → v{conflictRemote.revision})
+					{t("statusDraftConflict", draft.base.revision, currentPlan.revision)}
 				</div>
 			) : null}
 
 			{editing ? (
 				<PlanSource
 					className={styles.source}
-					initialMarkdown={draft}
+					initialMarkdown={draft.markdown}
 					label={t("markdownLabel")}
-					onChange={setDraft}
-					onSave={(markdown) => void saveDraft(false, markdown)}
-					writable={canWrite && !busy}
+					onChange={(markdown) => setDraft((previous) => previous && { ...previous, markdown })}
+					onSave={saveDraft}
+					writable={canWrite && !busy && confirmation === null}
 				/>
 			) : (
 				<div className={styles.scrollBody}>
-					{!canWrite ? (
-						<div data-plan-readonly="">
-							<RowNote>{t("readOnlyNotice")}</RowNote>
-						</div>
-					) : null}
-
 					<div className={styles.readingMeasure}>
 						{parsed.explanation ? (
 							<blockquote className={styles.quote} data-plan-explanation="">
@@ -455,14 +456,25 @@ export function PlanChecklistView({
 					</div>
 				</div>
 			)}
-			{canWrite && !editing && resetRevision !== null ? (
+			{canWrite && confirmation ? (
 				<ConfirmSheet
-					act={t("confirmResetButton")}
-					onClose={() => setResetRevision(null)}
-					onConfirm={handleReset}
-					text={t("resetConsequence")}
-					title={t("resetQuestion")}
-				/>
+					act={t(confirmation.kind === "reset" ? "confirmResetButton" : "confirmOverwriteButton")}
+					onClose={() => setConfirmation(null)}
+					onConfirm={handleConfirm}
+					text={
+						confirmation.kind === "reset"
+							? t("resetConsequence")
+							: t("overwriteConsequence", confirmation.plan.revision)
+					}
+					title={t(confirmation.kind === "reset" ? "resetQuestion" : "overwriteQuestion")}
+				>
+					{confirmation.kind === "overwrite" ? (
+						<details>
+							<summary>{t("reviewSharedPlan", confirmation.plan.revision)}</summary>
+							<pre className={styles.overwritePreview}>{confirmation.plan.markdown}</pre>
+						</details>
+					) : null}
+				</ConfirmSheet>
 			) : null}
 		</section>
 	);

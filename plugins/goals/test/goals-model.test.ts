@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
@@ -22,10 +21,10 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { formatGoalModelLabel, GoalsService, SessionGoal } from "../contract.ts";
 import { admitGoalContinuation, selectContinuationModel } from "../worker.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const faux = ids.model("faux-1");
 const reasoning = ids.model("faux-thinking");
 
@@ -115,10 +114,9 @@ it("rechecks the goal override, global default, current model, and configured se
 
 it("keeps Goals defaults owner-only, applies a valid override, and skips a revoked override at dispatch", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "goals-model-"));
-	const pluginDir = join(isolated, "goals");
 	try {
-		await cp(ROOT, pluginDir, { recursive: true });
-		const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER] }, context);
+		const pluginDir = await stagePlugin(isolated, "goals");
+		const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER] }, context);
 		try {
 			const by = await owner(server, context);
 			const admin = await server.client(by, context);
@@ -226,6 +224,16 @@ it("keeps Goals defaults owner-only, applies a valid override, and skips a revok
 							.modelOverride,
 						null,
 					);
+					const shownToFirstEditor = await goal.readGoal({}, call);
+					const secondEdit = await goal.setGoal(
+						{ objective: "Second edit", expectedRevision: shownToFirstEditor.revision },
+						call,
+					);
+					await assert.rejects(
+						goal.setGoal({ objective: "Stale draft", expectedRevision: shownToFirstEditor.revision }, call),
+						/changed while you were editing/,
+					);
+					assert.deepEqual(await goal.readGoal({}, call), secondEdit);
 				}, context);
 
 				const open = await harness.harness(context);

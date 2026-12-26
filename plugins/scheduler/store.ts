@@ -10,6 +10,7 @@ import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
 	defaultSystemTimezone,
+	type GuardedUpdateTaskInput,
 	isValidIanaTimezone,
 	type MakeScheduledTaskInput,
 	nextCronFireMs,
@@ -23,7 +24,6 @@ import {
 	type SchedulerSettings,
 	type TaskExecutionKind,
 	type TaskRunStatus,
-	type UpdateScheduledTaskInput,
 } from "./contract.ts";
 
 const MAX_RUN_HISTORY = 200;
@@ -474,9 +474,14 @@ export class SchedulerStore {
 		return this.getTask(id)!;
 	}
 
-	updateTask(input: UpdateScheduledTaskInput, nowMs = Date.now()): ScheduledTask {
+	updateTask(input: GuardedUpdateTaskInput, nowMs = Date.now()): ScheduledTask {
 		const existing = this.getTask(input.id);
 		if (!existing) throw new Error(`Scheduled task "${input.id}" not found.`);
+		const changedMessage =
+			"The task changed while you were editing. Copy your draft and reopen the editor to review the current task.";
+		if (input.expectedUpdatedAtMs !== undefined && input.expectedUpdatedAtMs !== existing.updatedAtMs) {
+			throw new Error(changedMessage);
+		}
 
 		const name = input.name !== undefined ? input.name.trim() : existing.name;
 		const executionKind = input.executionKind !== undefined ? input.executionKind : existing.executionKind;
@@ -528,14 +533,14 @@ export class SchedulerStore {
 			nextRunMs = enabled && runAtMs !== null ? runAtMs : null;
 		}
 
-		this.#db
+		const result = this.#db
 			.prepare(
 				`UPDATE scheduled_tasks SET
 					name = ?, execution_kind = ?, cron = ?, run_at_ms = ?, timezone = ?, prompt = ?, script_command = ?,
 					system_prompt_override = ?, model_override_json = ?, cwd = ?, timeout_sec = ?,
 					quiet_start = ?, quiet_end = ?,
-					enabled = ?, muted = ?, next_run_ms = ?, updated_at_ms = ?
-				WHERE id = ?`,
+					enabled = ?, muted = ?, next_run_ms = ?, updated_at_ms = MAX(updated_at_ms + 1, ?)
+				WHERE id = ? AND (? IS NULL OR updated_at_ms = ?)`,
 			)
 			.run(
 				name,
@@ -556,7 +561,10 @@ export class SchedulerStore {
 				nextRunMs,
 				nowMs,
 				input.id,
+				input.expectedUpdatedAtMs ?? null,
+				input.expectedUpdatedAtMs ?? null,
 			);
+		if (Number(result.changes) === 0) throw new Error(changedMessage);
 
 		return this.getTask(input.id)!;
 	}
@@ -605,7 +613,7 @@ export class SchedulerStore {
 							lease_until_ms = ?,
 							enabled = ?,
 							next_run_ms = ?,
-							updated_at_ms = ?
+							updated_at_ms = MAX(updated_at_ms + 1, ?)
 						WHERE id = ?`,
 					)
 					.run(leaseToken, nowMs + leaseMs, nextEnabled, nextRunMs, nowMs, task.id);
@@ -677,7 +685,7 @@ export class SchedulerStore {
 						last_status = ?,
 						lease_token = CASE WHEN lease_token = ? THEN NULL ELSE lease_token END,
 						lease_until_ms = CASE WHEN lease_token = ? THEN NULL ELSE lease_until_ms END,
-						updated_at_ms = ?
+						updated_at_ms = MAX(updated_at_ms + 1, ?)
 					WHERE id = ?`,
 				)
 				.run(
