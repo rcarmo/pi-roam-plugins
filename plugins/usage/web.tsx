@@ -45,6 +45,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { CacheRebillDiagnosticsCard, UsageCachingChart, UsageTokenChart } from "./charts.tsx";
 import {
 	LEGACY_TELEMETRY_PANE_PREF_KEY,
@@ -208,7 +209,7 @@ function UsagePreferenceSection() {
 	);
 }
 
-export function UsageSidePane(_props?: Partial<SidePartProps<undefined>>) {
+export function UsageSidePane(props?: Partial<SidePartProps<undefined>>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(UsageAdmin, {}, STATUS_READ);
 
@@ -242,20 +243,25 @@ export function UsageSidePane(_props?: Partial<SidePartProps<undefined>>) {
 		);
 	}
 
-	return <UsageChartsView held={hold.held} status={hold.held.data.status} />;
+	const sendTarget =
+		props?.session && props.conversation ? { session: props.session, conversation: props.conversation } : undefined;
+	return <UsageChartsView held={hold.held} sendTarget={sendTarget} status={hold.held.data.status} />;
 }
 
 export function UsageChartsView({
 	held,
+	sendTarget,
 	status,
 }: {
+	readonly sendTarget?: SendTarget | undefined;
 	readonly held: Held<typeof UsageAdmin, typeof STATUS_READ>;
 	readonly status: UsageLiveStatus;
 }) {
 	const { t } = useMessages(messages);
 	const [storedScope, setStoredScope] = usePageSlot(UsageScopeSlot);
 	const [windowDays, setWindowDays] = usePageSlot(UsageWindowSlot);
-	const [report, setReport] = useState<UsageReport | null>(null);
+	const [result, setResult] = useState<{ report: UsageReport; queryKey: string } | null>(null);
+	const report = result?.report;
 	const [loading, setLoading] = useState(false);
 	const [queryError, setQueryError] = useState<string | null>(null);
 	const inflightRef = useRef<AbortController | null>(null);
@@ -263,9 +269,17 @@ export function UsageChartsView({
 	// Only allow `all` scope when `rcarmo.telemetry` is installed and active!
 	const telemetryInstalled = status.remoteAvailable;
 	const effectiveScope: UsageScope = telemetryInstalled && status.remoteConfigured ? storedScope : "instance";
+	const queryKey = JSON.stringify([
+		effectiveScope,
+		windowDays,
+		status.revision,
+		status.remoteAvailable,
+		status.remoteConfigured,
+		status.remoteLabel,
+	]);
 
 	const runQuery = useCallback(
-		(targetScope: UsageScope, targetWindow: UsageWindowDays) => {
+		(targetScope: UsageScope, targetWindow: UsageWindowDays, targetKey: string) => {
 			inflightRef.current?.abort();
 			const controller = new AbortController();
 			inflightRef.current = controller;
@@ -279,7 +293,7 @@ export function UsageChartsView({
 				.then(
 					(result) => {
 						if (controller.signal.aborted) return;
-						setReport(result);
+						setResult({ report: result, queryKey: targetKey });
 						setLoading(false);
 					},
 					(err: unknown) => {
@@ -292,12 +306,31 @@ export function UsageChartsView({
 		[held.plain],
 	);
 
-	const querySignature = `${status.revision}|${status.remoteAvailable}|${status.remoteConfigured}|${status.remoteLabel ?? ""}`;
 	useEffect(() => {
-		void querySignature;
-		runQuery(effectiveScope, windowDays);
+		runQuery(effectiveScope, windowDays, queryKey);
 		return () => inflightRef.current?.abort();
-	}, [effectiveScope, querySignature, runQuery, windowDays]);
+	}, [effectiveScope, queryKey, runQuery, windowDays]);
+
+	// A previous report can remain visible during a refresh. Share only the current result,
+	// using its actual scope (the server can fall back to a local report).
+	const canSendReport = result?.queryKey === queryKey && report?.windowDays === windowDays && !loading && !queryError;
+	const snapshot = () => {
+		if (!report || !canSendReport) return null;
+		const { totals } = report;
+		const reportScope = t(report.scope === "all" ? "scopeAllInstances" : "scopeThisInstance");
+		const number = new Intl.NumberFormat();
+		const cost = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", currencyDisplay: "code" });
+		const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+		return [
+			t("sendUsageScope", reportScope, report.windowDays),
+			isDay(report.startDate) && isDay(report.endDate) ? `${report.startDate} – ${report.endDate}` : null,
+			t("sendUsageTotals", number.format(totals.total), number.format(totals.batches)),
+			totals.cost > 0 ? t("sendUsageCost", cost.format(totals.cost)) : null,
+			totals.hitRatePercent === null ? null : t("sendUsageHitRate", `${number.format(totals.hitRatePercent)}%`),
+		]
+			.filter(Boolean)
+			.join("\n");
+	};
 
 	return (
 		<section aria-busy={loading} aria-label={t("paneTitle")} className={styles.pane} data-usage-pane="ready">
@@ -349,6 +382,16 @@ export function UsageChartsView({
 						) : null}
 
 						<div className={styles.paneActions}>
+							{sendTarget ? (
+								<SendToAgent
+									compact
+									context={snapshot}
+									disabled={!canSendReport}
+									source={t("paneTitle")}
+									t={t}
+									target={sendTarget}
+								/>
+							) : null}
 							{telemetryInstalled ? (
 								<span data-usage-open-telemetry="" style={{ display: "contents" }}>
 									<IconButton
@@ -369,7 +412,7 @@ export function UsageChartsView({
 									density="compact"
 									disabled={loading}
 									hierarchy="tertiary"
-									onClick={() => runQuery(effectiveScope, windowDays)}
+									onClick={() => runQuery(effectiveScope, windowDays, queryKey)}
 									title={t("refreshAction")}
 								>
 									<RefreshIcon />

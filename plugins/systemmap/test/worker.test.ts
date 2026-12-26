@@ -54,6 +54,18 @@ it("uses the session's current ticks for map edits, guidance, rendering and live
 				`);
 				const { map, views } = JSON.parse(made.slice(made.indexOf("{")));
 				assert.equal(views[0]?.point, "worker", made);
+				const closed = await script(`
+ const map = ${JSON.stringify(map)};
+ const close = tools.rcarmo__systemmap__map__close;
+ let unknown = false;
+ try { await close({map:"missing"}); } catch { unknown = true; }
+ const request = await close({map});
+ return {request, unknown, revision: (await tools.rcarmo__systemmap__map__read({map})).revision};`);
+				assert.deepEqual(JSON.parse(closed.slice(closed.indexOf("{"))), {
+					request: { requested: true },
+					unknown: true,
+					revision: 1,
+				});
 				const proposal = await script(
 					`return await tools.rcarmo__systemmap__map__script({map:${JSON.stringify(map)},revision:1,name:"queue",seconds:60,url:"https://metrics.example.test/v1",code:'return [{node:"worker",append:[api.depth]}]'})`,
 				);

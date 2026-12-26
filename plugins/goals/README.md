@@ -12,7 +12,9 @@ You need session `send` access to change a goal. With `read` access you can foll
 2. Set **Max turns** (12 by default), **Max tokens** and **Max minutes**. A blank field leaves that limit unset.
 3. Choose **Activate goal**. If the conversation is idle, send a message to start the first turn.
 
-The session saves one goal and up to 30 checkpoints. **Edit** followed by **Activate goal** resets the counters and start time.
+The session saves one goal and up to 30 checkpoints. **Edit** followed by **Activate goal** resets the counters and start time. If the goal changes while your form is open, the worker refuses the stale edit and keeps your draft visible. An agent’s close request also leaves the editor open.
+
+Use **Send to Agent** to review and send the saved objective, status and turn count to the conversation beside the pane. You need send access to that conversation. The preview excludes the draft, acceptance rubric and checkpoints.
 
 ## Check why work stopped
 

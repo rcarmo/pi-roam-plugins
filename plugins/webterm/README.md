@@ -46,7 +46,13 @@ Turn on **Enable row-local RTL / BiDi ordering** to display right-to-left text w
 
 ## Work with an agent
 
-An agent with **Work** access to the machine can use the `rcarmo__webterm__terminal__*` tools in Code Mode. It can `list` windows, `open` a shell with an optional command, `send` text or keys, `read` output from a byte offset and `capture` an export. `close` ends the shell. `rcarmo__webterm__pane__close` closes the pane and leaves the shells running.
+An agent with **Work** access to the machine can use the `rcarmo__webterm__terminal__*` tools in Code Mode. It can `list` windows, `open` a shell with an optional command, `send` text or keys, `read` output from a byte offset and `capture` an export. `close` ends the shell.
+
+Use `rcarmo__webterm__pane__open` to show the pane without starting a shell, or `rcarmo__webterm__pane__close` to close it without stopping any shells.
+
+## Share a terminal reference
+
+Choose **Send to Agent** in the status bar to preview the window number and terminal ID. You can also highlight text in the terminal before opening the preview. It includes the excerpt only when Ghostty can identify the selection as fully visible. Selections reaching the top or bottom row can extend into scrollback, so they are omitted. The preview does not fetch terminal output, include working directories or send commands. Check the preview for secrets before sending. You need permission to send to the session; sharing does not take control of the shell.
 
 ## Where terminal output goes
 

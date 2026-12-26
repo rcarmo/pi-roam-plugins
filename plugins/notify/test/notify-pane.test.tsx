@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, invalid, uuidv7 } from "@earendil-works/pi-roam/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	invalid,
+	type SessionId,
+	uuidv7,
+} from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -10,6 +18,7 @@ import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	type ConfigureNotifyInput,
 	DEFAULT_NOTIFY_SUMMARIZER,
@@ -96,7 +105,10 @@ const message = [
 ].join("\n\n");
 
 async function openViewer(
-	readStatus: (status: NotifyPublicStatus) => NotifyPublicStatus | Promise<NotifyPublicStatus> = (status) => status,
+	readStatus: (status: NotifyPublicStatus, session?: SessionId) => NotifyPublicStatus | Promise<NotifyPublicStatus> = (
+		status,
+	) => status,
+	allowSend = false,
 ): Promise<PageStandIns> {
 	const status: NotifyPublicStatus = {
 		piWorkspace: pi,
@@ -139,6 +151,7 @@ async function openViewer(
 				[NotifyLogFormatPreference, "markdown"],
 			],
 			serve: [
+				...(allowSend ? [sendStandIn(testSession)] : []),
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -153,7 +166,7 @@ async function openViewer(
 								const rev = self.writable(1);
 								return {
 									revision: self.derive([rev], ([r]) => r),
-									status: async () => readStatus(status),
+									status: async ({ session }) => readStatus(status, session),
 									configure: async () => {
 										throw new Error("viewer pane must never call configure");
 									},
@@ -177,6 +190,40 @@ async function openViewer(
 		context,
 	);
 }
+
+it("offers only selected current-session delivery metadata, not private log contents", async () => {
+	const scopes: (SessionId | undefined)[] = [];
+	page = await openViewer((status, session) => {
+		scopes.push(session);
+		const record = status.recentDeliveries[0]!;
+		const row = { ...record, error: "private endpoint failure", channels: ["pushover", "private endpoint"] };
+		return {
+			...status,
+			recentDeliveries: session ? [row] : [row, { ...row, id: "other", title: "Other session delivery" }],
+		};
+	}, true);
+	page.render(<StandaloneNotifyPane />);
+	await page.screen.findByText("Other session delivery");
+	assert.equal(page.screen.queryByRole("button", { name: "Send to Agent" }), null);
+	await page.user.click(page.screen.getByText("This session"));
+	const picker = await page.screen.findByRole("combobox", { name: "Delivery status to send" });
+	assert.deepEqual(scopes, [undefined, testSession]);
+	assert.equal(page.screen.queryByText("Other session delivery"), null);
+	assert.equal(page.screen.queryByRole("button", { name: "Send to Agent" }), null);
+	await page.user.click(picker);
+	await page.user.click(await page.screen.findByRole("option", { name: /Session failed/ }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Send to Agent" }));
+	const dialog = await page.screen.findByRole("dialog", { name: "Send to Agent" });
+	const preview = dialog.querySelector("[data-pane-send-preview]")?.textContent ?? "";
+	assert.match(preview, /^Delivery: .+ · sent\nTrigger: failed · Priority: high\nChannels delivered: pushover$/);
+	assert.doesNotMatch(preview, /Session failed|Build report|private endpoint|4321/);
+	await page.user.keyboard("{Escape}");
+	await page.user.click(page.screen.getByText("All notifications"));
+	await page.screen.findByText("Other session delivery");
+	assert.equal(page.screen.queryByRole("button", { name: "Send to Agent" }), null);
+	assert.deepEqual(scopes, [undefined, testSession, undefined]);
+	assert.deepEqual(page.errors, []);
+});
 
 it("renders NotifySidePane strictly as a read-only notification viewer with compact Markdown/Plaintext toggle", async () => {
 	let statusReads = 0;

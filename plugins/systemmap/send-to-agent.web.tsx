@@ -12,38 +12,57 @@ export function SendToAgent({
 	read,
 	selection,
 	summary,
+	onPreviewChange,
 }: {
 	read: MapRead;
 	selection: Omit<SendArgs, "requestId" | "note">;
 	summary: string;
+	onPreviewChange: (open: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const [note, setNote] = useState("");
+	const [preview, setPreview] = useState<{ id: number; selection: typeof selection; summary: string }>();
 	const action = useAction(read);
 	const opening = useRef(0);
+	const request = useRef<{ id: string; note: string }>(undefined);
 	useLayoutEffect(() => {
-		if (popup.open) opening.current++;
-	}, [popup.open]);
+		onPreviewChange(popup.open);
+		return () => onPreviewChange(false);
+	}, [popup.open, onPreviewChange]);
+	function onOpenChange(open: boolean) {
+		if (open) {
+			setPreview({ id: ++opening.current, selection: structuredClone(selection), summary });
+			request.current = undefined;
+		}
+		popup.onOpenChange(open);
+	}
+	const stale = preview?.selection.revision !== selection.revision;
 	async function send() {
+		if (action.pending || !preview || stale) return;
 		const text = note.trim();
-		const id = opening.current;
+		if (request.current?.note !== text) request.current = { id: uuidv7(), note: text };
+		const requestId = request.current.id;
 		const result = await action.run((ctx) =>
-			read.send({ ...selection, requestId: uuidv7(), ...(text && { note: text }) }, ctx),
+			read.send({ ...preview.selection, requestId, ...(text && { note: text }) }, ctx),
 		);
-		if (result.kind !== "done") return;
-		setNote((now) => (now === note ? "" : now));
-		if (opening.current === id) popup.onOpenChange(false);
+		if (result.kind !== "done" || opening.current !== preview.id) return;
+		setNote("");
+		onOpenChange(false);
 	}
 	return (
-		<Popover.Root popup={popup}>
+		<Popover.Root popup={{ ...popup, onOpenChange }}>
 			<Popover.Trigger render={<Button hierarchy="secondary" density="compact" data-systemmap-send="" />}>
 				{t("sendToAgent")}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="end" side="top" sideOffset={4}>
 					<Popover.Popup aria-label={t("sendToAgent")} className={styles.send}>
-						<span>{summary}</span>
+						{preview && (
+							<span data-systemmap-send-preview="">
+								{preview.summary} · {t("sentRevision", preview.selection.revision)}
+							</span>
+						)}
 						<TextArea
 							autoFocus
 							aria-label={t("noteLabel")}
@@ -53,14 +72,24 @@ export function SendToAgent({
 							value={note}
 							onValueChange={setNote}
 							onKeyDown={(event) => {
-								if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !action.pending) {
+								if (
+									(event.metaKey || event.ctrlKey) &&
+									event.key === "Enter" &&
+									!event.nativeEvent.isComposing
+								) {
 									event.preventDefault();
 									void send();
 								}
 							}}
 						/>
-						<ErrorLine text={action.error} />
-						<Button density="compact" data-systemmap-send-go="" pending={action.pending} onClick={send}>
+						<ErrorLine text={stale ? t("sendStale") : action.error} />
+						<Button
+							density="compact"
+							data-systemmap-send-go=""
+							pending={action.pending}
+							disabled={stale}
+							onClick={send}
+						>
 							{t("send")}
 						</Button>
 					</Popover.Popup>

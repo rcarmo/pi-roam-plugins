@@ -15,6 +15,7 @@ import {
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	EMPTY_PORTAINER_HEALTH_STATUS,
 	EndpointKind,
@@ -285,6 +286,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 				[PortainerDefaultFilterPreference, "all"],
 			],
 			serve: [
+				sendStandIn(testSession),
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -579,12 +581,26 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	environments = [local, nas];
 
 	// Switch inherited endpoints without losing focus when the dashboard remounts.
+	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null, "detached dashboard does not share");
 	page.render(<StandalonePortainerPane />);
 	const endpointName = "Portainer endpoint";
 	const endpointTrigger = await page.screen.findByRole("combobox", { name: endpointName });
 	await page.user.click(endpointTrigger);
 	await page.user.click(await page.screen.findByRole("option", { name: "Lab Portainer" }));
 	await page.screen.findByText("portainer.lan:9443");
+	const readPreview = async () => {
+		const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
+		await waitFor(() => assert.equal(send().disabled, false));
+		await user.click(send());
+		const dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+		const text = dialog.querySelector("[data-pane-send-preview]")?.textContent;
+		await user.keyboard("{Escape}");
+		return text;
+	};
+	assert.equal(await readPreview(), "Selected Docker host #1: online.\n2 running, 1 stopped");
+	await user.click(screen.getByRole("button", { name: `View host ${nas.name}` }));
+	assert.equal(await readPreview(), "Selected Docker host #2: online.\n1 running, 0 stopped");
+
 	await page.user.click(endpointTrigger);
 	await page.screen.findByRole("option", { name: "Lab Portainer", selected: true });
 	await page.user.click(await page.screen.findByRole("option", { name: longEndpoint }));

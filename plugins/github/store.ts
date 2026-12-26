@@ -46,7 +46,9 @@ export class Store {
 	private publish(next: Snapshot, cache: CachedRepo[] | null = null, now = Date.now()) {
 		if (cache) {
 			const { settings, failed, last } = next;
-			writeFileSync(`${this.file}.tmp`, JSON.stringify({ settings, failed, last, cache }), { mode: 0o600 });
+			// Sharing eligibility comes from a successful refresh in this process, never from disk.
+			const saved = cache.map(({ public: _public, ...row }) => row);
+			writeFileSync(`${this.file}.tmp`, JSON.stringify({ settings, failed, last, cache: saved }), { mode: 0o600 });
 			renameSync(`${this.file}.tmp`, this.file);
 			this.cache = cache;
 		}

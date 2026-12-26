@@ -14,7 +14,7 @@ import {
 	useMakeState,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { PHOTO_MAP_SPEC, SYSTEM_MAP_EXAMPLES } from "../../shared/system-map/examples.ts";
 import { parseMap } from "../../shared/system-map/interaction.ts";
 import type { SystemMapSpec } from "../../shared/system-map/schema.ts";
@@ -95,14 +95,18 @@ export function SpecPanel({
 	edit,
 	open,
 	onClose,
+	onDirtyChange,
 }: {
 	snapshot: Snapshot;
 	edit: Access<typeof MapKind.contract, "edit"> | undefined;
 	open: boolean;
 	onClose: () => void;
+	onDirtyChange: (dirty: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
 	const [draft, setDraft] = useState<Draft>();
+	const dirty = draft !== undefined;
+	useLayoutEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 	const [confirm, setConfirm] = useState(false);
 	const [failure, setFailure] = useState<string>();
 	const action = useAction(edit);

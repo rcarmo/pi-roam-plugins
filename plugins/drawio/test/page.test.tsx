@@ -3,12 +3,18 @@ import { it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as ctx, deny, forbidden } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
-import { useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { waitFor, within } from "@testing-library/dom";
-import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import {
+	sidePaneId,
+	TabNameReporters,
+	TestSessionTabsProvider,
+	tabArea,
+} from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	type DiagramSnapshot,
 	type DiagramTarget,
@@ -19,7 +25,7 @@ import {
 } from "../contract.ts";
 import { DrawioPane, drawioRoute } from "../contract.web.ts";
 import { filesTarget, framePages, imageExportResult } from "../protocol.ts";
-import web from "../web.tsx";
+import web, { DrawioSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const workspace = ids.session("drawio");
@@ -29,6 +35,12 @@ const frame = `${FRAME_ROUTE}/${token}/index.html?embed=1`;
 const xml = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/></root></mxGraphModel>';
 const revision = "b".repeat(64);
 const noOp = (_status: ViewerStatus) => {};
+const noRouteChange = () => {};
+
+function SideDiagram({ piece }: { piece: readonly string[] }) {
+	const route = useHostedRoute(drawioRoute, piece, noRouteChange);
+	return <DrawioSidePane conversation={ROOT_CONVERSATION} route={route} session={workspace} />;
+}
 
 const BUILT_INS = [
 	"things",
@@ -81,12 +93,19 @@ function Viewer({ file }: { file: ViewedFile }) {
 function pageFor(
 	open: (target: DiagramTarget) => Promise<DiagramSnapshot>,
 	writes: { content: string; expected: string }[],
+	standIns: readonly StandIn[] = [],
 ) {
 	return pageStandIns(
 		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace, kind: ids.kind("pi.sessions.session"), name: "Draw.io" }],
+			},
 			serve: [
 				PI_KEYS,
+				...standIns,
 				{
 					serve: (host) => {
 						host.serve(
@@ -158,6 +177,76 @@ async function connect(loadDetails?: Record<string, unknown>) {
 	};
 }
 
+it("previews the current writable page in the session and leaves a dirty diagram open", async () => {
+	const path = "/workspace/review.drawio";
+	const piece = drawioRoute.format({ machine, path });
+	const id = sidePaneId(DrawioPane.part, piece);
+	const another = sidePaneId(DrawioPane.part, drawioRoute.format({ machine, path: "/workspace/another.drawio" }));
+	const { tabs, closed } = tabArea(another, [id]);
+	let emit: ((value: { id: number }) => void) | undefined;
+	const page = await pageFor(
+		async () => ({ writable: true, xml, revision, frame }),
+		[],
+		[
+			sendStandIn(workspace),
+			{
+				session: workspace,
+				serve: (host) =>
+					host.serve(
+						DrawioPaneClose,
+						(_params, _principal, _admitted, self) => {
+							const event = self.events<{ id: number }>();
+							emit = (value) => event.emit(value);
+							return { requested: () => event };
+						},
+						{ admit: () => constant(allow({ granted: ["read"] })) },
+					),
+			},
+		],
+	);
+	try {
+		page.render(
+			<>
+				<TestSessionTabsProvider value={tabs}>
+					<SideDiagram piece={piece} />
+				</TestSessionTabsProvider>
+				<TabNameReporters part={DrawioPane.part} pieces={[piece]} session={workspace} tabs={tabs} />
+			</>,
+		);
+		const port = await connect({ piPage: { index: 0, name: "Overview" } });
+		try {
+			const trigger = await page.screen.findByRole("button", { name: "Send to Agent" });
+			await page.user.click(trigger);
+			const preview = () => document.querySelector("[data-pane-send-preview]")?.textContent;
+			await waitFor(() => assert.equal(preview(), `Diagram: ${path}\nCurrent page: Page 1 — Overview`));
+			port.send({ event: "drawio-page", index: 1, name: "Review" });
+			port.send({ event: "autosave", xml });
+			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="unsaved"]')));
+			assert.match(preview() ?? "", /Overview$/);
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.equal(preview(), undefined));
+			await page.user.click(trigger);
+			await waitFor(() =>
+				assert.equal(preview(), `Diagram: ${path}\nCurrent page: Page 2 — Review\nThe diagram has unsaved edits.`),
+			);
+			await waitFor(() => {
+				assert.ok(emit);
+				if (closed.length === 0) emit({ id: 1 });
+				assert.deepEqual(closed, [[another]]);
+			});
+			port.send({ event: "save", xml });
+			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="saved"]')));
+			emit?.({ id: 2 });
+			await waitFor(() => assert.deepEqual(closed, [[another], [another, id]]));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			port.close();
+		}
+	} finally {
+		await page.close(ctx);
+	}
+});
+
 it("binds one opaque iframe, saves, and blocks further writes after a conflict", async () => {
 	const writes: { content: string; expected: string }[] = [];
 	const file = fileNamed("test.drawio");
@@ -197,6 +286,8 @@ it("binds one opaque iframe, saves, and blocks further writes after a conflict",
 			const previousFrame = document.querySelector("iframe");
 			const opensBeforeReload = opens;
 			await page.user.click(page.screen.getByRole("button", { name: "Reload from disk" }));
+			assert.equal(opens, opensBeforeReload);
+			await page.user.click(await page.screen.findByRole("button", { name: "Discard edits and reload" }));
 			await waitFor(() => {
 				assert.ok(opens > opensBeforeReload);
 				const nextFrame = document.querySelector("iframe");

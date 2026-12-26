@@ -52,19 +52,3 @@ export function decodeEditableUtf8(bytes: Uint8Array): string {
 		throw new Error("File is not valid UTF-8 text.");
 	}
 }
-
-export interface DiskFileObservation {
-	readonly exists: boolean;
-	readonly content: string;
-	readonly sha256: string;
-	readonly mtimeMs: number;
-	readonly size: number;
-}
-
-export function hasOptimisticConflict(disk: DiskFileObservation, expectedSha256: string, force = false): boolean {
-	if (force) return false;
-	if (!disk.exists) {
-		return expectedSha256 !== "";
-	}
-	return disk.sha256 !== expectedSha256;
-}

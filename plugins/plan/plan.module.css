@@ -56,15 +56,11 @@
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
 	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 
 .statusInlineWarning {
 	color: var(--semantic-color-text-warning);
-}
-
-.statusInlineError {
-	color: var(--semantic-color-text-negative);
 }
 
 .statusInlineOk {
@@ -78,6 +74,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	margin-inline-start: auto;
+	max-inline-size: 100%;
 }
 
 .quiet {
@@ -108,6 +105,16 @@
 	background-color: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+.overwritePreview {
+	max-block-size: 30dvh;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	user-select: text;
+	-webkit-user-select: text;
+	font: var(--semantic-typography-code-secondary);
 }
 
 .scrollBody {

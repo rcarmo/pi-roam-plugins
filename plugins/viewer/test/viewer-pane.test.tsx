@@ -13,6 +13,7 @@ import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
 import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import type { FindFilesInput, FindFilesResult } from "../../../shared/workspace-finder/schema.ts";
 import {
 	ViewerBackdropPreference,
@@ -290,6 +291,7 @@ it("completes files and directories on the slot machine while retaining direct o
 			],
 			serve: [
 				PI_KEYS,
+				sendStandIn(testSession),
 				{
 					serve: (host) => {
 						host.serve(
@@ -443,6 +445,17 @@ it("completes files and directories on the slot machine while retaining direct o
 	page.render(<SidePaneHarness side={side} />);
 
 	await waitFor(() => assert.ok(document.querySelector("[data-viewer-waiting]")));
+	const sendRole = { name: "Send to Agent" };
+	assert.equal(page.screen.queryByRole("button", sendRole), null, "unwritten paths cannot be shared");
+	const showPreview = async (path: string, kind: string) => {
+		await page!.user.click(await page!.screen.findByRole("button", sendRole));
+		await page!.screen.findByRole("dialog", sendRole);
+		assert.equal(
+			document.querySelector("[data-pane-send-preview]")?.textContent,
+			`Path: ${path}\nMachine: ${testMachine}\nPreview type: ${kind}`,
+		);
+		await page!.user.keyboard("{Escape}");
+	};
 	const reload = page.screen.getByRole("button", { name: "Reload" });
 	reload.focus();
 	await waitFor(() => assert.equal(polls, 1), { timeout: 3000 });
@@ -465,6 +478,7 @@ it("completes files and directories on the slot machine while retaining direct o
 	await page.user.click(page.screen.getByRole("button", { name: "Clear file filter" }));
 	assert.ok(document.activeElement === filterInput, "the filter retains focus");
 	assert.deepEqual(entries(), ["housing.step", "README.md", "parts/"]);
+	await showPreview("/work/models", "DIRECTORY");
 
 	const target = page.screen.getByRole<HTMLSelectElement>("combobox", { name: "Target pane" });
 	await page.user.selectOptions(target, "files");
@@ -623,11 +637,13 @@ it("completes files and directories on the slot machine while retaining direct o
 			0,
 		);
 
+		await showPreview("/work/models/README.md", "MARKDOWN");
 		await go("/work/models/notes.txt");
 		await waitFor(() =>
 			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /Fixture text refused/),
 		);
 		assert.equal(selectable().length, 0, "old Markdown is not selectable after a failed navigation");
+		assert.equal(page.screen.queryByRole("button", sendRole), null, "a failed navigation cannot share the old file");
 		await page.user.click(page.screen.getByRole("button", { name: "Reload" }));
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-error-line]").length, 0));
 		assert.equal(selectable().length, 0, "no region is marked while the text read is pending");

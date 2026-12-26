@@ -122,7 +122,7 @@ export default defineFacet((host) => {
 		});
 		const close = defineTool({
 			name: "rcarmo__drawio__diagram__close",
-			description: "Close open Draw.io side-panes in this session, optionally targeting an exact `path`.",
+			description: "Request closing clean Draw.io side-panes in this session, optionally targeting an exact `path`.",
 			parameters: obj({ path: opt(str({ min: 1, max: 2048 })) }),
 			structuredOutputSchema: obj({ closed: lit(true) }),
 			replay: "unsafe",

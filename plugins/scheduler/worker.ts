@@ -200,7 +200,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			description: "Close any open Scheduler side-pane in this session.",
 			parameters: obj({}),
 			structuredOutputSchema: obj({ closed: lit(true) }),
-			replay: "safe",
+			replay: "unsafe",
 			execute: async (_args, _api, context) =>
 				answered(
 					await chord(async (ctx) => (await ctx.get(SchedulerPaneCloseRequests, {})).close({}, ctx), context),

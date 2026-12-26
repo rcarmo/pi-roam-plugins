@@ -1,9 +1,17 @@
 // English strings for `rcarmo.powertoys` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { powertoysPlugin } from "./plugin.ts";
 
 export const messages = powertoysPlugin.messages({
 	en: {
+		...sendLabels,
+		sendTimingScope: "Timing for this pane’s conversation.",
+		sendTimingOtherScope: "Timing for the other conversation selected in this pane.",
+		sendTimingTotals: (turns: number, calls: number, tools: number, subagents: number) =>
+			`Loaded turns: ${turns} · model calls: ${calls} · tool calls: ${tools} · subagent runs: ${subagents}.`,
+		sendTimingLatest: (turn: number, duration: string) =>
+			`Latest loaded turn: ${turn}${duration ? ` · ${duration}` : ""}.`,
 		sectionTitle: "PowerToys",
 		sectionLead: "Session inspection and client shell enhancements. Each option takes effect immediately.",
 		commandOpenSettings: "Open PowerToys settings…",

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	collectedByKey,
 	BACKGROUND_CONTEXT as context,
@@ -29,6 +28,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	type CacheRebillEvent,
 	DAY_MS,
@@ -41,7 +41,6 @@ import {
 import { SessionUsageFeed } from "../own.ts";
 import { LocalUsageStore, MAX_RETENTION_MS } from "../store.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -63,7 +62,6 @@ it("enforces 30-day retention, migrates legacy telemetry baselines, and detects 
 
 	// Seed a legacy `telemetry/usage.sqlite` with an existing session counter baseline so migration can be verified.
 	const legacyPath = join(dir, "telemetry", "usage.sqlite");
-	await cp(ROOT, join(dir, "telemetry"), { recursive: false }).catch(() => {});
 	const { mkdirSync } = await import("node:fs");
 	mkdirSync(join(dir, "telemetry"), { recursive: true });
 	const legacyDb = new DatabaseSync(legacyPath);
@@ -163,8 +161,7 @@ it("enforces 30-day retention, migrates legacy telemetry baselines, and detects 
 it("records live worker turns and exposes rcarmo__usage__ledger__read in Code Mode", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "usage-isolated-"));
 	cleanups.push(() => rm(isolated, { recursive: true, force: true }));
-	const pluginDir = join(isolated, "usage");
-	await cp(ROOT, pluginDir, { recursive: true });
+	const pluginDir = await stagePlugin(isolated, "usage");
 
 	const checkServer = await testPlugin(
 		pluginDir,
@@ -175,9 +172,9 @@ it("records live worker turns and exposes rcarmo__usage__ledger__read in Code Mo
 	assert.equal(declared.get(UsagePanePreference.name)?.value.default, true);
 	await checkServer.close(context);
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	cleanups.push(() => server.close(context));
-	const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
+	const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
 	cleanups.push(() => harness.close(context));
 
 	harness.respond([() => fauxAssistantMessage("First tracked usage turn with output tokens.")]);
@@ -222,8 +219,7 @@ it("records live worker turns and exposes rcarmo__usage__ledger__read in Code Mo
 it("enforces live session read access in UsageAdmin and keeps aggregate details private across both services", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "usage-access-"));
 	cleanups.push(() => rm(isolated, { recursive: true, force: true }));
-	const pluginDir = join(isolated, "usage");
-	await cp(ROOT, pluginDir, { recursive: true });
+	const pluginDir = await stagePlugin(isolated, "usage");
 	// Use an in-process exporter with known aggregate totals and a remote-only diagnostic. No external backend.
 	await rename(join(pluginDir, "server.ts"), join(pluginDir, "usage-server.ts"));
 	await writeFile(
@@ -255,7 +251,7 @@ it("enforces live session read access in UsageAdmin and keeps aggregate details 
 		});
 	`,
 	);
-	const server = await testServer({ plugins: [pluginDir] }, context);
+	const server = await testServer({ plugins: [isolated] }, context);
 	cleanups.push(() => server.close(context));
 	const ownerPrincipal = await owner(server, context);
 	const ownerClient = await server.client(ownerPrincipal, context);

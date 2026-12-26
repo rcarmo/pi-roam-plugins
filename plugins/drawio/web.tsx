@@ -4,8 +4,9 @@ import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import { DrawioPaneClose } from "./contract.ts";
-import { DrawioPane, type DrawioSpot, drawioRoute, paneTarget } from "./contract.web.ts";
+import { DrawioPane, type DrawioSpot, drawioPaneKey, drawioRoute, paneTarget } from "./contract.web.ts";
 import { DrawioEditor, DrawioFileViewer } from "./drawio-view.tsx";
 import { DrawioIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -35,12 +36,16 @@ function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
 			DrawioPane.part,
 			target === undefined ? undefined : (piece) => matchesCloseTarget(piece, target),
 		);
-		if (ids.length > 0) tabs.close(ids);
+		const clean = unprotectedSidePaneIds(tabs.area, ids, DrawioPane.part, (piece) => {
+			const parsed = drawioRoute.parse(piece);
+			return parsed && drawioPaneKey(parsed.value);
+		});
+		if (clean.length > 0) tabs.close(clean);
 	});
 	return null;
 }
 
-function Pane({ session, route }: SidePartProps<DrawioSpot | undefined>) {
+export function DrawioSidePane({ session, conversation, route }: SidePartProps<DrawioSpot | undefined>) {
 	const { t } = useMessages(messages);
 	return (
 		<>
@@ -48,6 +53,8 @@ function Pane({ session, route }: SidePartProps<DrawioSpot | undefined>) {
 				<DrawioEditor
 					key={`${session}:${route.value.machine}:${route.value.path}`}
 					target={paneTarget(session, route.value)}
+					sendTarget={{ session, conversation }}
+					closeKey={drawioPaneKey(route.value)}
 				/>
 			) : (
 				<p>{t("noFile")}</p>
@@ -77,10 +84,11 @@ export default defineFacet((_host, self) => {
 			token: DrawioPane,
 			title: messages.message("drawio"),
 			icon: DrawioIcon,
-			component: Pane,
+			component: DrawioSidePane,
 			tabName: PaneCloseWatcher,
 			route: drawioRoute,
 			tabs: "each",
+			keepMounted: true,
 
 			opens: "open",
 			tabTitle: (spot) => spot && lastName(spot.path),

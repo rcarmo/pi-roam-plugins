@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { strToU8, zipSync } from "fflate";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { readPackage } from "../archive.ts";
 import { encodeOfficeShowSpot } from "../contract.ts";
 import { officePaneRoute } from "../contract.web.ts";
@@ -32,7 +33,6 @@ import {
 import { sanitizeCssForShadowSheet, sanitizeSafeHref, sanitizeSafeImageSrc } from "../dom-sanitize.ts";
 import { generateDocxBytes, generateXlsxBytes, readOfficeDocument } from "../office-codec.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 it("checks the package budget before rendering or extracting properties", () => {
@@ -254,10 +254,10 @@ it("round-trips DOCX, XLSX, ODS, PPTX, CSV, and rejects legacy OLE2 binary conta
 	assert.deepEqual(officePaneRoute.parse([spotStr])?.value, { machine: mach, path: "/workspace/report.xlsx" });
 });
 
-it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileTypes on the server", async () => {
+it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileTypes on the server", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "office-isolated-"));
-	const pluginDir = join(isolated, "office");
-	await cp(ROOT, pluginDir, { recursive: true });
+	test.after(() => rm(isolated, { recursive: true, force: true }));
+	const pluginDir = await stagePlugin(isolated, "office");
 	await mkdir(join(pluginDir, "node_modules", "@e965"), { recursive: true });
 	await cp(join(REPO_ROOT, "node_modules", "@e965", "xlsx"), join(pluginDir, "node_modules", "@e965", "xlsx"), {
 		recursive: true,
@@ -266,7 +266,7 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 		recursive: true,
 	});
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const typesReg = await server.host.registry(FileTypes, context);
 		assert.equal(
@@ -377,6 +377,5 @@ it("exposes rcarmo__office__doc__* tools in Code Mode and registers Office FileT
 		}
 	} finally {
 		await server.close(context);
-		await rm(isolated, { recursive: true, force: true });
 	}
 });

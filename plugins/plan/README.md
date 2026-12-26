@@ -10,10 +10,12 @@ Anyone with read access can follow progress. You need **Send** access to edit th
 
 - Choose **Edit** to replace the five starter items with your own Markdown checklist. Save with **Done**, `Cmd+S` or `Ctrl+S`. The plan can contain up to 64 KiB of Markdown.
 - Click the circle beside a step to cycle through pending (`[ ]`), in progress (`[-]`) and complete (`[x]`). Only one step can be in progress. Starting another returns the previous one to pending.
-- Choose **Send** to ask the agent to continue with the next relevant step and update the plan as it works. If the agent is busy, the request steers the current turn.
+- Choose **Send** to ask the agent in the pane’s conversation to continue with the next relevant step. In edit mode, **Save and send** publishes your draft and submits the continuation request together. If the agent is busy, the request can steer its current turn at the next step.
 - To restore the five starter items for everyone, choose **Reset** and confirm the change. Resetting the conversation leaves the plan intact.
 
-If the plan changes while you edit it, Plan keeps your draft. **Cancel** discards your draft. **Overwrite remote** replaces the shared revision shown in the warning.
+Drafts stay in your pane until you save or send them. A newer shared edit can block saving or sending; your draft stays open. Use **Cancel** to discard it or **Overwrite remote** to review and replace the specific shared revision. If another edit lands before confirmation, the replacement is refused.
+
+Switching tabs keeps your draft. An agent’s close request skips panes with unsaved edits or a draft being saved. Closing the tab yourself discards the draft.
 
 You can also run **Open plan pane** from `Cmd+K` or `Ctrl+K`. To hide the pane from session menus, turn off **Enable plan pane** in **Your preferences → Plan**.
 
@@ -46,7 +48,7 @@ Only when changed`"]
 
 Use `rcarmo__plan__read` to inspect the checklist, `rcarmo__plan__patch` to add, change or remove several steps and `rcarmo__plan__edit` for exact text replacements. To replace the whole plan, use `rcarmo__plan__update` for structured items or `rcarmo__plan__write` for Markdown. `rcarmo__plan__reset` restores the starter items.
 
-`rcarmo__plan__plan` accepts the same actions, including `get` for `read` and `set` for `write`. Use `rcarmo__plan__pane__open` and `rcarmo__plan__pane__close` to control the pane (`~side/rcarmo.plan.pane`).
+`rcarmo__plan__plan` accepts the same actions, including `get` for `read` and `set` for `write`. Pass `expectedRevision` from your read to guard a change against concurrent edits. `rcarmo__plan__pane__open` opens the pane (`~side/rcarmo.plan.pane`); `rcarmo__plan__pane__close` requests a close in current viewers’ panes. Its `closed: true` result acknowledges the request, even if a pane keeps an unsaved draft open.
 
 Other plugins can inspect progress through `./contract.server`, which exports `SessionPlan`, `readActiveSessionPlan`, `hasIncompletePlanWork` and `nextActivePlanItem`.
 

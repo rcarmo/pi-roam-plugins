@@ -1,10 +1,10 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.drawio",
-	"version": "0.1.8",
+	"version": "0.1.9",
 	"title": "Draw.io",
 	"description": "Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode.",
 	"icon": "draw",
-	"requires": ["pi.coding", "pi.environments", "pi.files", "pi.harness", "pi.transcript"],
+	"requires": ["pi.coding", "pi.environments", "pi.files", "pi.harness", "pi.layout", "pi.sessions", "pi.transcript"],
 	"default": "off"
 }

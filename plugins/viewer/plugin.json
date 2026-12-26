@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.roam/schemas/plugin-manifest-v1.json",
 	"name": "rcarmo.viewer",
-	"version": "0.1.6",
+	"version": "0.1.7",
 	"title": "Viewer",
 	"description": "3D STEP/IGES/STL and glTF CAD viewport, vector SVG stage, capability-confined Three.js HTML scenes, and live-reloading preview pane.",
 	"icon": "open_in_full",

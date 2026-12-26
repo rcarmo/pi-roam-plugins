@@ -81,7 +81,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const closeTool = defineTool({
 			name: "rcarmo__editor__close",
-			description: "Close open Editor side-panes in this session, optionally targeting an exact `path`.",
+			description: "Request closing clean Editor side-panes in this session, optionally targeting an exact `path`.",
 			parameters: obj({
 				path: opt(str({ min: 1, max: 2048 })),
 			}),

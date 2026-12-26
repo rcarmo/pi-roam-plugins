@@ -1,9 +1,12 @@
 import "./drawio-view.css";
 import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, lastName } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ConfirmPopover, ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
+import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type DiagramSnapshot,
@@ -13,9 +16,11 @@ import {
 	MAX_DIAGRAM_BYTES,
 	type SaveResult,
 } from "./contract.ts";
+import { DrawioPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
 	filesTarget,
+	framePage,
 	framePageIndex,
 	framePages,
 	framePort,
@@ -154,10 +159,14 @@ export function SvgPreview({ file, reportStatus }: { file: ViewedFile; reportSta
 
 export function DrawioEditor({
 	target,
+	sendTarget,
+	closeKey,
 	onStatus,
 	fallback,
 }: {
 	target: DiagramTarget;
+	sendTarget?: SendTarget | undefined;
+	closeKey?: string | undefined;
 	onStatus?: ReportStatus | undefined;
 	fallback?: ReactNode;
 }) {
@@ -172,6 +181,8 @@ export function DrawioEditor({
 			key={`${target.workspace}\0${target.machine}\0${target.path}`}
 			client={client}
 			target={target}
+			sendTarget={sendTarget}
+			closeKey={closeKey}
 			onStatus={onStatus}
 			fallback={fallback}
 		/>
@@ -187,11 +198,15 @@ export function DrawioEditor({
 function OpenEditor({
 	client,
 	target,
+	sendTarget,
+	closeKey,
 	onStatus,
 	fallback,
 }: {
 	client: Client;
 	target: DiagramTarget;
+	sendTarget?: SendTarget | undefined;
+	closeKey?: string | undefined;
 	onStatus?: ReportStatus | undefined;
 	fallback?: ReactNode;
 }) {
@@ -237,6 +252,8 @@ function OpenEditor({
 			key={snapshot.frame}
 			snapshot={snapshot}
 			path={path}
+			sendTarget={sendTarget}
+			closeKey={closeKey}
 			save={(content, expected) =>
 				client.save({ target: { machine, workspace, path }, content, expected }, BACKGROUND_CONTEXT)
 			}
@@ -253,11 +270,15 @@ type ViewState = "loading" | "ready" | "unsaved" | "saving" | "saved" | "conflic
 export function DrawioFrame({
 	snapshot,
 	path,
+	sendTarget,
+	closeKey,
 	save,
 	onReload,
 }: {
 	snapshot: DiagramSnapshot;
 	path: string;
+	sendTarget?: SendTarget | undefined;
+	closeKey?: string | undefined;
 	save: (content: string, expected: string) => Promise<SaveResult>;
 	onReload: () => void;
 }) {
@@ -274,6 +295,11 @@ export function DrawioFrame({
 	const [actionError, setActionError] = useState<string>();
 	const [exportingImage, setExportingImage] = useState(false);
 	const [pages, setPages] = useState<ReturnType<typeof framePages>>();
+	const activePage = useRef<ReturnType<typeof framePage>>(undefined);
+	const [editing, setEditing] = useState(false);
+	const unsaved = status === "unsaved" || status === "conflict" || status === "saving" || editing;
+	const shown = usePaneShown();
+	usePaneCloseProtection(DrawioPane.part, closeKey, unsaved);
 	useEffect(() => {
 		const frame = snapshot.frame;
 		const token = frame && frameToken(frame);
@@ -372,22 +398,36 @@ export function DrawioFrame({
 						if (framePageIndex(index, pageCount) !== undefined) send({ action: "drawio-select-page", index });
 					};
 				}
+				activePage.current = framePage(msg.piPage) ?? { index: 0, name: "" };
 				setFrameFailed(false);
 				setActionError(undefined);
 				setStatus("ready");
 				return;
 			}
-			if (loaded && !snapshot.writable && msg.event === "drawio-page") {
-				const active = framePageIndex(msg.index, pageCount);
-				if (active !== undefined) setPages((list) => list && { ...list, active });
+			if (loaded && msg.event === "drawio-page") {
+				const page = framePage(msg);
+				if (snapshot.writable) {
+					if (page) activePage.current = page;
+				} else {
+					const active = framePageIndex(msg.index, pageCount);
+					if (active !== undefined) setPages((list) => list && { ...list, active });
+					if (page && (pageCount === 0 ? page.index === 0 : page.index === active)) activePage.current = page;
+				}
 				return;
 			}
-			if (!loaded || !snapshot.writable || conflict) return;
+			if (loaded && snapshot.writable && msg.event === "drawio-editing") {
+				if (typeof msg.active === "boolean") setEditing(msg.active);
+				return;
+			}
+			if (!loaded || !snapshot.writable) return;
 			if (msg.event === "autosave") {
+				const page = framePage(msg.piPage);
+				if (page) activePage.current = page;
 				edits++;
-				if (!saving && !svgSavePending) setStatus("unsaved");
+				if (!saving && !svgSavePending && !conflict) setStatus("unsaved");
 				return;
 			}
+			if (conflict) return;
 			if (
 				msg.event === "save" &&
 				typeof msg.xml === "string" &&
@@ -457,9 +497,17 @@ export function DrawioFrame({
 					<p className="drawio-note" role="alert">
 						{t("conflict")}
 					</p>
-					<Button density="compact" hierarchy="secondary" onClick={onReload}>
-						{t("reload")}
-					</Button>
+					<ConfirmPopover
+						act={t("reloadConfirm")}
+						onConfirm={async () => onReload()}
+						text={t("reloadWarning")}
+						title={t("reloadTitle")}
+						trigger={
+							<Button density="compact" hierarchy="secondary">
+								{t("reload")}
+							</Button>
+						}
+					/>
 				</div>
 			)}
 			{!snapshot.writable && (
@@ -513,6 +561,24 @@ export function DrawioFrame({
 							{t("exportSvg")}
 						</Button>
 					</>
+				)}
+				{sendTarget && status !== "loading" && !frameFailed && (
+					<SendToAgent
+						compact
+						disabled={!shown}
+						context={() => {
+							const page = activePage.current;
+							if (!page) return null;
+							const number = t("pageNumber", page.index + 1);
+							const label = page.name.trim() ? `${number} — ${page.name}` : number;
+							return [t("shareFile", path), t("sharePage", label), unsaved ? t("shareDraft") : null]
+								.filter((line) => line !== null)
+								.join("\n");
+						}}
+						source={t("drawio")}
+						t={t}
+						target={sendTarget}
+					/>
 				)}
 				<output className="drawio-note">{exportingImage ? t("exportingImage") : null}</output>
 				<output className="drawio-note">

@@ -339,6 +339,7 @@ export const EditorService = editorPlugin.remote("service", {
 				content: str({ max: EDITOR_MAX_BYTES }),
 				expectedSha256: str({ min: 16, max: 64 }),
 				expectedMtimeMs: opt(num()),
+				// Legacy callers may send force; a save still checks expectedSha256.
 				force: opt(bool()),
 			}),
 			SaveFileResultSchema,

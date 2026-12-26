@@ -85,7 +85,7 @@ export const SessionGoalSnapshotSchema = obj({
 });
 export type SessionGoalSnapshot = Static<typeof SessionGoalSnapshotSchema>;
 
-export const SetGoalInputSchema = obj({
+const setGoalFields = {
 	objective: str({ min: 1, max: 8192 }),
 	rubric: opt(union([str({ max: 8192 }), nul()])),
 	modelOverride: opt(union([ModelChoice, nul()])),
@@ -93,7 +93,9 @@ export const SetGoalInputSchema = obj({
 	maxTurns: opt(union([int({ min: 1, max: 500 }), nul()])),
 	maxDurationMinutes: opt(union([num({ min: 1, max: 1440 }), nul()])),
 	activate: opt(bool()),
-});
+};
+export const SetGoalInputSchema = obj(setGoalFields);
+const SetGoalFromPaneSchema = obj({ ...setGoalFields, expectedRevision: opt(int({ min: 0 })) });
 export type SetGoalInput = Static<typeof SetGoalInputSchema>;
 
 export const GoalsSettingsSchema = obj({
@@ -135,7 +137,7 @@ export const SessionGoal = goalsPlugin.remote("session-goal", {
 	},
 	methods: {
 		readGoal: method(obj({}), SessionGoalSnapshotSchema),
-		setGoal: method(SetGoalInputSchema, SessionGoalSnapshotSchema),
+		setGoal: method(SetGoalFromPaneSchema, SessionGoalSnapshotSchema),
 		checkpoint: method(CheckpointGoalInputSchema, SessionGoalSnapshotSchema),
 		pause: method(obj({}), SessionGoalSnapshotSchema),
 		resume: method(obj({}), SessionGoalSnapshotSchema),

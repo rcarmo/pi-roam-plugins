@@ -19,6 +19,7 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { thingCloseContract } from "../../shared/pane-close/thing-close.ts";
 import { SystemMapSpecSchema } from "../../shared/system-map/schema.ts";
 import { FeedAction, FeedReply, Proposal, SourceChange, SourceList } from "./feed.ts";
 import { messages } from "./messages.ts";
@@ -101,3 +102,5 @@ export const MapKind = systemmapPlugin.thing("map", {
 });
 export type MapId = IdOf<typeof MapKind>;
 export const MapId = str<MapId>();
+
+export const MapTabClose = thingCloseContract(systemmapPlugin);

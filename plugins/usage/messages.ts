@@ -1,9 +1,15 @@
 // English UI strings for `rcarmo.usage` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { usagePlugin } from "./plugin.ts";
 
 export const messages = usagePlugin.messages({
 	en: {
+		...sendLabels,
+		sendUsageScope: (scope: string, days: number) => `${scope} · ${days} days (UTC)`,
+		sendUsageTotals: (tokens: string, batches: string) => `${tokens} tokens across ${batches} batches.`,
+		sendUsageCost: (cost: string) => `Estimated cost: ${cost}.`,
+		sendUsageHitRate: (rate: string) => `Prompt-cache hit rate: ${rate}.`,
 		paneTitle: "Usage",
 		sectionTitle: "Usage",
 		sectionLead: "Local 30-day token, cost, and prompt-cache ledger settings.",

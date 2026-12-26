@@ -15,6 +15,7 @@ import {
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	ClusterKind,
 	ClusterView,
@@ -260,6 +261,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 				[ProxmoxDefaultTimeframePreference, "day"],
 			],
 			serve: [
+				sendStandIn(testSession),
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -553,6 +555,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 
 	// Switch inherited clusters via the dropdown, then reload the saved timeframe in a fresh dashboard.
 	refuseHistory = false;
+	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null, "detached dashboard does not share");
 	page.render(<StandaloneProxmoxPane />);
 	const clusterName = "Proxmox cluster";
 	const switcher = await screen.findByRole("combobox", { name: clusterName });
@@ -560,6 +563,20 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	await page.user.click(await screen.findByRole("option", { name: "Homelab PVE" }));
 	await waitFor(() => assert.match(history(), /No resource samples in this window/));
 	assert.equal(metricCalls.at(-1)?.timeframe, "hour");
+	const readPreview = async () => {
+		const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
+		await waitFor(() => assert.equal(send().disabled, false));
+		await user.click(send());
+		const dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+		const text = dialog.querySelector("[data-pane-send-preview]")?.textContent;
+		await user.keyboard("{Escape}");
+		return text;
+	};
+	assert.equal(
+		await readPreview(),
+		"Selected cluster: 2/2 nodes online, 1/1 QEMU VMs running, 1/1 LXC containers running.\nQuorate.",
+	);
+
 	await page.user.click(switcher);
 	await screen.findByRole("option", { name: "Homelab PVE", selected: true });
 	await page.user.click(await screen.findByRole("option", { name: longCluster }));
@@ -580,6 +597,11 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	assert.equal(document.querySelectorAll("[data-proxmox-history]").length, 0);
 	assert.equal((await screen.findByRole<HTMLInputElement>("searchbox", { name: searchName })).value, "");
 	await waitFor(() => assert.ok(document.activeElement === switcher, "new search does not take picker focus"));
+
+	assert.equal(
+		await readPreview(),
+		"Selected cluster: 0/0 nodes online, 0/0 QEMU VMs running, 0/0 LXC containers running.",
+	);
 
 	page.behavior.setTicks(secondCluster, []);
 	await screen.findByText("pve.lan:8006");

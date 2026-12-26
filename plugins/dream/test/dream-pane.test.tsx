@@ -9,6 +9,7 @@ import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	DEFAULT_DREAM_PROMPT,
 	DEFAULT_DREAM_SYNTHESIZER,
@@ -99,9 +100,11 @@ const matchedChunks = (query: string): DreamChunkCitation[] => [
 async function openViewer({
 	readStatus = (status) => status,
 	search = async ({ query }) => matchedChunks(query),
+	allowSend = false,
 }: {
 	readStatus?: (status: DreamStatus) => DreamStatus | Promise<DreamStatus>;
 	search?: (args: { query: string; limit?: number }) => Promise<DreamChunkCitation[]>;
+	allowSend?: boolean;
 } = {}): Promise<PageStandIns> {
 	const currentStatus: DreamStatus = {
 		piWorkspace: pi,
@@ -147,6 +150,7 @@ async function openViewer({
 				[DreamLogFormatPreference, "markdown"],
 			],
 			serve: [
+				...(allowSend ? [sendStandIn(testSession)] : []),
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -190,6 +194,40 @@ async function openViewer({
 		context,
 	);
 }
+
+it("previews only the chosen revision-cited excerpt and clears selection with the search", async () => {
+	const selected = matchedChunks("quorum")[0]!;
+	page = await openViewer({
+		allowSend: true,
+		search: async () => [
+			selected,
+			{ ...selected, chunkId: "another", path: "other.md", text: "Unselected private excerpt" },
+		],
+	});
+	page.render(<StandaloneDreamPane />);
+	await page.screen.findByText("3 files · 14 chunks");
+	assert.equal(page.screen.queryByRole("button", { name: "Send to Agent" }), null);
+	const search = page.screen.getByRole("searchbox", { name: "Search notes" });
+	await page.user.type(search, "quorum{Enter}");
+	const picker = await page.screen.findByRole("combobox", { name: "Note excerpt to send" });
+	assert.equal(page.screen.queryByRole("button", { name: "Send to Agent" }), null);
+	picker.focus();
+	await page.user.keyboard("{Enter}");
+	await page.user.click(await page.screen.findByRole("option", { name: "daily/2026-12-24.md:L1–L4" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Send to Agent" }));
+	const dialog = await page.screen.findByRole("dialog", { name: "Send to Agent" });
+	assert.equal(
+		dialog.querySelector("[data-pane-send-preview]")?.textContent,
+		`daily/2026-12-24.md:L1–L4 · rev ${selected.sourceRevision}\n\n${selected.text}`,
+	);
+	await page.user.keyboard("{Escape}");
+	await page.user.click(page.screen.getByRole("button", { name: "Clear notes search" }));
+	await waitFor(() => {
+		assert.equal(page!.screen.queryByRole("button", { name: "Send to Agent" }), null);
+		assert.equal(page!.screen.queryByRole("dialog", { name: "Send to Agent" }), null);
+	});
+	assert.deepEqual(page.errors, []);
+});
 
 it("renders DreamSidePane as a pure search & recall viewer with compact Markdown/Plaintext toggle", async () => {
 	let statusReads = 0;

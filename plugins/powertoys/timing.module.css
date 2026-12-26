@@ -81,6 +81,8 @@
 
 .controls {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 	align-items: center;
 	gap: 6px;
 	min-inline-size: 0;
@@ -88,7 +90,7 @@
 	margin-inline-start: auto;
 }
 
-/* The library trigger fills its container by default. Keep the three toolbar actions together. */
+/* Let the conversation picker shrink before moving actions to the next line. */
 .controls > :not(.conversationTrigger) {
 	flex: none;
 }

@@ -12,6 +12,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { sidePaneId, TestSessionTabsProvider, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	EditorFontSizePreference,
 	EditorPaneClose,
@@ -71,8 +72,8 @@ function ViewerTestHarness({
 	);
 }
 
-function StandaloneEditorSidePane() {
-	const route = useHostedRoute(editorPaneRoute, EMPTY_PIECE, NOOP);
+function StandaloneEditorSidePane({ piece = EMPTY_PIECE }: { piece?: readonly string[] }) {
+	const route = useHostedRoute(editorPaneRoute, piece, NOOP);
 	return (
 		<div style={{ width: "560px", height: "480px", display: "flex" }}>
 			<EditorSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
@@ -158,8 +159,8 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 									size: 24,
 									base64: Buffer.from('<svg viewBox="0 0 10 10"/>').toString("base64"),
 								}),
-								saveFile: async ({ path, content, expectedSha256, force }) => {
-									if (!force && expectedSha256 !== diskSha) {
+								saveFile: async ({ path, content, expectedSha256 }) => {
+									if (expectedSha256 !== diskSha) {
 										return {
 											ok: false as const,
 											conflict: true as const,
@@ -267,6 +268,15 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 		assert.equal(diskContent, "const port = 9090; // agent edit\n");
 	});
 
+	diskContent = "const port = 9091; // later edit\n";
+	diskSha = "sha256_later_concurrent";
+	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")!);
+	await waitFor(() =>
+		assert.ok(!document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")?.disabled),
+	);
+	assert.equal(diskContent, "const port = 9091; // later edit\n");
+	assert.equal(cmView.state.doc.toString(), "const port = 8080;\nexport default port;\n");
+
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-overwrite] button")!);
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-editor-conflict]") === null);
@@ -277,8 +287,15 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 	assert.deepEqual(page.errors, []);
 });
 
-it("debounces workspace file typeahead, caches LRU queries, and opens selected files in EditorSidePane", async () => {
+it("debounces workspace file typeahead, caches LRU queries, opens selected files and previews only an explicit source range", async () => {
 	const queriedStrings: string[] = [];
+	const bare = sidePaneId(EditorPane.part);
+	const another = sidePaneId(
+		EditorPane.part,
+		editorPaneRoute.format({ machine: testMachine, path: "/workspace/another.ts" }),
+	);
+	const { tabs, closed } = tabArea(bare, [another]);
+	let emit: ((value: { id: number }) => void) | undefined;
 
 	page = await pageStandIns(
 		{
@@ -289,6 +306,20 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Typeahead demo" }],
 			},
 			serve: [
+				sendStandIn(testSession),
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							EditorPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<{ id: number }>();
+								emit = (value) => event.emit(value);
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
 				{
 					serve: (host) => {
 						host.serve(
@@ -366,7 +397,12 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 		},
 		context,
 	);
-	page.render(<StandaloneEditorSidePane />);
+	page.render(
+		<TestSessionTabsProvider value={tabs}>
+			<StandaloneEditorSidePane />
+			<EditorPaneCloseWatcher session={testSession} />
+		</TestSessionTabsProvider>,
+	);
 
 	const input = await waitFor(() => {
 		const el = document.querySelector<HTMLInputElement>("[data-workspace-finder-input]");
@@ -398,6 +434,40 @@ it("debounces workspace file typeahead, caches LRU queries, and opens selected f
 		assert.ok(document.querySelector('[data-editor-viewer="/workspace/Makefile"]') !== null);
 		assert.equal(document.querySelector("[data-editor-lang]")?.textContent, "make");
 	});
+
+	const cm = await waitFor(() => {
+		const content = document.querySelector("[data-editor-cm]")?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
+		assert.ok(content);
+		const view = EditorView.findFromDOM(content);
+		assert.ok(view);
+		return view;
+	});
+	const share = await page.screen.findByRole("button", { name: "Send to Agent" });
+	assert.equal(page.screen.getAllByRole("button", { name: "Send to Agent" }).length, 1);
+	const reference = "File: /workspace/Makefile";
+	const preview = () => document.querySelector("[data-pane-send-preview]")?.textContent;
+	cm.dispatch({ selection: { anchor: 0, head: 4 } });
+	await page.user.click(share);
+	await waitFor(() => assert.equal(preview(), `${reference}\nSelected text on line 1:\nall:`));
+	cm.dispatch({ selection: { anchor: 0, head: cm.state.doc.length } });
+	assert.match(preview() ?? "", /all:$/); // The open preview does not follow a later selection.
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(!preview()));
+	await page.user.click(share);
+	await waitFor(() => assert.equal(preview(), reference));
+
+	await page.user.keyboard("{Escape}");
+	cm.dispatch({ changes: { from: cm.state.doc.length, insert: "# unsaved\n" } });
+	await waitFor(() => assert.ok(document.querySelector('[data-editor-status="dirty"]')));
+	await waitFor(() => {
+		assert.ok(emit);
+		if (closed.length === 0) emit({ id: 1 });
+		assert.deepEqual(closed, [[another]]);
+	});
+	await page.user.click(page.screen.getByRole("button", { name: "Revert" }));
+	await waitFor(() => assert.ok(document.querySelector('[data-editor-status="clean"]')));
+	emit?.({ id: 2 });
+	await waitFor(() => assert.deepEqual(closed, [[another], [bare, another]]));
 
 	assert.deepEqual(page.errors, []);
 });

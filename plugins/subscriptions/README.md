@@ -12,6 +12,8 @@ In this example, Kiteforge AI is **ahead of pace** in its five-hour window (64% 
 
 **Forecast** estimates when you will reach the limit at the average rate since the window began. **Not before reset** means the allowance should last at that rate. Prepaid accounts show available credit and, where the provider reports it, spending this month. For local token counts and cost estimates, use **Usage**.
 
+In the session pane, **Send to Agent** previews the active provider’s quota percentages. It does not include other accounts, account names, credit balances or billing details.
+
 ## Check the active account in the sidebar
 
 Open the ring beside **Inbox** to see how much of the current allowance remains. The ring stays visible when you collapse the sidebar or hide its account list.

@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { statSync } from "node:fs";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { fauxAssistantMessage } from "@earendil-works/pi-roam/v1/server";
 import { owner, TEST_MODEL_PROVIDER, testHarness, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	counterDelta,
 	DAY_MS,
@@ -40,8 +40,6 @@ import {
 	TokenTelemetryStore,
 } from "../store.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const USAGE_ROOT = fileURLToPath(new URL("../../usage/", import.meta.url));
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
@@ -340,7 +338,6 @@ it("runs SQLite in WAL mode, enforces 7-day retention + LRU caps, upgrades confi
 
 	// Write a legacy `config.json` without `queryPort` to verify automatic upgrade to 8086.
 	const telDir = join(dir, "telemetry");
-	await cp(ROOT, join(dir, "unused-copy"), { recursive: false }).catch(() => {});
 	const store = new TokenTelemetryStore(join(telDir, "usage.sqlite"));
 	const modeRow = store.db.prepare("PRAGMA journal_mode").get() as { journal_mode?: string };
 	assert.equal(modeRow.journal_mode?.toLowerCase(), "wal");
@@ -491,17 +488,15 @@ it("runs SQLite in WAL mode, enforces 7-day retention + LRU caps, upgrades confi
 
 it("loads alongside rcarmo.usage and exports real session worker turns end-to-end without backfilling prior turns", async () => {
 	const isolated = await tempDir("telemetry-isolated-");
-	const telemetryDir = join(isolated, "telemetry");
-	const usageDir = join(isolated, "usage");
-	await cp(ROOT, telemetryDir, { recursive: true });
-	await cp(USAGE_ROOT, usageDir, { recursive: true });
+	const telemetryDir = await stagePlugin(isolated, "telemetry");
+	const usageDir = await stagePlugin(isolated, "usage");
 
 	const checkServer = await testPlugin(telemetryDir, { kind: "server" }, context);
 	await checkServer.close(context);
 
 	const carbon = await startCarbonReceiver();
 	const vm = await startMockVictoriaMetrics("", "");
-	const server = await testServer({ plugins: [usageDir, telemetryDir, TEST_MODEL_PROVIDER] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER] }, context);
 	cleanups.push(() => server.close(context));
 	const harness = await testHarness(server, { plugins: [usageDir] }, context);
 	cleanups.push(() => harness.close(context));

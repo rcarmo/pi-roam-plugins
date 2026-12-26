@@ -96,6 +96,7 @@ const PLAN_NAMESPACE = "rcarmo__plan";
 const PLAN_NAMESPACE_INSTRUCTIONS = [
 	"Tools operate on the active session's 3-state Plan checklist (`[ ]` pending, `[-]` in_progress, `[x]` completed; <= 64 KiB; at most one `in_progress` item).",
 	'Prefer `rcarmo__plan__patch` for multi-item `add | update | remove` by 1-based `index` or unique `match`, `rcarmo__plan__update` for full structured replacement, `rcarmo__plan__edit` for exact Markdown edits, or `rcarmo__plan__plan` with `action: "read" | "patch" | "update" | "edit" | "write" | "reset"`.',
+	"Pass `expectedRevision` from your read when editing from a snapshot. On conflict, read the current plan before retrying.",
 ].join(" ");
 
 function toStructuredPlan(session: string, stored: Readonly<StoredSessionPlan> | undefined): StructuredSessionPlan {
@@ -117,6 +118,32 @@ function assertStoredSize(next: StoredSessionPlan): void {
 	if (envelopeBytes > MAX_PLAN_BYTES) {
 		throw invalid("args", `plan: serialized plan (${envelopeBytes} bytes) exceeds ${MAX_PLAN_BYTES} bytes`);
 	}
+}
+
+function revisionConflict(
+	session: string,
+	doc: Readonly<StoredSessionPlan>,
+	expectedRevision: number | undefined,
+): Extract<PlanMutationResult, { ok: false }> | undefined {
+	const revision = doc.adopted ? doc.revision : 0;
+	if (expectedRevision === undefined || expectedRevision === revision) return undefined;
+	return {
+		ok: false,
+		conflict: true,
+		current: toStructuredPlan(session, doc),
+		error: `Plan changed remotely (expected revision ${expectedRevision}, current is ${revision}).`,
+	};
+}
+
+function replacePlan(doc: StoredSessionPlan, markdown: string): void {
+	const candidate = {
+		adopted: true,
+		markdown,
+		updatedAt: new Date().toISOString(),
+		revision: (doc.adopted ? doc.revision : 0) + 1,
+	};
+	assertStoredSize(candidate);
+	Object.assign(doc, candidate);
 }
 
 function messageHasRenderedPlanText(msg: Message, expectedText: string): boolean {
@@ -151,45 +178,22 @@ class WorkerPlanCoordinator {
 		session: string,
 		options: {
 			readonly expectedRevision?: number;
-			readonly transform: (baseMarkdown: string, stored: Readonly<StoredSessionPlan>) => string;
+			readonly transform: (baseMarkdown: string) => string;
 		},
 		ctx: Context,
 	): Promise<PlanMutationResult> {
 		const result = await open.durable.commit(async (tx): Promise<PlanMutationResult> => {
 			const doc = await tx.doc(SessionPlanDoc);
-			const currentRevision = doc.adopted ? doc.revision : 0;
-			if (options.expectedRevision !== undefined && options.expectedRevision !== currentRevision) {
-				const current = toStructuredPlan(session, doc);
-				return {
-					ok: false,
-					conflict: true,
-					current,
-					error: `Plan changed remotely (expected revision ${options.expectedRevision}, current is ${currentRevision}).`,
-				};
-			}
+			const conflict = revisionConflict(session, doc, options.expectedRevision);
+			if (conflict) return conflict;
 
-			const baseMarkdown = doc.adopted ? doc.markdown : DEFAULT_PLAN;
 			let nextMarkdown: string;
 			try {
-				nextMarkdown = options.transform(baseMarkdown, doc);
+				nextMarkdown = options.transform(doc.adopted ? doc.markdown : DEFAULT_PLAN);
 			} catch (err) {
 				throw invalid("args", err instanceof Error ? err.message : String(err));
 			}
-
-			const updatedAt = new Date().toISOString();
-			const nextRevision = currentRevision + 1;
-			const candidate: StoredSessionPlan = {
-				adopted: true,
-				markdown: nextMarkdown,
-				updatedAt,
-				revision: nextRevision,
-			};
-			assertStoredSize(candidate);
-
-			doc.adopted = true;
-			doc.markdown = nextMarkdown;
-			doc.updatedAt = updatedAt;
-			doc.revision = nextRevision;
+			replacePlan(doc, nextMarkdown);
 
 			return {
 				ok: true,
@@ -434,7 +438,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 
 		const closePaneTool = defineTool({
 			name: `${PLAN_NAMESPACE}__pane__close`,
-			description: "Close any open Plan checklist side-pane tabs in this session.",
+			description: "Request that viewers of this session close their Plan pane, leaving unsaved edits open.",
 			parameters: obj({}),
 			structuredOutputSchema: obj({ closed: lit(true) }),
 			replay: "unsafe",
@@ -566,19 +570,26 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				structuredPlanDetails(defaultSessionPlanSnapshot(session)),
 			);
 
+			// A delayed snapshot read must not undo an update already published by a commit.
+			const publishPlan = (next: StructuredSessionPlan) => {
+				if (next.revision > planCell.value.revision) planCell.set(next);
+			};
 			self.onLive(async (ctx) => {
-				const unsub = coordinator.subscribe((next) => planCell.set(next));
+				const unsub = coordinator.subscribe(publishPlan);
 				const syncFromOpen = async (open: OpenHarness | undefined) => {
 					if (!open || open.closing) return;
 					try {
 						const snap = await coordinator.read(open, session, BACKGROUND_CONTEXT);
-						planCell.set(snap);
+						publishPlan(snap);
 					} catch {
 						// Ignore transient close races.
 					}
 				};
 
-				const watch = await harness.watch(ctx);
+				const watch = await harness.watch(ctx).catch((error) => {
+					unsub();
+					throw error;
+				});
 				try {
 					watch.start(async () => syncFromOpen(harness.value));
 					await syncFromOpen(harness.value);
@@ -603,7 +614,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				readPlan: async (_args, ctx) => {
 					const open = await requireOpen(ctx);
 					const snap = await coordinator.read(open, session, ctx);
-					planCell.set(snap);
+					publishPlan(snap);
 					return snap;
 				},
 				write: async ({ markdown, expectedRevision }, ctx) => {
@@ -684,55 +695,44 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						throw forbidden("rcarmo.plan: only a signed-in person may submit the plan prompt");
 					}
 					const open = await requireOpen(ctx);
-					let planSnapshot: StructuredSessionPlan;
-					if (markdown !== undefined) {
-						const mutated = await coordinator.mutate(
-							open,
-							session,
-							{
-								...(expectedRevision !== undefined ? { expectedRevision } : {}),
-								transform: () => normalizeStoredPlanMarkdown(markdown),
-							},
-							ctx,
-						);
-						if (!mutated.ok) return mutated;
-						planSnapshot = mutated.plan;
-					} else {
-						const current = await coordinator.read(open, session, ctx);
-						if (!current.adopted) {
-							const adoptedRes = await coordinator.mutate(open, session, { transform: (base) => base }, ctx);
-							if (!adoptedRes.ok) return adoptedRes;
-							planSnapshot = adoptedRes.plan;
-						} else {
-							planSnapshot = current;
-						}
-					}
-
-					if (!planSnapshot.markdown.trim()) {
-						throw invalid("args", "Plan is empty.");
-					}
-
+					await open.ready(ctx);
 					const convId = conversationId(conversation);
 					const conv = await open.durable.conversation(convId, ctx);
-					if (!conv) {
-						throw invalid("args", `rcarmo.plan: conversation ${conversation} does not exist`);
-					}
+					const noConversation = () => invalid("args", `rcarmo.plan: conversation ${conversation} does not exist`);
+					if (!conv) throw noConversation();
 
-					const promptText = buildPlanSubmissionPrompt(planSnapshot.markdown);
-					const draft = inputDraft(
-						{ kind: "person", person: principal.person, name: principal.name },
-						promptText,
-						[],
-					);
-					await open.durable.commit(async (tx) => {
-						await conv.admit(tx, {
-							...draft,
-							whenBusy: "steer",
-							requestId: `rcarmo.plan:${requestId}`,
-						});
+					// Fence the saved checklist and the input in the same commit, so a failed placement
+					// cannot publish a draft and a concurrent edit cannot slip between check and send.
+					const id = `rcarmo.plan:${principal.person}:${requestId}`;
+					const result = await conv.commit(async (tx): Promise<PlanMutationResult> => {
+						if (open.closing) throw forbidden("rcarmo.plan: this session's work ended");
+						const doc = await tx.doc(SessionPlanDoc);
+						if (await tx.submissionByRequest(convId, id))
+							return { ok: true, plan: toStructuredPlan(session, doc) };
+						if (!(await tx.conversation(convId))) throw noConversation();
+
+						const conflict = revisionConflict(session, doc, expectedRevision);
+						if (conflict) return conflict;
+						const saved = doc.adopted ? doc.markdown : DEFAULT_PLAN;
+						let nextMarkdown: string;
+						try {
+							nextMarkdown = markdown === undefined ? saved : normalizeStoredPlanMarkdown(markdown);
+						} catch (err) {
+							throw invalid("args", err instanceof Error ? err.message : String(err));
+						}
+						if (!nextMarkdown.trim()) throw invalid("args", "Plan is empty.");
+						if (!doc.adopted || nextMarkdown !== saved) replacePlan(doc, nextMarkdown);
+
+						const draft = inputDraft(
+							{ kind: "person", person: principal.person, name: principal.name },
+							buildPlanSubmissionPrompt(nextMarkdown),
+							[],
+						);
+						await conv.admit(tx, { ...draft, whenBusy: "steer", requestId: id });
+						return { ok: true, plan: toStructuredPlan(session, doc) };
 					}, ctx);
-
-					return { ok: true, plan: planSnapshot };
+					if (result.ok) coordinator.notify(result.plan);
+					return result;
 				},
 			};
 		},

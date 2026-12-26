@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] - 2026-12-26
+
+- Send the current Viewer file or directory reference to the session. The preview omits file contents, directory entries, and preview links.
+
 ## [0.1.6] - 2026-12-25
 
 - Keep HTML scenes sandboxed when opened in a new tab. Preview links expire after two hours. Reload to renew them.

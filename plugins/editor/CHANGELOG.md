@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.7] - 2026-12-26
+
+- Preview and send the current file reference or a selected source excerpt from a session Editor pane.
+- Keep drafts when switching tabs and skip them when an agent requests a close. Open each file in its own tab.
+- Refuse a save if another Editor save is in progress or the file has been removed. Recheck the version before overwriting a conflict.
+
 ## [0.5.6] - 2026-12-25
 
 - Check the 2 MiB limit before reading an open file or checking for save conflicts. Refuse saves that exceed the limit when encoded as UTF-8.

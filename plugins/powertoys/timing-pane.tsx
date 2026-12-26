@@ -36,6 +36,7 @@ import {
 	useState,
 } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TimingPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
@@ -437,6 +438,7 @@ function TimingSessionHost({
 			onPickConversation={(picked) => route.replace(picked === bound ? undefined : picked)}
 			pulse={hold.held.data.pulse}
 			reader={reader}
+			sendTarget={{ session, conversation: bound }}
 			session={session}
 		/>
 	);
@@ -448,7 +450,9 @@ export function TimingWaterfallView({
 	pulse,
 	reader,
 	onPickConversation,
+	sendTarget,
 }: {
+	readonly sendTarget?: SendTarget;
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly pulse: number;
@@ -710,6 +714,21 @@ export function TimingWaterfallView({
 
 	const hasAnySubagents = totalSubagents > 0 || (latestPage?.conversations?.some((c) => !c.main) ?? false);
 
+	// Describe the waterfall being viewed, not its transcript, tool arguments, or conversation names.
+	const latestTurn = turns.at(-1);
+	const snapshot = () => {
+		if (!sendTarget || !latestTurn || loadError) return null;
+		const duration =
+			latestTurn.start !== null && latestTurn.end !== null
+				? formatDurationSec(Math.max(0, latestTurn.end - latestTurn.start))
+				: "";
+		return [
+			t(sendTarget.conversation === conversation ? "sendTimingScope" : "sendTimingOtherScope"),
+			t("sendTimingTotals", turns.length, totalCalls, totalTools, totalSubagents),
+			t("sendTimingLatest", latestTurn.number, duration),
+		].join("\n");
+	};
+
 	return (
 		<section aria-label={t("timingPaneTitle")} className={styles.pane} data-timing-pane="ready">
 			<header className={styles.toolbar}>
@@ -736,6 +755,17 @@ export function TimingWaterfallView({
 						session={session}
 						value={conversation}
 					/>
+
+					{sendTarget ? (
+						<SendToAgent
+							compact
+							context={snapshot}
+							disabled={!latestTurn || Boolean(loadError)}
+							source={t("timingPaneTitle")}
+							t={t}
+							target={sendTarget}
+						/>
+					) : null}
 
 					<IconButton
 						aria-label={t("timingRefresh")}

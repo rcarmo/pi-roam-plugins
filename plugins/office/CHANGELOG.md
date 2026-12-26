@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.8] - 2026-12-26
+
+- Send a reference to the current file, sheet, slide, or selected grid cells from the Office session pane. The preview does not include document text or cell values.
+
 ## [0.1.7] - 2026-12-25
 
 - Both document writers now require `overwrite: true` to replace a regular file. They refuse a symbolic link at the destination.

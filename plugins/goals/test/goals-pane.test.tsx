@@ -9,10 +9,14 @@ import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
+import { CloseReady, closeTabFixture } from "../../../shared/pane-close/test/close-request.tsx";
+import { TabNameReporters, TestSessionTabsProvider } from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { ModelAllowlistPreference, PowertoysTerminalUpload } from "../../powertoys/contract.ts";
 import { anthropic, anthropicRow, haiku, modelRows, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import powertoysWeb from "../../powertoys/web.tsx";
 import {
+	GoalsPaneClose,
 	GoalsPanePreference,
 	GoalsService,
 	type GoalsSettings,
@@ -20,7 +24,7 @@ import {
 	type SessionGoalSnapshot,
 	type SetGoalInput,
 } from "../contract.ts";
-import { goalsPaneRoute } from "../contract.web.ts";
+import { GoalsPane, goalsPaneRoute } from "../contract.web.ts";
 import goalsWeb, { GoalsIcon, GoalsSidePane } from "../web.tsx";
 import { modelPageServices } from "./model-page-services.ts";
 
@@ -167,7 +171,9 @@ afterEach(async () => {
 	}
 });
 
-it("creates a required goal with optional blanks and blocks invalid and pending submissions", async () => {
+it("validates a goal draft and protects it from agent closes until the submission completes", async () => {
+	const area = closeTabFixture(GoalsPane.part);
+	let closeRequest: (() => void) | undefined;
 	const writes: SetGoalInput[] = [];
 	const finishSave = Promise.withResolvers<void>();
 	page = await pageStandIns(
@@ -176,6 +182,20 @@ it("creates a required goal with optional blanks and blocks invalid and pending 
 			builtIns,
 			facets: [{ name: "rcarmo.goals", facet: goalsWeb }],
 			serve: [
+				sendStandIn(testSession, undefined, false),
+				{
+					session: testSession,
+					serve: (host) =>
+						host.serve(
+							GoalsPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const event = self.events<Record<string, never>>();
+								closeRequest = () => event.emit({});
+								return { requested: () => event };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] })) },
+						),
+				},
 				PI_KEYS,
 				modelPageServices(modelRows),
 				goalSettings(
@@ -216,7 +236,17 @@ it("creates a required goal with optional blanks and blocks invalid and pending 
 		},
 		context,
 	);
-	page.render(<StandaloneGoalsPane />);
+	page.render(
+		<>
+			<TabNameReporters part={GoalsPane.part} pieces={[[]]} session={testSession} tabs={area.tabs} />
+			<TestSessionTabsProvider value={area.tabs}>
+				<StandaloneGoalsPane />
+			</TestSessionTabsProvider>
+			<CloseReady contract={GoalsPaneClose} session={testSession} />
+		</>,
+	);
+	await waitFor(() => assert.ok(document.querySelector("[data-close-ready]")));
+	assert.ok(closeRequest);
 
 	const open = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Set goal" });
 	open.focus();
@@ -258,10 +288,14 @@ it("creates a required goal with optional blanks and blocks invalid and pending 
 		maxTokens: null,
 		maxDurationMinutes: null,
 		activate: true,
+		expectedRevision: 0,
 	};
 	try {
 		await page.user.dblClick(submit);
 		await waitFor(() => assert.deepEqual(writes, [expected]));
+		closeRequest();
+		await waitFor(() => assert.deepEqual(area.closed, [area.expected.slice(1)]));
+		assert.equal(objective.value, "  Verify the fixture  ");
 		for (const control of [objective, rubric, turns, tokens, minutes, cancel, submit, open]) {
 			assert.equal(control.disabled, true);
 		}
@@ -280,6 +314,8 @@ it("creates a required goal with optional blanks and blocks invalid and pending 
 		assert.ok(document.querySelector("[data-goals-form]") === null);
 	});
 	assert.deepEqual(writes, [expected, expected]);
+	closeRequest();
+	await waitFor(() => assert.deepEqual(area.closed, [area.expected.slice(1), area.expected]));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -341,6 +377,7 @@ it("edits a goal with the PowerToys allowlist, shows linked Plan progress, and p
 				],
 			],
 			serve: [
+				sendStandIn(testSession),
 				PI_KEYS,
 				modelPageServices(modelRows),
 				goalSettings(
@@ -423,6 +460,17 @@ it("edits a goal with the PowerToys allowlist, shows linked Plan progress, and p
 	let fields = goalEditor();
 	await replaceValue(page, fields.objective, "Discarded draft");
 	await replaceValue(page, fields.turns, "7");
+	const send = await page.screen.findByRole("button", { name: "Send to Agent" });
+	await page.user.click(send);
+	const preview = (await page.screen.findByRole("dialog", { name: "Send to Agent" })).querySelector(
+		"[data-pane-send-preview]",
+	);
+	assert.equal(
+		preview?.textContent,
+		"Status: active · Turns used: 2\nObjective: Migrate all storage adapters to WAL mode",
+	);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(page!.screen.queryByRole("dialog", { name: "Send to Agent" }), null));
 	await page.user.click(fields.cancel);
 	assert.ok(document.activeElement === edit);
 	assert.ok(document.querySelector("[data-goals-form]") === null);
@@ -492,6 +540,7 @@ it("keeps Goals preferences and the read-only pane usable when GoalsService deni
 			tree,
 			preferences: [[GoalsPanePreference, true]],
 			serve: [
+				sendStandIn(testSession, undefined, false),
 				PI_KEYS,
 				modelPageServices([]),
 				{
@@ -552,6 +601,7 @@ it("keeps Goals preferences and the read-only pane usable when GoalsService deni
 		);
 		assert.ok(document.querySelector("[data-goals-default-model-rows]") === null);
 		assert.ok(document.querySelector("[data-goals-toolbar]") === null);
+		assert.equal(page!.screen.queryByRole("button", { name: "Send to Agent" }), null);
 		assert.equal(document.querySelector("[data-goals-objective]")?.textContent, "Read-only objective");
 		assert.ok(document.querySelector("[data-goals-form]") === null);
 		assert.equal(document.querySelector("[data-goals-opens]")?.getAttribute("data-goals-opens"), "menu");

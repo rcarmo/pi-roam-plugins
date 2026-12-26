@@ -2,24 +2,33 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { EditorView } from "@codemirror/view";
 import { allow, constant, BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
+import { useEffect, useState } from "react";
+import {
+	sidePaneId,
+	TabNameReporters,
+	TestSessionTabsProvider,
+	tabArea,
+} from "../../../shared/pane-close/test/tabs.tsx";
 import {
 	buildPlanSubmissionPrompt,
 	DEFAULT_PLAN,
 	defaultSessionPlanSnapshot,
 	normalizeStoredPlanMarkdown,
+	PlanPaneClose,
 	PlanPanePreference,
 	SessionPlan,
 	type StructuredSessionPlan,
 	structuredPlanDetails,
 	toggleChecklistItemStatus,
 } from "../contract.ts";
-import { planPaneRoute } from "../contract.web.ts";
+import { PlanPane, planPaneRoute } from "../contract.web.ts";
 import planWeb, { PlanIcon, PlanSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -28,13 +37,20 @@ const testSession = ids.session("plan-demo");
 const EMPTY_PIECE: readonly string[] = [];
 const NOOP_ON_PIECE = () => {};
 
-function StandalonePlanPane() {
-	const route = useHostedRoute(planPaneRoute, EMPTY_PIECE, NOOP_ON_PIECE);
+function StandalonePlanPane({ piece = EMPTY_PIECE }: { piece?: readonly string[] }) {
+	const route = useHostedRoute(planPaneRoute, piece, NOOP_ON_PIECE);
 	return (
 		<div style={{ width: "440px", height: "560px" }}>
 			<PlanSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
 		</div>
 	);
+}
+
+function CloseReady() {
+	const hold = useHeld(PlanPaneClose, { session: testSession }, []);
+	const [ready, setReady] = useState(false);
+	useEffect(() => setReady(hold.kind === "ready"), [hold.kind]);
+	return <span hidden data-plan-close-ready={ready ? "" : undefined} />;
 }
 
 function PreferencesRoot() {
@@ -43,7 +59,11 @@ function PreferencesRoot() {
 	const planSide = parts?.find((p) => p.slot === "side" && p.part === "rcarmo.plan.pane");
 	return (
 		<>
-			<span data-plan-opens={planSide?.slot === "side" ? planSide.opens : "none"} hidden />
+			<span
+				data-plan-opens={planSide?.slot === "side" ? planSide.opens : "none"}
+				data-plan-keep-mounted={planSide?.slot === "side" && planSide.keepMounted}
+				hidden
+			/>
 			<span data-plan-icon-probe="">
 				<PlanIcon size={16} />
 			</span>
@@ -99,9 +119,15 @@ afterEach(async () => {
 async function openWritablePlan({
 	viewport = DESKTOP,
 	beforeReset,
+	beforeSubmit,
+	piece,
+	withCloseRequests = false,
 }: {
 	viewport?: typeof DESKTOP;
+	withCloseRequests?: boolean;
 	beforeReset?: () => Promise<void>;
+	beforeSubmit?: () => Promise<void>;
+	piece?: readonly string[];
 } = {}) {
 	let currentPlan: StructuredSessionPlan = structuredPlanDetails({
 		session: testSession,
@@ -122,8 +148,11 @@ async function openWritablePlan({
 		updatedAt: "2026-12-23T12:00:00.000Z",
 		revision: 1,
 	});
-	let pushPlanUpdate: ((next: StructuredSessionPlan) => void) | undefined;
+	let pushPlanUpdate: ((next: StructuredSessionPlan, publish?: boolean) => void) | undefined;
 	const submittedPrompts: string[] = [];
+	const submittedRequests: { conversation: ConversationKey; expectedRevision?: number; markdown?: string }[] = [];
+	const writes: { markdown: string; expectedRevision?: number }[] = [];
+	let requestClose: (() => void) | undefined;
 	const resetRevisions: (number | undefined)[] = [];
 
 	page = await pageStandIns(
@@ -140,12 +169,21 @@ async function openWritablePlan({
 					session: testSession,
 					serve: (host) => {
 						host.serve(
+							PlanPaneClose,
+							(_params, _principal, _admitted, self) => {
+								const requested = self.events<Record<string, never>>();
+								requestClose = () => requested.emit({});
+								return { requested: () => requested };
+							},
+							{ admit: () => constant(allow({ granted: ["read"] as const })) },
+						);
+						host.serve(
 							SessionPlan,
 							(_params, _principal, _admitted, self) => {
 								const cell = self.writable(currentPlan);
-								pushPlanUpdate = (next) => {
+								pushPlanUpdate = (next, publish = true) => {
 									currentPlan = next;
-									cell.set(next);
+									if (publish) cell.set(next);
 								};
 								const mutate = (expectedRevision: number | undefined, fn: (md: string) => string) => {
 									if (expectedRevision !== undefined && expectedRevision !== currentPlan.revision) {
@@ -170,8 +208,10 @@ async function openWritablePlan({
 								return {
 									plan: () => self.derive([cell], ([p]) => p),
 									readPlan: async () => currentPlan,
-									write: async ({ markdown, expectedRevision }) =>
-										mutate(expectedRevision, () => normalizeStoredPlanMarkdown(markdown)),
+									write: async ({ markdown, expectedRevision }) => {
+										writes.push({ markdown, expectedRevision });
+										return mutate(expectedRevision, () => normalizeStoredPlanMarkdown(markdown));
+									},
 									edit: async () => ({ ok: true as const, plan: currentPlan }),
 									patch: async () => ({ ok: true as const, plan: currentPlan }),
 									update: async () => ({ ok: true as const, plan: currentPlan }),
@@ -182,7 +222,17 @@ async function openWritablePlan({
 										await beforeReset?.();
 										return mutate(expectedRevision, () => DEFAULT_PLAN);
 									},
-									submit: async ({ markdown, expectedRevision }) => {
+									submit: async ({ conversation, markdown, expectedRevision }) => {
+										submittedRequests.push({ conversation, expectedRevision, markdown });
+										await beforeSubmit?.();
+										if (expectedRevision !== undefined && expectedRevision !== currentPlan.revision) {
+											return {
+												ok: false as const,
+												conflict: true as const,
+												current: currentPlan,
+												error: "Conflict",
+											};
+										}
 										if (markdown !== undefined) {
 											const m = mutate(expectedRevision, () => normalizeStoredPlanMarkdown(markdown));
 											if (!m.ok) return m;
@@ -205,11 +255,59 @@ async function openWritablePlan({
 		},
 		context,
 	);
-	page.render(<StandalonePlanPane />);
+	const planId = sidePaneId(PlanPane.part);
+	const otherId = sidePaneId("rcarmo.other.pane");
+	const editorArea = tabArea(planId, [otherId]);
+	const cleanArea = tabArea(planId, []);
+	const backgroundEditor = {
+		...editorArea.tabs,
+		shown: otherId,
+		views: editorArea.tabs.views.map((tab) => ({ ...tab, shown: tab.pane === otherId })),
+	};
+	function renderAreas(background = false) {
+		const tabs = background ? backgroundEditor : editorArea.tabs;
+		page!.render(
+			withCloseRequests ? (
+				<>
+					<TestSessionTabsProvider value={tabs}>
+						<div hidden={background} aria-hidden={background || undefined}>
+							<StandalonePlanPane piece={piece} />
+						</div>
+					</TestSessionTabsProvider>
+					<TabNameReporters tabs={tabs} part={PlanPane.part} session={testSession} pieces={[EMPTY_PIECE]} />
+					<TabNameReporters
+						tabs={cleanArea.tabs}
+						part={PlanPane.part}
+						session={testSession}
+						pieces={[EMPTY_PIECE]}
+					/>
+					<CloseReady />
+				</>
+			) : (
+				<StandalonePlanPane piece={piece} />
+			),
+		);
+	}
+	renderAreas();
+	if (withCloseRequests) await waitFor(() => assert.ok(document.querySelector("[data-plan-close-ready]")));
 
 	const reset = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Reset" });
 	assert.ok(pushPlanUpdate);
-	return { page, reset, resetRevisions, submittedPrompts, pushPlanUpdate, plan: () => currentPlan };
+	return {
+		page,
+		reset,
+		resetRevisions,
+		submittedPrompts,
+		submittedRequests,
+		writes,
+		pushPlanUpdate,
+		plan: () => currentPlan,
+		requestClose,
+		renderAreas,
+		editorArea,
+		cleanArea,
+		planId,
+	};
 }
 
 it("updates Plan progress and preserves Markdown highlighting, conflict, save, cancel, and send behaviour", async () => {
@@ -300,8 +398,14 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		assert.ok(shadow.activeElement === cmContent, "conflict does not move focus");
 	});
 
-	// Click `Overwrite remote` to intentionally commit the preserved local draft!
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-overwrite] button")!);
+	// Confirm the displayed revision before replacing it with the preserved draft.
+	assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Done" }).disabled);
+	assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Save and send" }).disabled);
+	fireEvent.keyDown(cmContent, { key: "s", ctrlKey: true, composed: true });
+	assert.equal(plan().revision, 5, "Ctrl+S cannot overwrite the shared revision");
+	await page.user.click(page.screen.getByRole("button", { name: "Overwrite remote" }));
+	const replaceSheet = within(await page.screen.findByRole("dialog", { name: "Replace the shared plan?" }));
+	await page.user.click(replaceSheet.getByRole("button", { name: "Replace plan" }));
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-plan-source]") === null);
 		assertProgress(1, 3, 33);
@@ -324,6 +428,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	const { view: canceledView } = await openPlanSource();
 	canceledView.dispatch({ changes: { from: 0, to: canceledView.state.doc.length } });
 	await waitFor(() => assertProgress(0, 0, 0));
+	assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Save and send" }).disabled);
 	await page.user.click(getByRole(document.body, "button", { name: "Cancel" }));
 	await waitFor(() => {
 		assertProgress(1, 3, 33);
@@ -336,6 +441,157 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(savedMarkdown)]);
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+it("saves and sends the local draft once to the pane's routed conversation", async () => {
+	const finish = Promise.withResolvers<void>();
+	let refuse = true;
+	const { page, plan, submittedPrompts, submittedRequests, writes } = await openWritablePlan({
+		viewport: PHONE,
+		piece: ["23"],
+		beforeSubmit: async () => {
+			if (refuse) {
+				refuse = false;
+				throw invalid("args", "Send refused.");
+			}
+			await finish.promise;
+		},
+	});
+	const original = plan();
+	const { shadow, content, view } = await openPlanSource();
+	const markdown = "- [-] Verify routed send";
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: markdown }, selection: { anchor: 9 } });
+	page.behavior.setViewport(PHONE, "dark");
+	await waitFor(() => {
+		assert.equal(view.state.doc.toString(), markdown);
+		assert.equal(view.state.selection.main.head, 9);
+		assert.ok(shadow.activeElement === content, "theme change preserves editor focus");
+	});
+
+	const send = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save and send" });
+	send.focus();
+	await page.user.keyboard("{Enter}");
+	assert.match((await page.screen.findByRole("alert")).textContent ?? "", /Send refused/);
+	assert.equal(send.disabled, false);
+	assert.equal(view.state.doc.toString(), markdown);
+	assert.equal(plan(), original);
+	assert.deepEqual(submittedPrompts, []);
+	try {
+		await page.user.dblClick(send);
+		await waitFor(() => {
+			assert.equal(view.state.readOnly, true);
+			assert.equal(send.disabled, true);
+		});
+		assert.equal(submittedRequests.length, 2, "one refused, one pending");
+		assert.equal(plan(), original, "sending does not first write via Done");
+	} finally {
+		finish.resolve();
+	}
+	await page.screen.findByRole("button", { name: "Send" });
+	assert.equal(plan().markdown, markdown);
+	assert.deepEqual(writes, []);
+	assert.deepEqual(
+		submittedRequests,
+		Array.from({ length: 2 }, () => ({ conversation: "23", markdown, expectedRevision: 1 })),
+	);
+	assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(markdown)]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("refuses a stale view-only send and shows the returned revision before allowing a new send", async () => {
+	const { page, plan, pushPlanUpdate, submittedPrompts, submittedRequests } = await openWritablePlan();
+	const newer = structuredPlanDetails({ ...plan(), revision: 6, markdown: "- [x] New work" });
+	pushPlanUpdate(newer, false); // The worker has committed it, but the live update is still in flight.
+	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
+	await page.screen.findByText(/review the latest checklist/i);
+	assertProgress(1, 1, 100);
+	assert.deepEqual(submittedPrompts, []);
+	await page.user.click(page.screen.getByRole("button", { name: "Send" }));
+	await waitFor(() => assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(newer.markdown)]));
+	assert.deepEqual(
+		submittedRequests.map(({ expectedRevision }) => expectedRevision),
+		[1, 6],
+	);
+	assert.deepEqual(page.errors, []);
+});
+
+it("pins overwrite confirmation to the shown revision and accepts a matching remote draft", async () => {
+	const { page, plan, pushPlanUpdate, submittedRequests, submittedPrompts, writes } = await openWritablePlan();
+	const { view } = await openPlanSource();
+	const markdown = "- [ ] Keep me";
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: markdown } });
+	pushPlanUpdate(structuredPlanDetails({ ...plan(), revision: 2, markdown: "- [x] First concurrency update" }));
+	const overwrite = await page.screen.findByRole("button", { name: "Overwrite remote" });
+	overwrite.focus();
+	await page.user.keyboard("{Enter}");
+	const sheet = within(await page.screen.findByRole("dialog", { name: "Replace the shared plan?" }));
+	assert.match(sheet.getByText(/revision 2 of the shared plan/).textContent ?? "", /with your draft/);
+	await page.user.click(sheet.getByText("Review shared revision 2"));
+	assert.equal(sheet.getByText("- [x] First concurrency update").textContent, "- [x] First concurrency update");
+	const newer = structuredPlanDetails({ ...plan(), revision: 3, markdown: "- [-] Another edit" });
+	pushPlanUpdate(newer, false); // Force the guard in the write, not just the client guard.
+	const confirm = sheet.getByRole("button", { name: "Replace plan" });
+	await page.user.click(confirm);
+	assert.match((await sheet.findByRole("alert")).textContent ?? "", /review the latest revision/i);
+	assert.equal(plan(), newer);
+	await page.user.click(confirm);
+	assert.deepEqual(writes, [{ markdown, expectedRevision: 2 }], "retrying cannot re-target a newer revision");
+	await page.user.click(sheet.getByRole("button", { name: "Cancel" }));
+	await waitFor(() =>
+		assert.ok(document.activeElement === overwrite, "cancel returns focus to the overwrite trigger"),
+	);
+	assert.equal(view.state.doc.toString(), markdown);
+
+	// Another collaborator saved the same text independently. Nothing would be overwritten by sending it.
+	pushPlanUpdate(structuredPlanDetails({ ...newer, revision: 4, markdown }));
+	const send = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save and send" });
+	await waitFor(() => assert.equal(send.disabled, false));
+	assert.ok(!page.screen.queryByRole("button", { name: "Overwrite remote" }));
+	await page.user.click(send);
+	await waitFor(() => assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(markdown)]));
+	assert.deepEqual(submittedRequests, [{ conversation: ROOT_CONVERSATION, expectedRevision: 4, markdown: undefined }]);
+	assert.equal(plan().revision, 4);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps dirty and saving drafts open during agent close requests, including in the background", async () => {
+	const finish = Promise.withResolvers<void>();
+	const { page, requestClose, renderAreas, editorArea, cleanArea, planId } = await openWritablePlan({
+		withCloseRequests: true,
+		beforeSubmit: () => finish.promise,
+	});
+	assert.ok(requestClose);
+	const { view } = await openPlanSource();
+	const markdown = "- [ ] Unsaved background edit";
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: markdown } });
+	await page.screen.findByText("0/1 · 0%");
+	renderAreas(true);
+	await waitFor(() => assert.ok(!page.screen.queryByRole("region", { name: "Plan" }), "the Plan is a background tab"));
+	requestClose();
+	await waitFor(() => assert.deepEqual(cleanArea.closed, [[planId]]));
+	assert.deepEqual(editorArea.closed, []);
+
+	renderAreas();
+	await page.screen.findByRole("region", { name: "Plan" });
+	assert.equal(view.state.doc.toString(), markdown);
+	await page.user.click(page.screen.getByRole("button", { name: "Cancel" }));
+	await page.screen.findByRole("button", { name: "Edit" });
+
+	// An editor without changed text is also protected while its Save and send action is out.
+	const saving = await openPlanSource();
+	try {
+		await page.user.click(page.screen.getByRole("button", { name: "Save and send" }));
+		await waitFor(() => assert.ok(saving.view.state.readOnly));
+		requestClose();
+		await waitFor(() => assert.deepEqual(cleanArea.closed, [[planId], [planId]]));
+		assert.deepEqual(editorArea.closed, []);
+	} finally {
+		finish.resolve();
+	}
+	await page.screen.findByRole("button", { name: "Edit" });
+	requestClose();
+	await waitFor(() => assert.deepEqual(editorArea.closed, [[planId]]));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -545,6 +801,7 @@ it("renders PlanIcon and toggles Plan menu presence via PlanPanePreference", asy
 		assert.ok(document.querySelector("[data-plan-settings]") !== null, "renders Plan preference section");
 		assert.ok(document.querySelector("[data-plan-icon-probe] svg") !== null, "renders PlanIcon SVG");
 		assert.equal(document.querySelector("[data-plan-opens]")?.getAttribute("data-plan-opens"), "menu");
+		assert.equal(document.querySelector("[data-plan-keep-mounted]")?.getAttribute("data-plan-keep-mounted"), "true");
 	});
 
 	const checkbox = document.querySelector<HTMLElement>(

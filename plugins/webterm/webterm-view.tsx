@@ -6,7 +6,7 @@
 //   single-driver `BroadcastChannel` Resume / Take over banner, and `Read`-only `"Watching only"` mode.
 
 import { Button, IconButton, Search } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	ArrowDownwardIcon,
@@ -22,6 +22,7 @@ import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { SearchResults } from "ghostty-web";
 import { type ChangeEvent, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	WEBTERM_UPLOAD_MAX_BYTES,
 	WEBTERM_UPLOAD_MAX_FILES,
@@ -122,6 +123,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	const bodyRef = useRef<HTMLElement>(null);
 	const stageRef = useRef<HTMLDivElement>(null);
 	const handleRef = useRef<MountedWebtermHandle | undefined>(undefined);
+	const selectionOwnerRef = useRef<{ session: SessionId; terminal: string }>(undefined);
 	const coordinatorRef = useRef<TerminalDriverCoordinator | undefined>(undefined);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
@@ -256,6 +258,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 							return;
 						}
 						handleRef.current = handle;
+						selectionOwnerRef.current = { session, terminal: activeTerminalId };
 						searchAfterAttach();
 					} catch (err) {
 						if (!cancelled && !request.signal.aborted) {
@@ -271,6 +274,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 				attaching?.abort();
 				handleRef.current?.dispose();
 				handleRef.current = undefined;
+				selectionOwnerRef.current = undefined;
 			},
 		);
 		coordinatorRef.current = coordinator;
@@ -282,6 +286,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 			coordinatorRef.current = undefined;
 			handleRef.current?.dispose();
 			handleRef.current = undefined;
+			selectionOwnerRef.current = undefined;
 		};
 	}, [svc, session, activeTerminalId, attachGeneration, rendererPref, bidiPref, t]);
 
@@ -507,6 +512,17 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 		if (searchResult.resultCount <= 0) return t("searchNoMatches");
 		return `${searchResult.resultIndex + 1} / ${searchResult.resultCount}${searchResult.truncated ? "+" : ""}`;
 	}, [searchQuery, searchTooLong, searchResult, t]);
+
+	const shareContext = () => {
+		const root = rootRef.current;
+		if (!activeTerminal || !root?.isConnected || root.closest("[hidden]")) return null;
+		const reference = t("shareTerminal", activeTerminal.windowNumber, activeTerminal.id);
+		const owner = selectionOwnerRef.current;
+		if (paused || (connection !== "ready" && connection !== "ended")) return reference;
+		if (owner?.session !== session || owner.terminal !== activeTerminal.id) return reference;
+		const text = handleRef.current?.visibleSelection();
+		return text ? `${reference}\n\n${t("shareSelection")}\n${text}` : reference;
+	};
 
 	return (
 		<div className="rcarmo-webterm-root" data-webterm-pane={session} ref={rootRef}>
@@ -784,6 +800,14 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 			{activeTerminal ? (
 				<div className="rcarmo-webterm-status">
+					<SendToAgent
+						compact
+						context={shareContext}
+						key={activeTerminal.id}
+						source={t("paneTitle")}
+						t={t}
+						target={{ session, conversation }}
+					/>
 					<span className="rcarmo-webterm-location" title={activeTerminal.reportedCwd ?? activeTerminal.cwd}>
 						{activeTerminal.reportedCwd ?? activeTerminal.cwd}
 					</span>

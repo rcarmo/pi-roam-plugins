@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.9] - 2026-12-26
+
+- Preview and send a reference to the current diagram page from a session Draw.io pane.
+- Keep the page and draft when switching tabs. Agent close requests skip unsaved diagrams, and reloading after a conflict requires confirmation.
+
 ## [0.1.8] - 2026-12-26
 
 - Follow Pi Roam’s light or dark theme in the editor and read-only viewer. Changing the theme keeps the current page and unsaved edits.

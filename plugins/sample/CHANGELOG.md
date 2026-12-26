@@ -1,3 +1,8 @@
+## [0.1.6] - 2026-12-26
+
+- Preview the name and current value of a counter from its own session before sharing it in chat or asking the agent.
+- Agents can request closing a specific local counter tab without deleting the counter.
+
 ## [0.1.5]
 
 ### Changed

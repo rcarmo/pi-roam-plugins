@@ -19,6 +19,7 @@ import { FileViewers, type ViewedFile, type ViewerStatus } from "@earendil-works
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { encodeOfficeShowSpot, OfficePaneClose } from "../contract.ts";
 import { OfficePane, officePaneRoute } from "../contract.web.ts";
 import { generateDocxBytes } from "../office-codec.ts";
@@ -312,8 +313,13 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 	let status: ViewerStatus = { kind: "loading" };
 	page = await pageStandIns(
 		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-			serve: [PI_KEYS],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Office demo" }],
+			},
+			serve: [PI_KEYS, sendStandIn(testSession)],
 			builtIns: PAGE_BUILT_INS,
 			facets: [{ name: "rcarmo.office", facet: officeWeb }],
 			address: "/",
@@ -326,6 +332,7 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 			onStatus={(next) => {
 				status = next;
 			}}
+			shareFile={{ machine: testMachine, target: { session: testSession, conversation: ROOT_CONVERSATION } }}
 		/>,
 	);
 
@@ -375,6 +382,8 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 	await page.user.tab();
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Clear search");
 	await page.user.tab();
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Send to Agent");
+	await page.user.tab();
 	assert.ok(document.activeElement === summary);
 	await page.user.keyboard("{ArrowRight}");
 	assert.ok(document.activeElement === details);
@@ -397,9 +406,19 @@ it("renders multi-sheet XLSX workbooks with formulae toggle, merged cells, sanit
 	assert.match(detailsPanel.textContent ?? "", /SecondTabCell/);
 	assert.ok(document.activeElement === find);
 	await page.user.tab();
+	assert.equal(document.activeElement?.getAttribute("aria-label"), "Send to Agent");
+	await page.user.tab();
 	assert.ok(document.activeElement === details, "tabbing back into the strip focuses the selected sheet");
 	await page.user.tab();
 	assert.ok(document.activeElement === detailsPanel);
+
+	await page.user.click(await page.screen.findByRole("button", { name: "Send to Agent" }));
+	await page.screen.findByRole("dialog", { name: "Send to Agent" });
+	assert.equal(
+		document.querySelector("[data-pane-send-preview]")?.textContent,
+		`File: /workspace/budget.xlsx\nMachine: ${testMachine}\nSheet: Details`,
+	);
+	await page.user.keyboard("{Escape}");
 
 	const exports: { filename: string; href: string }[] = [];
 	const blobs: Blob[] = [];
@@ -704,6 +723,7 @@ it("displays refusal state in OfficeSidePane when machine Files access is denied
 			},
 			serve: [
 				PI_KEYS,
+				sendStandIn(testSession),
 				{
 					serve: (host) => {
 						host.serve(
@@ -727,12 +747,13 @@ it("displays refusal state in OfficeSidePane when machine Files access is denied
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-things-not-available]"));
 		assert.equal(document.querySelectorAll("[data-office-side-file], [data-selectable]").length, 0);
+		assert.equal(page?.screen.queryByRole("button", { name: "Send to Agent" }), null);
 	});
 
 	assert.deepEqual(page.errors, []);
 });
 
-it("renders allowed TSV files inside OfficeSidePane when Files access is granted", async () => {
+it("shares a TSV file and local selection coordinates without including cell values", async () => {
 	const encodedSpot = encodeOfficeShowSpot({ machine: testMachine, path: "/workspace/team.tsv" });
 	const homeFolder = "/workspace" as FolderPath;
 
@@ -751,6 +772,7 @@ it("renders allowed TSV files inside OfficeSidePane when Files access is granted
 			},
 			serve: [
 				PI_KEYS,
+				sendStandIn(testSession),
 				{
 					serve: (host) => {
 						host.serve(
@@ -813,6 +835,34 @@ it("renders allowed TSV files inside OfficeSidePane when Files access is granted
 		assert.match(document.body.textContent ?? "", /Compiler/);
 	});
 
+	const send = await page.screen.findByRole("button", { name: "Send to Agent" });
+	const preview = () => document.querySelector("[data-pane-send-preview]")?.textContent;
+	const selection = document.getSelection()!;
+	const range = document.createRange();
+	const grace = page.screen.getByRole("cell", { name: "Grace" }).firstChild!;
+	const compiler = page.screen.getByRole("cell", { name: "Compiler" }).firstChild!;
+	range.setStart(grace, 0);
+	range.setEnd(compiler, 4);
+	selection.removeAllRanges();
+	selection.addRange(range);
+	assert.equal(selection.toString(), "GraceComp");
+	await page.user.click(send);
+	await page.screen.findByRole("dialog", { name: "Send to Agent" });
+	const reference = `File: /workspace/team.tsv\nMachine: ${testMachine}`;
+	assert.equal(preview(), `${reference}\nSelection begins at A1 and ends at B1.`);
+	selection.removeAllRanges();
+	assert.match(preview() ?? "", /A1 and ends at B1/, "preview is frozen when the selection changes");
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(preview(), undefined));
+
+	const header = page.screen.getByRole("button", { name: "Sort by Name" }).firstChild!;
+	range.setStart(header, 0);
+	range.setEnd(grace, 2);
+	selection.addRange(range);
+	await page.user.click(send);
+	await page.screen.findByRole("dialog", { name: "Send to Agent" });
+	assert.equal(preview(), reference, "a selection crossing the grid boundary contributes no cells");
+	selection.removeAllRanges();
 	assert.deepEqual(page.errors, []);
 });
 

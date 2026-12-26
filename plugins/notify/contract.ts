@@ -230,7 +230,7 @@ export const NotifyAdmin = notifyPlugin.remote("admin", {
 		revision: int({ min: 0 }),
 	},
 	methods: {
-		status: method(obj({}), NotifyPublicStatusSchema),
+		status: method(obj({ session: opt(SessionId) }), NotifyPublicStatusSchema),
 		configure: method(ConfigureNotifyInputSchema, NotifyPublicStatusSchema),
 		clearDeliveries: method(obj({}), NotifyPublicStatusSchema),
 		sendTest: method(

@@ -24,6 +24,10 @@ In **Spreadsheet**, choose **CSV** or **JSON** to download the active sheet. The
 - **Document** (`.docx`) shows pages with headings, lists, tables, inline images, headers, footers and footnotes. Use **Continuous** to read without page breaks. Turn on **Changes** or **Comments** to review annotations. Search within the document or adjust the zoom with **−**, **+**, **Fit** and **100%**.
 - **Presentation** (`.pptx`) lets you search across slides and zoom in on details. Use the previous and next buttons, press the left or right arrow key, or enter a slide number.
 
+## Share the current view
+
+In the **Office** session pane, choose **Send to Agent** to preview a reference to the open file and the current sheet or slide. If you select text within a spreadsheet or grid, the preview can include the cell addresses at either end of the selection. It leaves out cell values and document contents. You need permission to send to the session. The **File** pane’s Office previews do not show this action.
+
 ## Read and create files in Code Mode
 
 The `rcarmo__office` tools read and write files on the conversation’s active machine: **This device** or a `pi-env` host connected by SSH or Radius.

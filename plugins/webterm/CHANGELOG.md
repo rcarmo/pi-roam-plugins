@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.6] - 2026-12-26
+
+- Open the Ghostty pane from Code Mode without starting a shell.
+- Send a reference to the current Ghostty terminal, optionally including explicitly selected text proven to be entirely visible. The preview never includes automatic scrollback or command history.
+
 ## [0.1.5] - 2026-12-26
 
 - Press Enter or ↑ to find an older match and Shift+Enter or ↓ to find a newer one. Escape closes Find from any control.

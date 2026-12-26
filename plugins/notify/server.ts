@@ -282,7 +282,9 @@ export default defineFacet((host, self) => {
 
 			return {
 				revision: svcSelf.derive([revCell], ([r]) => r),
-				status: async (_args, ctx) => readAdminStatus(ctx),
+				// Keep the full owner log as the default. Match session IDs in storage, not titles or message text.
+				status: async ({ session }, ctx) =>
+					session === undefined ? readAdminStatus(ctx) : openStore().workerStatus(session),
 				configure: async (input, ctx) => {
 					const s = openStore();
 					try {

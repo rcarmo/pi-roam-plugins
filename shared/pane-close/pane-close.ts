@@ -1,3 +1,4 @@
+import type { ThingId } from "@earendil-works/pi-roam/v1";
 import type { SessionTab } from "@earendil-works/pi-roam/v1/web/coding";
 import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 
@@ -23,4 +24,13 @@ export function closableSidePaneIds(
 			}
 		})
 		.map(({ pane }) => pane);
+}
+
+/** Select one exact closable Thing tab, never a side entry, another Thing, or the transcript. */
+export function closableThingPaneId(
+	views: readonly Pick<SessionTab, "pane" | "kind" | "closable">[],
+	thing: ThingId,
+): PaneId | undefined {
+	// Pi Roam 1.10 and 1.11 coding/area-grid.ts use this exact ID for a Thing (not a route prefix).
+	return views.find((view) => view.kind === "thing" && view.closable && view.pane === `thing:${thing}`)?.pane;
 }

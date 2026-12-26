@@ -17,7 +17,6 @@ import {
 	RowNote,
 	SettingsIcon,
 	useCommand,
-	useEvents,
 	useHeld,
 	useMessages,
 	useWorkspace,
@@ -29,6 +28,8 @@ import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/pr
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
 	DEFAULT_SCRIPT_TIMEOUT_SEC,
@@ -43,14 +44,13 @@ import {
 } from "./contract.ts";
 import { SchedulerPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { SchedulerPaneClose } from "./pane-close.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import styles from "./scheduler.module.css";
 
 const PANE_HOLD_READ = ["revision"] as const;
-const CLOSE_READ = [] as const;
 const SETTINGS_HOLD_READ = ["revision"] as const;
 type ScopeFilter = "session" | "all";
+type SendSelection = { readonly kind: "task" | "run"; readonly id: string };
 
 export const CloseSchedulerPaneCommand: Command = {
 	id: schedulerPlugin.id("close-pane"),
@@ -83,15 +83,27 @@ function formatSchedulerModelLabel(choice: ModelChoice, rows: readonly ProviderR
 
 export function SchedulerSidePane({ session, conversation, route }: SidePartProps<ConversationKey | undefined>) {
 	const targetConv = route.value ?? conversation;
-	return <SchedulerPaneBody conversation={targetConv} key={session} session={session} />;
+	return (
+		<SchedulerPaneBody
+			closeKey={route.value ?? ""}
+			conversation={targetConv}
+			key={session}
+			sendTarget={{ session, conversation }}
+			session={session}
+		/>
+	);
 }
 
 function SchedulerPaneBody({
+	closeKey,
 	session,
 	conversation,
+	sendTarget,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
+	readonly sendTarget: SendTarget;
+	readonly closeKey: string;
 }) {
 	const { t } = useMessages(messages);
 	const tabs = useSessionTabs();
@@ -99,11 +111,6 @@ function SchedulerPaneBody({
 	useCommand(CloseSchedulerPaneCommand, openIds.length > 0 ? () => tabs?.close(openIds) : undefined);
 
 	const hold = useHeld(SchedulerService, {}, PANE_HOLD_READ);
-	const closeHold = useHeld(SchedulerPaneClose, tabs ? { session } : undefined, CLOSE_READ);
-	const readClose = closeHold.kind === "ready" ? closeHold.held.can.read : undefined;
-	useEvents(readClose?.requested, () => {
-		if (openIds.length > 0) tabs?.close(openIds);
-	});
 
 	if (hold.kind === "loading") {
 		return (
@@ -131,28 +138,36 @@ function SchedulerPaneBody({
 	return (
 		<SchedulerConnectedView
 			client={hold.held.plain}
+			closeKey={closeKey}
 			conversation={conversation}
 			revision={hold.held.data.revision}
+			sendTarget={sendTarget}
 			session={session}
 		/>
 	);
 }
 
 export function SchedulerConnectedView({
+	closeKey,
 	session,
 	conversation,
 	client,
 	revision,
+	sendTarget,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly client: Held<typeof SchedulerService, typeof PANE_HOLD_READ>["plain"];
 	readonly revision: number;
+	readonly sendTarget?: SendTarget | undefined;
+	readonly closeKey?: string | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const [scope, setScope] = useState<ScopeFilter>("session");
 	const [tasks, setTasks] = useState<readonly ScheduledTask[]>([]);
 	const [runs, setRuns] = useState<readonly ScheduledTaskRun[]>([]);
+	const [selection, setSelection] = useState<SendSelection | null>(null);
+	const loadId = useRef(0);
 	const [defaults, setDefaults] = useState<SchedulerSettings | null>(null);
 	const [loadingOrActing, setBusy] = useState(false);
 	const [removing, setRemoving] = useState(false);
@@ -160,6 +175,7 @@ export function SchedulerConnectedView({
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [creating, setCreating] = useState(false);
 	const [editingId, setEditingId] = useState<string | null>(null);
+	const editedAt = useRef(0);
 	const tasksHeading = useRef<HTMLHeadingElement>(null);
 	const taskList = useRef<HTMLUListElement>(null);
 	// A failed refresh or a list request already in flight must not bring a removed task back.
@@ -203,6 +219,7 @@ export function SchedulerConnectedView({
 	}, []);
 
 	const load = useCallback(async () => {
+		const id = ++loadId.current;
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -210,22 +227,34 @@ export function SchedulerConnectedView({
 				client.list(scope === "session" ? { session } : {}, BACKGROUND_CONTEXT),
 				client.settings({}, BACKGROUND_CONTEXT).catch(() => null),
 			]);
+			if (id !== loadId.current) return;
 			const nextTasks = res.tasks.filter((task) => !removedIds.current.has(task.id));
 			const nextIds = new Set(nextTasks.map((task) => task.id));
 			moveFocusFromMissingRow((id) => !nextIds.has(id));
 			setTasks(nextTasks);
 			setRuns(res.runs);
+			setSelection((before) => {
+				if (!before) return null;
+				const stillVisible =
+					before.kind === "task"
+						? nextIds.has(before.id)
+						: res.runs.slice(0, 12).some((run) => run.runId === before.id);
+				return stillVisible ? before : null;
+			});
 			if (nextSettings) setDefaults(nextSettings);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			if (id === loadId.current) setError(err instanceof Error ? err.message : String(err));
 		} finally {
-			setBusy(false);
+			if (id === loadId.current) setBusy(false);
 		}
 	}, [client, moveFocusFromMissingRow, scope, session]);
 
 	useEffect(() => {
 		void revision;
 		void load();
+		return () => {
+			loadId.current++;
+		};
 	}, [load, revision]);
 
 	const openCreateForm = () => {
@@ -248,6 +277,7 @@ export function SchedulerConnectedView({
 	const openEditForm = (task: ScheduledTask) => {
 		setCreating(false);
 		setEditingId(task.id);
+		editedAt.current = task.updatedAtMs;
 		setKind(task.kind);
 		setExecKind(task.executionKind);
 		setName(task.name);
@@ -286,6 +316,7 @@ export function SchedulerConnectedView({
 				await client.update(
 					{
 						id: editingId,
+						expectedUpdatedAtMs: editedAt.current,
 						name: name.trim(),
 						executionKind: execKind,
 						...(kind === "cron" ? { cron: cronExpr.trim() } : { runAt: runAtIso.trim() }),
@@ -350,6 +381,7 @@ export function SchedulerConnectedView({
 			removedIds.current.add(id);
 			moveFocusFromMissingRow((rowId) => rowId === id);
 			setTasks((before) => before.filter((task) => task.id !== id));
+			setSelection((before) => (before?.kind === "task" && before.id === id ? null : before));
 			setEditingId((before) => (before === id ? null : before));
 			// The server bumps revision on removal. Let the effect do the one refresh, independently of confirmation.
 		} finally {
@@ -358,6 +390,31 @@ export function SchedulerConnectedView({
 	};
 
 	const formOpen = creating || editingId !== null;
+	usePaneCloseProtection(SchedulerPane.part, closeKey, formOpen || removing);
+	const sendHere = sendTarget?.session === session ? sendTarget : undefined;
+	const canSelect = (row: { readonly session: SessionId }) => sendHere !== undefined && row.session === session;
+	const select = (kind: SendSelection["kind"], id: string) => {
+		setSelection((before) => (before?.kind === kind && before.id === id ? null : { kind, id }));
+	};
+	const visibleRuns = runs.slice(0, 12);
+	const sendContext = (): string | null => {
+		if (busy || !selection) return null;
+		if (selection.kind === "task") {
+			const task = tasks.find((row) => row.id === selection.id && canSelect(row));
+			if (!task) return null;
+			return t(
+				"sendTaskContext",
+				task.name,
+				task.enabled ? t("taskEnabled") : t("taskPaused"),
+				task.executionKind === "script" ? t("execScript") : t("execAgent"),
+				`${task.kind === "cron" ? task.cron : formatTimestamp(task.runAtMs)} · ${task.timezone}`,
+			);
+		}
+		const run = visibleRuns.find((row) => row.runId === selection.id && canSelect(row));
+		if (!run) return null;
+		const result = run.exitCode != null ? t("sendRunExit", run.status, run.exitCode) : run.status;
+		return t("sendRunContext", run.taskName, result, formatTimestamp(run.startedAtMs));
+	};
 
 	return (
 		<section aria-label={t("paneTitle")} className={styles.view} data-scheduler-pane="ready">
@@ -366,7 +423,12 @@ export function SchedulerConnectedView({
 					aria-label={t("paneTitle")}
 					density="compact"
 					onValueChange={([next]) => {
-						if (next) setScope(next);
+						if (next && next !== scope) {
+							loadId.current++;
+							setBusy(true);
+							setSelection(null);
+							setScope(next);
+						}
 					}}
 					value={[scope]}
 				>
@@ -379,6 +441,17 @@ export function SchedulerConnectedView({
 				</SegmentedControl.Root>
 
 				<div className={styles.headTools}>
+					{sendHere && selection ? (
+						<SendToAgent
+							compact
+							context={sendContext}
+							disabled={busy || error !== undefined}
+							key={`${selection.kind}:${selection.id}`}
+							source={t("paneTitle")}
+							t={t}
+							target={sendHere}
+						/>
+					) : null}
 					<span data-scheduler-open-settings="" style={{ display: "contents" }}>
 						<IconButton
 							aria-label={t("commandOpenSettings")}
@@ -642,6 +715,22 @@ export function SchedulerConnectedView({
 											{task.kind === "cron" ? task.cron : formatTimestamp(task.runAtMs)} · {task.timezone}
 										</span>
 										<div className={styles.rowActions}>
+											{canSelect(task) ? (
+												<Button
+													aria-label={t("selectTaskLabel", task.name)}
+													aria-pressed={selection?.kind === "task" && selection.id === task.id}
+													density="compact"
+													disabled={busy}
+													hierarchy={
+														selection?.kind === "task" && selection.id === task.id
+															? "secondary"
+															: "tertiary"
+													}
+													onClick={() => select("task", task.id)}
+												>
+													{t("selectButton")}
+												</Button>
+											) : null}
 											<span data-scheduler-edit={task.id} style={{ display: "contents" }}>
 												<Button
 													className={styles.quiet}
@@ -737,7 +826,7 @@ export function SchedulerConnectedView({
 						<p className={styles.empty}>{t("emptyRuns")}</p>
 					) : (
 						<ul className={styles.list} data-scheduler-runs="">
-							{runs.slice(0, 12).map((run) => {
+							{visibleRuns.map((run) => {
 								const statusClass =
 									run.status === "dispatched" || run.status === "succeeded"
 										? styles.statusOk
@@ -758,6 +847,22 @@ export function SchedulerConnectedView({
 												</span>
 											</span>
 											<span>{formatTimestamp(run.startedAtMs)}</span>
+											{canSelect(run) ? (
+												<Button
+													aria-label={t("selectRunLabel", run.taskName, formatTimestamp(run.startedAtMs))}
+													aria-pressed={selection?.kind === "run" && selection.id === run.runId}
+													density="compact"
+													disabled={busy}
+													hierarchy={
+														selection?.kind === "run" && selection.id === run.runId
+															? "secondary"
+															: "tertiary"
+													}
+													onClick={() => select("run", run.runId)}
+												>
+													{t("selectButton")}
+												</Button>
+											) : null}
 										</div>
 										{detail ? <p className={styles.runOutput}>{detail}</p> : null}
 									</li>

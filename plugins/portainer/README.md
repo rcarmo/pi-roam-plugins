@@ -20,6 +20,8 @@ Filter **Docker hosts**, **Compose stacks**, **Containers** and **Disk usage** i
 
 Open **Details** on a running container to see its **Docker stats snapshot**. CPU usage of 100% represents one core, so a container can exceed 100%. Network and disk I/O counters show totals since the container started. Choose **Refresh sample** for another reading. This view has no history.
 
+In the session pane, **Send to Agent** previews the selected Docker host’s reference number, status and known container counts. It does not include host names, URLs, credentials or container records.
+
 ## Refresh the inventory
 
 The header shows when Pi Roam last fetched the inventory. **Refresh** updates it and the open container’s stats. If the refresh fails, the last successful inventory for that host stays on screen. Offline hosts and refused requests can leave counts unavailable.

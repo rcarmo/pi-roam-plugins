@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.5] - 2026-12-26
+
+- Share the selected cluster’s aggregate readings from the session pane without sending cluster or guest names.
+
 ## [0.2.4] - 2026-12-26
 
 - Hover over a relative time or focus it with the keyboard to see the exact local date and time. Elanor tooltips also label the section, paging and settings icons.

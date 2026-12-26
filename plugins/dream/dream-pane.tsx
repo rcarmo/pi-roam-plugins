@@ -25,6 +25,8 @@ import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/pr
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	DEFAULT_DREAM_PROMPT,
 	type DreamChunkCitation,
@@ -69,7 +71,7 @@ function formatModelUsageBadge(usage: DreamModelUsage): string {
  * Read-only FTS5 Markdown recall & consolidation viewer for `~side/rcarmo.dream.pane`.
  * All schedule, notes directory, model synthesis, and rebuild/run controls live in `Your preferences -> Dream`.
  */
-export function DreamSidePane(_props: SidePartProps<ConversationKey | undefined>) {
+export function DreamSidePane({ session, conversation }: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(DreamService, {}, REVISION_READ);
 
@@ -96,15 +98,24 @@ export function DreamSidePane(_props: SidePartProps<ConversationKey | undefined>
 		);
 	}
 
-	return <DreamViewerPanel client={hold.held.plain} revision={hold.held.data.revision} />;
+	return (
+		<DreamViewerPanel
+			client={hold.held.plain}
+			key={`${session}/${conversation}`}
+			revision={hold.held.data.revision}
+			sendTarget={{ session, conversation }}
+		/>
+	);
 }
 
 export function DreamViewerPanel({
 	client,
 	revision,
+	sendTarget,
 }: {
 	readonly client: Held<typeof DreamService, typeof REVISION_READ>["plain"];
 	readonly revision: number;
+	readonly sendTarget?: SendTarget | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const [prefFormat, setPrefFormat] = usePreference(DreamLogFormatPreference);
@@ -118,6 +129,9 @@ export function DreamViewerPanel({
 	const queryInput = useRef<HTMLInputElement>(null);
 	const [query, setQuery] = useState("");
 	const [results, setResults] = useState<readonly DreamChunkCitation[] | null>(null);
+	const [selectedChunk, setSelectedChunk] = useState("");
+	const excerpt = results?.find((hit) => hit.chunkId === selectedChunk);
+	const citation = (hit: DreamChunkCitation) => `${hit.path}:L${hit.startLine}–L${hit.endLine}`;
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [searching, setSearching] = useState(false);
@@ -155,6 +169,7 @@ export function DreamViewerPanel({
 	const clearSearch = () => {
 		if (searching) return;
 		setQuery("");
+		setSelectedChunk("");
 		setResults(null);
 		setSearchError(undefined);
 		queryInput.current?.focus();
@@ -164,6 +179,7 @@ export function DreamViewerPanel({
 		e.preventDefault();
 		if (busy || searching) return;
 		const searchQuery = query.trim();
+		setSelectedChunk("");
 		setSearchError(undefined);
 		if (!searchQuery) {
 			setResults(null);
@@ -273,6 +289,30 @@ export function DreamViewerPanel({
 					</span>
 				</form>
 
+				{sendTarget && results && results.length > 0 && !searching && searchError === undefined ? (
+					<div className={styles.excerptTools}>
+						<TargetPicker
+							items={[
+								{ value: "", label: t("noExcerpt") },
+								...results.map((hit) => ({ value: hit.chunkId, label: citation(hit) })),
+							]}
+							label={t("pickExcerpt")}
+							onChange={setSelectedChunk}
+							value={excerpt?.chunkId ?? ""}
+						/>
+						{excerpt ? (
+							<SendToAgent
+								compact
+								context={() => t("sendExcerpt", citation(excerpt), excerpt.sourceRevision, excerpt.text)}
+								key={selectedChunk}
+								source={t("paneTitle")}
+								t={t}
+								target={sendTarget}
+							/>
+						) : null}
+					</div>
+				) : null}
+
 				{results !== null ? (
 					results.length === 0 ? (
 						searching || searchError !== undefined ? null : (
@@ -283,9 +323,7 @@ export function DreamViewerPanel({
 							{results.map((hit) => (
 								<li className={styles.chunkRow} data-dream-chunk={hit.chunkId} key={hit.chunkId}>
 									<div className={styles.chunkCite}>
-										<span className={styles.chunkTitle}>
-											{hit.path}:L{hit.startLine}–L{hit.endLine}
-										</span>
+										<span className={styles.chunkTitle}>{citation(hit)}</span>
 										<span>rev {hit.sourceRevision}</span>
 									</div>
 									{format === "markdown" ? (

@@ -8,6 +8,7 @@ import {
 	contribute,
 	defineFacet,
 	type Host,
+	invalid,
 	lit,
 	method,
 	obj,
@@ -716,6 +717,12 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 						runtime.value.host,
 						session,
 						(doc, plan) => {
+							if (input.expectedRevision !== undefined && doc.revision !== input.expectedRevision) {
+								throw invalid(
+									"args",
+									"The goal changed while you were editing. Copy your draft and reopen the editor to review the current goal.",
+								);
+							}
 							doc.objective = input.objective.trim();
 							doc.rubric = input.rubric?.trim() || null;
 							if (input.modelOverride !== undefined) {

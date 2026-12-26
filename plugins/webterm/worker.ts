@@ -1,5 +1,5 @@
 // Worker facet for `rcarmo.webterm`: exposes `rcarmo__webterm__terminal__*` Code Mode tools
-// (`open`, `send`, `read`, `capture`, `list`, `close`) backed by `WebtermService` and `Shows.showPart`.
+// (`open`, `send`, `read`, `capture`, `list`, `close`) and `rcarmo__webterm__pane__{open,close}`.
 
 import {
 	arr,
@@ -208,6 +208,22 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			},
 		});
 
+		const openPaneTool = defineTool({
+			name: "rcarmo__webterm__pane__open",
+			description:
+				"Show the Ghostty pane for viewers of the current session without creating or changing any shell.",
+			parameters: obj({}),
+			structuredOutputSchema: obj({ opened: lit(true) }),
+			replay: "safe",
+			execute: async (_args, _api, context) => {
+				await chord(
+					async (ctx) => (await ctx.get(Shows, {})).showPart({ part: webtermPlugin.id("pane"), value: "" }, ctx),
+					context,
+				);
+				return answered({ opened: true as const });
+			},
+		});
+
 		const closePaneTool = defineTool({
 			name: "rcarmo__webterm__pane__close",
 			description: "Close the open Ghostty pane in the current session without terminating background shells.",
@@ -227,9 +243,9 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			namespace: {
 				name: "rcarmo__webterm",
 				description:
-					"Webterm Ghostty + Kitty-graphics terminals: open, send keys/text, read output, export text/HTML/VT captures, list, and close persistent session shells.",
+					"Ghostty terminals: show or hide the session pane; open, list and stop persistent shells; send keys or text; read output; and export captures.",
 			},
-			tools: [openTool, sendTool, readTool, captureTool, listTool, closeTool, closePaneTool],
+			tools: [openTool, sendTool, readTool, captureTool, listTool, closeTool, openPaneTool, closePaneTool],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);

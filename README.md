@@ -43,7 +43,7 @@ For declarative configuration in `pi.json`:
 
 ## Development
 
-See the [reusable component index](shared/README.md) for shared source, host components, and adoption guides.
+Check the [pane and collaboration matrix](PANE-CAPABILITIES.md) for agent tools, sharing limits and exceptions. The [component index](shared/README.md) lists host controls, shared source and adoption guides. Follow the [development checklist](AGENTS.md#session-panes-and-collaboration) when adding a pane.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

@@ -56,6 +56,8 @@ The server keeps a copy of the delivery rules so they apply with the browser clo
 
 The read-only pane shows up to 200 recent entries across sessions, including tests and older entries without a session. `sent` means at least one channel returned an HTTP 2xx response. Check the channel names and any errors for partial failures. Use the header controls to refresh the list, open preferences or switch between **Markdown** and **Plaintext**.
 
+Switch to **This session** to choose a delivery and use **Send to Agent**. The preview contains the time, status, trigger, priority and delivery channel names for that entry. Titles, message bodies, error details and settings stay out of the conversation. **All notifications** still opens by default.
+
 The pane shows token counts for summaries when available. Notify displays total tokens and estimated API costs in preferences and reports them to Usage (`rcarmo.usage`) when enabled. Telemetry can export these metrics.
 
 Notify keeps up to 500 records for 30 days in local SQLite storage, including message text for skipped alerts. **Clear local log** permanently deletes the records and leaves channels and settings intact.

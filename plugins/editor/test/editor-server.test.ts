@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { Text } from "@codemirror/state";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	idOf,
+	PI_WORKSPACE,
+	ThingsList,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import {
+	builtInPlugin,
 	ids,
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -26,6 +33,7 @@ import {
 	EditorLineWrapPreference,
 	EditorLivePreviewPreference,
 	EditorProseFontPreference,
+	EditorService,
 	encodeSentinelImagePath,
 	extractMachineFromAddress,
 	inferMarkdownImageMime,
@@ -40,8 +48,26 @@ import {
 	tokenizeFrontmatterSpans,
 } from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
-import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict, readEditorSnapshot } from "../file-ops.ts";
+import { computeContentSha256, decodeEditableUtf8, readEditorSnapshot } from "../file-ops.ts";
+import { mayShareExcerpt, selectedExcerpt } from "../share-context.ts";
 import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
+
+it("bounds excerpts to an explicit primary range and omits common credential text", () => {
+	const doc = Text.of(["hidden", "selected", "tail"]);
+	assert.equal(selectedExcerpt(doc, 0, 0), null);
+	assert.equal(selectedExcerpt(doc, 0, doc.length), null);
+	assert.deepEqual(selectedExcerpt(doc, 7, 15), { text: "selected", firstLine: 2, lastLine: 2, truncated: false });
+	const long = Text.of([`${"a".repeat(1199)}🚀${"b".repeat(40)}`, "tail"]);
+	assert.deepEqual(selectedExcerpt(long, 0, long.length - 4), {
+		text: "a".repeat(1199),
+		firstLine: 1,
+		lastLine: 1,
+		truncated: true,
+	});
+	assert.equal(mayShareExcerpt("/work/.env.local", "anything"), false);
+	assert.equal(mayShareExcerpt("/work/conf.yml", "password: not-for-sharing"), false);
+	assert.equal(mayShareExcerpt("/work/app.ts", "const value = 42;"), true);
+});
 
 it("bounds snapshot reads, rejects size changes and closes the reader on every path", async () => {
 	let size = 2 * 1024 * 1024 + 1;
@@ -72,7 +98,7 @@ it("bounds snapshot reads, rejects size changes and closes the reader on every p
 	assert.equal(closed, 3);
 });
 
-it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
+it("validates UTF-8 text, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");
 	assert.equal(EDITOR_FILE_EXTENSIONS.includes("csv"), false, "csv defaults to Office Grid viewer");
 	assert.equal(EDITOR_FILE_EXTENSIONS.includes("tsv"), false, "tsv defaults to Office Grid viewer");
@@ -133,21 +159,6 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	// Rejects binary NUL bytes
 	assert.throws(() => decodeEditableUtf8(new Uint8Array([0x89, 0x50, 0x00, 0x0a])), /Binary file/);
 
-	const shaA = computeContentSha256("version A");
-	const shaB = computeContentSha256("version B");
-	assert.equal(
-		hasOptimisticConflict({ exists: true, content: "version A", sha256: shaA, mtimeMs: 100, size: 9 }, shaA),
-		false,
-	);
-	assert.equal(
-		hasOptimisticConflict({ exists: true, content: "version B", sha256: shaB, mtimeMs: 200, size: 9 }, shaA),
-		true,
-	);
-	assert.equal(
-		hasOptimisticConflict({ exists: true, content: "version B", sha256: shaB, mtimeMs: 200, size: 9 }, shaA, true),
-		false,
-	);
-
 	// Maps host Shiki `CodeColors` onto sorted CodeMirror 6 `DecorationSet` classes
 	const doc = Text.of(["const answer = 42;", "// done"]);
 	const deco = buildShikiDecorations(doc, {
@@ -181,6 +192,7 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 	const encoded = encodeShowPartSpot({ machine: mach, path: "/home/pi/Makefile", line: 18 });
 	const parsed = editorPaneRoute.parse([encoded]);
 	assert.deepEqual(parsed?.value, { machine: mach, path: "/home/pi/Makefile", line: 18 });
+	assert.deepEqual(editorPaneRoute.format(parsed?.value), [encoded]);
 
 	// Fuzzy path matcher ranks basename matches highest, emits UTF-16 marks, narrows cached lists, and evicts LRU entries.
 	const mBase = matchFuzzyPath("edview", "plugins/editor/editor-view.tsx");
@@ -241,18 +253,33 @@ it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki token
 it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "editor-isolated-"));
 	const pluginDir = await stagePlugin(isolated, "editor");
-	const workDir = join(isolated, "workspace");
-	await mkdtemp(join(tmpdir(), "editor-ws-")).then(async (d) => {
-		await writeFile(join(d, "Makefile"), "all:\n\techo ok\n", "utf8");
-		await rm(d, { recursive: true, force: true });
-	});
-	void workDir;
-
 	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
-		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
+		const admin = await server.client(await owner(server, context), context);
+		const machine = await admin.root(async (call) => {
+			const things = await call.get(ThingsList, { workspace: PI_WORKSPACE, kind: Machine.name, from: "" });
+			const held = await things.list.watch(call);
+			try {
+				const id = held.value.rows.map((row) => idOf(Machine, row)).find(Boolean);
+				assert.ok(id);
+				return id;
+			} finally {
+				await held.stop();
+			}
+		}, context);
+		const folder = join(server.home, "editor-workspace");
+		await mkdir(folder);
+		await writeFile(join(folder, "Makefile"), "all:\n\techo ok\n");
+		const harness = await testHarness(
+			server,
+			{
+				plugins: [pluginDir, TEST_PLACES, builtInPlugin("environments")],
+				settings: "agent thing",
+				location: { machine, folder: folder as FolderPath },
+			},
+			context,
+		);
 		try {
-			const explicitMachine = ids.thing("local", Machine);
 			let toolOutput = "";
 			harness.respond([
 				() =>
@@ -260,12 +287,12 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 						fauxToolCall(CODEMODE_TOOL_NAME, {
 							code: `
 								const opened = await tools.rcarmo__editor__open({
-									path: "/workspace/Makefile",
+									path: "Makefile",
 									line: 2,
-									machine: "${explicitMachine}"
+									machine: "${machine}"
 								});
 								const closed = await tools.rcarmo__editor__close({
-									path: "/workspace/Makefile"
+									path: "Makefile"
 								});
 								return { opened, closed };
 							`,
@@ -282,14 +309,13 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 			assert.equal(turn.status, "done");
 			assert.match(toolOutput, /\\"opened\\":true/);
 			assert.match(toolOutput, /\\"closed\\":true/);
-			assert.match(toolOutput, /\/workspace\/Makefile/);
+			assert.match(toolOutput, /\/editor-workspace\/Makefile/);
 			const declared = (await server.host.registry(Preferences, context)).value;
 			assert.ok(declared.has(EditorFontSizePreference.name), "registers EditorFontSizePreference v4 cleanly");
 			assert.ok(declared.has(EditorLineWrapPreference.name), "registers EditorLineWrapPreference v2 cleanly");
 
 			const { name: key, version } = EditorProseFontPreference;
 			assert.ok(declared.has(key), "registers the prose font so Pi Roam can save it");
-			const admin = await server.client(await owner(server, context), context);
 			await admin.root(async (call) => {
 				const preference = await call.get(MyPreferences, { key });
 				await preference.set({ version, value: "serif" }, call);
@@ -307,6 +333,32 @@ it("exposes rcarmo__editor__open in Code Mode and opens workspace files cleanly"
 				}, context),
 				{ version, value: "serif" },
 			);
+			const path = join(folder, "shared-source.txt");
+			await writeFile(path, "original version");
+			await admin.root(async (call) => {
+				const target = { workspace: harness.workspace, machine, path };
+				const editor = await call.get(EditorService, {});
+				const opened = await editor.readFile(target, call);
+				assert.equal(opened.sha256, computeContentSha256("original version"));
+				await writeFile(path, "newer version");
+				const draft = { ...target, content: "local draft", expectedSha256: opened.sha256, force: true };
+				const conflict = await editor.saveFile(draft, call);
+				assert.equal(conflict.ok, false, "legacy force cannot bypass the revision check");
+				assert.equal(conflict.remoteContent, "newer version");
+				await writeFile(path, "latest version");
+				const stale = await editor.saveFile({ ...draft, expectedSha256: conflict.remoteSha256 }, call);
+				assert.equal(stale.ok, false);
+				assert.equal(stale.remoteContent, "latest version");
+				assert.equal(await readFile(path, "utf8"), "latest version");
+				const current = { ...draft, expectedSha256: stale.remoteSha256 };
+				const result = await editor.saveFile(current, call);
+				assert.equal(result.ok, true);
+				assert.equal(await readFile(path, "utf8"), "local draft");
+				await unlink(path);
+				await assert.rejects(editor.saveFile({ ...draft, expectedSha256: result.sha256 }, call));
+				await assert.rejects(readFile(path, "utf8"), { code: "ENOENT" });
+			}, context);
+
 			assert.deepEqual(harness.errors, []);
 			assert.deepEqual(server.errors, []);
 		} finally {

@@ -42,6 +42,12 @@ window.ICON_SERVICE_PATH = null;
   const send = port.postMessage.bind(port);
   let embeddedUi;
   let imageInFlight = false;
+  function pageDetails(ui) {
+    return {
+      index: ui.getSelectedPageIndex() ?? 0,
+      name: String(ui.currentPage?.getName() ?? '').slice(0, ${MAX_PAGE_NAME})
+    };
+  }
 ${FRAME_IMAGE_EXPORT}
   if (readOnly) {
     const setData = EditorUi.prototype.setFileData;
@@ -50,23 +56,23 @@ ${FRAME_IMAGE_EXPORT}
       this.editor.graph.setEnabled(false);
       return answer;
     };
-    const loadMessage = EditorUi.prototype.createLoadMessage;
-    EditorUi.prototype.createLoadMessage = function (event) {
-      const message = loadMessage.call(this, event);
-      if (event === 'load' && this.pages?.length > 1 && this.pages.length <= ${MAX_DIAGRAM_PAGES}) {
+  }
+  const loadMessage = EditorUi.prototype.createLoadMessage;
+  EditorUi.prototype.createLoadMessage = function (event) {
+    const message = loadMessage.call(this, event);
+    if (event === 'load' || event === 'autosave') message.piPage = pageDetails(this);
+    if (event === 'load') {
+      if (readOnly && this.pages?.length > 1 && this.pages.length <= ${MAX_DIAGRAM_PAGES}) {
         message.piPages = this.pages.map((page) => String(page.getName() ?? '').slice(0, ${MAX_PAGE_NAME}));
       }
-      return message;
-    };
+    }
+    return message;
+  };
+  if (readOnly) {
     // Draw.io's quiet page switch changes the view without adding an undo entry.
     const select = EditorUi.prototype.selectPage;
     EditorUi.prototype.selectPage = function (page, _quiet, state) {
-      const previous = this.currentPage;
-      const answer = select.call(this, page, true, state);
-      if (this === embeddedUi && this.currentPage !== previous) {
-        send(JSON.stringify({ event: 'drawio-page', index: this.getSelectedPageIndex() }));
-      }
-      return answer;
+      return select.call(this, page, true, state);
     };
   }
   port.postMessage = function (data) { send(data); };
@@ -76,6 +82,15 @@ ${FRAME_IMAGE_EXPORT}
   const initializeEmbed = EditorUi.prototype.initializeEmbedMode;
   EditorUi.prototype.initializeEmbedMode = function () {
     embeddedUi = this;
+    const publishPage = () => send(JSON.stringify({ event: 'drawio-page', ...pageDetails(this) }));
+    for (const event of ['pageSelected', 'pageRenamed', 'pageMoved', 'pagesPatched']) {
+      this.editor.addListener(event, publishPage);
+    }
+    if (!readOnly) {
+      const graph = this.editor.graph;
+      graph.addListener(mxEvent.EDITING_STARTED, () => send(JSON.stringify({ event: 'drawio-editing', active: true })));
+      graph.addListener(mxEvent.EDITING_STOPPED, () => send(JSON.stringify({ event: 'drawio-editing', active: false })));
+    }
     const save = this.actions.get('save');
     if (save != null) save.funct = () => {
       if (readOnly) return;

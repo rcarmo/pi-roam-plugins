@@ -273,6 +273,18 @@ it(
 					await browser.call("Emulation.setEmulatedMedia", { features: [] });
 					await browser.click("[data-systemmap-send]");
 					await browser.wait(`document.querySelector('[aria-label="Note for the agent"]')`);
+					const preview = await browser.evaluate(
+						`document.querySelector('[data-systemmap-send-preview]').textContent`,
+					);
+					assert.match(String(preview), /Revision 1/);
+					await map.guide({ revision: 1, focus: { loop: "upload" } }, c);
+					await browser.wait(
+						`document.querySelector('[data-systemmap] footer output').textContent !== ${JSON.stringify(String(preview).replace(/ · Revision 1$/, ""))}`,
+					);
+					assert.equal(
+						await browser.evaluate(`document.querySelector('[data-systemmap-send-preview]').textContent`),
+						preview,
+					);
 					await browser.type('[aria-label="Note for the agent"]', "Trace this path");
 					await browser.click("[data-systemmap-send-go]");
 					await browser.wait(`!document.querySelector('[data-systemmap-send-go]')`);

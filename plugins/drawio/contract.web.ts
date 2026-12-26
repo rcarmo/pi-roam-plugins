@@ -20,3 +20,7 @@ export const drawioRoute: RouteShape<DrawioSpot | undefined> = {
 export function paneTarget(session: SessionId, spot: DrawioSpot) {
 	return { workspace: session, ...spot };
 }
+
+export function drawioPaneKey(spot: DrawioSpot | undefined): string {
+	return spot ? `${spot.machine}:${spot.path}` : "";
+}

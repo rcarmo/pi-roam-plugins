@@ -2,7 +2,7 @@
 // (`~side/rcarmo.scheduler.pane`), `Your preferences -> Scheduler`, and `Cmd+K` commands.
 
 import { Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -15,11 +15,13 @@ import {
 	RowNote,
 	useAction,
 	useCommand,
+	useEvents,
 	useHeld,
 	useMe,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -29,10 +31,13 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import { SchedulerPanePreference } from "./contract.ts";
 import { SchedulerPane, schedulerPaneRoute } from "./contract.web.ts";
 import { SchedulerIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { SchedulerPaneClose } from "./pane-close.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import { CloseSchedulerPaneCommand, SchedulerSettingsPanel, SchedulerSidePane } from "./scheduler-pane.tsx";
 
@@ -40,6 +45,24 @@ export { SchedulerIcon } from "./icon.tsx";
 export { CloseSchedulerPaneCommand, SchedulerSettingsPanel, SchedulerSidePane } from "./scheduler-pane.tsx";
 
 const CURRENT = ["current"] as const;
+const CLOSE_READ = [] as const;
+
+// The tab-name reporter is mounted for background tabs too; the pane content need not stay mounted.
+function PaneCloseWatcher({ session }: { readonly session: SessionId }) {
+	const tabs = useSessionTabs();
+	const hold = useHeld(SchedulerPaneClose, tabs ? { session } : undefined, CLOSE_READ);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	useEvents(read?.requested, () => {
+		if (!tabs) return;
+		const ids = closableSidePaneIds(tabs.views, SchedulerPane.part);
+		const clean = unprotectedSidePaneIds(tabs.area, ids, SchedulerPane.part, (piece) => {
+			const parsed = schedulerPaneRoute.parse(piece);
+			return parsed && (parsed.value ?? "");
+		});
+		if (clean.length > 0) tabs.close(clean);
+	});
+	return null;
+}
 
 export const OpenSchedulerPaneCommand: Command = {
 	id: schedulerPlugin.id("open-pane"),
@@ -64,6 +87,7 @@ function makeSchedulerSidePart(inMenu: boolean): SessionPart {
 		title: messages.message("paneTitle"),
 		icon: SchedulerIcon,
 		component: SchedulerSidePane,
+		tabName: PaneCloseWatcher,
 		route: schedulerPaneRoute,
 		keepMounted: true,
 		opens: inMenu ? "menu" : "open",

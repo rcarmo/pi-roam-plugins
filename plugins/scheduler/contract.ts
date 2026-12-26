@@ -144,7 +144,7 @@ export const MakeScheduledTaskInputSchema = obj({
 });
 export type MakeScheduledTaskInput = Static<typeof MakeScheduledTaskInputSchema>;
 
-export const UpdateScheduledTaskInputSchema = obj({
+const updateTaskFields = {
 	id: str({ min: 1, max: 120 }),
 	name: opt(str({ min: 1, max: 160 })),
 	executionKind: opt(TaskExecutionKindSchema),
@@ -160,7 +160,10 @@ export const UpdateScheduledTaskInputSchema = obj({
 	quietHours: opt(union([QuietHoursSchema, nul()])),
 	enabled: opt(bool()),
 	muted: opt(bool()),
-});
+};
+export const UpdateScheduledTaskInputSchema = obj(updateTaskFields);
+const GuardedUpdateTaskSchema = obj({ ...updateTaskFields, expectedUpdatedAtMs: opt(int({ min: 0 })) });
+export type GuardedUpdateTaskInput = Static<typeof GuardedUpdateTaskSchema>;
 export type UpdateScheduledTaskInput = Static<typeof UpdateScheduledTaskInputSchema>;
 
 /** Personal preference toggling whether Scheduler appears in session `+` menus and `Cmd+K`. */
@@ -190,7 +193,7 @@ export const SchedulerService = schedulerPlugin.remote("service", {
 			}),
 		),
 		make: method(MakeScheduledTaskInputSchema, obj({ task: ScheduledTaskSchema })),
-		update: method(UpdateScheduledTaskInputSchema, obj({ task: ScheduledTaskSchema })),
+		update: method(GuardedUpdateTaskSchema, obj({ task: ScheduledTaskSchema })),
 		pause: method(obj({ id: str() }), obj({ task: ScheduledTaskSchema })),
 		resume: method(obj({ id: str() }), obj({ task: ScheduledTaskSchema })),
 		remove: method(obj({ id: str() }), obj({ removed: lit(true) })),

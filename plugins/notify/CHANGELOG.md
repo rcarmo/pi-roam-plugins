@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.9] - 2026-12-26
+
+- Filter the owner’s log to **This session** to select a delivery for **Send to Agent**. The preview contains delivery metadata only, without titles, message bodies, channel settings or error details.
+
 ## [0.4.8] - 2026-12-25
 
 - Workers now see only their own session’s deliveries. Owners retain the full log, including older entries without a session.

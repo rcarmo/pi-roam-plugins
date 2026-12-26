@@ -86,6 +86,31 @@ it("discovers accessible repos, validates names and pages independent connection
 	assert.equal(later.days.at(-2)?.observed, true);
 	assert.equal(later.active, now + DAY);
 });
+it("requires all pages to report public visibility and reconciles work when a private repository becomes public", async () => {
+	const call = (visibility?: string) => async () => response({ ...result(), visibility });
+	const privateRow = await collect("team/a", now, undefined, undefined, async () =>
+		response({ ...result(), visibility: "PRIVATE", issues: { pageInfo: end, nodes: [work(9, 100)] } }),
+	);
+	assert.equal(overview(privateRow, now).public, false);
+	assert.ok(privateRow.work.some((item) => item.number === 9));
+	const publicRow = await collect("team/a", now + 1000, privateRow, undefined, call("PUBLIC"));
+	assert.equal(overview(publicRow, now).public, true);
+	assert.ok(!publicRow.work.some((item) => item.number === 9));
+	assert.equal((await collect("team/a", now, publicRow, undefined, call())).public, false);
+	assert.equal((await collect("team/a", now, publicRow, undefined, call("INTERNAL"))).public, false);
+	let page = 0;
+	const changed = await collect("team/a", now, undefined, undefined, async (args) => {
+		assert.ok(args.some((arg) => arg.includes("stargazerCount visibility")));
+		const data = result();
+		return response({
+			...data,
+			visibility: ++page === 1 ? "PUBLIC" : "PRIVATE",
+			issues: { ...data.issues, pageInfo: page === 1 ? next : end },
+		});
+	});
+	assert.equal(page, 2);
+	assert.equal(changed.public, false);
+});
 it("keeps missing values distinct from zero after a pagination limit", async () => {
 	const row = await collect("team/a", now, undefined, undefined, async () =>
 		response({
@@ -108,7 +133,7 @@ it("persists only allowlisted rows, skips concurrent checks, retains failed samp
 		discover: async () => ["team/a", "team/b"],
 		collect: async (name: string, time: number) => {
 			if (fail && name === "team/a") throw new Error("secret");
-			return collect(name, time, undefined, undefined, async () => response(result()));
+			return collect(name, time, undefined, undefined, async () => response({ ...result(), visibility: "PUBLIC" }));
 		},
 	};
 	const store = new Store(dir, github, now);
@@ -119,8 +144,13 @@ it("persists only allowlisted rows, skips concurrent checks, retains failed samp
 	const pending = store.refresh(true, undefined, now);
 	assert.equal(await store.refresh(true), false);
 	await pending;
+	assert.ok(store.state.rows.every((row) => row.public === true));
 	const loaded = new Store(dir, github, now);
 	assert.equal(loaded.state.rows.length, 2);
+	assert.ok(
+		loaded.state.rows.every((row) => row.public === undefined),
+		"disk cache never authorises sharing",
+	);
 	fail = true;
 	await loaded.refresh(true, undefined, now + 5000);
 	assert.deepEqual(loaded.state.failed, ["team/a"]);

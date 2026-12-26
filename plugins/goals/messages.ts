@@ -1,12 +1,16 @@
 // English strings for `rcarmo.goals` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { goalsPlugin } from "./plugin.ts";
 
 export const messages = goalsPlugin.messages({
 	en: {
+		...sendLabels,
 		sectionTitle: "Goals",
 		sectionLead: "Bounded autonomous session goal continuation loops with budgets and 3-strike circuit breakers.",
 		paneTitle: "Goals",
+		sendGoalContext: (status: string, turns: number, objective: string) =>
+			`Status: ${status} · Turns used: ${turns}\nObjective: ${objective}`,
 		commandOpenPane: "Open goals pane",
 		commandOpenSettings: "Open goals settings…",
 		enablePaneLabel: "Enable goals pane",

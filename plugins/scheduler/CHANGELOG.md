@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.6] - 2026-12-26
+
+- Select a task or recent run from the current session to preview its scheduling or outcome metadata in **Send to Agent**. Prompts, commands and run output stay out of the preview.
+- Deliver agent close requests to background Scheduler tabs without depending on the pane content.
+- Leave task drafts open when an agent requests a close. Refuse stale edits without dropping the draft.
+
 ## [0.2.5] - 2026-12-25
 
 - Use shared tab matching for the Scheduler close command and close events, without changing when the mounted pane handles them.

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
@@ -25,12 +24,12 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { SchedulerService } from "../contract.ts";
 import { isInQuietHours, nextCronFireMs, parseCronExpression } from "../cron.ts";
 import { SessionSchedulerBridge } from "../own.ts";
 import { SchedulerStore } from "../store.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const testSession = ids.session("sched-1");
 const mainConv = "1" as ConversationKey;
 
@@ -187,6 +186,29 @@ it("requires a fresh body in the destination mode and rejects mismatched body fi
 	}
 });
 
+it("refuses a stale schedule edit even when another caller changed it in the same millisecond", () => {
+	const store = new SchedulerStore(":memory:");
+	try {
+		const t = Date.now();
+		const original = store.createTask(
+			{ ...cronTask, session: testSession, conversation: mainConv, prompt: "Check" },
+			t,
+		);
+		const revised = store.updateTask(
+			{ id: original.id, name: "Changed", expectedUpdatedAtMs: original.updatedAtMs },
+			t,
+		);
+		assert.ok(revised.updatedAtMs > original.updatedAtMs);
+		assert.throws(
+			() => store.updateTask({ id: original.id, name: "Stale edit", expectedUpdatedAtMs: original.updatedAtMs }, t),
+			/changed while you were editing/,
+		);
+		assert.deepEqual(store.getTask(original.id), revised);
+	} finally {
+		store.close();
+	}
+});
+
 it("disables v2 script tasks until an owner explicitly saves a command", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "sched-v2-"));
 	try {
@@ -227,9 +249,8 @@ it("disables v2 script tasks until an owner explicitly saves a command", async (
 it("enforces script and bridge permissions, executes only in the target environment, and persists the agent model choice", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "sched-isolated-"));
 	test.after(() => rm(isolated, { recursive: true, force: true }));
-	const pluginDir = join(isolated, "scheduler");
-	await cp(ROOT, pluginDir, { recursive: true });
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const pluginDir = await stagePlugin(isolated, "scheduler");
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	test.after(() => server.close(context));
 	const admin = await server.client(await owner(server, context), context);
 	const machine = await admin.root(async (call) => {
@@ -439,11 +460,10 @@ it("enforces script and bridge permissions, executes only in the target environm
 it("records a bridge failure without running the script on the server", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "sched-server-only-"));
 	try {
-		const pluginDir = join(isolated, "scheduler");
-		await cp(ROOT, pluginDir, { recursive: true });
+		const pluginDir = await stagePlugin(isolated, "scheduler");
 		// Run the real Scheduler server with no Scheduler bridge on the session worker.
 		await rm(join(pluginDir, "worker.ts"));
-		const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER] }, context);
+		const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER] }, context);
 		try {
 			const harness = await testHarness(server, { plugins: [] }, context);
 			try {

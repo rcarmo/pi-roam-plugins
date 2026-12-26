@@ -1,9 +1,21 @@
 // English strings for `rcarmo.scheduler` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { schedulerPlugin } from "./plugin.ts";
 
 export const messages = schedulerPlugin.messages({
 	en: {
+		...sendLabels,
+		selectButton: "Select",
+		selectTaskLabel: (name: string) => `Select task ${name} to send`,
+		selectRunLabel: (name: string, time: string) => `Select run of ${name} at ${time} to send`,
+		taskEnabled: "Enabled",
+		taskPaused: "Paused",
+		sendTaskContext: (name: string, state: string, mode: string, schedule: string) =>
+			`Task: ${name}\nState: ${state} · Execution: ${mode}\nSchedule: ${schedule}`,
+		sendRunExit: (status: string, code: number) => `${status} (exit ${code})`,
+		sendRunContext: (name: string, status: string, time: string) =>
+			`Run of ${name}\nStatus: ${status} · Started: ${time}`,
 		sectionTitle: "Scheduler",
 		sectionLead:
 			"Scheduled cron and one-shot agent prompts and shell scripts with quiet-hour gates, per-task model overrides, and configurable defaults.",

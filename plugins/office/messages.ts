@@ -1,14 +1,20 @@
 // English strings for `rcarmo.office` (sentence case per Pi Roam `docs/names.md`).
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { officePlugin } from "./plugin.ts";
 
 export const messages = officePlugin.messages({
 	en: {
+		...sendLabels,
 		viewerDocument: "Document",
 		viewerSpreadsheet: "Spreadsheet",
 		viewerPresentation: "Presentation",
 		viewerGrid: "Grid",
 		paneTitle: "Office",
+		shareFile: (path: string, machine: string) => `File: ${path}\nMachine: ${machine}`,
+		shareSheet: (name: string) => `Sheet: ${name}`,
+		shareCell: (address: string) => `Selected cell: ${address}`,
+		shareCells: (start: string, end: string) => `Selection begins at ${start} and ends at ${end}.`,
 		commandOpenPane: "Open Office viewer",
 		loadFailed: "Could not load this Office file.",
 		parseFailed: "Could not parse this Office document.",
