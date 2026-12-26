@@ -28,7 +28,7 @@ import { messages } from "./messages.ts";
 import { Presence, useLiveCursors } from "./presence.web.tsx";
 import { MapSend } from "./send.contract.ts";
 import { MapSendBody } from "./send.web.tsx";
-import { SendToAgent } from "./send-to-agent.web.tsx";
+import { MapSessionActions } from "./session-actions.web.tsx";
 import { MapMake, SpecPanel } from "./spec.web.tsx";
 import styles from "./systemmap.module.css";
 
@@ -72,10 +72,15 @@ type Props = ThingViewProps<typeof MapKind, typeof READ>;
 function MapScreen({ workspace, thing, held }: Props) {
 	const place = useWorkspace(workspace, INFO);
 	const session = place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name;
-	return <MapPane key={`${workspace}:${thing}`} held={held} session={session} />;
+	return <MapPane key={`${workspace}:${thing}`} held={held} session={session} workspace={workspace} thing={thing} />;
 }
 
-function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) {
+function MapPane({
+	held,
+	session,
+	thing,
+	workspace,
+}: Pick<Props, "held" | "thing" | "workspace"> & { session: boolean }) {
 	const { t } = useMessages(messages);
 	const { read, edit } = held.can;
 	const { snapshot, here } = held.data;
@@ -86,6 +91,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 	const feedOpener = useRef<HTMLButtonElement>(null);
 	const canManage = session && viewer?.kind === "person" && viewer.owner && edit;
 	const [open, setOpen] = useState(false);
+	const [dirty, setDirty] = useState(false);
 	const opener = useRef<HTMLButtonElement>(null);
 	const [chosen, setChosen] = useState<{ revision: number; focus: SystemMapFocus | null }>();
 	const [following, setFollowing] = useState<string>();
@@ -315,6 +321,7 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 				<SpecPanel
 					snapshot={snapshot}
 					edit={edit}
+					onDirtyChange={setDirty}
 					open={open}
 					onClose={() => {
 						setOpen(false);
@@ -331,7 +338,14 @@ function MapPane({ held, session }: Pick<Props, "held"> & { session: boolean }) 
 						{t("clear")}
 					</Button>
 				)}
-				{read && session && <SendToAgent read={read} selection={selection} summary={summary} />}
+				<MapSessionActions
+					workspace={workspace}
+					thing={thing}
+					read={read}
+					selection={selection}
+					summary={summary}
+					editing={open || dirty || scripts}
+				/>
 			</footer>
 		</div>
 	);

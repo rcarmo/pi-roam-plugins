@@ -1,5 +1,6 @@
 // The sample counter kind (`rcarmo.sample.counter`): a shared number in a workspace or session.
-import { editor, int, method, participant, viewer } from "@earendil-works/pi-roam/v1";
+import { editor, type IdOf, int, method, participant, str, viewer } from "@earendil-works/pi-roam/v1";
+import { thingCloseContract } from "../../shared/pane-close/thing-close.ts";
 import { messages } from "./messages.ts";
 import { samplePlugin } from "./plugin.ts";
 
@@ -20,3 +21,8 @@ export const CounterKind = samplePlugin.thing("counter", {
 		write: { label: messages.message("tickWrite"), gives: ["read", "increment"], atLeast: participant },
 	},
 });
+
+export type CounterId = IdOf<typeof CounterKind>;
+export const CounterId = str<CounterId>();
+
+export const CounterTabClose = thingCloseContract(samplePlugin);

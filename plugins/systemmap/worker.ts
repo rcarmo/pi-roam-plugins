@@ -61,6 +61,7 @@ import {
 import { proposalFields, SourceChange, SourceList, scriptFields } from "./feed.ts";
 import { serveFeeds } from "./feed.worker.ts";
 import { Samples, sampleCharts } from "./sample.ts";
+import { closeTab, serveTabClose } from "./tab-close.worker.ts";
 import { checkRevision, validateSpec } from "./validate.ts";
 
 const MAP_FROM = `\`map\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -70,6 +71,7 @@ const examples = new Map(SYSTEM_MAP_EXAMPLES.flatMap((spec) => (spec.id ? [[spec
 
 export default defineFacet((host, self) => {
 	serveFeeds(host);
+	serveTabClose(host);
 	thingTools(self, MapKind, {
 		description:
 			"System maps: trace connections with a person, update live charts, manipulate cards/edges/loops, and show a live pointer, highlights or callout annotations.",
@@ -82,6 +84,7 @@ export default defineFacet((host, self) => {
 		].join("\n"),
 		tools: ({ here }) => [
 			make(here),
+			closeTab(),
 			read(),
 			view(),
 			write(),

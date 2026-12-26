@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.6] - 2026-12-26
+
+- **Send to Agent** checks the session’s Send permission and previews a fixed selection and revision. Reopen the preview after a revision change.
+- Agents can request closing a specific local map tab without deleting the map, losing a draft or stopping its chart scripts.
+
 ## [0.1.5]
 
 - Scheduled scripts can update a card’s caption and status, with or without a chart reading. **Test** previews all changes without saving them.

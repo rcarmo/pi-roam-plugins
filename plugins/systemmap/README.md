@@ -43,13 +43,15 @@ flowchart LR
 
 ## Ask an agent to investigate
 
-Mention the map in a message to share a snapshot. To ask about a particular path, select **Resize** in **Photo service** and choose **Send to Agent**. Add an optional note such as “Which step is holding up the previews?” and choose **Send** (`Cmd/Ctrl+Enter`). This sends the selection and revision to the map’s own session. You need permission to send messages there.
+Mention the map in a message to share a snapshot. To ask about a particular path, select **Resize** in **Photo service** and choose **Send to Agent**. Check the preview, add an optional note such as “Which step is holding up the previews?” and choose **Send** (`Cmd/Ctrl+Enter`). The preview holds the selection and revision from when it opened. If the map changes revision, reopen the preview. The selection goes to the map’s own session. You need permission to send messages there.
 
 [![The agent points to the Resize worker, adds a warning callout and highlights the Upload API and Object store.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/systemmap-photos.png)
 
 Select **Agent** in the header to follow its view. The arrow pauses at each edit. A line connects each callout to a pin on the named card. Guidance expires after five minutes or as soon as the map revision changes.
 
-In Code Mode, the agent can use `make` to create a map, `read` to inspect the JSON and live views, and `view` to render an SVG with card positions. With edit access and the current revision, it can also:
+In Code Mode, the agent can use `make` to create a map, `read` to inspect the JSON and live views, and `view` to render an SVG with card positions. Use `pi__things__workspace__open({ thing: map })` to open a map beside the conversation. `rcarmo__systemmap__map__close({ map })` requests closing its Coding tab when the map lives in the current session. The response `{ requested: true }` confirms the request, not the closure. A mounted tab acts on it unless an editor or Send preview is open or a map spec draft is unsaved. The map and its scheduled scripts remain.
+
+With edit access and the current revision, the agent can also:
 
 - Use `change` to edit cards, connections, paths, the headline or alerts, or `write` to replace the entire map.
 - Use `point`, `highlight` and `annotate` to draw attention to cards or paths, then `clear` to remove its guidance.

@@ -87,6 +87,7 @@ export const messages = systemmapPlugin.messages({
 		send: "Send",
 		sendNoSession: "You can only send a map from the session it belongs to.",
 		sendDenied: "You don’t have permission to send messages to this session’s agent.",
+		sendStale: "The map changed. Reopen this preview to include the current revision.",
 		sentRevision: (revision: number) => `Revision ${revision}`,
 		sentNode: (node: string) => `Node: ${node}`,
 		sentLoop: (loop: string) => `Loop: ${loop}`,
