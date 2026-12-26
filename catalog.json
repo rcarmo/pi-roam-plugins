@@ -141,6 +141,48 @@
       "contributors": []
     },
     {
+      "slug": "github",
+      "pluginName": "rcarmo.github",
+      "packageName": "@rcarmo/pi-roam-plugin-github",
+      "title": "GitHub Tracker",
+      "version": "0.1.0",
+      "description": "Track open issues and pull requests updated in the last 24 hours and compare 30 days of GitHub repository activity.",
+      "icon": "published_with_changes",
+      "iconSvg": "plugins/github/icon.svg",
+      "default": "off",
+      "path": "plugins/github",
+      "facets": [
+        "server",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.commands",
+        "pi.preferences",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "activity",
+        "charts",
+        "github",
+        "issues",
+        "pull requests"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/github/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.github"
+      },
+      "updatedAt": "2026-12-26",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "goals",
       "pluginName": "rcarmo.goals",
       "packageName": "@rcarmo/pi-roam-plugin-goals",

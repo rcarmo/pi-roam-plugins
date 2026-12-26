@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { buildHistory, nearestBucket } from "../history.ts";
+import { nearestBucket } from "../../../shared/sparkline/path.ts";
+import { buildHistory } from "../history.ts";
 
 it("keeps the whole window including zeroes, breaks at missing timestamps and refuses invalid denominators", () => {
 	const points = Array.from({ length: 60 }, (_, i) => ({

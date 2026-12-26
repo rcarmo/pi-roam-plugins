@@ -1,10 +1,11 @@
-import { Button, SegmentedControl, Tooltip } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type PointerEvent, useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
+import { SparklineInspector } from "../../shared/sparkline/inspector.tsx";
 import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
 	type ClusterKind,
@@ -15,7 +16,7 @@ import {
 	type ProxmoxNodeSummary,
 	type ProxmoxTimeframe,
 } from "./contract.ts";
-import { buildHistory, fraction, GUEST_KEYS, HEIGHT, NODE_KEYS, nearestBucket, WIDTH } from "./history.ts";
+import { buildHistory, fraction, GUEST_KEYS, HEIGHT, NODE_KEYS, WIDTH } from "./history.ts";
 import styles from "./proxmox.module.css";
 
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -103,7 +104,6 @@ const chartTones = {
 	netOut: "neutral",
 } as const satisfies Record<HistoryLine["label"], MeterTone>;
 
-// A native range provides keyboard, touch and AT access to the same readings as pointer hover.
 function HistoryInspector({
 	line,
 	times,
@@ -116,91 +116,32 @@ function HistoryInspector({
 	summary: string;
 }) {
 	const { t } = useMessages(messages);
-	const id = useId();
-	const [selectedBucket, setBucket] = useState(() =>
-		Math.max(
-			0,
-			line.values.findLastIndex((v) => v !== null),
-		),
-	);
-	const [open, setOpen] = useState(false);
-	const [hovering, setHovering] = useState(false);
-	const bucket = Math.max(0, Math.min(selectedBucket, times.length - 1));
-	const time = times[bucket] ?? times[0] ?? 0;
-	const reading = line.values[bucket];
-	const date = new Date(time * 1000);
-	const stamp = bucketTime.format(date);
-	const value = reading == null ? t("chartNoSample") : format(reading);
-	const first = times[0] ?? time;
-	const span = (times.at(-1) ?? time) - first;
-	const position = span ? (time - first) / span : 0;
-	// Use the sparkline's 1px vertical inset and clamp to its displayed scale.
-	const y = reading == null ? null : (1 + (HEIGHT - 2) * (1 - Math.min(1, reading / line.max))) / HEIGHT;
-	const pointAt = (event: PointerEvent<HTMLElement>) => {
-		const { left, width } = event.currentTarget.getBoundingClientRect();
-		if (width > 0) setBucket(nearestBucket(times, (event.clientX - left) / width));
-	};
 	return (
-		<span className={styles.chartTrack} data-proxmox-chart="">
-			<Sparkline tone={chartTones[line.label]} width={WIDTH} height={HEIGHT} strokePath={line.path} />
-			{hovering || open ? (
-				<span
-					aria-hidden="true"
-					className={styles.chartCrosshair}
-					data-proxmox-crosshair=""
-					style={{ left: `${position * 100}%` }}
-				>
-					{y === null ? null : (
-						<span className={styles.chartPoint} data-proxmox-chart-point="" style={{ top: `${y * 100}%` }} />
-					)}
-				</span>
-			) : null}
-			<Tooltip.Root onOpenChange={setOpen} open={open} triggerId={id}>
-				<Tooltip.Trigger
-					id={id}
-					closeOnClick={false}
-					delay={200}
-					render={
-						<input
-							aria-label={t("chartInspect", t(line.label))}
-							aria-description={summary}
-							aria-valuetext={t("chartBucket", stamp, value)}
-							className={styles.chartInput}
-							min={0}
-							max={times.length - 1}
-							onChange={(event) => {
-								setBucket(event.currentTarget.valueAsNumber);
-								setOpen(true);
-							}}
-							onPointerEnter={(event) => {
-								if (event.pointerType === "touch") return;
-								pointAt(event);
-								setHovering(true);
-							}}
-							onPointerLeave={() => setHovering(false)}
-							onPointerCancel={() => setHovering(false)}
-							onPointerMove={(event) => {
-								if (event.pointerType !== "touch") pointAt(event);
-							}}
-							onPointerUp={(event) => {
-								pointAt(event);
-								setOpen(true);
-							}}
-							type="range"
-							value={bucket}
-						/>
-					}
-				/>
-				<Tooltip.Portal>
-					<Tooltip.Positioner>
-						<Tooltip.Popup className={styles.chartTooltip} role="tooltip">
+		<SparklineInspector
+			label={t("chartInspect", t(line.label))}
+			summary={summary}
+			times={times}
+			values={line.values}
+			max={line.max}
+			height={HEIGHT}
+			describe={(bucket) => {
+				const date = new Date((times[bucket] ?? 0) * 1000);
+				const stamp = bucketTime.format(date);
+				const reading = line.values[bucket];
+				const value = reading == null ? t("chartNoSample") : format(reading);
+				return {
+					valueText: t("chartBucket", stamp, value),
+					tooltip: (
+						<>
 							<time dateTime={date.toISOString()}>{stamp}</time>
 							<span>{`${t(line.label)} · ${value}`}</span>
-						</Tooltip.Popup>
-					</Tooltip.Positioner>
-				</Tooltip.Portal>
-			</Tooltip.Root>
-		</span>
+						</>
+					),
+				};
+			}}
+		>
+			<Sparkline tone={chartTones[line.label]} width={WIDTH} height={HEIGHT} strokePath={line.path} />
+		</SparklineInspector>
 	);
 }
 

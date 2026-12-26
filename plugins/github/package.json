@@ -1,0 +1,32 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-github",
+	"version": "0.1.0",
+	"description": "Track open issues and pull requests updated in the last 24 hours and compare 30 days of GitHub repository activity.",
+	"type": "module",
+	"license": "MIT",
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/github/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.11.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"activity",
+			"charts",
+			"github",
+			"issues",
+			"pull requests"
+		]
+	}
+}

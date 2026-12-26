@@ -1,0 +1,39 @@
+import { arr, bool, int, method, nul, obj, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { githubPlugin } from "./plugin.ts";
+
+export const DAY = 86_400_000;
+export const LIMIT = 30;
+const hour = int({ min: 0, max: 23 });
+const settings = obj({ repos: arr(str(), { max: LIMIT }), enabled: bool(), start: hour, end: hour });
+export type Settings = Static<typeof settings>;
+const item = obj({ number: int(), pr: bool(), title: str(), updated: int(), created: int() });
+export type Item = Static<typeof item>;
+const sample = union([int(), nul()]);
+const daily = obj({ day: int(), stars: sample, observed: bool(), issues: sample, pulls: sample });
+export type Daily = Static<typeof daily>;
+const repo = obj({ name: str(), at: int(), active: int(), items: arr(item), days: arr(daily), partial: bool() });
+export type Repo = Static<typeof repo>;
+const snapshot = obj({ settings, zone: str(), last: int(), busy: bool(), failed: arr(str()), rows: arr(repo) });
+export type Snapshot = Static<typeof snapshot>;
+export const Tracker = githubPlugin.remote("tracker", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { snapshot },
+	methods: {
+		discover: method(obj({ force: bool() }), arr(str())),
+		configure: method(settings, bool()),
+		refresh: method(obj({}), bool()),
+	},
+});
+
+export function recent(rows: readonly Repo[], now: number) {
+	return rows
+		.filter((row) => row.active >= now - DAY)
+		.sort((a, b) => b.active - a.active)
+		.map((row) => ({
+			...row,
+			items: row.items.filter((item) => item.updated >= now - DAY).sort((a, b) => b.updated - a.updated),
+		}));
+}

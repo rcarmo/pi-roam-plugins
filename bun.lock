@@ -65,6 +65,16 @@
         "@earendil-works/pi-roam": "^1.10.0",
       },
     },
+    "plugins/github": {
+      "name": "@rcarmo/pi-roam-plugin-github",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@earendil-works/pi-roam": "^1.11.0",
+      },
+      "peerDependencies": {
+        "@earendil-works/pi-roam": "^1.10.0",
+      },
+    },
     "plugins/goals": {
       "name": "@rcarmo/pi-roam-plugin-goals",
       "version": "0.2.2",
@@ -488,6 +498,8 @@
     "@rcarmo/pi-roam-plugin-dream": ["@rcarmo/pi-roam-plugin-dream@workspace:plugins/dream"],
 
     "@rcarmo/pi-roam-plugin-editor": ["@rcarmo/pi-roam-plugin-editor@workspace:plugins/editor"],
+
+    "@rcarmo/pi-roam-plugin-github": ["@rcarmo/pi-roam-plugin-github@workspace:plugins/github"],
 
     "@rcarmo/pi-roam-plugin-goals": ["@rcarmo/pi-roam-plugin-goals@workspace:plugins/goals"],
 
