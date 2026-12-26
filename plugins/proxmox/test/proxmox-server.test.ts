@@ -1057,6 +1057,17 @@ it(
 					});
 			};
 			await browser.wait(`${query(slider)}?.value === '3'`);
+			const collapse = 'button[aria-label="Collapse Nodes"]';
+			const toggle = await browser.box(collapse);
+			await browser.call("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: toggle.x + toggle.width / 2,
+				y: toggle.y + toggle.height / 2,
+			});
+			await show("Collapse Nodes");
+			await browser.escape();
+			await browser.wait(`!${query(tip)}`);
+			assert.equal(await browser.evaluate(`${query(collapse)}.getAttribute('aria-expanded')`), "true");
 			const tones = await browser.evaluate(
 				`Object.fromEntries([...document.querySelectorAll('[data-proxmox-node="pve1"] [data-proxmox-series]')].flatMap(row => { const tone = row.querySelector('svg')?.dataset.meterTone; return tone ? [[row.dataset.proxmoxSeries, tone]] : []; }))`,
 			);

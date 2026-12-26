@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.4] - 2026-12-26
+
+- Hover over a relative time or focus it with the keyboard to see the exact local date and time. Elanor tooltips also label the section, paging and settings icons.
+
 ## [0.2.3] - 2026-12-25
 
 - Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.

@@ -3,7 +3,7 @@
 // - `PortainerEndpointStatus` & `PortainerEndpointSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` API key management, and Test connection.
 // - `PortainerEndpointView` & `PortainerSidePane`: live Portainer dashboard (environments, Compose stacks, containers, filters, and disk usage).
 
-import { Button, Field, IconButton, Input, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
+import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -36,6 +36,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
+import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
@@ -768,47 +769,21 @@ export function PortainerEndpointDashboard({
 				</span>
 				<div className={styles.headTools}>
 					{canEdit ? (
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								render={
-									<IconButton
-										aria-label={t("commandOpenSettings")}
-										density="compact"
-										hierarchy="tertiary"
-										onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
-									/>
-								}
-							>
-								<SettingsIcon />
-							</Tooltip.Trigger>
-							<Tooltip.Portal>
-								<Tooltip.Positioner>
-									<Tooltip.Popup role="tooltip">{t("commandOpenSettings")}</Tooltip.Popup>
-								</Tooltip.Positioner>
-							</Tooltip.Portal>
-						</Tooltip.Root>
+						<DashboardAction
+							label={t("commandOpenSettings")}
+							onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
+						>
+							<SettingsIcon />
+						</DashboardAction>
 					) : null}
 					<span data-portainer-refresh="" style={{ display: "contents" }}>
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								render={
-									<IconButton
-										aria-label={t("refreshButton")}
-										density="compact"
-										hierarchy="tertiary"
-										disabled={busy || !access || !summary.keyConfigured}
-										onClick={refreshActive}
-									/>
-								}
-							>
-								<RefreshIcon />
-							</Tooltip.Trigger>
-							<Tooltip.Portal>
-								<Tooltip.Positioner>
-									<Tooltip.Popup role="tooltip">{t("refreshButton")}</Tooltip.Popup>
-								</Tooltip.Positioner>
-							</Tooltip.Portal>
-						</Tooltip.Root>
+						<DashboardAction
+							label={t("refreshButton")}
+							disabled={busy || !access || !summary.keyConfigured}
+							onClick={refreshActive}
+						>
+							<RefreshIcon />
+						</DashboardAction>
 					</span>
 				</div>
 			</header>
@@ -983,15 +958,12 @@ export function PortainerSidePane({ session }: SidePartProps<ConversationKey | u
 						<span>{t("paneTitle")}</span>
 					</span>
 					<div className={styles.headTools}>
-						<IconButton
-							aria-label={t("commandOpenSettings")}
-							density="compact"
-							hierarchy="tertiary"
+						<DashboardAction
+							label={t("commandOpenSettings")}
 							onClick={() => openModalRoute(MeModalRoute, ["portainer"])}
-							title={t("commandOpenSettings")}
 						>
 							<SettingsIcon />
-						</IconButton>
+						</DashboardAction>
 					</div>
 				</header>
 				<div className={styles.emptyBox}>

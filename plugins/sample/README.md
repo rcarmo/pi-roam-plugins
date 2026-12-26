@@ -2,6 +2,8 @@
 
 Starter reference plugin demonstrating a Pi Roam thing kind, live server state, system-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests.
 
+[![Sample counter showing 12 above the +1 button.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/sample-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/sample-pane.png)
+
 ## What it adds
 
 - **Sample counter** (`rcarmo.sample.counter`): a shared counter thing that Editors can create in any workspace or session, Viewers can read live, and Participants can increment.

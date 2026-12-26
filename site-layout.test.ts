@@ -91,6 +91,28 @@ describe("static catalog site layout & copy hygiene", () => {
 		}
 	});
 
+	test("illustrates each plugin with a local screenshot and selects matching dark captures", () => {
+		const dir = join(DOCS, "assets/screenshots");
+		const files = new Set(readdirSync(dir));
+		for (const slug of readdirSync(join(DOCS, "plugins"))) {
+			const html = readFileSync(join(DOCS, "plugins", slug, "index.html"), "utf8");
+			const article = html.split('<article class="prose">')[1].split("</article>")[0];
+			const shots = [...article.matchAll(/<img [^>]*src="\.\.\/\.\.\/assets\/screenshots\/([\w-]+\.png)"[^>]*>/g)];
+			expect(shots.length, slug).toBeGreaterThan(0);
+			for (const [image, file] of shots) {
+				expect(image).toMatch(/alt="[^"]+"/);
+				expect(files.has(file), file).toBe(true);
+				const dark = file.replace(/\.png$/, "-dark.png");
+				if (!files.has(dark)) continue;
+				expect(article).toContain(`<source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/${dark}">`);
+				const lightPng = readFileSync(join(dir, file));
+				const darkPng = readFileSync(join(dir, dark));
+				expect(lightPng.subarray(16, 24), file).toEqual(darkPng.subarray(16, 24));
+				expect(lightPng.equals(darkPng), file).toBe(false);
+			}
+		}
+	});
+
 	test("wraps social card copy at word boundaries and caps overlong text", () => {
 		const fits = (s: string) => s.length <= 17;
 		expect(wrapSocialDescription("  First line fits.  Short finish. ", fits)).toEqual([

@@ -2,6 +2,8 @@
 
 Connect Portainer instances as workspace-inheritable things in **Settings → Things**, inspect live Docker environments, Compose stacks, containers, and disk usage in the **Portainer** session pane, and give agents bounded Code Mode workflows while keeping API keys sealed on the server.
 
+[![Portainer pane showing two Docker hosts, the selected host’s Compose stacks and disk usage, and a Docker stats snapshot for the Prometheus container.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/portainer-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/portainer-pane.png)
+
 ## Add and configure an endpoint
 
 Open **Settings → Things → + New → Portainer endpoint** in **This Pi**, a project, or a session:

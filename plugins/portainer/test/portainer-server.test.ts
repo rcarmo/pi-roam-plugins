@@ -1127,6 +1127,18 @@ it(
 				"true",
 			);
 
+			const stamp = `document.querySelector('${stats} time')`;
+			const tip = `document.querySelector('[role="tooltip"]:not([data-ending-style])')`;
+			assert.equal(await browser.evaluate(`${stamp}.hasAttribute('title')`), false);
+			// Enter keyboard modality before focusing the exact timestamp in the expanded card.
+			for (const type of ["keyDown", "keyUp"])
+				await browser.call("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+			await browser.evaluate(`${stamp}.focus()`);
+			await browser.wait(`${tip}?.textContent === new Date(${stamp}.dateTime).toLocaleString()`);
+			await browser.escape();
+			await browser.wait(`!${tip}`);
+			assert.equal(await browser.evaluate(`document.activeElement === ${stamp}`), true);
+
 			for (const width of [320, 390, 760, 1280]) {
 				await browser.size({ width, height: 900, phone: width <= 390 });
 				for (const scheme of ["light", "dark"] as const) {

@@ -1,6 +1,6 @@
-import { IconButton } from "@earendil-works/elanor-react";
 import { ChevronLeftIcon, ChevronRightIcon, ExpandMoreIcon, SearchField } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import { DashboardAction } from "./dashboard-action.tsx";
 import styles from "./resource-dashboard.module.css";
 
 type Data = Readonly<Record<`data-${string}`, string>>;
@@ -61,16 +61,14 @@ export function ResourceSection<T>({
 	return (
 		<section className={styles.section}>
 			<div className={styles.filterRow}>
-				<IconButton
-					density="compact"
-					hierarchy="tertiary"
-					aria-label={collapsed ? labels.expand : labels.collapse}
+				<DashboardAction
+					label={collapsed ? labels.expand : labels.collapse}
 					aria-expanded={!collapsed}
 					aria-controls={id}
 					onClick={() => setCollapsed(!collapsed)}
 				>
 					{collapsed ? <ChevronRightIcon /> : <ExpandMoreIcon />}
-				</IconButton>
+				</DashboardAction>
 				<h3 className={styles.heading}>
 					{title}{" "}
 					<span className={styles.count} aria-live="polite">
@@ -105,27 +103,19 @@ export function ResourceSection<T>({
 			<div className={styles.sectionBody} id={id} hidden={collapsed}>
 				{collapsed ? null : pages > 1 && !loading && !unavailable ? (
 					<div className={styles.pager}>
-						<IconButton
-							density="compact"
-							hierarchy="tertiary"
-							aria-label={labels.previous}
-							disabled={!current}
-							onClick={() => setPage(current - 1)}
-						>
+						<DashboardAction label={labels.previous} disabled={!current} onClick={() => setPage(current - 1)}>
 							<ChevronLeftIcon />
-						</IconButton>
+						</DashboardAction>
 						<span>
 							{start + 1}–{Math.min(start + pageSize, matches.length)} / {matches.length}
 						</span>
-						<IconButton
-							density="compact"
-							hierarchy="tertiary"
-							aria-label={labels.next}
+						<DashboardAction
+							label={labels.next}
 							disabled={current === pages - 1}
 							onClick={() => setPage(current + 1)}
 						>
 							<ChevronRightIcon />
-						</IconButton>
+						</DashboardAction>
 					</div>
 				) : null}
 				{collapsed ? null : loading || unavailable || !matches.length ? (

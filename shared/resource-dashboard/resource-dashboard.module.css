@@ -51,6 +51,12 @@
 .stale {
 	color: var(--semantic-color-text-warning);
 }
+.age:focus-visible,
+.stale:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+	border-radius: var(--semantic-dimension-radius-small);
+}
 .pager {
 	display: flex;
 	align-items: center;
