@@ -20,7 +20,7 @@ Opening a pane does not grant access to its data. Sending a snapshot makes the i
 | [Dream](plugins/dream/) | `rcarmo__dream__pane__open` | `rcarmo__dream__pane__close` | An owner selects one search passage with a revision citation. No other hits or consolidation history. |
 | [Editor](plugins/editor/) | `rcarmo__editor__open` | `rcarmo__editor__close` | File reference and optional short source selection. Target by path. Local drafts, conflict checks on save and overwrite. |
 | [GitHub Tracker](plugins/github/) | `rcarmo__github__pane__open` | `rcarmo__github__pane__close` | Owner chooses a visible issue or PR URL. Requires a recent successful refresh reporting a public repository. Visibility can change between checks. |
-| [Goals](plugins/goals/) | `rcarmo__goals__pane__open` | `rcarmo__goals__pane__close` | Saved objective, status and turn count. Excludes drafts, rubric and checkpoints. |
+| [Goals](plugins/goals/) | `rcarmo__goals__pane__open` | `rcarmo__goals__pane__close` | Live session objective, status and turn count. Excludes drafts, rubric and checkpoints. Local edits check the goal revision. |
 | [Notify](plugins/notify/) | `rcarmo__notify__pane__open` | `rcarmo__notify__pane__close` | Selected delivery metadata under **This session**. No message, title, errors or settings. |
 | [Office](plugins/office/) | `rcarmo__office__doc__open` | `rcarmo__office__doc__close` | File and sheet or slide reference, with selected grid endpoints when available. No cell values. Target by path. |
 | [Plan](plugins/plan/) | `rcarmo__plan__pane__open` | `rcarmo__plan__pane__close` | Live checklist. Sending an edit checks the shared revision and saves and submits the plan together. This action can steer a running turn. |
@@ -28,7 +28,7 @@ Opening a pane does not grant access to its data. Sending a snapshot makes the i
 | [PowerToys](plugins/powertoys/) | `rcarmo__powertoys__timing__open` | `rcarmo__powertoys__timing__close` | Timing counts and duration go to the pane’s conversation, not the inspected conversation. Sidebar meters and preview preferences have no independent pane. |
 | [Proxmox](plugins/proxmox/) | `rcarmo__proxmox__cluster__open_pane` | `rcarmo__proxmox__cluster__close_pane` | Cluster totals and quorum when reported. No guest names, server URLs or credentials. |
 | [Sample counter](plugins/sample/) | `pi__things__workspace__open` | `rcarmo__sample__counter__close({ thing })` | Live shared count. Preview the name and count for the owning session. |
-| [Scheduler](plugins/scheduler/) | `rcarmo__scheduler__pane__open` | `rcarmo__scheduler__pane__close` | One task or run from this session. No prompts, scripts, output or errors. |
+| [Scheduler](plugins/scheduler/) | `rcarmo__scheduler__pane__open` | `rcarmo__scheduler__pane__close` | Owner selects one task or run from this session. No prompts, scripts, output or errors. Saves check the task’s last update. |
 | [Subscriptions](plugins/subscriptions/) | `rcarmo__subscriptions__pane__open` | `rcarmo__subscriptions__pane__close` | Active provider quota percentages. No account names, credit balances or billing details. |
 | [System Map](plugins/systemmap/) | `pi__things__workspace__open` | `rcarmo__systemmap__map__close({ map })` | Shared cursors, selections and callouts. Send a selection with its revision. An editor or send preview can block a close request. |
 | [Telemetry](plugins/telemetry/) | No pane | No pane | `rcarmo__telemetry__status` inspects the exporter. Use Usage to share aggregate readings, not the exporter configuration. |
