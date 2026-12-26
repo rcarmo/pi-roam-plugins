@@ -439,7 +439,11 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	await user.type(stacks, "missing");
 	assert.ok(screen.getByText("No matching stacks."));
 	await user.click(screen.getByRole("button", { name: "Collapse Compose stacks" }));
-	await user.click(screen.getByRole("button", { name: "Expand Compose stacks" }));
+	const expand = screen.getByRole("button", { name: "Expand Compose stacks" });
+	await user.unhover(expand);
+	await user.hover(expand);
+	assert.equal((await screen.findByRole("tooltip")).textContent, "Expand Compose stacks");
+	await user.click(expand);
 	assert.equal(screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter stacks…" }).value, "missing");
 	await user.click(screen.getByRole("button", { name: "Clear stack search" }));
 	await user.type(disk, "volumes");

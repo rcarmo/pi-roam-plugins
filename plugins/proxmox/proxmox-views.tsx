@@ -3,7 +3,7 @@
 // - `ProxmoxClusterStatus` & `ProxmoxClusterSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` token management, and Test Connection.
 // - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and resource history.
 
-import { Button, Field, IconButton, Input, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
+import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -36,6 +36,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
+import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
@@ -832,50 +833,24 @@ export function ProxmoxClusterDashboard({
 
 				<div className={styles.headTools}>
 					{canEdit ? (
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								render={
-									<IconButton
-										aria-label={t("commandOpenSettings")}
-										density="compact"
-										hierarchy="tertiary"
-										onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
-									/>
-								}
-							>
-								<SettingsIcon />
-							</Tooltip.Trigger>
-							<Tooltip.Portal>
-								<Tooltip.Positioner>
-									<Tooltip.Popup>{t("commandOpenSettings")}</Tooltip.Popup>
-								</Tooltip.Positioner>
-							</Tooltip.Portal>
-						</Tooltip.Root>
+						<DashboardAction
+							label={t("commandOpenSettings")}
+							onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
+						>
+							<SettingsIcon />
+						</DashboardAction>
 					) : null}
 
 					<span data-proxmox-refresh="" style={{ display: "contents" }}>
-						<Tooltip.Root>
-							<Tooltip.Trigger
-								render={
-									<IconButton
-										aria-label={t("refreshButton")}
-										density="compact"
-										disabled={busy || !useAccess || !summary.tokenConfigured}
-										hierarchy="tertiary"
-										onClick={() => {
-											void loadOverview(true);
-										}}
-									/>
-								}
-							>
-								<RefreshIcon />
-							</Tooltip.Trigger>
-							<Tooltip.Portal>
-								<Tooltip.Positioner>
-									<Tooltip.Popup>{t("refreshButton")}</Tooltip.Popup>
-								</Tooltip.Positioner>
-							</Tooltip.Portal>
-						</Tooltip.Root>
+						<DashboardAction
+							label={t("refreshButton")}
+							disabled={busy || !useAccess || !summary.tokenConfigured}
+							onClick={() => {
+								void loadOverview(true);
+							}}
+						>
+							<RefreshIcon />
+						</DashboardAction>
 					</span>
 				</div>
 			</header>
@@ -1010,15 +985,12 @@ export function ProxmoxSidePane({ session }: SidePartProps<ConversationKey | und
 						<span>{t("paneTitle")}</span>
 					</span>
 					<div className={styles.headTools}>
-						<IconButton
-							aria-label={t("commandOpenSettings")}
-							density="compact"
-							hierarchy="tertiary"
+						<DashboardAction
+							label={t("commandOpenSettings")}
 							onClick={() => openModalRoute(MeModalRoute, ["proxmox"])}
-							title={t("commandOpenSettings")}
 						>
 							<SettingsIcon />
-						</IconButton>
+						</DashboardAction>
 					</div>
 				</header>
 				<div className={styles.emptyBox}>
