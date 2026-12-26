@@ -15,7 +15,7 @@ import {
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
+import { resourceSharing } from "../../../shared/resource-dashboard/test/reference.ts";
 import {
 	ClusterKind,
 	ClusterView,
@@ -244,6 +244,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	const chart = (kind: string, metric: string) =>
 		document.querySelector(`[data-proxmox-${kind}] [data-proxmox-series="${metric}"] svg path`);
 
+	const sharing = resourceSharing(testSession, ROOT_CONVERSATION);
 	page = await pageStandIns(
 		{
 			tree: {
@@ -261,7 +262,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 				[ProxmoxDefaultTimeframePreference, "day"],
 			],
 			serve: [
-				sendStandIn(testSession),
+				sharing.worker,
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -555,7 +556,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 
 	// Switch inherited clusters via the dropdown, then reload the saved timeframe in a fresh dashboard.
 	refuseHistory = false;
-	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null, "detached dashboard does not share");
+	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }), "detached dashboard does not share");
 	page.render(<StandaloneProxmoxPane />);
 	const clusterName = "Proxmox cluster";
 	const switcher = await screen.findByRole("combobox", { name: clusterName });
@@ -577,11 +578,31 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 		"Selected cluster: 2/2 nodes online, 1/1 QEMU VMs running, 1/1 LXC containers running.\nQuorate.",
 	);
 
+	const scope = `Proxmox cluster: ${cluster}`;
+	await sharing.check(page, '[data-proxmox-node="pve1"]', "Proxmox", scope, "Node: pve1", true);
+	await sharing.check(
+		page,
+		'[data-proxmox-guest="117"]',
+		"Proxmox",
+		scope,
+		"QEMU #117: k3s-worker · Node: pve1",
+		true,
+	);
+	await sharing.check(page, '[data-proxmox-guest="201"]', "Proxmox", scope, "LXC #201: dns-cache · Node: pve1");
+	await sharing.check(
+		page,
+		'[data-proxmox-storage="storage/pve1/local-zfs"]',
+		"Proxmox",
+		scope,
+		"Storage: local-zfs · Node: pve1",
+	);
+
 	await page.user.click(switcher);
 	await screen.findByRole("option", { name: "Homelab PVE", selected: true });
 	await page.user.click(await screen.findByRole("option", { name: longCluster }));
 	await screen.findByText("No cluster nodes reported.");
 	assert.equal(switcher.textContent, longCluster);
+	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent —/ }));
 	const dashboard = within(screen.getByRole("region", { name: "Cluster" }));
 	assert.ok(dashboard.getByText(longHost));
 	assert.ok(dashboard.getByText("Read-only"));
@@ -606,8 +627,14 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	page.behavior.setTicks(secondCluster, []);
 	await screen.findByText("pve.lan:8006");
 	assert.ok(!screen.queryByRole("combobox", { name: clusterName }));
+	const cardSend = await screen.findByRole<HTMLButtonElement>("button", { name: "Send to Agent — Node: pve1" });
+	await waitFor(() => assert.ok(!cardSend.disabled));
+	await user.click(cardSend);
+	await screen.findByRole("dialog", { name: "Send to Agent" });
 	page.behavior.setTicks(cluster, []);
 	await screen.findByText("No Proxmox cluster applies to this session.");
+	assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" }), "losing Use dismisses the card preview");
+	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }));
 	assert.deepEqual(page.errors, []);
 });
 

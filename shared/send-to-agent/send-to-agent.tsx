@@ -24,25 +24,31 @@ type Props = {
 	readonly context: string | (() => string | null);
 	readonly disabled?: boolean;
 	readonly compact?: boolean;
+	readonly triggerLabel?: string;
 };
 type Sender = Access<typeof AgentConversation, "send">;
 const NO_READ = [] as const;
 const MAX = 4000;
 
 /** Use the pane's own conversation. Never infer one from a file URL or the active browser tab. */
-export function SendToAgent(props: Props) {
-	const { target } = props;
-	if (!target) return null;
-	return <BoundSend key={JSON.stringify([target.session, target.conversation])} {...props} target={target} />;
+export function SendToAgent({ target, ...props }: Props) {
+	const send = usePaneSend(target);
+	return send(props);
 }
 
-function BoundSend(props: Props & { target: SendTarget }) {
-	const { target } = props;
-	const { session, conversation } = target;
-	const hold = useHeld(AgentConversation, { session, conversation }, NO_READ);
+/** A pane with repeated actions needs only one conversation permission subscription. */
+export function usePaneSend(target: SendTarget | undefined) {
+	const hold = useHeld(
+		AgentConversation,
+		target && { session: target.session, conversation: target.conversation },
+		NO_READ,
+	);
 	const sender = hold.kind === "ready" ? hold.held.can.send : undefined;
-	if (!sender) return null;
-	return <SendPopup key={String(Boolean(props.disabled))} {...props} sender={sender} />;
+	return (props: Omit<Props, "target">) => {
+		if (!target || !sender) return null;
+		const key = JSON.stringify([target.session, target.conversation, Boolean(props.disabled)]);
+		return <SendPopup key={key} {...props} target={target} sender={sender} />;
+	};
 }
 
 function SendPopup(props: Props & { target: SendTarget; sender: Sender }) {
@@ -54,6 +60,7 @@ function SendPopup(props: Props & { target: SendTarget; sender: Sender }) {
 	const capture = () => (typeof props.context === "function" ? props.context() : props.context) ?? "";
 	const [snapshot, setSnapshot] = useState<{ id: number; source: string; text: string; truncated: boolean }>();
 	const title = t("paneSendTitle");
+	const triggerLabel = props.triggerLabel ?? title;
 	const open = !disabled && popup.open;
 	const onOpenChange = (next: boolean) => {
 		if (next) {
@@ -82,7 +89,7 @@ function SendPopup(props: Props & { target: SendTarget; sender: Sender }) {
 				}}
 				render={
 					compact ? (
-						<IconButton aria-label={title} title={title} density="compact" hierarchy="tertiary" />
+						<IconButton aria-label={triggerLabel} title={triggerLabel} density="compact" hierarchy="tertiary" />
 					) : (
 						<Button density="compact" hierarchy="secondary" />
 					)

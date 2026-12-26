@@ -20,7 +20,13 @@ Filter **Docker hosts**, **Compose stacks**, **Containers** and **Disk usage** i
 
 Open **Details** on a running container to see its **Docker stats snapshot**. CPU usage of 100% represents one core, so a container can exceed 100%. Network and disk I/O counters show totals since the container started. Choose **Refresh sample** for another reading. This view has no history.
 
-In the session pane, **Send to Agent** previews the selected Docker host’s reference number, status and known container counts. It does not include host names, URLs, credentials or container records.
+## Share a resource with the agent
+
+In the session pane, choose **Send to Agent** on a Docker host, stack, container or disk usage card. The preview identifies the Portainer endpoint by its Pi Roam Thing ID and includes the Docker host number. It also shows the host name, stack name and ID, container name and short ID, or disk category, depending on the card. You can reference another host without switching to it.
+
+To share counts instead, use **Send to Agent** in the header. This previews the selected host number, status and known container counts, without resource names.
+
+Check the preview, add an optional note and choose **Send**. Everyone who can read the conversation can see the message. Neither action includes connection URLs, API keys, logs or the rest of the inventory.
 
 ## Refresh the inventory
 

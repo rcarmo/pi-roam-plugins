@@ -15,7 +15,7 @@ import {
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
+import { resourceSharing } from "../../../shared/resource-dashboard/test/reference.ts";
 import {
 	EMPTY_PORTAINER_HEALTH_STATUS,
 	EndpointKind,
@@ -269,6 +269,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	const initialReading = Promise.withResolvers<void>();
 	const environmentReading = Promise.withResolvers<void>();
 
+	const sharing = resourceSharing(testSession, ROOT_CONVERSATION);
 	page = await pageStandIns(
 		{
 			tree: {
@@ -286,7 +287,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 				[PortainerDefaultFilterPreference, "all"],
 			],
 			serve: [
-				sendStandIn(testSession),
+				sharing.worker,
 				{
 					serve: (host) => {
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
@@ -581,7 +582,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	environments = [local, nas];
 
 	// Switch inherited endpoints without losing focus when the dashboard remounts.
-	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null, "detached dashboard does not share");
+	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }), "detached dashboard does not share");
 	page.render(<StandalonePortainerPane />);
 	const endpointName = "Portainer endpoint";
 	const endpointTrigger = await page.screen.findByRole("combobox", { name: endpointName });
@@ -598,8 +599,37 @@ it("scopes host cards, independent filters and one container stats panel to the 
 		return text;
 	};
 	assert.equal(await readPreview(), "Selected Docker host #1: online.\n2 running, 1 stopped");
+	const scope = `Portainer endpoint: ${endpointA}`;
+	await sharing.check(page, '[data-portainer-env="2"]', "Portainer", scope, "Docker host #2: nas-docker");
+	await sharing.check(page, '[data-portainer-stack="7"]', "Portainer", scope, "Stack #7: gitea · Docker host #1");
+	await sharing.check(
+		page,
+		'[data-portainer-container="gitea-web"]',
+		"Portainer",
+		scope,
+		"Container: gitea-web (e90e34656806) · Docker host #1",
+		true,
+	);
+	await sharing.check(
+		page,
+		'[data-portainer-disk-category="images"]',
+		"Portainer",
+		scope,
+		"Disk usage: Images · Docker host #1",
+	);
+
 	await user.click(screen.getByRole("button", { name: `View host ${nas.name}` }));
 	assert.equal(await readPreview(), "Selected Docker host #2: online.\n1 running, 0 stopped");
+
+	assert.ok(!screen.queryByRole("button", { name: /Send to Agent .*gitea/ }));
+	await sharing.check(
+		page,
+		'[data-portainer-container="jellyfin"]',
+		"Portainer",
+		scope,
+		"Container: jellyfin (998877665544) · Docker host #2",
+		true,
+	);
 
 	await page.user.click(endpointTrigger);
 	await page.screen.findByRole("option", { name: "Lab Portainer", selected: true });
@@ -616,12 +646,28 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	await page.screen.findByText("local", { selector: "[data-portainer-env] strong" });
 	await waitFor(() => assert.ok(document.activeElement === endpointTrigger, "new search does not take picker focus"));
 	assert.ok(!page.screen.queryByRole("combobox", { name: envName }), "one environment needs no picker");
+	await sharing.check(
+		page,
+		'[data-portainer-env="1"]',
+		"Portainer",
+		`Portainer endpoint: ${endpointB}`,
+		"Docker host #1: local",
+		true,
+	);
 
 	page.behavior.setTicks(endpointB, []);
 	await page.screen.findByText("portainer.lan:9443");
 	assert.ok(!page.screen.queryByRole("combobox", { name: endpointName }));
+	const cardSend = await screen.findByRole<HTMLButtonElement>("button", {
+		name: "Send to Agent — Docker host #1: local",
+	});
+	await waitFor(() => assert.ok(!cardSend.disabled));
+	await user.click(cardSend);
+	await screen.findByRole("dialog", { name: "Send to Agent" });
 	page.behavior.setTicks(endpointA, []);
 	await page.screen.findByText("No Portainer endpoint applies to this session.");
+	assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" }), "losing Use dismisses the card preview");
+	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }));
 	assert.deepEqual(page.errors, []);
 });
 

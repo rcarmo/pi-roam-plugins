@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.6] - 2026-12-26
+
+- Send a reference to one node, QEMU VM, LXC container or storage pool from its card. The header still shares cluster totals.
+
 ## [0.2.5] - 2026-12-26
 
 - Share the selected cluster’s aggregate readings from the session pane without sending cluster or guest names.

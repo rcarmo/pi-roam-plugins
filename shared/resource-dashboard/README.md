@@ -11,3 +11,18 @@
 Used by the Proxmox and Portainer cluster/endpoint pages and session panes. The components are web-only; `refresh.ts` can also be used in preference schemas. Stage the catalog root with `shared/` in tests.
 
 Use the stylesheet’s `compact` class on session dashboards for 11.5 px labels and 12.5 px headings at the default browser text size. It also sets the metric grid’s type scale, without changing host controls or full-page dashboards.
+
+## Share one resource
+
+Call [`useDashboardSend`](resource-send.tsx) once per dashboard. Pass the session pane’s own target, or `undefined` on a detached page. The plugin checks source access and formats the summary and reference separately. The [sender](../send-to-agent/README.md) checks conversation access and handles review and submission.
+
+```tsx
+const { summaryButton, reference } = useDashboardSend({
+    target: sendTarget, source: t("paneTitle"), t,
+    scope: t("sendScope", thing), summary: sendContext, available: canShare,
+});
+```
+
+Render `summaryButton` in the header. In a card keyed by resource ID, render `reference(t("sendNode", node.node))` beside the status. Translate `sendReferenceLabel` with the item as its argument. Use the parent Thing ID for `scope`, never a connection URL. Set `available` to false during refresh or after a failure, and pass `null` for an unavailable summary.
+
+Use [`resourceSharing`](test/reference.ts) to check the exact preview, destination and submitted fields with a stand-in. [`checkCardPreview`](test/reference-browser.ts) checks keyboard focus and the note across live theme changes on a phone and desktop.

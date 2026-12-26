@@ -6,6 +6,12 @@ import { portainerPlugin } from "./plugin.ts";
 export const messages = portainerPlugin.messages({
 	en: {
 		...sendLabels,
+		sendReferenceLabel: (item: string) => `Send to Agent — ${item}`,
+		sendScope: (id: string) => `Portainer endpoint: ${id}`,
+		sendHost: (id: number, name: string) => `Docker host #${id}: ${name}`,
+		sendStack: (id: number, name: string, host: number) => `Stack #${id}: ${name} · Docker host #${host}`,
+		sendContainer: (name: string, id: string, host: number) => `Container: ${name} (${id}) · Docker host #${host}`,
+		sendDisk: (category: string, host: number) => `Disk usage: ${category} · Docker host #${host}`,
 		sendHostStatus: (id: number, status: string) => `Selected Docker host #${id}: ${status}.`,
 		kindTitle: "Portainer endpoint",
 		viewTitle: "Containers & stacks",

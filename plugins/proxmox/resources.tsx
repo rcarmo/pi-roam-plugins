@@ -2,9 +2,10 @@ import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
+import type { ResourceReference } from "../../shared/resource-dashboard/resource-send.tsx";
 import { SparklineInspector } from "../../shared/sparkline/inspector.tsx";
 import { type MeterTone, Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import {
@@ -274,24 +275,29 @@ function ResourceHistory({ access, node, timeframe, refresh, guest }: HistoryPro
 	);
 }
 
-function ResourceName({ name, status }: { name: string; status: string }) {
+function ResourceName({ action, name, status }: { action?: ReactNode; name: string; status: string }) {
 	return (
 		<div className={styles.itemHead}>
 			<strong>{name}</strong>
-			<span className={styles.meta}>
-				<span aria-hidden="true" className={styles.dot} data-state={status} />
-				{status}
+			<span className={styles.itemMeta}>
+				<span className={styles.meta}>
+					<span aria-hidden="true" className={styles.dot} data-state={status} />
+					{status}
+				</span>
+				{action}
 			</span>
 		</div>
 	);
 }
 
 export function Resources({
+	reference,
 	overview,
 	access,
 	refresh,
 	busy,
 }: {
+	reference: ResourceReference;
 	overview: ProxmoxClusterOverview | null;
 	access: ClusterUse;
 	refresh: number;
@@ -368,7 +374,7 @@ export function Resources({
 				controls={() => windowPicker}
 				render={(n) => (
 					<ResourceCard key={n.node} data-proxmox-node={n.node}>
-						<ResourceName name={n.node} status={n.status} />
+						<ResourceName action={reference(t("sendNode", n.node))} name={n.node} status={n.status} />
 						<div className={styles.itemMeta}>
 							{n.maxCpu ? <span>{t("cores", String(n.maxCpu))}</span> : null}
 							{n.uptimeSeconds ? <span>{t("uptime", formatUptime(n.uptimeSeconds))}</span> : null}
@@ -423,7 +429,11 @@ export function Resources({
 					const open = expanded === g.vmid;
 					return (
 						<ResourceCard key={`${g.type}-${g.vmid}`} data-proxmox-guest={g.vmid}>
-							<ResourceName name={g.name} status={g.status} />
+							<ResourceName
+								action={reference(t("sendGuest", g.type === "qemu" ? "QEMU" : "LXC", g.vmid, g.name, g.node))}
+								name={g.name}
+								status={g.status}
+							/>
 							<div className={styles.itemMeta}>
 								<span className={styles.kindPill}>{g.type}</span>
 								<span>#{g.vmid}</span>
@@ -484,7 +494,11 @@ export function Resources({
 					const ratio = fraction(s.diskBytes, s.maxDiskBytes);
 					return (
 						<ResourceCard key={s.id} data-proxmox-storage={s.id}>
-							<ResourceName name={s.storage} status={s.status} />
+							<ResourceName
+								action={reference(t("sendStorage", s.storage, s.node))}
+								name={s.storage}
+								status={s.status}
+							/>
 							<div className={styles.itemMeta}>
 								<span>{s.node ?? t("metricCluster")}</span>
 								{s.plugintype ? <span className={styles.kindPill}>{s.plugintype}</span> : null}
