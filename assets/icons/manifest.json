@@ -215,6 +215,34 @@
       "darkAssetPath": "assets/icons/dark/drawio.svg"
     },
     {
+      "slug": "kanban",
+      "title": "Kanban",
+      "pluginName": "rcarmo.kanban",
+      "issueNumber": 155,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "view_column_2",
+      "subtitle": "Markdown board editor",
+      "summary": "Open .kanban.md boards, edit cards, and move them between lanes. Save changes to the Markdown file.",
+      "assetPath": "assets/icons/kanban.svg",
+      "lightAssetPath": "assets/icons/light/kanban.svg",
+      "darkAssetPath": "assets/icons/dark/kanban.svg"
+    },
+    {
+      "slug": "mindmap",
+      "title": "Mindmap",
+      "pluginName": "rcarmo.mindmap",
+      "issueNumber": 156,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "call_split",
+      "subtitle": "YAML mind map editor",
+      "summary": "Open .mindmap.yaml and .mindmap.yml files. Edit nodes and cross-references, switch layouts, and save to YAML.",
+      "assetPath": "assets/icons/mindmap.svg",
+      "lightAssetPath": "assets/icons/light/mindmap.svg",
+      "darkAssetPath": "assets/icons/dark/mindmap.svg"
+    },
+    {
       "slug": "images",
       "title": "Images",
       "pluginName": "rcarmo.images",

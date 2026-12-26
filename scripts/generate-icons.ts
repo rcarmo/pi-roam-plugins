@@ -8,7 +8,7 @@
  *  - `assets/icons/light/<slug>.svg` (explicit static light icon: light tile + dark lines)
  *  - `assets/icons/dark/<slug>.svg`  (explicit static dark icon: dark tile + light lines)
  *  - `assets/icons/manifest.json`    (metadata & Pi Roam manifest icon mapping)
- *  - `assets/icons/contact-sheet.svg` (5x4 dual-surface dark + light reference sheet)
+ *  - `assets/icons/contact-sheet.svg` (dual-surface dark + light reference sheet)
  *  - `plugins/<slug>/icon.svg`       (adaptive SVG synced into each implemented plugin)
  */
 
@@ -239,6 +239,30 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		subtitle: "Diagram Studio",
 		summary: "Interactive `.drawio` / `.dio.svg` architecture diagram studio with live bidirectional agent XML editing.",
 		...itemPaths("drawio"),
+	},
+	{
+		slug: "kanban",
+		title: "Kanban",
+		pluginName: "rcarmo.kanban",
+		issueNumber: 155,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "view_column_2",
+		subtitle: "Markdown board editor",
+		summary: "Open .kanban.md boards, edit cards, and move them between lanes. Save changes to the Markdown file.",
+		...itemPaths("kanban"),
+	},
+	{
+		slug: "mindmap",
+		title: "Mindmap",
+		pluginName: "rcarmo.mindmap",
+		issueNumber: 156,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "call_split",
+		subtitle: "YAML mind map editor",
+		summary: "Open .mindmap.yaml and .mindmap.yml files. Edit nodes and cross-references, switch layouts, and save to YAML.",
+		...itemPaths("mindmap"),
 	},
 	{
 		slug: "images",
@@ -797,6 +821,30 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			{ originX: 37.5, originY: 40, cellSize: 5, cells: [[0, 0, "blue"], [0, 1, "cyan"]] },
 		],
 	},
+	kanban: {
+		wire: [
+			`<rect x="12" y="14" width="40" height="36" rx="4"/>`,
+			`<path d="M12 23H52M25 14V50M39 14V50"/>`,
+		],
+		groups: [
+			{ originX: 16, originY: 28, cellSize: 5, cells: [[0, 0, "blue"], [1, 0, "blue"], [2, 0, "blue"]] },
+			{ originX: 29.5, originY: 28, cellSize: 5, cells: [[0, 0, "coral"], [1, 0, "coral"]] },
+			{ originX: 43, originY: 28, cellSize: 5, cells: [[0, 0, "green"]] },
+		],
+	},
+	mindmap: {
+		wire: [
+			`<path d="M23 32H31M39 18H31V46H39"/>`,
+			`<rect x="12" y="26.5" width="11" height="11" rx="3"/>`,
+			`<rect x="39" y="12.5" width="13" height="11" rx="3"/>`,
+			`<rect x="39" y="40.5" width="13" height="11" rx="3"/>`,
+		],
+		groups: [
+			{ originX: 15, originY: 29.5, cellSize: 5, cells: [[0, 0, "coral"]] },
+			{ originX: 43, originY: 15.5, cellSize: 5, cells: [[0, 0, "blue"]] },
+			{ originX: 43, originY: 43.5, cellSize: 5, cells: [[0, 0, "cyan"]] },
+		],
+	},
 	images: {
 		wire: [`<rect x="14" y="16" width="36" height="32" rx="4"/>`, `<circle cx="23" cy="25" r="3.2"/>`],
 		groups: [
@@ -1291,7 +1339,7 @@ function escapeXml(s: string): string {
 }
 
 /**
- * Builds the 5x4 reference contact sheet.
+ * Builds the reference contact sheet.
  * The sheet frame and typography adapt to system light/dark preferences via CSS variables,
  * while each card displays both explicit DARK and LIGHT icon specimen wells side-by-side.
  */

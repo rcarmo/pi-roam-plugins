@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { checkRepoIcons, validateMosaicSvg } from "./scripts/check-icons.ts";
 import {
@@ -11,7 +12,7 @@ import {
 
 describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 	test("every generated adaptive, light, and dark icon passes structural and palette rules", () => {
-		expect(ICON_ITEMS.length).toBe(28);
+		expect(ICON_ITEMS.length).toBe(30);
 		for (const item of ICON_ITEMS) {
 			const adaptive = renderMosaicIcon(item.slug, "adaptive");
 			const light = renderMosaicIcon(item.slug, "light");
@@ -60,6 +61,23 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 	test("preserves the System Map component name and dedicated glyph on regeneration", () => {
 		expect(renderPluginIconTsx("systemmap")).toContain("export function SystemMapIcon(");
 		expect(renderMosaicIcon("systemmap")).not.toBe(renderMosaicIcon("_default"));
+	});
+
+	test.each([
+		["kanban", 155, "view_column_2"],
+		["mindmap", 156, "call_split"],
+	] as const)("keeps %s linked to its Studio spec and dedicated icons", (slug, issueNumber, roamManifestIcon) => {
+		const item = ICON_ITEMS.find((entry) => entry.slug === slug);
+		expect(item).toMatchObject({ pluginName: `rcarmo.${slug}`, issueNumber, tierLabel: "STUDIO", roamManifestIcon });
+		for (const [scheme, path] of [
+			["adaptive", item?.assetPath],
+			["light", item?.lightAssetPath],
+			["dark", item?.darkAssetPath],
+		] as const) {
+			const svg = renderMosaicIcon(slug, scheme);
+			expect(svg).not.toBe(renderMosaicIcon("_default", scheme));
+			expect(readFileSync(resolve(import.meta.dir, path ?? ""), "utf8")).toBe(svg);
+		}
 	});
 
 	test("repository icons and shipped plugin icons satisfy checkRepoIcons", () => {

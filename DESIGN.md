@@ -151,6 +151,8 @@ When implementing `plugins/<slug>/`:
 | #7 | `editor` | `rcarmo.editor` | `STUDIO` | `assets/icons/{light,dark}/editor.svg` | `"code"` |
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |
 | #9 | `drawio` | `rcarmo.drawio` | `STUDIO` | `assets/icons/{light,dark}/drawio.svg` | `"draw"` |
+| #155 | `kanban` | `rcarmo.kanban` | `STUDIO` | `assets/icons/{light,dark}/kanban.svg` | `"view_column_2"` |
+| #156 | `mindmap` | `rcarmo.mindmap` | `STUDIO` | `assets/icons/{light,dark}/mindmap.svg` | `"call_split"` |
 | #10 | `images` | `rcarmo.images` | `STUDIO` | `assets/icons/{light,dark}/images.svg` | `"image"` |
 | Shipped | `themes` | `rcarmo.themes` | `STUDIO` | `assets/icons/{light,dark}/themes.svg` | `"visibility"` |
 | Shipped | `powertoys` | `rcarmo.powertoys` | `STUDIO` | `assets/icons/{light,dark}/powertoys.svg` | `"build"` |
