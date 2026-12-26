@@ -11,9 +11,9 @@
  *    `--col-wide: 68rem` for multi-column plugin grids and the icon contact sheet) centered on the same axis.
  */
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { marked } from "marked";
+import { marked, type Tokens } from "marked";
 import { render as renderPele } from "pele";
 import {
 	DARK_ICON_THEME,
@@ -42,6 +42,7 @@ const iconBySlug = new Map(ICON_ITEMS.map((i) => [i.slug, i]));
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "plugins"), { recursive: true });
 mkdirSync(join(OUT, "design"), { recursive: true });
+mkdirSync(join(OUT, "components"), { recursive: true });
 mkdirSync(OG_DIR, { recursive: true });
 writeFileSync(join(OUT, ".nojekyll"), "");
 writeFileSync(join(OUT, "catalog.json"), `${JSON.stringify(catalog, null, 2)}\n`);
@@ -322,6 +323,10 @@ pre {
   font-weight: 600;
   letter-spacing: 0.065em;
   text-transform: uppercase;
+}
+.nav-links-aux {
+  display: flex;
+  gap: inherit;
 }
 .nav-links a {
   color: var(--muted);
@@ -863,13 +868,23 @@ const designImage = social("design", {
 	icon: "brand",
 });
 
+const componentTitle = "Shared UX components";
+const componentDescription = "Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue.";
+const componentImage = social("components", {
+	title: componentTitle,
+	description: componentDescription,
+	kicker: "PLUGIN DEVELOPMENT",
+	identifier: "rcarmo/pi-roam-plugins/shared",
+	icon: "brand",
+});
+
 function renderShell(opts: {
 	title: string;
 	description: string;
 	path: string;
 	ogImage: ReturnType<typeof social>;
 	rootRel: string;
-	activeNav: "catalog" | "design";
+	activeNav: "catalog" | "design" | "components";
 	body: string;
 }): string {
 	const r = opts.rootRel;
@@ -918,8 +933,11 @@ function renderShell(opts: {
         <a href="${r}" class="${opts.activeNav === "catalog" ? "active" : ""}">Catalog</a>
         <a href="${r}#roadmap">Roadmap</a>
         <a href="${r}design/" class="${opts.activeNav === "design" ? "active" : ""}">Design</a>
-        <a href="${r}catalog.json">JSON</a>
-        <a href="${REPO_URL}">GitHub</a>
+        <a href="${r}components/"${opts.activeNav === "components" ? ' class="active" aria-current="page"' : ""}>Components</a>
+        <div class="nav-links-aux">
+          <a href="${r}catalog.json">JSON</a>
+          <a href="${REPO_URL}">GitHub</a>
+        </div>
       </div>
     </nav>
   </header>
@@ -1063,6 +1081,51 @@ writeFileSync(
 		activeNav: "design",
 		body: `    <div class="col-prose"><div class="topical"><a href="../">← All plugins</a><span>·</span><span>Visual Specification</span></div></div>
     <article class="prose">${designHtml}</article>`,
+	}),
+);
+
+// Build the component index from the adoption guides in shared/.
+const sharedRoot = join(ROOT, "shared");
+const sharedSource = `${REPO_URL}/blob/main/shared`;
+const componentList = readdirSync(sharedRoot, { withFileTypes: true })
+	.filter((entry) => entry.isDirectory() && existsSync(join(sharedRoot, entry.name, "README.md")))
+	.map(({ name }) => {
+		const tokens = marked.lexer(readFileSync(join(sharedRoot, name, "README.md"), "utf8"));
+		const headingIndex = tokens.findIndex((token) => token.type === "heading" && token.depth === 1);
+		if (headingIndex < 0) throw new Error(`shared/${name}/README.md needs an H1 title`);
+		const heading = tokens[headingIndex] as Tokens.Heading;
+		const intro = tokens.slice(headingIndex + 1).find((token) => token.type !== "space");
+		const guide = `${sharedSource}/${encodeURIComponent(name)}/README.md`;
+		let summary = "";
+		if (intro?.type === "paragraph") {
+			marked.walkTokens([intro], (token) => {
+				if (token.type === "link") token.href = new URL(token.href, guide).href;
+			});
+			summary = marked.parser([intro]);
+		}
+		return { title: heading.text, guide, summary };
+	})
+	.sort((a, b) => a.title.localeCompare(b.title, "en"))
+	.map(({ title, guide, summary }) => `<h2><a href="${esc(guide)}">${esc(title)}</a></h2>\n${summary}`)
+	.join("\n");
+
+writeFileSync(
+	join(OUT, "components", "index.html"),
+	renderShell({
+		title: `${componentTitle} — Pi Roam plugins`,
+		description: componentDescription,
+		path: "components/",
+		ogImage: componentImage,
+		rootRel: "../",
+		activeNav: "components",
+		body: `    <section class="hero col-prose">
+      <h1>${componentTitle}</h1>
+      <p class="hero-lead">Import these components from <code>shared/</code> without enabling another plugin. Each component links to its adoption guide on GitHub.</p>
+      <p>Start with a <a href="${sharedSource}/README.md#host-controls">Pi Roam or Elanor control</a> when it already handles the interaction.</p>
+    </section>
+    <article class="prose" aria-label="Shared component index">
+${componentList}
+    </article>`,
 	}),
 );
 
