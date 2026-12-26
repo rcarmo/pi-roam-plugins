@@ -1043,7 +1043,7 @@ it(
 			);
 			const slider = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] input[type="range"]';
 			const svg = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] svg path';
-			const guide = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] [data-proxmox-crosshair]';
+			const guide = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] [data-sparkline-crosshair]';
 			const tip = '[role="tooltip"]:not([data-ending-style])';
 			const query = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 			const show = (part: string) => browser.wait(`${query(tip)}?.textContent?.includes(${JSON.stringify(part)})`);
@@ -1098,7 +1098,7 @@ it(
 				x: box.x + box.width / 3,
 				y: box.y + box.height / 2,
 			});
-			await browser.wait(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') != null`);
+			await browser.wait(`${query(guide)}?.querySelector('[data-sparkline-point]') != null`);
 			assert.equal(await browser.evaluate(`getComputedStyle(${query(slider)}).cursor`), "crosshair");
 			assert.equal(await browser.evaluate(`${query(guide)}.getBoundingClientRect().width`), 2);
 			await show("CPU · 0%");
@@ -1106,7 +1106,7 @@ it(
 			await browser.evaluate(`${query(slider)}.focus()`);
 			await key("ArrowRight", 39);
 			await show("CPU · No sample");
-			assert.ok(await browser.evaluate(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') == null`));
+			assert.ok(await browser.evaluate(`${query(guide)}?.querySelector('[data-sparkline-point]') == null`));
 			assert.match(await browser.evaluate<string>(`${query(slider)}.getAttribute('aria-valuetext')`), /No sample$/);
 			assert.equal(await browser.evaluate(`${query(slider)}.matches(':focus-visible')`), true);
 			await browser.escape();

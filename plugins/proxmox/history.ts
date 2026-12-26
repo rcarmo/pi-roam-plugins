@@ -84,17 +84,3 @@ export function buildHistory(raw: unknown, guest: boolean) {
 	const last = Math.max(...[...usage, ...extra].map((s) => s.last));
 	return { usage, extra, times, step, first, end, last };
 }
-
-/** Pick the nearest timestamp on the same elapsed-time axis as the plotted line. */
-export function nearestBucket(times: readonly number[], fraction: number): number {
-	const first = times[0] ?? 0;
-	const target = first + ((times.at(-1) ?? first) - first) * fraction;
-	let low = 0;
-	let high = Math.max(0, times.length - 1);
-	while (low < high) {
-		const mid = Math.floor((low + high) / 2);
-		if (target > ((times[mid] ?? first) + (times[mid + 1] ?? first)) / 2) low = mid + 1;
-		else high = mid;
-	}
-	return low;
-}
