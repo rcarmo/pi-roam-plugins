@@ -17,7 +17,8 @@ function siteFile(file: string): boolean {
 	return (
 		siteFiles.has(file) ||
 		/^(docs|assets\/screenshots|scripts\/site)\//.test(file) ||
-		/^shared\/(?:[\w-]+\/)?README\.md$/.test(file)
+		/^shared\/(?:[\w-]+\/)?README\.md$/.test(file) ||
+		/^shared\/[a-z][a-z0-9-]*\/preview\/(?:index\.ts|client\.ts|style\.css)$/.test(file)
 	);
 }
 

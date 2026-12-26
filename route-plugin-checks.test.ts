@@ -23,6 +23,9 @@ describe("route-plugin-checks", () => {
 			"scripts/lib/catalog-order.ts",
 			"shared/README.md",
 			"shared/send-to-agent/README.md",
+			"shared/metric-grid/preview/index.ts",
+			"shared/target-picker/preview/client.ts",
+			"shared/target-picker/preview/style.css",
 			"assets/screenshots/demo.png",
 		];
 		expect(selectPluginsForChangedFiles(site, slugs)).toEqual([]);
@@ -30,6 +33,7 @@ describe("route-plugin-checks", () => {
 		expect(selectPluginsForChangedFiles(["plugins/beta/README.md"], slugs)).toEqual(["beta"]);
 		for (const file of [
 			"shared/send-to-agent/messages.ts",
+			"shared/target-picker/preview.ts",
 			"plugins/deleted/web.tsx",
 			"bun.lock",
 			"catalog.json",
