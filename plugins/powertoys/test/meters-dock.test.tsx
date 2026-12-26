@@ -62,7 +62,7 @@ const ACCOUNT: SubscriptionAccount = {
 	},
 };
 
-async function startPage(includeSubscriptions = false) {
+async function startPage(includeSubscriptions = false, address = "/?modal=pi.chrome.me/powertoys") {
 	const fakeSnapshot: SystemMetricsSnapshot = {
 		hostname: "helios-host",
 		platform: "linux",
@@ -285,7 +285,7 @@ async function startPage(includeSubscriptions = false) {
 				{ name: "rcarmo.powertoys", facet: powertoysWeb },
 				...(includeSubscriptions ? [{ name: "rcarmo.subscriptions", facet: subscriptionsWeb }] : []),
 			],
-			address: "/?modal=pi.chrome.me/powertoys",
+			address,
 		},
 		context,
 	);
@@ -305,8 +305,8 @@ function metersPreference() {
 	return checkbox;
 }
 
-it("docks System resource meters on their own, renders I/O and runtime details, and obeys SystemMetersPreference", async () => {
-	const { activePage, fakeSnapshot } = await startPage();
+it("opens named System meter details from the keyboard and returns focus on Escape", async () => {
+	const { activePage, fakeSnapshot } = await startPage(false, "/");
 
 	await waitFor(() => {
 		const slot = document.querySelector<HTMLElement>(METERS_SLOT);
@@ -324,11 +324,12 @@ it("docks System resource meters on their own, renders I/O and runtime details, 
 		assert.equal(document.querySelector('[data-powertoys-meter-value="gpu-renderD128"]')?.textContent, "14%");
 	});
 
-	// 2. Click rows trigger to open Elanor diagnostic Popover and verify I/O + Node runtime + worker fleet stats.
-	const trigger = document.querySelector<HTMLButtonElement>("[data-powertoys-meters-rows]")!;
-	await activePage.user.click(trigger);
+	// Inspect the live readings with the keyboard.
+	const trigger = activePage.screen.getByRole("button", { name: "Inspect host, process, and GPU metrics" });
+	trigger.focus();
+	await activePage.user.keyboard("{Enter}");
 	await waitFor(() => {
-		const pop = document.querySelector("[data-powertoys-meters-popover]");
+		const pop = activePage.screen.queryByRole("dialog", { name: "System metrics" });
 		assert.ok(pop !== null, "opens System diagnostic Popover");
 		const text = pop.textContent ?? "";
 		assert.match(text, /helios-host/);
@@ -382,7 +383,13 @@ it("docks System resource meters on their own, renders I/O and runtime details, 
 	assert.match(bunHtml, /JSC · mimalloc 3\.6/);
 	assert.match(bunHtml, /48,250 objs · 64M committed/);
 
-	await activePage.user.click(metersPreference());
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("removes the last dock when System meters are disabled", async () => {
+	const { activePage } = await startPage();
+	await waitFor(() => assert.ok(document.querySelector(METERS_SLOT)));
+	await activePage.user.click(await waitFor(metersPreference));
 	await waitFor(() => {
 		assert.ok(document.querySelector(METERS_SLOT) === null);
 		assert.ok(document.querySelector(DOCK) === null, "the last owner removes the empty dock");

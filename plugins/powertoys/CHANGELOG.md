@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.10] - 2026-12-26
+
+- Give the System metrics popover a screen reader label. Long readings wrap on narrow screens and you can select the text to copy it.
+
 ## [0.7.9] - 2026-12-26
 
 - Store remote link previews in a private, bounded SQLite cache so they survive Pi Roam restarts. When the disk cache is unavailable, fetch previews without saving them.
