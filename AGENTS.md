@@ -48,6 +48,13 @@ When implementing or reviewing a change:
 - When adding a shared component, update the index with its entry point, consumers, and an adoption guide. Test it through each consuming plugin independently. When staging one plugin, preserve the catalogue’s `plugins/` and `shared/` layout.
 - Check translated accessible names, especially for icon and symbol buttons. Test keyboard navigation, focus return, pending and refused actions, and read-only states. Check narrow and wide layouts in both light and dark modes. Test what the person can do without relying on the host control’s internal DOM. Remove obsolete markup and styles.
 
+## Profiling plugin stalls
+
+1. Keep captures local, outside the checkout. Profiles can contain private URLs, page text and source maps. For Zen or Firefox `.jslb.gz` files, gunzip the bytes and decode them with `json-slabs` in a scratch directory. Share only anonymised measurements.
+2. Find the affected tab’s content `GeckoMain` thread by its page or Chord scripts. Line up input delays and long tasks with JavaScript, rendering, garbage collection, cycle collection and DevTools activity. Count overlapping intervals only once. Map plugin frames with the source map for the **recorded bundle hash**, not a fresh build. A collection pause alone cannot identify what retained the objects.
+3. Reproduce one suspected cause at a time with synthetic data. Compare the same interaction with the feature off, on and patched. Repeat pane switches while the page stays mounted. Check detached nodes and listeners after collection in a real browser. For periodic stalls, count document scans, React commits and requests per poll or streamed update.
+4. Add a regression test that fails before the fix. Check that unrelated changes do no work, relevant changes still update the UI, and teardown releases resources. Prefer counts over timing thresholds. Report comparable before/after results and distinguish fixture results from a new capture of the original session.
+
 ## Development & Validation Commands
 
 ```sh
