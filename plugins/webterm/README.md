@@ -2,6 +2,8 @@
 
 Run Ghostty terminals with inline Kitty graphics beneath a Pi Roam conversation. Open **Ghostty** from a session’s **+** menu or the command palette. The terminal list sits on the right in wide panes; when several windows are open, a compact switcher replaces it in narrow panes.
 
+[![Ghostty showing an inline chart of median and 95th-percentile latency during a one-minute load test, with three terminal windows listed on the right.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/webterm-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/webterm-pane.png)
+
 ## Kitty graphics, search, and prompt navigation
 
 Ghostty shells run in the session’s local or SSH environment and stay available when the browser reloads or closes the pane. They don’t replace the built-in **Terminals** pane.

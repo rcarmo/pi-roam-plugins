@@ -2,6 +2,8 @@
 
 Consolidates session turn activity into daily Markdown journals (`notes/daily/YYYY-MM-DD.md`), maintains a strictly-derived SQLite FTS5 chunk index, and verifies SHA-256 revisions on recall (`rcarmo.dream`). Configure Dream synthesis, schedules, and index controls in **Your preferences → Dream**, and open **Dream** from a session's **+** menu to search notes.
 
+[![Dream search for “tile cache” showing file names, line ranges and revisions for three matches above the consolidation history.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/dream-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/dream-pane.png)
+
 ## Configure in preferences
 
 Open **Your settings → Your preferences → Dream** (or run **Open dream settings…** from the command palette):

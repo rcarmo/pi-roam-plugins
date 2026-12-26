@@ -81,6 +81,20 @@ let diagramCounter = 0;
 
 marked.use({
 	renderer: {
+		image(token) {
+			// READMEs stay CommonMark. A paired 2× capture can follow the reader's scheme on the site.
+			const prefix = `${SITE_URL}/assets/screenshots/`;
+			if (!token.href.startsWith(prefix)) return false;
+			const file = token.href.slice(prefix.length);
+			if (!/^[a-z0-9-]+\.png$/.test(file)) return false;
+			const dark = file.replace(/\.png$/, "-dark.png");
+			if (!existsSync(join(OUT, "assets/screenshots", dark))) return false;
+			const png = readFileSync(join(OUT, "assets/screenshots", file));
+			const width = Math.round(png.readUInt32BE(16) / 2);
+			const height = Math.round(png.readUInt32BE(20) / 2);
+			const image = marked.Renderer.prototype.image.call(this, token);
+			return `<picture><source media="(prefers-color-scheme: dark)" srcset="${prefix}${dark}">${image.replace("<img ", `<img width="${width}" height="${height}" `)}</picture>`;
+		},
 		code({ text, lang }) {
 			if (lang?.trim().toLowerCase() !== "mermaid") return false;
 			diagramCounter += 1;
@@ -697,6 +711,8 @@ main {
 .prose > figure,
 .prose > .diagram-wrap,
 .prose > .table-wrap,
+.prose > p:has(> picture:only-child),
+.prose > p:has(> a:only-child > picture:only-child),
 .prose > p:has(> img:only-child),
 .prose > p:has(> a:only-child > img:only-child) {
   width: min(var(--col-media), calc(100% - 2 * var(--gutter)));
@@ -909,6 +925,13 @@ ${opts.body}
     </div>
   </footer>
   <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
     for (const btn of document.querySelectorAll('[data-copy]')) {
       btn.addEventListener('click', async () => {
         const text = btn.getAttribute('data-copy') || '';

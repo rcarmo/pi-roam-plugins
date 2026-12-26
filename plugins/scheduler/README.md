@@ -2,6 +2,8 @@
 
 Cron and one-shot scheduled agent prompts and shell scripts (`rcarmo.scheduler`), IANA timezone and quiet-hour gates, per-task model overrides, global defaults in **Your preferences -> Scheduler**, `rcarmo__scheduler` Code Mode tools, and a splittable **Scheduler** session side-pane.
 
+[![Scheduler lists a weekday digest, a daily link check and a one-off release task, with Run now controls and recent results.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/scheduler-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/scheduler-pane.png)
+
 ## Tasks and permissions
 
 - **Agent prompt:** Set `executionKind: "agent"` and supply `prompt`. Agents can manage prompt tasks in their own session and read that session's task history. The Scheduler sends prompts as a plugin message. Any task or default instructions appear in that message as text.

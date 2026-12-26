@@ -1,0 +1,48 @@
+[
+	{
+		"id": "0",
+		"timestampMs": 1791973440000,
+		"channels": ["pushover", "webhook"],
+		"priority": "normal",
+		"status": "sent",
+		"error": null,
+		"title": "Preview ready",
+		"trigger": "agent",
+		"message": "Built 32 pages for the field guide. Check the new species index before publishing."
+	},
+	{
+		"id": "1",
+		"timestampMs": 1791970560000,
+		"channels": ["pushover", "webhook"],
+		"priority": "normal",
+		"status": "sent",
+		"error": null,
+		"title": "Session needs input (019a03c8)",
+		"trigger": "needs_you",
+		"message": "Two images share the name `heron.jpg`. Which one should appear on the cover?"
+	},
+	{
+		"id": "2",
+		"timestampMs": 1791965520000,
+		"channels": ["pushover", "webhook"],
+		"priority": "normal",
+		"status": "sent",
+		"error": null,
+		"title": "Run completed (019a03c8)",
+		"trigger": "completed",
+		"message": "Added alt text to 18 photographs and regenerated the thumbnails.",
+		"summarized": true,
+		"summarizerTokens": 428
+	},
+	{
+		"id": "3",
+		"timestampMs": 1791943500000,
+		"channels": [],
+		"priority": "low",
+		"status": "suppressed_quiet_hours",
+		"error": null,
+		"title": "Nightly backup",
+		"trigger": "agent",
+		"message": "Archived the original photographs and verified all 156 checksums."
+	}
+]

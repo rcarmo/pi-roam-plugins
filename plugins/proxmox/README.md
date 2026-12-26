@@ -2,6 +2,8 @@
 
 Connect Proxmox VE clusters as workspace-inheritable things in **Settings → Things**, inspect live nodes, QEMU VMs, LXC containers, and storage in the **Proxmox** session pane, and give agents bounded Code Mode workflows while keeping API tokens sealed on the server.
 
+[![Proxmox pane comparing one hour of resource usage on two nodes, with a running VM, an LXC container and storage usage for ZFS and NFS.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/proxmox-pane.png)
+
 ## Add and configure a cluster
 
 Open **Settings → Things → + New → Proxmox cluster** in **This Pi**, a project, or a session:

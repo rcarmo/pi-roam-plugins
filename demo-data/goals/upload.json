@@ -1,0 +1,16 @@
+{
+	"goal": {
+		"objective": "Add resumable uploads to the photo importer.",
+		"rubric": "Continue from the last saved chunk after a disconnect. Never create duplicate photos.",
+		"maxTurns": 8,
+		"maxTokens": 40000,
+		"maxDurationMinutes": 30,
+		"activate": true
+	},
+	"planSteps": 5,
+	"turns": [
+		{ "tokens": 3250, "note": "Reproduced the duplicate upload after a connection drop." },
+		{ "tokens": 5430, "note": "Saved the upload ID and last confirmed byte after each chunk." },
+		{ "tokens": 3716, "note": "Resumed a 24 MB upload after two disconnects. The checksum matched." }
+	]
+}

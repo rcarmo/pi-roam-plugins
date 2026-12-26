@@ -2,6 +2,10 @@
 
 Preview vector `.svg` diagrams, `.step`/`.iges`/`.stl` and glTF 3D models, interactive Three.js HTML scenes, media, and filtered directory trees from **Files** or the **Viewer** side-pane (`+ -> Viewer`), with automatic reload whenever workspace files change on local or SSH machines.
 
+[![Viewer showing a 3D camera model on a grid, with its triangle count, dimensions and Wire, Spin and Reset controls.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/viewer-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/viewer-pane.png)
+
+Download the [sample 3D camera model](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/viewer/camera.glb) and open it in **Files**.
+
 ## File viewers and 3D CAD stage
 
 Open any supported file from **Files** or a transcript path chip, or switch renderers from **Show as** at the foot of the **File** pane:
