@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.13] - 2026-12-26
+
+- Stop the browser tab title accumulating repeated pane names such as “Chat” when PowerToys reloads or several page views overlap. Turning the preference off restores the original title.
+
 ## [0.7.12] - 2026-12-26
 
 - Release closed session panes and their resize handles without waiting for another resize. Closing a pane during a drag also ends the drag.
