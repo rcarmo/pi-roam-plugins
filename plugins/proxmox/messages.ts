@@ -1,9 +1,15 @@
 // Sentence-case UI labels, preference captions, and refusal messages for `rcarmo.proxmox`.
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { proxmoxPlugin } from "./plugin.ts";
 
 export const messages = proxmoxPlugin.messages({
 	en: {
+		...sendLabels,
+		sendClusterCounts: (nodes: string, vms: string, containers: string) =>
+			`Selected cluster: ${nodes} nodes online, ${vms} QEMU VMs running, ${containers} LXC containers running.`,
+		sendQuorum: "Quorate.",
+		sendNoQuorum: "No quorum.",
 		kindTitle: "Proxmox cluster",
 		viewTitle: "Cluster",
 		paneTitle: "Proxmox",

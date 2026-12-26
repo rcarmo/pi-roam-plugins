@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] - 2026-12-26
+
+- Share the displayed Usage report’s aggregate readings from a session without including re-bill events or instance names.
+
 ## [0.1.5] - 2026-12-25
 
 - Keep aggregate charts available to signed-in readers. Require session Read access or Pi ownership for session details.

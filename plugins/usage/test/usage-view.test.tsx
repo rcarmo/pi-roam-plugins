@@ -9,6 +9,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor, within } from "@testing-library/dom";
 import type { ReactNode } from "react";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
 	emptyUsageReport,
 	UsageAdmin,
@@ -21,6 +22,7 @@ import {
 import usageWeb, { assignRouteColors, UsageSidePane } from "../web.tsx";
 
 const pi = ids.workspace("pi");
+const session = ids.session("usage-preview");
 const remoteLabel = "VictoriaMetrics · metrics.local:8086";
 const absent: UsageLiveStatus = { revision: 1, remoteAvailable: false, remoteConfigured: false, remoteLabel: null };
 const configured: UsageLiveStatus = { revision: 1, remoteAvailable: true, remoteConfigured: true, remoteLabel };
@@ -206,9 +208,15 @@ async function mountUsage(
 	let updateStatus: ((status: UsageLiveStatus) => void) | undefined;
 	const mounted = await pageStandIns(
 		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Fixture session" }],
+			},
 			preferences: [[UsagePanePreference, true]],
 			serve: [
+				sendStandIn(session),
 				{
 					serve: (host) => {
 						host.serve(
@@ -245,6 +253,7 @@ it("selects a window by keyboard without Telemetry and keeps chart focus and rou
 	await screen.findByRole("heading", { name: "Token usage" });
 
 	assert.ok(!screen.queryByRole("group", { name: "Instance scope" }));
+	assert.equal(screen.queryByRole("button", { name: "Send to Agent" }), null);
 	assert.ok(!screen.queryByRole("button", { name: "Open Telemetry remote export settings" }));
 	assert.ok(!screen.queryByText(remoteLabel));
 	assert.equal(screen.queryByRole("heading", { name: "Usage" }), null, "does not repeat the tab title");
@@ -490,4 +499,35 @@ it("shows an empty window, reports configured remote query failure, and retries 
 	} finally {
 		retry.resolve(empty(30));
 	}
+});
+
+it("previews only the completed report's actual scope and aggregate readings in the session pane", async () => {
+	const remote = Promise.withResolvers<UsageReport>();
+	const { screen, user, errors } = await mountUsage(
+		configured,
+		async (query) => (query.scope === "all" ? remote.promise : sampleFor(configured, query)),
+		<UsageSidePane conversation={ROOT_CONVERSATION} session={session} />,
+	);
+	const sendButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
+	const openPreview = async () => {
+		await waitFor(() => assert.equal(sendButton().disabled, false));
+		await user.click(sendButton());
+		const dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+		return dialog.querySelector("[data-pane-send-preview]")?.textContent ?? "";
+	};
+	await screen.findByRole("heading", { name: "Token usage" });
+	try {
+		const local = await openPreview();
+		assert.match(local, /^This instance · 7 days \(UTC\)\n/);
+		assert.match(local, /tokens across .* batches/);
+		assert.doesNotMatch(local, /VictoriaMetrics|metrics\.local|re-bill|piroam\./i);
+		await user.keyboard("{Escape}");
+		await user.click(screen.getByRole("button", { name: "All instances" }));
+		await waitFor(() => assert.equal(sendButton().disabled, true));
+	} finally {
+		// A configured exporter that returns no aggregate can fall back to the local ledger.
+		remote.resolve(sampleFor(configured, { scope: "instance", windowDays: 7 }));
+	}
+	assert.match(await openPreview(), /^This instance · 7 days \(UTC\)\n/);
+	assert.deepEqual(errors, []);
 });

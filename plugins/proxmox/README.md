@@ -31,6 +31,8 @@ The pane and cluster page mark the inventory **Stale** after one refresh interva
 
 In **Your preferences → Proxmox**, choose the initial window (default **Day**), hide the pane from session menus or turn off **Auto-refresh while visible**. With **Refresh minutes per hour of scale** set to the default of 5, **Hour** refreshes every five minutes, **Day** every two hours and **Week** every 14 hours.
 
+In the session pane, **Send to Agent** previews the selected cluster’s totals for nodes, VMs and containers, plus quorum if reported. The preview omits cluster and guest names, URLs and credentials.
+
 ## Control what agents can change
 
 People with **Edit** manage the connection, token and **Workflow guardrails**. Changes apply to everyone with **Use**, including agents and people who inherit access. Proxmox also checks the token’s permissions.

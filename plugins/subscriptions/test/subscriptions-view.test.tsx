@@ -3,14 +3,22 @@ import { afterEach, beforeEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, type KindName } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
-import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
-import { ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { useRegistry } from "@earendil-works/pi-roam/v1/web";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { type ModelId, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import { ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import {
+	type PageStandIns,
+	type PageStandInsOptions,
+	pageStandIns,
+	standInValue,
+} from "@earendil-works/pi-roam/v1/testing/page";
+import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../contract.ts";
-import subscriptionsWeb, { selectFeaturedAccount } from "../web.tsx";
+import subscriptionsWeb, { SubscriptionsSidePane, selectFeaturedAccount } from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const ownerPerson = ids.person("owner");
@@ -73,6 +81,10 @@ async function startPage(
 	accounts: SubscriptionAccount[],
 	address = "/?modal=pi.chrome.me/subscriptions",
 	viewport?: PageStandInsOptions["viewport"],
+	sessionFixture?: {
+		session: ReturnType<typeof ids.session>;
+		model: ReturnType<typeof standInValue<ModelChoice | null>>;
+	},
 ) {
 	servedAccounts = accounts;
 	listCalls = 0;
@@ -83,10 +95,33 @@ async function startPage(
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
+				...(sessionFixture
+					? {
+							children: [
+								{
+									workspace: sessionFixture.session,
+									kind: ids.kind("pi.sessions.session"),
+									name: "Quota test",
+								},
+							],
+						}
+					: {}),
 			},
 			serve: [
+				...(sessionFixture ? [sendStandIn(sessionFixture.session)] : []),
 				{
 					serve: (host) => {
+						if (sessionFixture) {
+							host.serve(
+								ConversationChoice,
+								(_params, _principal, _admitted, self) => ({
+									model: sessionFixture.model.watch(self),
+									name: constant<string | null>(null),
+									archived: constant<boolean>(false),
+								}),
+								{ admit: () => constant(allow({})) },
+							);
+						}
 						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
 							admit: (_params, principal) =>
 								constant(
@@ -480,4 +515,36 @@ it("resets the account list on provider changes only if it was scrolled", async 
 	} finally {
 		composer.remove();
 	}
+});
+
+it("previews just the pane conversation's active provider quota without account names or billing details", async () => {
+	const session = ids.session("subscription-share-fixture");
+	const model = standInValue<ModelChoice | null>({
+		provider: copilotId,
+		model: "fixture" as ModelId,
+		thinking: "off",
+	});
+	const fakeAccount = { ...COPILOT_ACCOUNT, accountName: "Private subscription account" };
+	const activePage = await startPage([fakeAccount, RADIUS_ACCOUNT], "/", undefined, { session, model });
+	const routeShape = { parse: () => ({ value: undefined, inner: [] }), format: () => [] };
+	function QuotaPane() {
+		const route = useHostedRoute(routeShape, [], () => {});
+		return <SubscriptionsSidePane conversation={ROOT_CONVERSATION} route={route} session={session} />;
+	}
+	activePage.render(<QuotaPane />);
+	const { screen, user } = activePage;
+	const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
+	await waitFor(() => assert.equal(send().disabled, false));
+	await user.click(send());
+	const dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
+	assert.equal(
+		dialog.querySelector("[data-pane-send-preview]")?.textContent,
+		"Active provider: GitHub Copilot.\nQuota window 1 (30d): 35% used.",
+	);
+	model.set({ provider: radiusId, model: "fixture" as ModelId, thinking: "off" });
+	await waitFor(() => {
+		assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" }));
+		assert.equal(send().disabled, true, "balance-only accounts do not send a quota summary");
+	});
+	assert.deepEqual(activePage.errors, []);
 });

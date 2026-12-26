@@ -40,6 +40,7 @@ import { DashboardAction } from "../../shared/resource-dashboard/dashboard-actio
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type ClusterId,
@@ -714,11 +715,13 @@ export function ProxmoxClusterDashboard({
 	thing,
 	held,
 	compact = false,
+	sendTarget,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ClusterId;
 	readonly held: Held<typeof ClusterKind.contract, typeof SUMMARY_READ>;
 	readonly compact?: boolean;
+	readonly sendTarget?: SendTarget;
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -807,6 +810,21 @@ export function ProxmoxClusterDashboard({
 			: t(status.quorum ? "metricQuorate" : "metricNoQuorum", version)
 		: undefined;
 	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
+	// Use the header KPI readings, not names, node/guest records, or cluster configuration.
+	const sendContext =
+		sendTarget && useAccess && summary.tokenConfigured && hasCounts && !busy && !error
+			? [
+					t(
+						"sendClusterCounts",
+						`${status.onlineNodeCount}/${status.nodeCount}`,
+						`${status.runningVmCount}/${status.vmCount}`,
+						`${status.runningLxcCount}/${status.lxcCount}`,
+					),
+					status.quorum === null ? null : t(status.quorum ? "sendQuorum" : "sendNoQuorum"),
+				]
+					.filter(Boolean)
+					.join("\n")
+			: null;
 
 	return (
 		<section
@@ -841,6 +859,16 @@ export function ProxmoxClusterDashboard({
 						</DashboardAction>
 					) : null}
 
+					{sendTarget ? (
+						<SendToAgent
+							compact
+							context={() => sendContext}
+							disabled={!sendContext}
+							source={t("paneTitle")}
+							t={t}
+							target={sendTarget}
+						/>
+					) : null}
 					<span data-proxmox-refresh="" style={{ display: "contents" }}>
 						<DashboardAction
 							label={t("refreshButton")}
@@ -908,14 +936,14 @@ export function ProxmoxClusterView({
 }
 
 function SelectedClusterPaneBody({
-	session,
+	sendTarget,
 	clusterId,
 }: {
-	readonly session: WorkspaceId;
+	readonly sendTarget: SendTarget;
 	readonly clusterId: ClusterId;
 }) {
 	const { t } = useMessages(messages);
-	const hold = useThing(ClusterKind, session, clusterId, SUMMARY_READ);
+	const hold = useThing(ClusterKind, sendTarget.session, clusterId, SUMMARY_READ);
 
 	if (hold.kind === "loading") {
 		return <RowNote>{t("loading")}</RowNote>;
@@ -931,11 +959,19 @@ function SelectedClusterPaneBody({
 	if (hold.kind === "failed") {
 		return <ErrorLine text={hold.error} />;
 	}
-	return <ProxmoxClusterDashboard compact held={hold.held} thing={clusterId} workspace={session} />;
+	return (
+		<ProxmoxClusterDashboard
+			compact
+			held={hold.held}
+			sendTarget={sendTarget}
+			thing={clusterId}
+			workspace={sendTarget.session}
+		/>
+	);
 }
 
 /** Session side-pane (`~side/rcarmo.proxmox.pane`) displaying inherited or local Proxmox clusters. */
-export function ProxmoxSidePane({ session }: SidePartProps<ConversationKey | undefined>) {
+export function ProxmoxSidePane({ session, conversation }: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
 	const listHold = useThings(session, { kind: ClusterKind });
 	const [selectedClusterId, setSelectedClusterId] = useState<ClusterId | null>(null);
@@ -1013,7 +1049,7 @@ export function ProxmoxSidePane({ session }: SidePartProps<ConversationKey | und
 					/>
 				</div>
 			) : null}
-			<SelectedClusterPaneBody clusterId={activeId} key={activeId} session={session} />
+			<SelectedClusterPaneBody clusterId={activeId} key={activeId} sendTarget={{ session, conversation }} />
 		</div>
 	);
 }

@@ -30,6 +30,8 @@ Usage works on its own. Enabling **Telemetry** (`rcarmo.telemetry`) adds a serve
 
 Signed-in readers can see both sets of aggregate charts. Only Pi owners can see re-bill events across sessions. A report for one session requires **Read** access to that session or Pi ownership.
 
+In a session, **Send to Agent** previews the displayed report’s time window, instance scope, token and batch totals, estimated cost and cache hit rate when available. It leaves out instance names, model routes and re-bill events.
+
 ## Read a session report in Code Mode
 
 Use `rcarmo__usage__ledger__read` in the `rcarmo__usage` namespace for local totals and a breakdown by provider and model. Set `windowDays` to `7` or `30`. Pass `sessionOnly: true` for the calling session’s totals and re-bill events. Agents cannot request another session’s details.

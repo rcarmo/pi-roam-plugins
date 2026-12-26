@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.11] - 2026-12-26
+
+- Share the active provider’s quota percentages from the session pane. The sidebar and footer gauge do not offer this action.
+
 ## [0.1.10] - 2026-12-26
 
 - Skip the scroll reset when the account list is already at the top. This avoids forcing the browser to recalculate styles during session and provider switches.

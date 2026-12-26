@@ -41,6 +41,7 @@ import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
@@ -637,11 +638,13 @@ export function PortainerEndpointDashboard({
 	thing,
 	held,
 	compact = false,
+	sendTarget,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: EndpointId;
 	readonly held: Held<typeof EndpointKind.contract, typeof SUMMARY_READ>;
 	readonly compact?: boolean;
+	readonly sendTarget?: SendTarget;
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
@@ -736,6 +739,18 @@ export function PortainerEndpointDashboard({
 	const hostOverview = overview?.selectedEnvironmentId === selected ? overview : null;
 	const loading = !overview && !error;
 	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
+	// Only the selected, loaded host's visible readings; never copy endpoint/host names or inventory payloads.
+	const sendContext =
+		sendTarget && access && summary.keyConfigured && !busy && !error && host && hostOverview
+			? [
+					t("sendHostStatus", host.id, t(host.status)),
+					(host.containerCountsKnown ?? Boolean(host.runningContainerCount || host.stoppedContainerCount))
+						? t("hostContainers", host.runningContainerCount, host.stoppedContainerCount)
+						: null,
+				]
+					.filter(Boolean)
+					.join("\n")
+			: null;
 
 	return (
 		<section
@@ -775,6 +790,16 @@ export function PortainerEndpointDashboard({
 						>
 							<SettingsIcon />
 						</DashboardAction>
+					) : null}
+					{sendTarget ? (
+						<SendToAgent
+							compact
+							context={() => sendContext}
+							disabled={!sendContext}
+							source={t("paneTitle")}
+							t={t}
+							target={sendTarget}
+						/>
 					) : null}
 					<span data-portainer-refresh="" style={{ display: "contents" }}>
 						<DashboardAction
@@ -881,14 +906,14 @@ export function PortainerEndpointView({
 }
 
 function SelectedEndpointPaneBody({
-	session,
+	sendTarget,
 	endpointId,
 }: {
-	readonly session: WorkspaceId;
+	readonly sendTarget: SendTarget;
 	readonly endpointId: EndpointId;
 }) {
 	const { t } = useMessages(messages);
-	const hold = useThing(EndpointKind, session, endpointId, SUMMARY_READ);
+	const hold = useThing(EndpointKind, sendTarget.session, endpointId, SUMMARY_READ);
 
 	if (hold.kind === "loading") {
 		return <RowNote>{t("loading")}</RowNote>;
@@ -904,11 +929,19 @@ function SelectedEndpointPaneBody({
 	if (hold.kind === "failed") {
 		return <ErrorLine text={hold.error} />;
 	}
-	return <PortainerEndpointDashboard compact held={hold.held} thing={endpointId} workspace={session} />;
+	return (
+		<PortainerEndpointDashboard
+			compact
+			held={hold.held}
+			sendTarget={sendTarget}
+			thing={endpointId}
+			workspace={sendTarget.session}
+		/>
+	);
 }
 
 /** Session side-pane (`~side/rcarmo.portainer.pane`) displaying inherited or local Portainer endpoints. */
-export function PortainerSidePane({ session }: SidePartProps<ConversationKey | undefined>) {
+export function PortainerSidePane({ session, conversation }: SidePartProps<ConversationKey | undefined>) {
 	const { t } = useMessages(messages);
 	const listHold = useThings(session, { kind: EndpointKind });
 	const [selectedEndpointId, setSelectedEndpointId] = useState<EndpointId | null>(null);
@@ -986,7 +1019,7 @@ export function PortainerSidePane({ session }: SidePartProps<ConversationKey | u
 					/>
 				</div>
 			) : null}
-			<SelectedEndpointPaneBody endpointId={activeId} key={activeId} session={session} />
+			<SelectedEndpointPaneBody endpointId={activeId} key={activeId} sendTarget={{ session, conversation }} />
 		</div>
 	);
 }

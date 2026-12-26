@@ -62,6 +62,7 @@ import {
 import { createPortal } from "react-dom";
 import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
+import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	estimatedTimeToHitLimitSeconds,
 	RailPanelPreference,
@@ -155,10 +156,12 @@ function fmtDuration(seconds: number): string {
 	return `${minutes}m`;
 }
 
+function windowLength(s: number | null): string {
+	return s === null ? "" : s % 86400 === 0 ? `${s / 86400}d` : s % 3600 === 0 ? `${s / 3600}h` : fmtDuration(s);
+}
+
 function windowLabels(w: UsageWindow) {
-	const s = w.durationSeconds;
-	const length =
-		s === null ? "" : s % 86400 === 0 ? `${s / 86400}d` : s % 3600 === 0 ? `${s / 3600}h` : fmtDuration(s);
+	const length = windowLength(w.durationSeconds);
 	const short = w.limitName === "AI credits" ? "AI" : length || w.limitName.slice(0, 2);
 	const label = `${w.limitName}${length ? ` · ${length}${w.periodBasis ? " (estimated)" : ""}` : ""}`;
 	return { short, label };
@@ -1068,7 +1071,8 @@ function useSessionConversationProvider(session: SessionId, conversation: Conver
 	return choiceHold.kind === "ready" ? (choiceHold.held.data.model?.provider ?? undefined) : undefined;
 }
 
-function SubscriptionsSidePane({ session, conversation }: SidePartProps<undefined>) {
+export function SubscriptionsSidePane({ session, conversation }: SidePartProps<undefined>) {
+	const { t } = useMessages(messages);
 	const me = useMe();
 	const isOwner = me?.kind === "person" && me.owner;
 	const activeProviderId = useSessionConversationProvider(session, conversation);
@@ -1077,7 +1081,7 @@ function SubscriptionsSidePane({ session, conversation }: SidePartProps<undefine
 	if (!isOwner) {
 		return (
 			<div className="subscriptions-root subscriptions-pane" data-subscriptions-pane="">
-				<ErrorLine text="Subscriptions are available only to Pi owners." />
+				<ErrorLine text={t("ownerOnly")} />
 			</div>
 		);
 	}
@@ -1091,6 +1095,7 @@ function SubscriptionsSidePane({ session, conversation }: SidePartProps<undefine
 					activeAccountId={activeAccount?.providerId}
 					activeContextKey={`${session}:${conversation}:${activeProviderId ?? ""}`}
 					compactRail={false}
+					sendTarget={{ session, conversation }}
 					state={state}
 				/>
 			</div>
@@ -1104,12 +1109,14 @@ function SubscriptionsPanelContent({
 	activeContextKey,
 	compactRail,
 	onOpenPane,
+	sendTarget,
 }: {
 	readonly state: SubscriptionPollState;
 	readonly activeAccountId: ProviderId | undefined;
 	readonly activeContextKey: string | null;
 	readonly compactRail: boolean;
 	readonly onOpenPane?: (() => void) | undefined;
+	readonly sendTarget?: SendTarget;
 }) {
 	const { t } = useMessages(messages);
 	const stackRef = useRef<HTMLDivElement>(null);
@@ -1122,6 +1129,22 @@ function SubscriptionsPanelContent({
 
 	const defaultOpenId = activeAccountId;
 	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
+
+	// Limit the snapshot to the active provider's summary rings. Adapter-provided text,
+	// account identifiers, and credit/billing details must not follow the snapshot.
+	const snapshot = () => {
+		const account = ordered.find((entry) => entry.providerId === activeAccountId);
+		if (!account?.usage || account.stale || account.error || state.loading || state.error) return null;
+		const windows = shownWindows(account.usage.windows).slice(0, 3);
+		if (windows.length === 0) return null;
+		return [
+			t("sendProvider", PROVIDER_META[account.provider][0]),
+			...windows.map((w, index) =>
+				t("sendQuotaUsed", index + 1, windowLength(w.durationSeconds), fmtPercent(w.usedPercent)),
+			),
+		].join("\n");
+	};
+	const sendContext = sendTarget ? snapshot() : null;
 
 	useLayoutEffect(() => {
 		// Even a no-op scrollTop write can force style and layout during a session switch.
@@ -1149,6 +1172,17 @@ function SubscriptionsPanelContent({
 						>
 							<DockToRightIcon />
 						</IconButton>
+					) : null}
+					{sendTarget ? (
+						<SendToAgent
+							compact
+							context={() => sendContext}
+							disabled={!sendContext}
+							key={activeAccountId}
+							source={t("title")}
+							t={t}
+							target={sendTarget}
+						/>
 					) : null}
 					<IconButton
 						aria-label={t("refreshLabel")}
@@ -1299,6 +1333,12 @@ function WindowDetailView({
 	);
 }
 
+function shownWindows(windows: readonly UsageWindow[]): UsageWindow[] {
+	const shown = windows.filter((w) => w.usedPercent > 0 || !w.meteredFeature || w.limitReached);
+	if (shown.length === 0 && windows[0]) shown.push(windows[0]);
+	return shown;
+}
+
 function SubscriptionAccountCard({
 	account,
 	isActive,
@@ -1332,8 +1372,7 @@ function SubscriptionAccountCard({
 	const markKind = account.thingKind ?? fallbackKind;
 	const { usage } = account;
 	const windows = usage?.windows ?? [];
-	const shown = windows.filter((w) => w.usedPercent > 0 || !w.meteredFeature || w.limitReached);
-	if (shown.length === 0 && windows[0]) shown.push(windows[0]);
+	const shown = shownWindows(windows);
 	const unused = windows.filter((w) => !shown.includes(w));
 	const other = usage?.allowances?.filter((entry) => !windows.some((w) => w.meteredFeature === entry.quotaId)) ?? [];
 

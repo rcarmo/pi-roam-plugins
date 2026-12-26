@@ -1,9 +1,15 @@
 // English strings for `rcarmo.subscriptions`.
 
+import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { subscriptionsPlugin } from "./plugin.ts";
 
 export const messages = subscriptionsPlugin.messages({
 	en: {
+		...sendLabels,
+		sendProvider: (provider: string) => `Active provider: ${provider}.`,
+		sendQuotaUsed: (number: number, length: string, used: string) =>
+			`Quota window ${number}${length ? ` (${length})` : ""}: ${used} used.`,
+		ownerOnly: "Subscriptions are available only to Pi owners.",
 		title: "Subscriptions",
 		sectionLead: "Owner-only provider subscription window, pacing, and prepaid credit meters.",
 		railShowLabel: "Show subscriptions in the sidebar",

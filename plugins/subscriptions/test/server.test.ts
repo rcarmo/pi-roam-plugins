@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
@@ -15,6 +14,7 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	fetchAnthropicSubscriptionUsage,
 	fetchCodexSubscriptionUsage,
@@ -28,8 +28,6 @@ import {
 } from "../adapters.ts";
 import { estimatedTimeToHitLimitSeconds, RailPanelPreference, usageWindowTiming } from "../contract.ts";
 import { createSubscriptionService } from "../service.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 const preferencesStub = defineFacet((host) => {
 	host.serve(Preferences, {
@@ -330,8 +328,7 @@ it("computes linear pacing, caches with Retry-After cooldowns, and scrubs secret
 
 it("builds, loads the server facet, and executes rcarmo__subscriptions__pane__close in Code Mode", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "subscriptions-isolated-"));
-	await cp(ROOT, join(isolated, "subscriptions"), { recursive: true });
-	const pluginDir = join(isolated, "subscriptions");
+	const pluginDir = await stagePlugin(isolated, "subscriptions");
 	const tested = await testPlugin(
 		pluginDir,
 		{ kind: "server", stubs: [{ name: "pi.preferences", facet: preferencesStub }] },
@@ -344,9 +341,9 @@ it("builds, loads the server facet, and executes rcarmo__subscriptions__pane__cl
 		await tested.close(context);
 	}
 
-	const server = await testServer({ plugins: [pluginDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
-		const harness = await testHarness(server, { plugins: [pluginDir, TEST_PLACES] }, context);
+		const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
 		try {
 			harness.respond([
 				() =>
