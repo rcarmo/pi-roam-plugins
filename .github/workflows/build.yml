@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # The catalogue homepage sorts by README commit times.
+          fetch-depth: 0 # The catalogue homepage sorts by the last commit in each plugin directory.
       - name: Resolve Bun version
         id: bun-version
         run: echo "version=$(tr -d '[:space:]' < BUN_VERSION)" >> "$GITHUB_OUTPUT"
