@@ -114,6 +114,11 @@ describe("static catalog site layout & copy hygiene", () => {
 		}
 	});
 
+	test("keeps the install command scroll area square so it cannot clip descenders", () => {
+		const css = readFileSync(join(DOCS, "assets/style.css"), "utf8");
+		expect(css).toMatch(/\.cmd-box pre\s*\{[^}]*border-radius:\s*0;/);
+	});
+
 	test("places the README lead and install block once above the article", () => {
 		for (const slug of readdirSync(join(DOCS, "plugins"))) {
 			const html = readFileSync(join(DOCS, "plugins", slug, "index.html"), "utf8");
