@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.8] - 2026-12-26
+
+- Follow Pi Roam’s light or dark theme in the editor and read-only viewer. Changing the theme keeps the current page and unsaved edits.
+
 ## [0.1.7] - 2026-12-25
 
 - Share concurrent requests for the same bundled editor asset and limit how many different assets load at once.

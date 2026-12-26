@@ -7,7 +7,7 @@
       "pluginName": "rcarmo.drawio",
       "packageName": "@rcarmo/pi-roam-plugin-drawio",
       "title": "Draw.io",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "description": "Open and edit Draw.io diagrams in Files with a local sandboxed editor, and validate or inspect mxGraph XML from Code Mode.",
       "icon": "draw",
       "iconSvg": "plugins/drawio/icon.svg",
@@ -37,7 +37,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.drawio"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

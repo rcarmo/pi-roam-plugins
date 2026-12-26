@@ -22,7 +22,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "dependencies": {
         "saxes": "6.0.0",
         "yauzl": "3.4.0",

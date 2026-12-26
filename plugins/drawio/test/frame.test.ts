@@ -20,8 +20,11 @@ it("serves only client assets beneath a live opaque-frame lease", async () => {
 		};
 	});
 	assert.equal(loads, 0);
-	const [url] = await Promise.all([frames.issue(false), frames.issue(true)]);
+	const [url, editorUrl] = await Promise.all([frames.issue(false), frames.issue(true)]);
 	assert.equal(loads, 1);
+	for (const frame of [url, editorUrl]) {
+		assert.equal(new URL(frame, "https://example.test").searchParams.get("dark"), "auto");
+	}
 	const token = frameToken(url);
 	assert.ok(token);
 	const fetch = (path: string, key = token) =>
