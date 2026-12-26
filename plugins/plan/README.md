@@ -8,7 +8,7 @@ Share a checklist with the agent and other people in a session. Open **Plan** fr
 
 Anyone with read access can follow progress. You need **Send** access to edit the plan or submit it to the agent.
 
-- Choose **Edit** to replace the five starter items with your own Markdown checklist. Save with **Done**, `Cmd+S` or `Ctrl+S`. The plan can contain up to 64 KiB of Markdown.
+- Choose **Edit** to replace the five starter items with your own Markdown checklist. The editor highlights each marker in its checklist status colour as you type. Save with **Done**, `Cmd+S` or `Ctrl+S`. The plan can contain up to 64 KiB of Markdown.
 - Click the circle beside a step to cycle through pending (`[ ]`), in progress (`[-]`) and complete (`[x]`). Only one step can be in progress. Starting another returns the previous one to pending.
 - Choose **Send** to ask the agent in the pane’s conversation to continue with the next relevant step. In edit mode, **Save and send** publishes your draft and submits the continuation request together. If the agent is busy, the request can steer its current turn at the next step.
 - To restore the five starter items for everyone, choose **Reset** and confirm the change. Resetting the conversation leaves the plan intact.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
+import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { allow, constant, BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -310,6 +311,65 @@ async function openWritablePlan({
 	};
 }
 
+function assertSourceStyle(view: EditorView, text: string, property: string, value: string) {
+	const styleRules = view.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
+	const spans = [...view.contentDOM.querySelectorAll("span")].filter((span) => span.textContent?.includes(text));
+	assert.ok(
+		spans.some((span) => {
+			const lastRule = styleRules.findLast((rule) => {
+				const [selector, declarations] = rule.split(" {");
+				return (
+					selector?.startsWith(".") &&
+					span.classList.contains(selector.slice(1)) &&
+					declarations?.split("; ").some((declaration) => declaration.startsWith(`${property}:`))
+				);
+			});
+			return lastRule?.includes(`${property}: ${value};`);
+		}),
+		`styles ${text} with ${property}: ${value}`,
+	);
+}
+
+it("highlights all three checklist markers as editable syntax and updates them on edit and undo", async () => {
+	await openWritablePlan();
+	const { view, shadow, content } = await openPlanSource();
+	const source = view.state.doc.toString();
+	assertSourceStyle(view, "[ ]", "color", "var(--semantic-color-text-secondary)");
+	assertSourceStyle(view, "[-]", "color", "var(--semantic-color-text-warning)");
+	assertSourceStyle(view, "[x]", "color", "var(--semantic-color-text-positive)");
+	const from = source.indexOf("[-]") + 1;
+	view.dispatch({ changes: { from, to: from + 1, insert: "X" }, selection: { anchor: from + 1 } });
+	assertSourceStyle(view, "[X]", "color", "var(--semantic-color-text-positive)");
+	assert.equal(view.state.selection.main.head, from + 1);
+	assert.ok(shadow.activeElement === content);
+	fireEvent.keyDown(content, { key: "z", ctrlKey: true, composed: true });
+	assert.equal(view.state.doc.toString(), source);
+	assertSourceStyle(view, "[-]", "color", "var(--semantic-color-text-warning)");
+
+	const mixed = [
+		"1. [X] Ordered",
+		"   * [-]Nested **step**",
+		"   * [ ]",
+		"",
+		"- [x](https://example.test/) and `[-]`",
+		"",
+		"```",
+		"- [-] Example",
+		"```",
+	].join("\n");
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: mixed } });
+	assertSourceStyle(view, "step", "font-weight", "700");
+	assertSourceStyle(view, "https://example.test/", "color", "var(--semantic-color-text-link)");
+	assertSourceStyle(view, "[-]", "color", "var(--semantic-color-text-code-string)");
+	const tasks: string[] = [];
+	syntaxTree(view.state).iterate({
+		enter(node) {
+			if (node.name === "Task") tasks.push(view.state.sliceDoc(node.from, node.to));
+		},
+	});
+	assert.deepEqual(tasks, ["[X] Ordered", "[-]Nested **step**", "[ ]"], "ignore links and code examples");
+});
+
 it("updates Plan progress and preserves Markdown highlighting, conflict, save, cancel, and send behaviour", async () => {
 	const { page, plan, submittedPrompts, pushPlanUpdate } = await openWritablePlan();
 	// Verify initial progress, blockquote explanation, and all three checklist states.
@@ -336,7 +396,6 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	assertProgress(2, 3, 67);
 	assert.equal(cmView.state.doc.toString(), plan().markdown);
 	assert.equal(cmContent.classList.contains("cm-lineWrapping"), true);
-	const styleRules = cmView.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
 	for (const [text, property, value] of [
 		["Release rollout", "font-size", "1.5em"],
 		[">", "color", "var(--semantic-color-text-code-punctuation)"],
@@ -347,21 +406,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		["Old scope", "text-decoration", "line-through"],
 		["a source comment", "color", "var(--semantic-color-text-code-comment)"],
 	] as const) {
-		const spans = [...cmContent.querySelectorAll("span")].filter((span) => span.textContent?.includes(text));
-		assert.ok(
-			spans.some((span) => {
-				const lastRule = styleRules.findLast((rule) => {
-					const [selector, declarations] = rule.split(" {");
-					return (
-						selector?.startsWith(".") &&
-						span.classList.contains(selector.slice(1)) &&
-						declarations?.split("; ").some((declaration) => declaration.startsWith(`${property}:`))
-					);
-				});
-				return lastRule?.includes(`${property}: ${value};`);
-			}),
-			`styles ${text} with ${property}: ${value}`,
-		);
+		assertSourceStyle(cmView, text, property, value);
 	}
 
 	// jsdom cannot simulate contenteditable insertion; use a CodeMirror transaction and real keyboard events.
