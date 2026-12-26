@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.14] - 2026-12-26
+
+- Keep selected models if a save fails. If a selection would exceed the 512-model limit, the picker asks you to choose fewer instead of saving only some of them.
+
 ## [0.7.13] - 2026-12-26
 
 - Stop the browser tab title accumulating repeated pane names such as “Chat” when PowerToys reloads or several page views overlap. Turning the preference off restores the original title.

@@ -67,7 +67,7 @@ export const messages = powertoysPlugin.messages({
 		modelAllowlistAddSelected: "Add selected models to allowlist",
 		modelAllowlistRemoveSelected: "Remove selected models from allowlist",
 		modelAllowlistFull: (limit: number) =>
-			`Allowed models can hold up to ${limit} entries. Remove a model to make room.`,
+			`Allowed models can hold up to ${limit} entries. Select fewer models or remove an allowed model.`,
 		modelAllowlistEmptyAvailable: "All offered models are in the allowlist.",
 		modelAllowlistLoading: "Loading models…",
 		modelAllowlistCatalogUnavailable: "The model catalog is unavailable.",
