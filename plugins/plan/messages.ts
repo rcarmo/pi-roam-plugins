@@ -29,7 +29,11 @@ export const messages = planPlugin.messages({
 		overwriteButton: "Overwrite remote",
 		cancelButton: "Cancel",
 		resetButton: "Reset",
-		confirmResetButton: "Confirm reset",
+		resetQuestion: "Reset the session plan?",
+		resetConsequence:
+			"This replaces the plan with the default checklist for everyone in this session. All current steps, notes and progress will be lost.",
+		confirmResetButton: "Reset plan",
+		resetConflict: "The plan changed. Cancel and review the updated plan before resetting it.",
 		sendButton: "Send",
 		submitButton: "Submit to model",
 		statusDefault: "Default plan",

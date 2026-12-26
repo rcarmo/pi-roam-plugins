@@ -118,43 +118,46 @@
 	user-select: none;
 }
 
-.rcarmo-webterm-btn[aria-pressed="true"] {
-	border-color: var(--semantic-color-accent-primary, currentColor);
-	background: color-mix(in oklch, var(--semantic-color-accent-primary, AccentColor) 14%, transparent);
-}
-
 .rcarmo-webterm-btn:disabled {
 	opacity: 0.45;
 	cursor: default;
 }
 
-.rcarmo-webterm-search-bar {
+.rcarmo-webterm-search-bar,
+.rcarmo-webterm-search-query,
+.rcarmo-webterm-search-actions {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	padding: 5px 10px;
+	gap: 4px;
+	min-inline-size: 0;
+}
+
+.rcarmo-webterm-search-bar,
+.rcarmo-webterm-search-actions {
+	flex-wrap: wrap;
+}
+
+.rcarmo-webterm-search-bar {
+	padding: 5px 8px;
 	border-block-end: 1px solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-surface);
 	flex-shrink: 0;
 }
 
+.rcarmo-webterm-search-query {
+	flex: 1 1 220px;
+}
+
 .rcarmo-webterm-search-input {
-	flex: 1 1 160px;
-	min-inline-size: 0;
-	padding: 4px 8px;
-	border-radius: 6px;
-	border: 1px solid var(--semantic-color-border-primary);
-	background: var(--semantic-color-background-primary);
-	color: var(--semantic-color-text-primary);
-	font-size: 12.5px;
-	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	flex: 1 1 0;
 }
 
 .rcarmo-webterm-search-count {
-	font-size: 11.5px;
+	max-inline-size: 45%;
+	overflow-wrap: anywhere;
+	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
 	color: var(--semantic-color-text-secondary);
-	white-space: nowrap;
 }
 
 .rcarmo-webterm-paused-banner {

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.5] - 2026-12-26
+
+- Press Enter or ↑ to find an older match and Shift+Enter or ↓ to find a newer one. Escape closes Find from any control.
+- Keep the query when switching terminals and refresh the match count. Show invalid or oversized patterns without sending them to the shell.
+
 ## [0.1.4] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

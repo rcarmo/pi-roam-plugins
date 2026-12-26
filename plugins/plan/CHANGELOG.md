@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] - 2026-12-26
+
+- Confirm before replacing the session plan with the default checklist. If someone changes the plan while the question is open, review the new revision before resetting it.
+
 ## [0.1.6] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

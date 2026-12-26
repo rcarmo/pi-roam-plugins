@@ -105,7 +105,7 @@
     },
     "plugins/plan": {
       "name": "@rcarmo/pi-roam-plugin-plan",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -199,7 +199,7 @@
     },
     "plugins/telemetry": {
       "name": "@rcarmo/pi-roam-plugin-telemetry",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -242,7 +242,7 @@
     },
     "plugins/webterm": {
       "name": "@rcarmo/pi-roam-plugin-webterm",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "dependencies": {
         "bidi-js": "^1.0.3",
         "ghostty-web": "github:rcarmo/ghostty-web#4e13ee951fa2415d2c95a934e55384818950156b",

@@ -80,11 +80,13 @@ function openWebtermPane({
 	rows = [sampleSummary],
 	access = "use",
 	failFirstAttach = false,
+	secondAttach,
 	allowOpen = false,
 }: {
 	rows?: WebtermSummary[];
 	access?: "use" | "read";
 	failFirstAttach?: boolean;
+	secondAttach?: Promise<void>;
 	allowOpen?: boolean;
 } = {}) {
 	return pageStandIns(
@@ -132,6 +134,7 @@ function openWebtermPane({
 									mintAttachTicket: async (args) => {
 										record("mintAttachTicket", args);
 										const count = ++ticketCount;
+										if (count === 2) await secondAttach;
 										if (failFirstAttach && count === 1) throw invalid("args", "Attach ticket refused");
 										return {
 											socketPath: `/x/rcarmo.webterm/pty/fixture_${count}`,
@@ -206,7 +209,7 @@ it("retains terminal switching, bell and progress badges, and the find field's f
 	const search = await screen.findByRole<HTMLInputElement>("textbox", { name: "Search scrollback…" });
 	await waitFor(() => assert.ok(document.activeElement === search, "Mod+F focuses find"));
 	await user.type(search, "error.*42");
-	for (const name of ["Aa", "Word", ".*"]) {
+	for (const name of ["Match case", "Match whole word", "Use regular expression"]) {
 		await user.click(screen.getByRole("button", { name, pressed: false }));
 		screen.getByRole("button", { name, pressed: true });
 	}
@@ -226,6 +229,106 @@ it("retains terminal switching, bell and progress badges, and the find field's f
 	await waitFor(() => assert.equal(tab2.getAttribute("aria-current"), "true"));
 	await waitFor(() => assert.deepEqual(terminalCalls(page!), [attachCall(), attachCall(false, second.id)]));
 	assert.ok(document.activeElement === tab2, "switching preserves tab focus");
+	assert.deepEqual(page.errors, []);
+});
+
+it("clears stale match counts and searches the new window without stealing focus", async () => {
+	const next = Promise.withResolvers<void>();
+	const second = { ...sampleSummary, id: "wt_demo_2", windowNumber: 2, bellCount: 0, running: false };
+	page = await openWebtermPane({ rows: [sampleSummary, second], secondAttach: next.promise });
+	const { screen, user } = page;
+	page.render(<PaneHarness />);
+	const terminal = await screen.findByRole("textbox", { name: "Webterm input" });
+	terminal.focus();
+	await user.keyboard("{Control>}f{/Control}");
+	const search = await screen.findByRole<HTMLInputElement>("textbox", { name: "Search scrollback…" });
+	await user.type(search, "alpha");
+	const count = await screen.findByText("1 / 1");
+	const tab = screen.getByRole("button", { name: "2: cargo test" });
+	try {
+		await user.click(tab);
+		await waitFor(() => assert.equal(count.textContent, ""));
+		assert.equal(search.value, "alpha");
+	} finally {
+		next.resolve();
+	}
+	await waitFor(() => assert.equal(count.textContent, "1 / 1"));
+	assert.ok(document.activeElement === tab);
+	assert.deepEqual(terminalCalls(page), [attachCall(), attachCall(false, second.id)]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps find shortcuts out of the PTY, respects composition, and closes from the entire bar", async () => {
+	page = await openWebtermPane();
+	const { screen, user } = page;
+	page.render(<PaneHarness />);
+	const terminal = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Webterm input" });
+	terminal.focus();
+	assert.ok(fireEvent.keyDown(terminal, { key: "f", ctrlKey: true, isComposing: true }));
+	assert.equal(screen.queryByRole("textbox", { name: "Search scrollback…" }), null);
+	const terminalKeys: string[] = [];
+	terminal.addEventListener("keydown", (event) => terminalKeys.push(event.key));
+	const openFind = async () => {
+		assert.equal(fireEvent.keyDown(terminal, { key: "f", ctrlKey: true }), false);
+		const search = await screen.findByRole<HTMLInputElement>("textbox", { name: "Search scrollback…" });
+		await waitFor(() => assert.ok(document.activeElement === search));
+		return search;
+	};
+	const search = await openFind();
+	await user.type(search, "alpha");
+	for (const key of ["Enter", "Escape"]) {
+		assert.ok(fireEvent.keyDown(search, { key, isComposing: true }), `IME owns ${key}`);
+		assert.ok(fireEvent.keyDown(search, { key, keyCode: 229 }), `IME owns ${key} on Safari`);
+		assert.ok(document.activeElement === search);
+	}
+	await user.tab();
+	assert.ok(document.activeElement === screen.getByRole("button", { name: "Match case" }));
+	await user.keyboard("{Enter}");
+	screen.getByRole("button", { name: "Match case", pressed: true });
+	await user.keyboard("{Escape}");
+	assert.ok(!search.isConnected && document.activeElement === terminal);
+	const reopened = await openFind();
+	assert.equal(reopened.value, "alpha");
+	for (const [name, shortcut] of [
+		["Older match", "Enter"],
+		["Newer match", "Shift+Enter"],
+	]) {
+		const button = screen.getByRole("button", { name });
+		assert.equal(button.getAttribute("aria-keyshortcuts"), shortcut);
+		await user.click(button);
+		assert.ok(document.activeElement === button);
+	}
+	await user.keyboard("{Escape}");
+	assert.ok(!reopened.isConnected && document.activeElement === terminal);
+	await openFind();
+	await user.click(screen.getByRole("button", { name: "Close find" }));
+	assert.ok(document.activeElement === terminal);
+	assert.deepEqual(terminalKeys, [], "Ghostty's native keydown listener never receives find shortcuts");
+	assert.equal(terminal.value, "");
+	assert.deepEqual(terminalCalls(page), [attachCall()]);
+	assert.deepEqual(page.errors, []);
+});
+
+it("reports oversized pasted patterns without truncating them, then resumes search at the limit", async () => {
+	page = await openWebtermPane();
+	const { screen, user } = page;
+	page.render(<PaneHarness />);
+	const terminal = await screen.findByRole("textbox", { name: "Webterm input" });
+	terminal.focus();
+	await user.keyboard("{Control>}f{/Control}");
+	const search = await screen.findByRole<HTMLInputElement>("textbox", { name: "Search scrollback…" });
+	await waitFor(() => assert.ok(document.activeElement === search));
+	const atLimit = "😀".repeat(512);
+	await user.paste(`${atLimit}a`);
+	await user.keyboard("{Enter}{Shift>}{Enter}{/Shift}");
+	assert.equal(search.value, `${atLimit}a`);
+	assert.equal(search.getAttribute("aria-invalid"), "true");
+	await screen.findByText("Search limited to 1,024 characters");
+	await user.keyboard("{Backspace}");
+	assert.equal(search.value, atLimit);
+	await screen.findByText("1 / 1");
+	assert.notEqual(search.getAttribute("aria-invalid"), "true");
+	assert.deepEqual(terminalCalls(page), [attachCall()]);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -252,6 +355,7 @@ it("retries a refused attach into read-only mode without issuing terminal comman
 	await user.keyboard("{Control>}f{/Control}");
 	const search = await screen.findByRole("textbox", { name: "Search scrollback…" });
 	await waitFor(() => assert.ok(document.activeElement === search));
+	screen.getByRole("button", { name: "Close find" }).focus();
 	await user.keyboard("{Escape}");
 	assert.ok(document.activeElement === area, "Escape returns read-only focus without activating PTY input");
 	assert.equal(terminal.value, "");
