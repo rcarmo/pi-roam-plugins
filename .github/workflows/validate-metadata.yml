@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.route.outputs.plugins }}
+      site_only: ${{ steps.route.outputs.site_only }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,13 +23,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: ${{ steps.bun-version.outputs.version }}
-      - name: Route checks from PR diff
+      - name: Route checks from pull request or push diff
         id: route
         run: bun scripts/route-plugin-checks.ts
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
   validate:
     needs: routes
@@ -54,7 +55,10 @@ jobs:
         run: bun run check
         env:
           SELECTED_PLUGINS: ${{ needs.routes.outputs.plugins }}
-      - name: Run repository & plugin test suites
-        run: bun run test
+      - name: Run repository and site tests
+        run: bun run test:repo
+      - name: Run plugin test suites
+        if: needs.routes.outputs.site_only != 'true'
+        run: bun run test:plugins
         env:
           SELECTED_PLUGINS: ${{ needs.routes.outputs.plugins }}
