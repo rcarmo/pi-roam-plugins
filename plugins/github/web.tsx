@@ -30,7 +30,7 @@ import {
 	type SideTabNameProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
@@ -128,7 +128,14 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 		const timer = setInterval(() => setNow(Date.now()), 30_000);
 		return () => clearInterval(timer);
 	}, []);
-	const active = recent(state.rows, now);
+	const active = useMemo(() => recent(state.rows, now), [state.rows, now]);
+	const toggle = useCallback((name: string) => {
+		setExpanded((current) => {
+			const next = new Set(current);
+			if (!next.delete(name)) next.add(name);
+			return next;
+		});
+	}, []);
 	const sendHold = useHeld(AgentConversation, target, NO_READ);
 	const mayShare = sendHold.kind === "ready" && !!sendHold.held.can.send;
 	const shareOptions = mayShare
@@ -228,20 +235,14 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 						now={now}
 						stale={state.failed.includes(row.name)}
 						expanded={expanded.has(row.name)}
-						onToggle={() =>
-							setExpanded((current) => {
-								const next = new Set(current);
-								if (!next.delete(row.name)) next.add(row.name);
-								return next;
-							})
-						}
+						onToggle={toggle}
 					/>
 				))}
 			</div>
 		</div>
 	);
 }
-function Repository({
+const Repository = memo(function Repository({
 	row,
 	now,
 	stale,
@@ -252,7 +253,7 @@ function Repository({
 	now: number;
 	stale: boolean;
 	expanded: boolean;
-	onToggle: () => void;
+	onToggle: (name: string) => void;
 }) {
 	const { t } = useMessages(messages);
 	const age = (at: number) => {
@@ -299,15 +300,20 @@ function Repository({
 			)}
 			{row.items.length > PREVIEW && (
 				<div>
-					<Button hierarchy="tertiary" density="compact" aria-expanded={expanded} onClick={onToggle}>
+					<Button
+						hierarchy="tertiary"
+						density="compact"
+						aria-expanded={expanded}
+						onClick={() => onToggle(row.name)}
+					>
 						{expanded ? t("less") : t("more", row.items.length - PREVIEW)}
 					</Button>
 				</div>
 			)}
-			<History row={row} />
+			<History name={row.name} days={row.days} />
 		</section>
 	);
-}
+});
 const hours = Array.from({ length: 24 }, (_, n) => ({ value: String(n), label: `${String(n).padStart(2, "0")}:00` }));
 const fullName = (name: string) => name;
 function owners(repos: readonly string[]) {
@@ -321,7 +327,8 @@ function Preferences({ client, state }: Props) {
 	const { t } = useMessages(messages);
 	const { settings } = state;
 	const [names, setNames] = useState<readonly string[]>([]);
-	const { overlap, error, pending } = useAction();
+	const { run, error, pending } = useAction(client);
+	const listed = useRef<Client>(undefined);
 	const save = useAction();
 	const available = useMemo(
 		() => owners(names.filter((name) => !settings.repos.includes(name))),
@@ -331,14 +338,16 @@ function Preferences({ client, state }: Props) {
 	const configure = (patch: Partial<Settings>) => save.run((ctx) => client.configure({ ...settings, ...patch }, ctx));
 	const load = useCallback(
 		async (force = false) => {
-			const result = await overlap((ctx) => client.discover({ force }, ctx));
-			if (result.kind === "done") setNames(result.value);
+			const result = await run((ctx) => client.discover({ force }, ctx));
+			if (result.kind === "done" && listed.current === client) setNames(result.value);
 		},
-		[client, overlap],
+		[client, run],
 	);
 	useEffect(() => {
+		if (listed.current === client) return;
+		listed.current = client;
 		void load();
-	}, [load]);
+	}, [client, load]);
 	return (
 		<div className={styles.prefs}>
 			<RowList>

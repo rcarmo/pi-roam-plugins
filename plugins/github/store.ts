@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { invalid } from "@earendil-works/pi-roam/v1";
+import { api, type Cli } from "./api.ts";
 import { DAY, type Settings, type Snapshot } from "./contract.ts";
 import { type CachedRepo, collect, discover, historyStart, overview } from "./github.ts";
 
@@ -22,17 +23,21 @@ export class Store {
 	state: Snapshot;
 	private available = new Set<string>();
 	private catalogUntil = 0;
+	private reloadAfter = 0;
 	private cache: CachedRepo[] = [];
 	private prunedAt = 0;
-	private readonly github: { collect: typeof collect; discover: typeof discover };
-	constructor(dir: string, github = { collect, discover }, now = Date.now()) {
-		this.github = github;
+	private readonly cli: Cli;
+	private listing?: Promise<string[]>;
+	private inFlight = new Set<string>();
+	private manualAfter = 0;
+	constructor(dir: string, cli?: Cli, now = Date.now()) {
+		this.cli = api(cli);
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		this.file = join(dir, "tracker.json");
 		const saved = existsSync(this.file)
 			? JSON.parse(readFileSync(this.file, "utf8"))
 			: { settings: { enabled: true, start: 0, end: 0, repos: [] }, last: 0, cache: [], failed: [] };
-		this.cache = saved.cache;
+		this.cache = saved.cache.map(({ public: _public, ...row }: CachedRepo) => row);
 		this.state = {
 			settings: saved.settings,
 			failed: saved.failed,
@@ -83,11 +88,24 @@ export class Store {
 		this.prunedAt = start;
 	}
 	async discover(signal?: AbortSignal, force = false) {
-		if (!force && Date.now() < this.catalogUntil) return [...this.available];
+		signal?.throwIfAborted();
+		const now = Date.now();
+		if (!this.listing && now < this.catalogUntil && (!force || now < this.reloadAfter)) return [...this.available];
+		// One short-lived job shared by all viewers. Closing the first picker
+		// must not cancel another owner's request or start a second listing.
+		this.listing ??= this.list(force).finally(() => {
+			this.listing = undefined;
+		});
+		const names = await this.listing;
+		signal?.throwIfAborted();
+		return names;
+	}
+	private async list(force: boolean) {
 		try {
-			const names = await this.github.discover(undefined, signal);
+			const names = await discover(this.cli);
 			this.available = new Set(names);
 			this.catalogUntil = Date.now() + 60 * 60_000;
+			if (force) this.reloadAfter = Date.now() + 30_000;
 			return names;
 		} catch {
 			throw invalid("args", "Cannot list repositories. Check gh auth status and GitHub access on this Pi.");
@@ -98,55 +116,63 @@ export class Store {
 		const current = this.state;
 		if (
 			keep.size !== settings.repos.length ||
-			settings.repos.some((name) => !this.available.has(name) && !current.settings.repos.includes(name))
+			settings.repos.some(
+				(name) =>
+					!current.settings.repos.includes(name) && (Date.now() >= this.catalogUntil || !this.available.has(name)),
+			)
 		)
 			throw invalid("args", "Choose repositories from the available list.");
-		const added = settings.repos.some((name) => !current.settings.repos.includes(name));
+
 		this.publish(
 			{
 				...current,
 				settings,
-				last: added ? 0 : current.last,
 				failed: current.failed.filter((name) => keep.has(name)),
 			},
 			this.cache.filter((row) => keep.has(row.name)),
 		);
+		for (const name of this.inFlight) if (!keep.has(name)) this.inFlight.delete(name);
 		return true;
 	}
 	async refresh(manual: boolean, signal?: AbortSignal, now = Date.now()) {
 		if (this.state.busy) return false;
 		this.expire(now);
 		const before = this.state;
-		if (!before.settings.repos.length || (!manual && !due(before.settings, before.last, now))) return false;
+		if (signal?.aborted || !before.settings.repos.length || (!manual && !due(before.settings, 0, now))) return false;
+		const previous = new Map(this.cache.map((row) => [row.name, row]));
+		const all = manual || due(before.settings, before.last, now);
+		// A new selection needs a first sample. Keep the current hour's results
+		// (including failures) for repositories that have already been checked.
+		const pending = new Set(
+			before.settings.repos.filter((name) => all || (!previous.has(name) && !before.failed.includes(name))),
+		);
+		if (!pending.size) return false;
+		if (manual && now < this.manualAfter) throw invalid("args", "Wait a few seconds before refreshing again.");
+		this.inFlight = pending;
 		this.publish({ ...before, busy: true }, null, now);
-		const rows: CachedRepo[] = [],
-			failed: string[] = [];
 		try {
-			for (const name of before.settings.repos) {
-				if (signal?.aborted) return false;
-				if (!this.state.settings.repos.includes(name)) continue;
-				const old = this.cache.find((row) => row.name === name);
-				try {
-					rows.push(await this.github.collect(name, now, old, signal));
-				} catch {
-					failed.push(name);
-					if (old) rows.push(old);
-				}
-			}
+			const fresh = await collect(pending, now, previous, this.cli, signal);
 			if (signal?.aborted) return false;
-			const keep = (name: string) => this.state.settings.repos.includes(name);
-			this.publish(
-				{
-					...this.state,
-					last: this.state.settings.repos.some((name) => !before.settings.repos.includes(name)) ? 0 : now,
-					busy: false,
-					failed: failed.filter(keep),
-				},
-				rows.filter((row) => keep(row.name)),
-				now,
-			);
+			const failed: string[] = [];
+			const rows: CachedRepo[] = [];
+			// Merge with the current selection so removal (even followed by a
+			// re-addition) cannot resurrect data from an in-flight request.
+			for (const name of this.state.settings.repos) {
+				const row = fresh.get(name);
+				if (pending.has(name) && row) {
+					rows.push(row);
+					continue;
+				}
+				const stale = pending.has(name) || this.state.failed.includes(name);
+				if (stale) failed.push(name);
+				const old = this.cache.find((r) => r.name === name);
+				if (old) rows.push(stale ? { ...old, public: false } : old);
+			}
+			this.publish({ ...this.state, last: all ? now : before.last, busy: false, failed }, rows, now);
+			if (manual) this.manualAfter = now + 5000;
 			return true;
 		} finally {
+			this.inFlight.clear();
 			if (this.state.busy) this.publish({ ...this.state, busy: false }, null, now);
 		}
 	}

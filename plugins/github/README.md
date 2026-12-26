@@ -18,11 +18,13 @@ An agent can use `rcarmo__github__pane__open` and `rcarmo__github__pane__close` 
 
 To share a reference, use **Choose a public issue or PR** in the session pane. Select a visible item, then open **Send to Agent** to preview and confirm its URL. The conversation receives the URL and any note you add. GitHub still checks each visitor’s access when they follow the link.
 
-The picker offers items from repositories reported public by a successful refresh on this Pi within the last hour. It has no entries for private or unverified repositories and drops items when they disappear from the list or their repository refresh fails. Visibility can change between checks; use **Refresh now** to check it again.
+The picker offers items from repositories reported public by a successful refresh on this Pi within the last hour. It has no entries for private or unverified repositories and drops items when they disappear from the list or their repository refresh fails. After a server restart, the picker stays empty until the next successful check. Visibility can change between checks. Use **Refresh now** to check it again.
 
 ## Set the schedule
 
-The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** works outside the schedule.
+The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** checks all tracked repositories, even outside the schedule. Allow five seconds between manual checks.
+
+Opening the pane reads the cache without contacting GitHub. The server checks up to five repositories in one request. If you add repositories after the hourly check, the next scheduled check in that hour reads only the additions.
 
 ## Read the charts
 
@@ -34,9 +36,9 @@ The charts cover 30 UTC days including today. Hover or tap a chart to see the da
 
 The server keeps up to 30 UTC days of issue and pull request titles, numbers, states, timestamps and daily counts in `github/tracker.json` under Pi’s data directory. It does not store a GitHub token. The first check each UTC day reconciles the full window. Later checks stop paging when they reach the previous successful check. The cache survives restarts and expires even while hourly checks are paused.
 
-The repository picker reuses the list of accessible repositories in memory for one hour. Choose **Reload repositories** to fetch it sooner.
+The repository picker reuses the list of accessible repositories in memory for one hour. Choose **Reload repositories** to fetch it sooner. Owners share a single request while it runs. For 30 seconds after a manual reload, the button returns the same list.
 
-Each refresh reads up to 1,000 records per series per repository. The pane flags incomplete histories and leaves gaps for missing days. If a refresh fails, the pane marks cached results as stale.
+Each refresh reads up to 1,000 records per series per repository. The pane flags incomplete histories and leaves gaps for missing days. If a refresh fails, the pane marks cached results as stale. When GitHub reports a rate limit, the tracker waits until the specified time before making more requests, or one minute if GitHub gives no time.
 
 ## Installation
 
