@@ -1,9 +1,10 @@
+import { Tooltip } from "@earendil-works/elanor-react";
 import { useEffect, useState } from "react";
 import styles from "./resource-dashboard.module.css";
 
 const relativeTime = new Intl.RelativeTimeFormat(undefined, { style: "short" });
 
-/** A relative label with an exact timestamp available on hover or to automation. */
+/** A relative label with an exact timestamp available on hover and keyboard focus. */
 export function Freshness({
 	at,
 	staleAfterSeconds = Infinity,
@@ -31,8 +32,18 @@ export function Freshness({
 					: relativeTime.format(-Math.floor(seconds / 86400), "day");
 	const stale = seconds >= staleAfterSeconds;
 	return (
-		<time dateTime={date.toISOString()} title={date.toLocaleString()} className={stale ? styles.stale : styles.age}>
-			{label(age, stale)}
-		</time>
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={<time dateTime={date.toISOString()} className={stale ? styles.stale : styles.age} />}
+				tabIndex={0}
+			>
+				{label(age, stale)}
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup role="tooltip">{date.toLocaleString()}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }

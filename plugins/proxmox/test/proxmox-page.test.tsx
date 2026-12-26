@@ -504,7 +504,11 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	nodes = [primary, ...Array.from({ length: 6 }, (_, i) => ({ ...remote, node: `pve-${i}`, status: "offline" }))];
 	const refresh = screen.getByRole("button", { name: "Refresh" });
 	await user.click(refresh);
-	await user.click(await screen.findByRole("button", { name: "Next page: Nodes" }));
+	const next = await screen.findByRole("button", { name: "Next page: Nodes" });
+	assert.ok(screen.getByRole<HTMLButtonElement>("button", { name: "Previous page: Nodes" }).disabled);
+	await user.hover(next);
+	assert.equal((await screen.findByRole("tooltip")).textContent, "Next page: Nodes");
+	await user.click(next);
 	assert.ok(document.querySelector('[data-proxmox-node="pve-5"]'));
 	assert.ok(!document.querySelector('[data-proxmox-node="pve1"]'));
 	nodes = [primary, { ...remote, status: "offline" }];
