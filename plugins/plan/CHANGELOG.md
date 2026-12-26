@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.11] - 2026-12-26
+
+- Fix the installed web build so Pi Roam can load the shared source editor.
+
 ## [0.1.10] - 2026-12-26
 
 - Restore Markdown highlighting for headings, links, code and all three checklist states when installed through Pi Roam.

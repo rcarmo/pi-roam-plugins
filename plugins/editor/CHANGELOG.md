@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.9] - 2026-12-26
+
+- Fix the installed web build so Pi Roam can load the shared source editor.
+
 ## [0.5.8] - 2026-12-26
 
 - Restore Markdown source highlighting when installed through Pi Roam. The editor and its highlighter now use the same CodeMirror View.
