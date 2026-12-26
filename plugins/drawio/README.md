@@ -2,6 +2,10 @@
 
 Open, view and edit `.drawio`, `.dio`, `.drawio.svg` and `.dio.svg` files in Pi Roam's Files pane. The plugin includes the offline editor. Code Mode can check diagram XML and describe its pages, nodes and edges.
 
+[![Draw.io editor showing how photo proofs are approved or sent back for edits, with Save, Export PNG and Export SVG above the diagram.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/drawio-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/drawio-pane.png)
+
+Download the [sample photo approval diagram](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/drawio/workflow.drawio) and open it in **Files**.
+
 ## Open and save a diagram
 
 Open the file from **Files**. Use **Draw.io** for `.drawio` and `.dio`, or **SVG preview / Draw.io** for SVG. Pi Roam 1.10 and 1.11 match only the final suffix, so the SVG viewer also appears for ordinary SVG files. It shows those as images, without starting Draw.io. **Source** remains available.

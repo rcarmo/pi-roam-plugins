@@ -1,0 +1,24 @@
+{
+	"query": "tile cache",
+	"notes": {
+		"maps/offline.md": "# Offline maps\n\n## Tile cache policy\n\nKeep the last three regions on disk. Pin the active region before removing older tiles.\n",
+		"maps/rendering.md": "# Map layers\n\n## Place names\n\nDraw labels above roads.\n\n## Tile cache keys\n\nUse `style`, `zoom`, `x` and `y` as the key to keep day and night tiles separate.\n"
+	},
+	"consolidations": [
+		{
+			"at": "2026-10-12T03:00:00Z",
+			"signals": ["Checked the map legend at three zoom levels.", "Moved trail labels above the terrain layer."]
+		},
+		{
+			"at": "2026-10-13T03:00:00Z",
+			"signals": ["Added the night palette.", "Updated contour labels.", "Rebuilt map previews."]
+		},
+		{
+			"at": "2026-10-14T03:00:00Z",
+			"signals": ["Measured the tile cache on a cold start.", "A second pass reused 94% of the tiles."],
+			"synthesizedMarkdown": "### Tile cache test\n\nThe second pass reused 94% of the tiles. Repeat the test in night mode.",
+			"inputTokens": 495,
+			"outputTokens": 47
+		}
+	]
+}

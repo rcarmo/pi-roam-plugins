@@ -1,0 +1,93 @@
+{
+  "now": "2026-09-10T14:30:46Z", "width": 890, "containerSearch": "prometheus",
+  "expandedContainer": "metrics-prometheus-1",
+  "overview": {
+    "summary": {
+      "readOnly": true, "allowInsecureTls": false, "allowDestructive": false,
+      "baseUrlHost": "portainer.example.org:9443", "keyConfigured": true, "keyHint": null,
+      "status": {
+        "state": "connected", "checkedAt": 1789050624000, "lastError": null, "portainerVersion": "2.33.3",
+        "environmentCount": 2, "onlineEnvironmentCount": 2, "stackCount": 5, "activeStackCount": 5,
+        "containerCount": 23, "runningContainerCount": 21, "imageCount": 53, "volumeCount": 24
+      }
+    },
+    "selectedEnvironmentId": 3,
+    "environments": [
+      {
+        "id": 3, "name": "apps-east", "status": "online", "url": null, "dockerVersion": "28.5.1", "totalCpu": 8,
+        "totalMemBytes": 17179869184, "runningContainerCount": 8, "stoppedContainerCount": 0,
+        "healthyContainerCount": 2, "unhealthyContainerCount": 0, "stackCount": 2, "imageCount": 21,
+        "volumeCount": 9, "snapshotAt": 1789050503000
+      },
+      {
+        "id": 5, "name": "build-west", "status": "online", "url": null, "dockerVersion": "28.5.1",
+        "totalCpu": 16, "totalMemBytes": 34359738368, "runningContainerCount": 13, "stoppedContainerCount": 2,
+        "healthyContainerCount": 6, "unhealthyContainerCount": 0, "stackCount": 3, "imageCount": 32,
+        "volumeCount": 15, "snapshotAt": 1789050399000
+      }
+    ],
+    "stacks": [
+      {"name":"metrics","id":12,"kind":"compose","status":"active","endpointId":3},
+      {"name":"paperless","id":13,"kind":"compose","status":"active","endpointId":3}
+    ],
+    "containers": [
+      {
+        "name": "edge-proxy", "image": "caddy:2-alpine", "stack": null, "ports": "443->443/tcp",
+        "shortId": "7d394d0a2ddf", "id": "7d394d0a2ddf0000000000000000000000000000000000000000000000000000",
+        "state": "running", "status": "Up 12 days"
+      },
+      {
+        "name": "metrics-exporter-1", "image": "prom/node-exporter:v1.9.1", "stack": "metrics",
+        "ports": "9100/tcp", "shortId": "39b122de18cf",
+        "id": "39b122de18cf0000000000000000000000000000000000000000000000000000", "state": "running",
+        "status": "Up 12 days"
+      },
+      {
+        "name": "metrics-grafana-1", "image": "grafana/grafana:12.1.1", "stack": "metrics",
+        "ports": "3000->3000/tcp", "shortId": "a8039cb571ef",
+        "id": "a8039cb571ef0000000000000000000000000000000000000000000000000000", "state": "running",
+        "status": "Up 12 days"
+      },
+      {
+        "name": "metrics-prometheus-1", "image": "prom/prometheus:v3.5.0", "stack": "metrics",
+        "ports": "9090->9090/tcp", "shortId": "cba9a6ec7d20",
+        "id": "cba9a6ec7d200000000000000000000000000000000000000000000000000000", "state": "running",
+        "status": "Up 12 days"
+      },
+      {
+        "name": "paperless-cache-1", "image": "redis:7-alpine", "stack": "paperless", "ports": "6379/tcp",
+        "shortId": "432bee870a14", "id": "432bee870a140000000000000000000000000000000000000000000000000000",
+        "state": "running", "status": "Up 12 days"
+      },
+      {
+        "name": "paperless-db-1", "image": "postgres:17-alpine", "stack": "paperless", "ports": "5432/tcp",
+        "shortId": "037c9a046e21", "id": "037c9a046e210000000000000000000000000000000000000000000000000000",
+        "state": "running", "status": "Up 6 days (healthy)"
+      },
+      {
+        "name": "paperless-web-1", "image": "ghcr.io/paperless-ngx/paperless-ngx:2.18", "stack": "paperless",
+        "ports": "8010->8000/tcp", "shortId": "2c845fab191e",
+        "id": "2c845fab191e0000000000000000000000000000000000000000000000000000", "state": "running",
+        "status": "Up 6 days (healthy)"
+      },
+      {
+        "name": "webhook", "image": "adnanh/webhook:2.8.2", "stack": null, "ports": "9000/tcp",
+        "shortId": "13c40c17064c", "id": "13c40c17064c0000000000000000000000000000000000000000000000000000",
+        "state": "running", "status": "Up 12 days"
+      }
+    ],
+    "diskUsage": {
+      "imagesCount": 21, "imagesSizeBytes": 10007609344, "containersSizeBytes": 641728512, "volumesCount": 9,
+      "volumesSizeBytes": 50658803712, "buildCacheSizeBytes": 1512046592
+    },
+    "warnings": []
+  },
+  "stats": {
+    "read": "2026-09-10T14:30:43.000Z",
+    "precpu_stats": {"system_cpu_usage":8192000000000000,"cpu_usage":{"total_usage":48930000000000}},
+    "cpu_stats": {"system_cpu_usage":8192008000000000,"online_cpus":8,"cpu_usage":{"total_usage":48930386000000}},
+    "memory_stats": {"usage":1022361600,"limit":2147483648,"stats":{"inactive_file":117440512}},
+    "networks": {"eth0":{"rx_bytes":15699279872,"tx_bytes":9178185728}},
+    "blkio_stats": {"io_service_bytes_recursive":[{"op":"Read","value":29860298752},{"op":"Write","value":4524605440}]}
+  }
+}

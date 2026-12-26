@@ -2,6 +2,8 @@
 
 Goals continues work towards a session objective within token, turn and time budgets. Use the **Goals** pane to set an objective, choose a model, and pause or stop continuation.
 
+[![Active goal for resumable photo uploads, showing turn and token budgets, 60% Plan progress and three checkpoints.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/goals-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/goals-pane.png)
+
 ## Features
 
 - **Bounded session goals (`SessionGoalDoc`):** Stores an objective, optional acceptance rubric, optional per-goal `modelOverride` (`ModelPicker`), status (`idle | active | paused | blocked | budget_limited | complete | stopped`), token/turn/duration budgets, and a bounded checkpoint log in session Durable state.

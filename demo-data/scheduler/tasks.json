@@ -1,0 +1,28 @@
+[
+	{
+		"name": "Daily digest",
+		"kind": "cron",
+		"executionKind": "agent",
+		"cron": "0 9 * * 1-5",
+		"timezone": "UTC",
+		"quietHours": { "start": "21:00", "end": "07:00" },
+		"prompt": "Summarise overnight changes and flag any open review requests."
+	},
+	{
+		"name": "Link check",
+		"kind": "cron",
+		"executionKind": "script",
+		"cron": "30 7 * * *",
+		"timezone": "UTC",
+		"command": "node tools/check-links.mjs docs/",
+		"timeoutSec": 90
+	},
+	{
+		"name": "Release notes",
+		"kind": "once",
+		"executionKind": "agent",
+		"runAt": "2026-10-16T15:00:00Z",
+		"timezone": "UTC",
+		"prompt": "Draft the release notes from merged changes since v1.4."
+	}
+]

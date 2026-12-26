@@ -2,6 +2,10 @@
 
 Open Word documents (`.docx`), spreadsheets (`.xlsx`, `.ods`, `.xls`), presentations (`.pptx`), and delimited tables (`.csv`, `.tsv`) directly in **Files**, and read or generate Office files on the active session machine from Code Mode.
 
+[![Office spreadsheet showing weekly film processing volumes, sales, costs and margins, with comment markers and tabs for Weekly sales and Rates.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/office-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/office-pane.png)
+
+Download the [sample film lab workbook](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/office/lab-orders.xlsx) and open it in **Files**.
+
 ## File viewers
 
 Once enabled, clicking any supported file in **Files** or a message chip opens its dedicated viewer beside the conversation:

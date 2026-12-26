@@ -2,6 +2,8 @@
 
 Send Pushover and HTTPS Web Push or webhook alerts when sessions finish or fail. Configure channels, optional model-backed notification synthesis, trigger rules, Markdown stripping, and quiet hours in **Your preferences → Notify**, and open **Notify** from a session's **+** menu to inspect recent deliveries.
 
+[![Notify delivery log showing three alerts sent through Pushover and a webhook, and one backup alert suppressed during quiet hours.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-pane.png)
+
 ## Configure in preferences
 
 Open **Your settings → Your preferences → Notify** (or run **Open notify settings…** from the command palette):
