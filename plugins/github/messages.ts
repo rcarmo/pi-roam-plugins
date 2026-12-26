@@ -1,13 +1,13 @@
 import { githubPlugin } from "./plugin.ts";
 export const messages = githubPlugin.messages({
 	en: {
-		title: "GitHub tracker",
-		open: "Open GitHub tracker",
-		settings: "GitHub tracker preferences",
+		title: "GitHub Tracker",
+		open: "Open GitHub Tracker",
+		settings: "GitHub Tracker preferences",
 		refresh: "Refresh now",
 		loading: "Loading…",
 		owner: "Only Pi owners can use the server’s GitHub account.",
-		setup: "Choose repositories in GitHub tracker preferences.",
+		setup: "Choose repositories in GitHub Tracker preferences.",
 		waiting: "Waiting for the first scheduled check. Choose Refresh now to check immediately.",
 		quiet: "No repository activity in the last 24 hours.",
 		failed: (names: string) =>

@@ -144,7 +144,7 @@
       "slug": "github",
       "pluginName": "rcarmo.github",
       "packageName": "@rcarmo/pi-roam-plugin-github",
-      "title": "GitHub tracker",
+      "title": "GitHub Tracker",
       "version": "0.1.0",
       "description": "Track open issues and pull requests updated in the last 24 hours and compare 30 days of GitHub repository activity.",
       "icon": "published_with_changes",

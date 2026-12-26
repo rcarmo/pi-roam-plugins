@@ -25,7 +25,7 @@ export default defineFacet((host) => {
 					await ensure(runtime.value.dataDir).refresh(false, ctx.abortSignal);
 				} catch {
 					reportError(
-						"GitHub tracker could not update the local cache",
+						"GitHub Tracker could not update the local cache",
 						new Error("Cache unavailable"),
 						BACKGROUND_CONTEXT,
 					);

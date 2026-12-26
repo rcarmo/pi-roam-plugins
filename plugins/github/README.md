@@ -1,6 +1,6 @@
-# GitHub tracker
+# GitHub Tracker
 
-Choose **+ → GitHub tracker** in a session to see open issues and pull requests updated in the last 24 hours. Repositories appear in order of latest activity. Each shows up to five changes. Use the button below the list to see the rest. Follow a repository name or an item title to open it on GitHub.
+Choose **+ → GitHub Tracker** in a session to see open issues and pull requests updated in the last 24 hours. Repositories appear in order of latest activity. Each shows up to five changes. Use the button below the list to see the rest. Follow a repository name or an item title to open it on GitHub.
 
 [![Open issues and pull requests with daily stars and activity grouped by repository.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/github-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/github-pane.png)
 
@@ -8,7 +8,7 @@ Choose **+ → GitHub tracker** in a session to see open issues and pull request
 
 Sign in to GitHub.com with `gh auth login` on the Pi, as the account that runs Pi Roam. Run `gh auth status` there to check access. Only Pi owners can use the tracker. They share the GitHub CLI account, selection, schedule and cached data.
 
-Open **Your preferences → GitHub tracker**. Search **Available**, tick repositories and choose **Add selected**. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30. To stop tracking a repository and delete its cached data, select it under **Tracked** and choose **Remove selected**.
+Open **Your preferences → GitHub Tracker**. Search **Available**, tick repositories and choose **Add selected**. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30. To stop tracking a repository and delete its cached data, select it under **Tracked** and choose **Remove selected**.
 
 ## Set the schedule
 

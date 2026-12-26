@@ -170,7 +170,7 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 	},
 	{
 		slug: "github",
-		title: "GitHub tracker",
+		title: "GitHub Tracker",
 		pluginName: "rcarmo.github",
 		issueNumber: 159,
 		tier: "tier2",
