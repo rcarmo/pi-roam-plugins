@@ -4,7 +4,7 @@ import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
-import { DAY, type Snapshot, Tracker } from "../contract.ts";
+import { DAY, LIMIT, type Snapshot, Tracker } from "../contract.ts";
 import web, { TrackerPane } from "../web.tsx";
 
 let page: PageStandIns | undefined;
@@ -12,7 +12,12 @@ afterEach(async () => {
 	await page?.close(context);
 	page = undefined;
 });
-async function mount(preferences = false, refuse = false) {
+async function mount(
+	preferences = false,
+	refuse = false,
+	repos = ["team/one", "team/quiet", "team/second"],
+	beforeSave?: () => Promise<void>,
+) {
 	const now = Date.now();
 	const row = {
 		name: "team/one",
@@ -40,7 +45,7 @@ async function mount(preferences = false, refuse = false) {
 	};
 	const snapshot: Snapshot = {
 		zone: "UTC",
-		settings: { repos: ["team/one", "team/quiet", "team/second"], start: 0, end: 0, enabled: true },
+		settings: { repos, start: 0, end: 0, enabled: true },
 		busy: false,
 		last: now,
 		failed: [],
@@ -82,6 +87,7 @@ async function mount(preferences = false, refuse = false) {
 									snapshot: self.derive([cell], ([value]) => value),
 									discover: async () => ["team/one", "team/quiet", "team/new", "team/other"],
 									configure: async (settings) => {
+										await beforeSave?.();
 										saved = settings;
 										cell.set({ ...snapshot, settings });
 										return true;
@@ -137,18 +143,31 @@ it("links recent open work, hides inactive rows, provides exact daily values and
 it("filters available repositories, transfers selections both ways and pauses the schedule", async () => {
 	const settings = await mount(true);
 	await waitFor(() => assert.ok(document.body.textContent?.includes("team/new")));
-	const available = within(getByRole(document.body, "region", { name: "Available" }));
-	fireEvent.input(available.getByPlaceholderText("Search available repositories"), { target: { value: "new" } });
-	await waitFor(() => assert.ok(!document.body.textContent?.includes("team/other")));
-	fireEvent.click(available.getByRole("checkbox", { name: "team/new" }));
-	fireEvent.click(button("Add selected (1)"));
+	const available = within(getByRole(document.body, "region", { name: "Available repositories" }));
+	const tracked = within(getByRole(document.body, "region", { name: "Tracked repositories" }));
+	const search = available.getByLabelText<HTMLInputElement>("Search available repositories…");
+	const add = button("Track selected repositories");
+	const remove = button("Stop tracking selected repositories");
+	assert.ok(add.matches(":disabled") && remove.matches(":disabled"));
+	const user = page!.user;
+	await user.type(search, "NEW");
+	assert.ok(!available.queryByRole("option", { name: "team/other" }));
+	const select = available.getByRole("button", { name: "Select visible" });
+	select.focus();
+	await user.keyboard("{Enter}");
+	assert.equal(available.getByRole("option", { name: "team/new" }).getAttribute("aria-selected"), "true");
+	add.focus();
+	await user.keyboard("{Enter}");
 	await waitFor(() => assert.ok(settings().repos.includes("team/new")));
-	const tracked = within(getByRole(document.body, "region", { name: "Tracked" }));
-	await waitFor(() =>
-		assert.notEqual(tracked.getByRole("checkbox", { name: "team/new" }).getAttribute("aria-disabled"), "true"),
-	);
-	fireEvent.click(tracked.getByRole("checkbox", { name: "team/new" }));
-	fireEvent.click(button("Remove selected (1)"));
+	assert.equal(search.value, "NEW");
+	assert.ok(!settings().repos.includes("team/other"));
+	await user.type(tracked.getByLabelText("Search tracked repositories…"), "new");
+	await user.click(tracked.getByRole("option", { name: "team/new" }));
+	await user.click(remove);
+	await waitFor(() => assert.ok(!settings().repos.includes("team/new")));
+	await user.dblClick(available.getByRole("option", { name: "team/new" }));
+	await waitFor(() => assert.ok(settings().repos.includes("team/new")));
+	await user.dblClick(tracked.getByRole("option", { name: "team/new" }));
 	await waitFor(() => assert.ok(!settings().repos.includes("team/new")));
 	await waitFor(() =>
 		assert.notEqual(
@@ -158,6 +177,42 @@ it("filters available repositories, transfers selections both ways and pauses th
 	);
 	fireEvent.click(getByRole(document.body, "checkbox", { name: "Refresh hourly" }));
 	await waitFor(() => assert.equal(settings().enabled, false));
+});
+it("blocks oversized and pending transfers and retains selections after a failed save", async () => {
+	const gate = Promise.withResolvers<void>();
+	let attempts = 0;
+	const settings = await mount(
+		true,
+		false,
+		Array.from({ length: LIMIT - 1 }, (_, i) => `org/repo${i}`),
+		async () => {
+			if (++attempts === 1) {
+				await gate.promise;
+				throw new Error("Save refused");
+			}
+		},
+	);
+	await waitFor(() => assert.ok(document.body.textContent?.includes("team/new")));
+	const available = within(getByRole(document.body, "region", { name: "Available repositories" }));
+	const add = button("Track selected repositories");
+	const user = page!.user;
+	await user.click(available.getByRole("button", { name: "Select visible" }));
+	assert.ok(add.matches(":disabled"));
+	assert.match(document.body.textContent ?? "", /Select fewer/);
+	await user.click(available.getByRole("button", { name: "Clear selection" }));
+	const option = available.getByRole("option", { name: "team/new" });
+	await user.click(option);
+	await user.click(add);
+	await waitFor(() => assert.ok(add.matches(":disabled")));
+	fireEvent.dblClick(available.getByRole("option", { name: "team/one" }));
+	assert.equal(attempts, 1);
+	gate.resolve();
+	await waitFor(() => assert.ok(!add.matches(":disabled")));
+	assert.equal(option.getAttribute("aria-selected"), "true");
+	await user.click(add);
+	await waitFor(() => assert.equal(settings().repos.length, LIMIT));
+	await user.dblClick(available.getByRole("option", { name: "team/one" }));
+	assert.equal(attempts, 2);
 });
 it("does not render a refused tracker", async () => {
 	await mount(false, true);

@@ -1,5 +1,5 @@
 // Active-model allowlist `ModelPicker` & `ModelChoices` replacements (`replaces: true`),
-// shared provider-grouped `<ModelSearchList>` popup/inline list component, and the dual-list
+// provider-grouped `<ModelSearchList>` popup, and the dual-list
 // `ModelAllowlistSection` preference UI (`Your preferences -> PowerToys`).
 
 import {
@@ -8,9 +8,7 @@ import {
 	Dropdown,
 	type DropdownRootChangeEventReason,
 	type DropdownTriggerProps,
-	IconButton,
 	SearchableDropdown,
-	type SearchableDropdownRootChangeEventDetails,
 	type SearchableDropdownRootChangeEventReason,
 	type SearchableDropdownTriggerProps,
 	Skeleton,
@@ -28,8 +26,6 @@ import {
 	AddThing,
 	CheckIcon,
 	CheckRow,
-	ChevronLeftIcon,
-	ChevronRightIcon,
 	ErrorLine,
 	RowList,
 	RowSheet,
@@ -68,6 +64,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { TransferPicker } from "../../shared/transfer-picker/transfer-picker.tsx";
 import { ModelAllowlistPreference, PowertoysModelCatalog } from "./contract.ts";
 import { PowertoysRecentProviders } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -144,8 +141,7 @@ function useReturnFocus(returnFocus: (() => void) | undefined) {
 }
 
 // ---------------------------------------------------------------------------
-// Shared `<ModelSearchList>` — reused across both `ModelPicker` popups/sheets
-// and the dual-list allowlist transfer panes in `Your preferences -> PowerToys`
+// `ModelSearchList` for `ModelPicker` popups and sheets
 // ---------------------------------------------------------------------------
 
 export interface ModelSearchListProps {
@@ -156,10 +152,7 @@ export interface ModelSearchListProps {
 	readonly searchPlaceholder: string;
 	readonly emptySearchLabel: string;
 	readonly listLabel: string;
-	readonly listClassName?: string | undefined;
-	readonly searchDataAttr?: string | undefined;
 	readonly topSlot?: ReactNode;
-	readonly onItemDoubleClick?: ((model: ListedModel) => void) | undefined;
 }
 
 export function ModelSearchList({
@@ -170,31 +163,27 @@ export function ModelSearchList({
 	searchPlaceholder,
 	emptySearchLabel,
 	listLabel,
-	listClassName,
-	searchDataAttr,
 	topSlot,
-	onItemDoubleClick,
 }: ModelSearchListProps) {
 	return (
 		<>
 			<SearchableDropdown.InputGroup>
 				<SearchableDropdown.Input
 					aria-label={searchLabel}
-					data-powertoys-model-search={searchDataAttr}
 					data-providers-search=""
 					placeholder={searchPlaceholder}
 				/>
 			</SearchableDropdown.InputGroup>
 			{topSlot}
 			<SearchableDropdown.Empty>{emptySearchLabel}</SearchableDropdown.Empty>
-			<SearchableDropdown.List aria-label={listLabel} className={listClassName}>
+			<SearchableDropdown.List aria-label={listLabel}>
 				{searching
-					? found.map((each) => <ModelOptionRow key={each.key} model={each} onDoubleClick={onItemDoubleClick} />)
+					? found.map((each) => <ModelOptionRow key={each.key} model={each} />)
 					: groups.map((group) => (
 							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
 								<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
 								{group.models.map((each) => (
-									<ModelOptionRow key={each.key} model={each} onDoubleClick={onItemDoubleClick} />
+									<ModelOptionRow key={each.key} model={each} />
 								))}
 							</SearchableDropdown.Group>
 						))}
@@ -992,6 +981,15 @@ export function PowertoysModelChoices({ models: rawModels, value, onPick }: Mode
 // Dual-list `ModelAllowlistSection` in `Your preferences -> PowerToys`
 // ---------------------------------------------------------------------------
 
+const modelKey = (model: ListedModel) => model.key;
+function transferModels(rows: readonly ProviderRows[]) {
+	const groups = groupedModels(listedProviders(rows), EMPTY_RECENT, undefined);
+	return {
+		groups: groups.map((group) => ({ key: group.provider, label: group.providerLabel, items: group.models })),
+		rank: (query: string) => rankedModels(groups, query),
+	};
+}
+
 export function ModelAllowlistSection() {
 	const { t } = useMessages(messages);
 	const { t: pt } = useMessages(providerMessages);
@@ -1040,77 +1038,10 @@ export function ModelAllowlistSection() {
 		[offeredRows, config.models],
 	);
 
-	const [availableQuery, setAvailableQuery] = useState("");
-	const [allowedQuery, setAllowedQuery] = useState("");
-	const [selectedAvailableKeys, setSelectedAvailableKeys] = useState<ReadonlySet<string>>(() => new Set());
-	const [selectedAllowedKeys, setSelectedAllowedKeys] = useState<ReadonlySet<string>>(() => new Set());
-
-	const availableGroups = useMemo(
-		() => groupedModels(listedProviders(availableRows), EMPTY_RECENT, undefined),
-		[availableRows],
-	);
-	const availableAll = useMemo(() => availableGroups.flatMap((g) => g.models), [availableGroups]);
-	const availableRanked = useMemo(
-		() => rankedModels(availableGroups, availableQuery),
-		[availableGroups, availableQuery],
-	);
-	const availableFound = availableRanked ?? availableAll;
-
-	const allowedGroups = useMemo(
-		() => groupedModels(listedProviders(allowedRows), EMPTY_RECENT, undefined),
-		[allowedRows],
-	);
-	const allowedAll = useMemo(() => allowedGroups.flatMap((g) => g.models), [allowedGroups]);
-	const allowedRanked = useMemo(() => rankedModels(allowedGroups, allowedQuery), [allowedGroups, allowedQuery]);
-	const allowedFound = allowedRanked ?? allowedAll;
-
-	const selectedAvailable = useMemo(
-		() => availableAll.filter((m) => selectedAvailableKeys.has(m.key)),
-		[availableAll, selectedAvailableKeys],
-	);
-	const selectedAllowed = useMemo(
-		() => allowedAll.filter((m) => selectedAllowedKeys.has(m.key)),
-		[allowedAll, selectedAllowedKeys],
-	);
-
-	const saveConfig = useCallback(
-		(next: ModelAllowlistConfig) => {
-			void action.run((ctx) => setRawPref(next, ctx));
-		},
-		[action, setRawPref],
-	);
-
-	const atLimit = totalAllowed >= MAX_MODEL_ALLOWLIST_ITEMS;
-	const handleAddModels = useCallback(
-		(modelsToAdd: readonly ListedModel[]) => {
-			if (action.pending || atLimit || modelsToAdd.length === 0) return;
-			const addedKeys = new Set(modelsToAdd.map((m) => m.key));
-			setSelectedAvailableKeys((prev) => {
-				if (prev.size === 0) return prev;
-				const next = new Set<string>();
-				for (const k of prev) if (!addedKeys.has(k)) next.add(k);
-				return next;
-			});
-			saveConfig(addModelsToAllowlist(config, modelsToAdd));
-		},
-		[action.pending, atLimit, config, saveConfig],
-	);
-
-	const handleRemoveModels = useCallback(
-		(modelsToRemove: readonly ListedModel[]) => {
-			if (action.pending || modelsToRemove.length === 0) return;
-			const removedKeys = new Set(modelsToRemove.map((m) => m.key));
-			setSelectedAllowedKeys((prev) => {
-				if (prev.size === 0) return prev;
-				const next = new Set<string>();
-				for (const k of prev) if (!removedKeys.has(k)) next.add(k);
-				return next;
-			});
-			saveConfig(removeModelsFromAllowlist(config, modelsToRemove));
-		},
-		[action.pending, config, saveConfig],
-	);
-
+	const available = useMemo(() => transferModels(availableRows), [availableRows]);
+	const allowed = useMemo(() => transferModels(allowedRows), [allowedRows]);
+	const saveConfig = async (next: ModelAllowlistConfig) =>
+		(await action.run((ctx) => setRawPref(next, ctx))).kind === "done";
 	const emptyAvailable = t(
 		offeredRows.length > 0
 			? "modelAllowlistEmptyAvailable"
@@ -1135,216 +1066,38 @@ export function ModelAllowlistSection() {
 				/>
 			</RowList>
 
-			<div className={styles.transferGrid} data-powertoys-model-allowlist-transfer="">
-				<InlineModelTransferPane
-					all={availableAll}
-					badgeText={String(totalAvailable)}
-					emptyMessage={emptyAvailable}
-					emptySearchLabel={pt("noneFound")}
-					found={availableFound}
-					groups={availableGroups}
-					onItemDoubleClick={(item) => handleAddModels([item])}
-					onQueryChange={setAvailableQuery}
-					onSelectedChange={(items) => setSelectedAvailableKeys(new Set(items.map((i) => i.key)))}
-					paneId="available"
-					query={availableQuery}
-					searching={availableRanked !== undefined}
-					searchPlaceholder={t("modelAllowlistSearchAvailable")}
-					selected={selectedAvailable}
-					selectVisibleLabel={t("modelAllowlistSelectVisible")}
-					clearSelectionLabel={t("modelAllowlistClearSelection")}
-					title={t("modelAllowlistAvailableTitle")}
-				/>
-
-				<div className={styles.transferControls} data-powertoys-allowlist-controls="">
-					<IconButton
-						aria-label={t("modelAllowlistAddSelected")}
-						data-powertoys-allowlist-add=""
-						density="compact"
-						disabled={action.pending || atLimit || selectedAvailable.length === 0}
-						hierarchy="secondary"
-						onClick={() => handleAddModels(selectedAvailable)}
-						title={t("modelAllowlistAddSelected")}
-						type="button"
-					>
-						<ChevronRightIcon />
-					</IconButton>
-					<IconButton
-						aria-label={t("modelAllowlistRemoveSelected")}
-						data-powertoys-allowlist-remove=""
-						density="compact"
-						disabled={action.pending || selectedAllowed.length === 0}
-						hierarchy="secondary"
-						onClick={() => handleRemoveModels(selectedAllowed)}
-						title={t("modelAllowlistRemoveSelected")}
-						type="button"
-					>
-						<ChevronLeftIcon />
-					</IconButton>
-				</div>
-
-				<InlineModelTransferPane
-					all={allowedAll}
-					badgeText={totalAllowed === 0 ? t("modelAllowlistAllShownBadge") : String(totalAllowed)}
-					clearSelectionLabel={t("modelAllowlistClearSelection")}
-					emptyMessage={t("modelAllowlistEmptyAllowed")}
-					emptySearchLabel={pt("noneFound")}
-					found={allowedFound}
-					groups={allowedGroups}
-					onItemDoubleClick={(item) => handleRemoveModels([item])}
-					onQueryChange={setAllowedQuery}
-					onSelectedChange={(items) => setSelectedAllowedKeys(new Set(items.map((i) => i.key)))}
-					paneId="allowed"
-					query={allowedQuery}
-					searching={allowedRanked !== undefined}
-					searchPlaceholder={t("modelAllowlistSearchAllowed")}
-					selected={selectedAllowed}
-					selectVisibleLabel={t("modelAllowlistSelectVisible")}
-					title={t("modelAllowlistAllowedTitle")}
-				/>
-			</div>
-
-			{atLimit ? <Text>{t("modelAllowlistFull", MAX_MODEL_ALLOWLIST_ITEMS)}</Text> : null}
+			<TransferPicker<ListedModel>
+				available={{
+					...available,
+					title: t("modelAllowlistAvailableTitle"),
+					badge: String(totalAvailable),
+					search: t("modelAllowlistSearchAvailable"),
+					empty: emptyAvailable,
+				}}
+				allowed={{
+					...allowed,
+					title: t("modelAllowlistAllowedTitle"),
+					badge: totalAllowed === 0 ? t("modelAllowlistAllShownBadge") : String(totalAllowed),
+					search: t("modelAllowlistSearchAllowed"),
+					empty: t("modelAllowlistEmptyAllowed"),
+				}}
+				labels={{
+					selectVisible: t("modelAllowlistSelectVisible"),
+					clearSelection: t("modelAllowlistClearSelection"),
+					noMatches: pt("noneFound"),
+					add: t("modelAllowlistAddSelected"),
+					remove: t("modelAllowlistRemoveSelected"),
+					limit: t("modelAllowlistFull", MAX_MODEL_ALLOWLIST_ITEMS),
+				}}
+				pending={action.pending}
+				remaining={MAX_MODEL_ALLOWLIST_ITEMS - totalAllowed}
+				itemKey={modelKey}
+				itemLabel={listedModelLabel}
+				renderOption={(model, move) => <ModelOptionRow key={model.key} model={model} onDoubleClick={move} />}
+				onAdd={(items) => saveConfig(addModelsToAllowlist(config, items))}
+				onRemove={(items) => saveConfig(removeModelsFromAllowlist(config, items))}
+			/>
 			<ErrorLine text={action.error} />
 		</div>
-	);
-}
-
-function InlineModelTransferPane({
-	paneId,
-	title,
-	badgeText,
-	groups,
-	all,
-	found,
-	searching,
-	query,
-	onQueryChange,
-	selected,
-	onSelectedChange,
-	onItemDoubleClick,
-	searchPlaceholder,
-	emptySearchLabel,
-	emptyMessage,
-	selectVisibleLabel,
-	clearSelectionLabel,
-}: {
-	readonly paneId: "available" | "allowed";
-	readonly title: string;
-	readonly badgeText: string;
-	readonly groups: readonly ModelGroup[];
-	readonly all: readonly ListedModel[];
-	readonly found: readonly ListedModel[];
-	readonly searching: boolean;
-	readonly query: string;
-	readonly onQueryChange: (next: string) => void;
-	readonly selected: readonly ListedModel[];
-	readonly onSelectedChange: (items: readonly ListedModel[]) => void;
-	readonly onItemDoubleClick: (item: ListedModel) => void;
-	readonly searchPlaceholder: string;
-	readonly emptySearchLabel: string;
-	readonly emptyMessage: string;
-	readonly selectVisibleLabel: string;
-	readonly clearSelectionLabel: string;
-}) {
-	const handleInputChange = useCallback(
-		(next: string, details: SearchableDropdownRootChangeEventDetails) => {
-			if (details.isItemPress) return;
-			if (
-				details.reason === "input-change" ||
-				details.reason === "input-clear" ||
-				details.reason === "clear-press" ||
-				details.reason === "escape-key"
-			) {
-				onQueryChange(next);
-			}
-		},
-		[onQueryChange],
-	);
-
-	const allVisibleSelected =
-		found.length > 0 && found.every((candidate) => selected.some((s) => sameListedModel(s, candidate)));
-
-	const toggleSelectVisible = () => {
-		if (allVisibleSelected) {
-			const visibleKeys = new Set(found.map((f) => f.key));
-			onSelectedChange(selected.filter((s) => !visibleKeys.has(s.key)));
-		} else {
-			const merged = [...selected];
-			const existing = new Set(selected.map((s) => s.key));
-			for (const f of found) {
-				if (!existing.has(f.key)) {
-					existing.add(f.key);
-					merged.push(f);
-				}
-			}
-			onSelectedChange(merged);
-		}
-	};
-
-	return (
-		<section aria-label={title} className={styles.transferPane} data-powertoys-allowlist-pane={paneId}>
-			<div className={styles.paneHeader}>
-				<div className={styles.paneTitleGroup}>
-					<span className={styles.paneTitle}>{title}</span>
-					<span className={styles.countBadge} data-powertoys-allowlist-count={paneId}>
-						{badgeText}
-					</span>
-				</div>
-				{found.length > 0 ? (
-					<button
-						className={styles.headerAction}
-						data-powertoys-allowlist-select-toggle={paneId}
-						onClick={toggleSelectVisible}
-						type="button"
-					>
-						{allVisibleSelected ? clearSelectionLabel : selectVisibleLabel}
-					</button>
-				) : selected.length > 0 ? (
-					<button
-						className={styles.headerAction}
-						data-powertoys-allowlist-select-toggle={paneId}
-						onClick={() => onSelectedChange([])}
-						type="button"
-					>
-						{clearSelectionLabel}
-					</button>
-				) : null}
-			</div>
-
-			{all.length === 0 ? (
-				<div className={styles.inlinePaneEmpty} data-powertoys-allowlist-empty={paneId}>
-					{emptyMessage}
-				</div>
-			) : (
-				<SearchableDropdown.Root<ListedModel, true>
-					autoHighlight
-					filteredItems={found}
-					inline
-					inputValue={query}
-					isItemEqualToValue={sameListedModel}
-					items={all}
-					itemToStringLabel={listedModelLabel}
-					multiple
-					onInputValueChange={handleInputChange}
-					onValueChange={(next) => onSelectedChange(next)}
-					open
-					value={selected}
-				>
-					<ModelSearchList
-						emptySearchLabel={emptySearchLabel}
-						found={found}
-						groups={groups}
-						listClassName={styles.inlineList}
-						listLabel={title}
-						onItemDoubleClick={onItemDoubleClick}
-						searchDataAttr={paneId}
-						searching={searching}
-						searchLabel={searchPlaceholder}
-						searchPlaceholder={searchPlaceholder}
-					/>
-				</SearchableDropdown.Root>
-			)}
-		</section>
 	);
 }

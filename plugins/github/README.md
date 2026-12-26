@@ -8,7 +8,9 @@ Choose **+ → GitHub Tracker** in a session to see open issues and pull request
 
 Sign in to GitHub.com with `gh auth login` on the Pi, as the account that runs Pi Roam. Run `gh auth status` there to check access. Only Pi owners can use the tracker. They share the GitHub CLI account, selection, schedule and cached data.
 
-Open **Your preferences → GitHub Tracker**. Search **Available**, tick repositories and choose **Add selected**. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30. To stop tracking a repository and delete its cached data, select it under **Tracked** and choose **Remove selected**.
+Open **Your preferences → GitHub Tracker**. Search **Available repositories** by owner or name. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30.
+
+Double-click a repository to move it to **Tracked repositories**. To move several, select them or choose **Select visible**, then use the arrow. Moving a repository back stops tracking it and deletes its cached data.
 
 ## Use the tracker with an agent
 

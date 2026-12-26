@@ -1,8 +1,12 @@
 # Changelog
 
-## [0.7.14] - 2026-12-26
+## [0.7.15] - 2026-12-26
 
 - Share a Timing waterfall summary with the pane’s conversation without including prompts, tool inputs or results.
+
+## [0.7.14] - 2026-12-26
+
+- Keep selected models if a save fails. If a selection would exceed the 512-model limit, the picker asks you to choose fewer instead of saving only some of them.
 
 ## [0.7.13] - 2026-12-26
 

@@ -55,7 +55,6 @@
 }
 .body,
 .prefs,
-.lists section,
 .group {
 	display: flex;
 	flex-direction: column;
@@ -141,18 +140,6 @@
 	font-weight: 500;
 	color: var(--semantic-color-text-primary);
 }
-.lists {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: calc(2 * var(--gap));
-}
-.lists section {
-	min-inline-size: 0;
-}
-.options {
-	block-size: 14rem;
-	overflow: auto;
-}
 @container (width < 38rem) {
 	.metric {
 		grid-template-columns: minmax(0, 1fr);
@@ -174,12 +161,6 @@
 	}
 }
 @container (width < 31rem) {
-	.lists {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.options {
-		block-size: 10rem;
-	}
 	.group {
 		padding: var(--gap);
 	}
