@@ -35,6 +35,7 @@ import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
 import {
+	EDITOR_MAX_BYTES,
 	EDITOR_MAX_IMAGE_BYTES,
 	EditorFontSizePreference,
 	EditorLineWrapPreference,
@@ -46,7 +47,7 @@ import {
 	EditorWhitespacePreference,
 	inferMarkdownImageMime,
 } from "./contract.ts";
-import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "./file-ops.ts";
+import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict, readEditorSnapshot } from "./file-ops.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -200,22 +201,11 @@ export default defineFacet((host, self) => {
 					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
 					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
 
-					const infoRes = await machineHost.env.fileInfo(resolvedPath, callCtx);
-					if (!infoRes.ok) {
-						throw invalid("args", `Cannot stat "${resolvedPath}": ${infoRes.error.message}`);
-					}
-					if (infoRes.value.kind === "directory") {
-						throw invalid("args", `"${resolvedPath}" is a directory.`);
-					}
-
-					const bytesRes = await machineHost.env.readBinaryFile(resolvedPath, callCtx);
-					if (!bytesRes.ok) {
-						throw invalid("args", `Cannot read "${resolvedPath}": ${bytesRes.error.message}`);
-					}
-
+					const snapshot = await readEditorSnapshot(machineHost.env, resolvedPath, callCtx);
+					if (!snapshot) throw invalid("args", `File not found: "${resolvedPath}".`);
 					let content: string;
 					try {
-						content = decodeEditableUtf8(bytesRes.value);
+						content = decodeEditableUtf8(snapshot.bytes);
 					} catch (err) {
 						throw invalid("args", err instanceof Error ? err.message : String(err));
 					}
@@ -224,9 +214,9 @@ export default defineFacet((host, self) => {
 						machine,
 						path: resolvedPath,
 						content,
-						size: bytesRes.value.byteLength,
-						mtimeMs: infoRes.value.mtimeMs,
-						sha256: computeContentSha256(bytesRes.value),
+						size: snapshot.bytes.byteLength,
+						mtimeMs: snapshot.mtimeMs,
+						sha256: computeContentSha256(snapshot.bytes),
 						writable: reach.kind === "use",
 					};
 				},
@@ -339,27 +329,23 @@ export default defineFacet((host, self) => {
 						throw forbidden("rcarmo.editor: machine Use access is required to save files.");
 					}
 
-					const currentInfo = await machineHost.env.fileInfo(resolvedPath, callCtx);
-					if (currentInfo.ok) {
-						if (currentInfo.value.kind === "directory") {
-							throw invalid("args", `"${resolvedPath}" is a directory.`);
-						}
-						const currentBytesRes = await machineHost.env.readBinaryFile(resolvedPath, callCtx);
-						if (!currentBytesRes.ok) {
-							throw invalid("args", `Cannot read "${resolvedPath}": ${currentBytesRes.error.message}`);
-						}
-						const currentSha256 = computeContentSha256(currentBytesRes.value);
+					const encoded = new TextEncoder().encode(content);
+					if (encoded.byteLength > EDITOR_MAX_BYTES)
+						throw invalid("args", "File exceeds the 2 MiB editor size limit.");
+					const current = await readEditorSnapshot(machineHost.env, resolvedPath, callCtx);
+					if (current) {
+						const currentSha256 = computeContentSha256(current.bytes);
 						const diskObs = {
 							exists: true,
 							content: "",
 							sha256: currentSha256,
-							mtimeMs: currentInfo.value.mtimeMs,
-							size: currentBytesRes.value.byteLength,
+							mtimeMs: current.mtimeMs,
+							size: current.bytes.byteLength,
 						};
 						if (hasOptimisticConflict(diskObs, expectedSha256, force === true)) {
 							let remoteContent = "";
 							try {
-								remoteContent = decodeEditableUtf8(currentBytesRes.value);
+								remoteContent = decodeEditableUtf8(current.bytes);
 							} catch {
 								remoteContent = "";
 							}
@@ -368,15 +354,12 @@ export default defineFacet((host, self) => {
 								conflict: true as const,
 								error: "File changed on disk since it was opened.",
 								remoteContent,
-								remoteMtimeMs: currentInfo.value.mtimeMs,
+								remoteMtimeMs: current.mtimeMs,
 								remoteSha256: currentSha256,
 							};
 						}
-					} else if (currentInfo.error.code !== "not_found") {
-						throw invalid("args", `Cannot stat "${resolvedPath}": ${currentInfo.error.message}`);
 					}
 
-					const encoded = new TextEncoder().encode(content);
 					const writeRes = await machineHost.env.writeFile(resolvedPath, encoded, callCtx);
 					if (!writeRes.ok) {
 						throw invalid("args", `Failed to save "${resolvedPath}": ${writeRes.error.message}`);

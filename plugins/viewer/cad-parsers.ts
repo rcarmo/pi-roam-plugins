@@ -306,6 +306,19 @@ export function parseObjBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 	);
 }
 
+const MAX_PLY_ROWS = 2_000_000;
+const MAX_PLY_LIST_ITEMS = 65_536;
+const MAX_PLY_TRIANGLES = 250_000;
+const MAX_PLY_ASCII_ROW_LENGTH = 2 * 1024 * 1024;
+
+function plyListCount(count: number, remaining: number): number {
+	if (!Number.isSafeInteger(count) || count < 0 || count > MAX_PLY_LIST_ITEMS) {
+		throw new Error("PLY list count exceeds limit or is invalid");
+	}
+	if (count > remaining) throw new Error("Truncated PLY list");
+	return count;
+}
+
 export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 	const bytes = new Uint8Array(buffer);
 	const headerLimit = Math.min(bytes.length, 65536);
@@ -330,6 +343,7 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 		readonly props: PropDef[];
 	}
 	const elements: ElemDef[] = [];
+	let rowCount = 0;
 	let currentElem: ElemDef | undefined;
 
 	for (const raw of headerLines) {
@@ -339,7 +353,12 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 				format = parts[1];
 			}
 		} else if (parts[0] === "element" && parts[1] && parts[2]) {
-			currentElem = { name: parts[1], count: Number.parseInt(parts[2], 10) || 0, props: [] };
+			const count = Number(parts[2]);
+			rowCount += count;
+			if (!/^\d+$/.test(parts[2]) || !Number.isSafeInteger(count) || rowCount > MAX_PLY_ROWS) {
+				throw new Error("PLY element count exceeds limit or is invalid");
+			}
+			currentElem = { name: parts[1], count, props: [] };
 			elements.push(currentElem);
 		} else if (parts[0] === "property" && currentElem) {
 			if (parts[1] === "list" && parts[2] && parts[3] && parts[4]) {
@@ -356,6 +375,13 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 		return { vertices: new Float32Array(0), triangles: 0, size: [0, 0, 0], normHeight: 0 };
 	}
 
+	// Each declared property must consume at least one byte (a scalar or a list count).
+	// Validate even ignored elements before allocating the vertex arrays.
+	const minimumBodyBytes = elements.reduce((sum, elem) => sum + elem.count * Math.max(1, elem.props.length), 0);
+	if (minimumBodyBytes > bytes.length - bodyOffset || elements.some((elem) => elem.count && !elem.props.length)) {
+		throw new Error("Truncated PLY body or missing element properties");
+	}
+
 	const vPos = new Float32Array(vertElem.count * 3);
 	const hasNrm = ["nx", "ny", "nz"].every((n) => vertElem.props.some((p) => p.name === n));
 	const vNrm = hasNrm ? new Float32Array(vertElem.count * 3) : undefined;
@@ -366,13 +392,16 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 	const triNrm: number[] = [];
 	const triCol: number[] = [];
 
+	let triangleCount = 0;
 	const emitFace = (indices: readonly number[]) => {
 		if (indices.length < 3) return;
+		triangleCount += indices.length - 2;
+		if (triangleCount > MAX_PLY_TRIANGLES) throw new Error("PLY triangle limit exceeded");
 		const i0 = indices[0]!;
 		for (let k = 1; k + 1 < indices.length; k++) {
 			const i1 = indices[k]!;
 			const i2 = indices[k + 1]!;
-			if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertElem.count || i1 >= vertElem.count || i2 >= vertElem.count) {
+			if (![i0, i1, i2].every((idx) => Number.isInteger(idx) && idx >= 0 && idx < vertElem.count)) {
 				continue;
 			}
 			for (const vi of [i0, i1, i2]) {
@@ -384,14 +413,18 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 	};
 
 	if (format === "ascii") {
-		const bodyLines = new TextDecoder().decode(bytes.subarray(bodyOffset)).split(/\r?\n/);
-		let lineIdx = 0;
+		const body = new TextDecoder().decode(bytes.subarray(bodyOffset));
+		let lineStart = 0;
 		const nextLine = (): string[] => {
-			while (lineIdx < bodyLines.length) {
-				const trimmed = bodyLines[lineIdx++]!.trim();
+			while (lineStart < body.length) {
+				const newline = body.indexOf("\n", lineStart);
+				const end = newline < 0 ? body.length : newline;
+				if (end - lineStart > MAX_PLY_ASCII_ROW_LENGTH) throw new Error("PLY row length limit exceeded");
+				const trimmed = body.slice(lineStart, end).trim();
+				lineStart = end + 1;
 				if (trimmed && !trimmed.startsWith("comment")) return trimmed.split(/\s+/);
 			}
-			return [];
+			throw new Error("Truncated PLY body");
 		};
 		for (const elem of elements) {
 			if (elem === vertElem) {
@@ -425,10 +458,10 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 			} else if (elem === faceElem) {
 				for (let f = 0; f < elem.count; f++) {
 					const row = nextLine();
-					const n = Number.parseInt(row[0] ?? "0", 10);
-					if (n >= 3 && row.length >= n + 1) {
+					const n = plyListCount(Number(row[0]), row.length - 1);
+					if (n >= 3) {
 						const idxs: number[] = [];
-						for (let j = 0; j < n; j++) idxs.push(Number.parseInt(row[j + 1] ?? "0", 10));
+						for (let j = 0; j < n; j++) idxs.push(Number(row[j + 1]));
 						emitFace(idxs);
 					}
 				}
@@ -505,12 +538,16 @@ export function parsePlyBuffer(buffer: ArrayBuffer): ParsedCadMesh {
 				let cb = 180;
 				for (const prop of elem.props) {
 					if (prop.isList) {
-						const count = readScalar(prop.countType ?? "uchar");
-						const listVals: number[] = [];
-						for (let j = 0; j < count; j++) listVals.push(readScalar(prop.valueType));
-						if (elem === faceElem && (prop.name === "vertex_indices" || prop.name === "vertex_index")) {
-							emitFace(listVals);
+						const count = plyListCount(readScalar(prop.countType ?? "uchar"), dv.byteLength - off);
+						const listVals =
+							elem === faceElem && (prop.name === "vertex_indices" || prop.name === "vertex_index")
+								? ([] as number[])
+								: undefined;
+						for (let j = 0; j < count; j++) {
+							const val = readScalar(prop.valueType);
+							listVals?.push(val);
 						}
+						if (listVals) emitFace(listVals);
 					} else {
 						const val = readScalar(prop.valueType);
 						if (elem === vertElem) {

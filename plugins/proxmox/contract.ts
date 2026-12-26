@@ -28,6 +28,11 @@ import {
 	unknown,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import {
+	DEFAULT_REFRESH_MINUTES,
+	MAX_REFRESH_MINUTES,
+	MIN_REFRESH_MINUTES,
+} from "../../shared/resource-dashboard/refresh.ts";
 import { messages } from "./messages.ts";
 import { proxmoxPlugin } from "./plugin.ts";
 import { PROXMOX_WORKFLOW_FAMILIES, PROXMOX_WORKFLOW_IDS } from "./workflows.ts";
@@ -94,6 +99,19 @@ export const ProxmoxDefaultTimeframePreference = proxmoxPlugin.preference<Proxmo
 	version: 1,
 	schema: ProxmoxTimeframeSchema,
 	default: "day",
+});
+
+/** Automatic dashboard reads while the pane or endpoint page is visible. */
+export const ProxmoxAutoRefreshPreference = proxmoxPlugin.preference<boolean>("auto-refresh", {
+	version: 1,
+	schema: bool(),
+	default: true,
+});
+
+export const ProxmoxRefreshMinutesPreference = proxmoxPlugin.preference<number>("refresh-minutes-per-hour", {
+	version: 1,
+	schema: int({ min: MIN_REFRESH_MINUTES, max: MAX_REFRESH_MINUTES }),
+	default: DEFAULT_REFRESH_MINUTES,
 });
 
 // A live request to close Proxmox tabs in this session, not a saved layout change.

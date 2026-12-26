@@ -34,6 +34,30 @@ type RawTuple = {
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+// Limit decoded bytes as reported content length can be absent or refer to compressed bytes.
+const MAX_QUERY_BYTES = 16 * 1024 * 1024;
+async function readQueryBody(response: Response): Promise<string> {
+	if (!response.body) return "";
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let remaining = MAX_QUERY_BYTES;
+	let text = "";
+	try {
+		while (true) {
+			const chunk = await reader.read();
+			if (chunk.done) return text + decoder.decode();
+			remaining -= chunk.value.byteLength;
+			if (remaining < 0) {
+				await reader.cancel().catch(() => {});
+				throw new PluginError(telemetryPlugin.id("query-too-large"), "Metrics response exceeds 16 MiB.");
+			}
+			text += decoder.decode(chunk.value, { stream: true });
+		}
+	} finally {
+		reader.releaseLock();
+	}
+}
+
 function escapePromRegex(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -467,14 +491,15 @@ async function queryGraphiteFallback(
 	url.searchParams.set("until", String(endSec));
 	url.searchParams.set("format", "json");
 
-	const res = await fetchImpl(url, { signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) });
+	const res = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) });
 	if (!res.ok) {
+		await res.body?.cancel();
 		throw new PluginError(
 			telemetryPlugin.id("query-failed"),
 			`Metrics query failed with HTTP ${res.status} from ${origin}.`,
 		);
 	}
-	const body: unknown = await res.json();
+	const body: unknown = JSON.parse(await readQueryBody(res));
 	return parseGraphiteRenderJson(body, startSec * 1000, endSec * 1000);
 }
 
@@ -491,9 +516,9 @@ export async function probeQueryBackend(
 	vmUrl.searchParams.set("start", String(nowSec - 60));
 	vmUrl.searchParams.set("end", String(nowSec));
 
-	const vmRes = await fetchImpl(vmUrl, { signal: AbortSignal.timeout(5_000) });
+	const vmRes = await fetchImpl(vmUrl, { redirect: "error", signal: AbortSignal.timeout(5_000) });
+	await vmRes.body?.cancel();
 	if (vmRes.ok) {
-		await vmRes.text();
 		return "victoriametrics";
 	}
 	if (vmRes.status === 404 || vmRes.status === 405) {
@@ -501,9 +526,9 @@ export async function probeQueryBackend(
 		grUrl.searchParams.set("target", "piroam.__probe__.tokens.total");
 		grUrl.searchParams.set("from", "-1min");
 		grUrl.searchParams.set("format", "json");
-		const grRes = await fetchImpl(grUrl, { signal: AbortSignal.timeout(5_000) });
+		const grRes = await fetchImpl(grUrl, { redirect: "error", signal: AbortSignal.timeout(5_000) });
+		await grRes.body?.cancel();
 		if (grRes.ok) {
-			await grRes.text();
 			return "graphite";
 		}
 	}
@@ -555,7 +580,7 @@ export async function queryWeeklyFromBackend(
 
 	let res: Response;
 	try {
-		res = await fetchImpl(vmUrl, { signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) });
+		res = await fetchImpl(vmUrl, { redirect: "error", signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) });
 	} catch (error) {
 		throw new PluginError(
 			telemetryPlugin.id("query-unreachable"),
@@ -564,7 +589,7 @@ export async function queryWeeklyFromBackend(
 	}
 
 	if (res.ok) {
-		const text = await res.text();
+		const text = await readQueryBody(res);
 		const tuples = parseVictoriaMetricsExport(text, startSec * 1000, endSec * 1000);
 		return aggregateWeeklyTuples(tuples, {
 			now,
@@ -576,6 +601,7 @@ export async function queryWeeklyFromBackend(
 		});
 	}
 
+	await res.body?.cancel();
 	if (res.status === 404 || res.status === 405) {
 		const tuples = await queryGraphiteFallback(origin, prefix, instance, scope, startSec, endSec, fetchImpl);
 		return aggregateWeeklyTuples(tuples, {

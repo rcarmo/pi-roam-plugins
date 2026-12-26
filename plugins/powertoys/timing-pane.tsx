@@ -59,6 +59,7 @@ import {
 	computeTurnChartLayout,
 	formatDurationSec,
 	formatTimingZoom,
+	formatToolArgsPreview,
 	formatToolDisplay,
 	horizontalSawtoothBandPath,
 	normalizeTimingZoom,
@@ -1724,7 +1725,7 @@ function TimingTooltipHost({ controller }: { readonly controller: TimingTooltipC
 	const rendered = useMemo(() => (target ? renderTooltipData(target) : null), [target]);
 	if (!rendered) return null;
 
-	const { title, leadNote, rows, footNote, codePreview } = rendered;
+	const { title, leadNote, rows, footNote } = rendered;
 
 	return (
 		<div className={styles.tooltip} data-timing-tooltip="" ref={boxRef} role="tooltip">
@@ -1740,7 +1741,6 @@ function TimingTooltipHost({ controller }: { readonly controller: TimingTooltipC
 					) : null,
 				)}
 			</dl>
-			{codePreview ? <pre className={styles.tipCode}>{codePreview}</pre> : null}
 			{footNote ? <p className={styles.tipNote}>{footNote}</p> : null}
 		</div>
 	);
@@ -1751,7 +1751,6 @@ function renderTooltipData(target: TooltipTarget): {
 	leadNote?: string;
 	rows: readonly [string, string | null | undefined][];
 	footNote?: string | null;
-	codePreview?: string | null;
 } {
 	const atWithOffset = (sec: number | null | undefined, t0: number): string | null => {
 		if (sec === null || sec === undefined || !Number.isFinite(sec)) return null;
@@ -1953,7 +1952,8 @@ function renderTooltipData(target: TooltipTarget): {
 				["Finished", atWithOffset(tl.end, t0)],
 				["Duration", tl.end !== null ? formatDurationSec(tl.end - tl.start) : "Running"],
 				["Result", tl.success === null ? "Running" : tl.success ? "Succeeded" : "Failed"],
-				["Arguments", formatBytes(tl.argumentBytes)],
+				["Arguments", formatToolArgsPreview(tl.argsPreview) ?? formatToolArgsPreview(tl.argsSummary)],
+				["Input size", formatBytes(tl.argumentBytes)],
 				[
 					"Result size",
 					tl.resultChars !== null
@@ -1968,7 +1968,6 @@ function renderTooltipData(target: TooltipTarget): {
 						: null,
 				],
 			],
-			codePreview: tl.argsPreview ?? null,
 		};
 	}
 
@@ -1980,6 +1979,7 @@ function renderTooltipData(target: TooltipTarget): {
 			leadNote: subagent ? `@${subagent.name}` : undefined,
 			rows: [
 				["Parent tool", parentTool.name],
+				["Arguments", formatToolArgsPreview(n.argsPreview) ?? formatToolArgsPreview(n.argsSummary)],
 				["MCP server", n.server],
 				["Started", atWithOffset(n.start, t0)],
 				["Finished", atWithOffset(n.end, t0)],
@@ -1991,9 +1991,7 @@ function renderTooltipData(target: TooltipTarget): {
 						? `${[mu.provider, mu.model].filter(Boolean).join("/") || "model"} · ${intFmt.format(mu.usage.input + mu.usage.output)} tok`
 						: null,
 				],
-				["Error", n.error],
 			],
-			codePreview: n.argsPreview,
 			footNote: n.estimatedPlacement
 				? "Sequential placement inside parent tool (historical nested record kept duration only)."
 				: null,

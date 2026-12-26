@@ -22,7 +22,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "saxes": "6.0.0",
         "yauzl": "3.4.0",
@@ -47,7 +47,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "0.5.5",
+      "version": "0.5.6",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -77,7 +77,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.4.7",
+      "version": "0.4.8",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -87,7 +87,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "dependencies": {
         "@e965/xlsx": "0.20.3",
         "chart.js": "4.6.4",
@@ -123,7 +123,7 @@
     },
     "plugins/portainer": {
       "name": "@rcarmo/pi-roam-plugin-portainer",
-      "version": "0.1.4",
+      "version": "0.2.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -133,7 +133,7 @@
     },
     "plugins/powertoys": {
       "name": "@rcarmo/pi-roam-plugin-powertoys",
-      "version": "0.7.4",
+      "version": "0.7.8",
       "dependencies": {
         "@earendil-works/pi-images": "0.1.1",
         "htmlparser2": "12.0.0",
@@ -149,7 +149,7 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
-      "version": "0.2.0",
+      "version": "0.2.3",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -179,7 +179,7 @@
     },
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
-      "version": "0.1.7",
+      "version": "0.1.8",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -199,7 +199,7 @@
     },
     "plugins/telemetry": {
       "name": "@rcarmo/pi-roam-plugin-telemetry",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -209,7 +209,7 @@
     },
     "plugins/themes": {
       "name": "@rcarmo/pi-roam-plugin-themes",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -219,7 +219,7 @@
     },
     "plugins/usage": {
       "name": "@rcarmo/pi-roam-plugin-usage",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -229,7 +229,7 @@
     },
     "plugins/viewer": {
       "name": "@rcarmo/pi-roam-plugin-viewer",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "dependencies": {
         "three": "^0.188.0",
       },

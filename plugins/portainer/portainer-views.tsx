@@ -3,8 +3,8 @@
 // - `PortainerEndpointStatus` & `PortainerEndpointSettings`: `Edit` vs `Use` read-only settings, `pi.secrets` API key management, and Test connection.
 // - `PortainerEndpointView` & `PortainerSidePane`: live Portainer dashboard (environments, Compose stacks, containers, filters, and disk usage).
 
-import { Button, Field, IconButton, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Button, Field, IconButton, Input, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
@@ -17,7 +17,6 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
-	SearchField,
 	SettingsIcon,
 	type ThingSettingsProps,
 	type ThingViewProps,
@@ -35,43 +34,43 @@ import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
+import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
+import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
+import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
 	EndpointKind,
 	extractPortainerHostLabel,
 	messages,
+	PortainerAutoRefreshPreference,
 	type PortainerConnectionTestResult,
-	type PortainerContainerFilter,
-	PortainerDefaultFilterPreference,
 	PortainerDraft,
 	type PortainerEndpointInput,
 	type PortainerEndpointSummary,
 	type PortainerOverview,
+	PortainerRefreshMinutesPreference,
+	PortainerRefreshScalePreference,
 	parsePortainerApiKeyInput,
 	type SecretHandle,
 	tryNormalizePortainerBaseUrl,
 } from "./contract.ts";
+import { HostCards, HostResources } from "./host-resources.tsx";
 import { PortainerIcon } from "./icon.tsx";
 import styles from "./portainer.module.css";
 
 export const SUMMARY_READ = ["summary"] as const;
 const EMPTY_READ = [] as const;
 
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
-
-function formatBytesCompact(bytes: number | null | undefined): string {
-	if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "–";
-	const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-	let val = bytes;
-	let idx = 0;
-	while (val >= 1024 && idx < units.length - 1) {
-		val /= 1024;
-		idx += 1;
-	}
-	return `${val >= 100 || idx === 0 ? intFmt.format(val) : val.toFixed(1)} ${units[idx]}`;
+function useConnectionMessage() {
+	const { t } = useMessages(messages);
+	return (result: PortainerConnectionTestResult): string =>
+		result.ok
+			? t("makeEndpointReady", result.latencyMs, result.portainerVersion ?? "", result.environmentCount)
+			: t("connectionFailure", result.error ?? t("connectionUnreachable"));
 }
 
 function formatHealthLine(
@@ -118,6 +117,7 @@ export function PortainerEndpointStatus({ held }: ThingSettingsProps<typeof Endp
 
 export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<PortainerEndpointInput>) {
 	const { t } = useMessages(messages);
+	const connectionMessage = useConnectionMessage();
 	const draftHold = useHeld(PortainerDraft, {}, EMPTY_READ);
 	const draftClient = draftHold.kind === "ready" ? draftHold.held.plain : undefined;
 	const testAction = useAction();
@@ -203,6 +203,9 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 		if (!staged && !secretInput.trim()) {
 			return { kind: "missing", line: t("makeMissingSecret"), name: proposedName };
 		}
+		if (!staged && !parsedCandidate) {
+			return { kind: "missing", line: t("makeInvalidKey"), name: proposedName };
+		}
 		if (staged && (testResult?.ok === true || saveAnyway)) {
 			return {
 				kind: "ready",
@@ -223,6 +226,7 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 		normalizedUrl,
 		proposedName,
 		staged,
+		parsedCandidate,
 		secretInput,
 		testResult,
 		saveAnyway,
@@ -236,6 +240,7 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 
 	return (
 		<div className={styles.settingsWrap} data-portainer-make="">
+			<RowNote>{t("setupLead")}</RowNote>
 			<div className={styles.fieldGrid}>
 				<Field.Root disabled={busy}>
 					<Field.Label>{t("hostOrUrlLabel")}</Field.Label>
@@ -249,6 +254,11 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 						placeholder={t("hostOrUrlPlaceholder")}
 						value={hostInput}
 					/>
+					{normalizedUrl ? (
+						<Field.Description className={styles.urlPreview} data-portainer-normalized-url="">
+							{normalizedUrl}
+						</Field.Description>
+					) : null}
 				</Field.Root>
 				<Field.Root disabled={busy}>
 					<Field.Label>{t("apiKeyLabel")}</Field.Label>
@@ -265,12 +275,6 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 					/>
 				</Field.Root>
 			</div>
-
-			{normalizedUrl ? (
-				<p className={styles.urlPreview} data-portainer-normalized-url="">
-					{normalizedUrl}
-				</p>
-			) : null}
 
 			<RowList>
 				<CheckRow
@@ -332,15 +336,14 @@ export function PortainerEndpointMake({ onState, blocked, prefill }: MakeProps<P
 			<ErrorLine text={testAction.error} />
 
 			{testResult ? (
-				<p
+				<output
 					className={testResult.ok ? styles.noticeOk : styles.noticeErr}
 					data-portainer-test-result={testResult.ok ? "ok" : "error"}
 				>
-					{testResult.ok
-						? `Connected (${testResult.latencyMs} ms)${testResult.portainerVersion ? ` · Portainer ${testResult.portainerVersion}` : ""} · ${testResult.environmentCount} env · ${testResult.containerCount} container${testResult.containerCount === 1 ? "" : "s"}`
-						: `Connection test failed — ${testResult.error ?? "unreachable"}`}
-				</p>
+					{connectionMessage(testResult)}
+				</output>
 			) : null}
+			{testResult?.ok && testResult.environmentCount === 0 ? <RowNote>{t("makeEndpointNoHosts")}</RowNote> : null}
 		</div>
 	);
 }
@@ -352,6 +355,7 @@ export function PortainerEndpointSettings({
 	readOnly: viewReadOnly,
 }: ThingSettingsProps<typeof EndpointKind, typeof SUMMARY_READ>) {
 	const { t } = useMessages(messages);
+	const connectionMessage = useConnectionMessage();
 	const { summary } = held.data;
 	const editing = held.can.edit;
 	const config = useWatch(editing?.config);
@@ -372,6 +376,7 @@ export function PortainerEndpointSettings({
 	// Ephemeral write-only secret input (immediately cleared after sealing in `pi.secrets`).
 	const [secretInput, setSecretInput] = useState("");
 	const [notice, setNotice] = useState<{ readonly ok: boolean; readonly text: string } | null>(null);
+	const [noHosts, setNoHosts] = useState(false);
 
 	useEffect(() => {
 		if (!config || dirtyConn) return;
@@ -430,6 +435,7 @@ export function PortainerEndpointSettings({
 				ctx,
 			);
 			setDirtyConn(false);
+			setNoHosts(false);
 			setNotice({ ok: true, text: t("savedConnectionNotice") });
 		});
 	};
@@ -442,6 +448,7 @@ export function PortainerEndpointSettings({
 			const staged = await draftClient.stageKey({ secret: secretInput.trim() }, ctx);
 			await editing.setApiKey({ keyHandle: staged.keyHandle }, ctx);
 			setSecretInput("");
+			setNoHosts(false);
 			setNotice({ ok: true, text: t("sealedKeyNotice") });
 		});
 	};
@@ -450,6 +457,7 @@ export function PortainerEndpointSettings({
 		setNotice(null);
 		void keyAction.run(async (ctx) => {
 			await editing.clearApiKey({}, ctx);
+			setNoHosts(false);
 			setNotice({ ok: true, text: t("clearedKeyNotice") });
 		});
 	};
@@ -458,17 +466,8 @@ export function PortainerEndpointSettings({
 		setNotice(null);
 		void testAction.run(async (ctx) => {
 			const res = await editing.testConnection({}, ctx);
-			if (res.ok) {
-				setNotice({
-					ok: true,
-					text: `Connected (${res.latencyMs} ms)${res.portainerVersion ? ` · Portainer ${res.portainerVersion}` : ""} · ${res.environmentCount} env · ${res.containerCount} container${res.containerCount === 1 ? "" : "s"}`,
-				});
-			} else {
-				setNotice({
-					ok: false,
-					text: `Connection test failed — ${res.error ?? "unreachable"}`,
-				});
-			}
+			setNotice({ ok: res.ok, text: connectionMessage(res) });
+			setNoHosts(res.ok && res.environmentCount === 0);
 		});
 	};
 
@@ -504,6 +503,7 @@ export function PortainerEndpointSettings({
 				</p>
 			) : null}
 
+			{notice && noHosts ? <RowNote>{t("makeEndpointNoHosts")}</RowNote> : null}
 			<ErrorLine text={connAction.error ?? keyAction.error ?? safetyAction.error ?? testAction.error} />
 
 			{/* 1. Connection URL & TLS policy */}
@@ -645,83 +645,78 @@ export function PortainerEndpointDashboard({
 	const { t } = useMessages(messages);
 	const links = useLinks();
 	const { summary } = held.data;
-	const useAccess = held.can.use;
+	const access = held.can.use;
 	const canEdit = held.can.edit !== undefined;
-
-	const [prefFilter, setPrefFilter] = usePreference(PortainerDefaultFilterPreference);
-	const [localFilter, setLocalFilter] = useState<PortainerContainerFilter | null>(null);
-	const filterAction = useAction();
-	const containerFilter = localFilter ?? prefFilter;
-
-	const [selectedEnvId, setSelectedEnvId] = useState<number | undefined>(undefined);
-	const [containerQuery, setContainerQuery] = useState("");
+	const [refreshMinutes] = usePreference(PortainerRefreshMinutesPreference);
+	const [autoRefresh] = usePreference(PortainerAutoRefreshPreference);
+	const [scale] = usePreference(PortainerRefreshScalePreference);
+	const interval = refreshInterval(scale, refreshMinutes);
+	const panel = useRef<HTMLElement>(null);
+	const detailsId = useId();
+	const [selected, setSelected] = useState<number>();
 	const [overview, setOverview] = useState<PortainerOverview | null>(null);
+	const [refresh, setRefresh] = useState(0);
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | undefined>(undefined);
-	const overviewGeneration = useRef(0);
+	const [error, setError] = useState<string>();
+	const request = useRef<AbortController | null>(null);
 
 	const loadOverview = useCallback(
-		async (refresh: boolean, envId: number | undefined) => {
-			if (!useAccess || !summary.keyConfigured) return;
-			const generation = ++overviewGeneration.current;
+		async (force: boolean, host?: number) => {
+			if (!access || !summary.keyConfigured) return;
+			if (force && request.current) return;
+			request.current?.abort();
+			const running = new AbortController();
+			request.current = running;
 			setBusy(true);
 			setError(undefined);
 			try {
-				const next = await useAccess.overview(
-					{
-						refresh,
-						...(envId !== undefined ? { environmentId: envId } : {}),
-					},
-					BACKGROUND_CONTEXT,
+				const next = await access.overview(
+					{ refresh: force, ...(host === undefined ? {} : { environmentId: host }) },
+					withAbortSignal(running.signal, BACKGROUND_CONTEXT),
 				);
-				if (generation === overviewGeneration.current) setOverview(next);
+				if (running.signal.aborted) return;
+				setSelected(next.selectedEnvironmentId ?? undefined);
+				setOverview(next);
+				if (force) setRefresh((n) => n + 1);
 			} catch (err) {
-				if (generation === overviewGeneration.current) {
-					setError(err instanceof Error ? err.message : String(err));
-				}
+				if (!running.signal.aborted) setError(err instanceof Error ? err.message : String(err));
 			} finally {
-				if (generation === overviewGeneration.current) setBusy(false);
+				if (request.current === running) {
+					request.current = null;
+					setBusy(false);
+				}
 			}
 		},
-		[useAccess, summary.keyConfigured],
+		[access, summary.keyConfigured],
 	);
 
 	useEffect(() => {
-		if (summary.keyConfigured) {
-			void loadOverview(false, selectedEnvId);
-		} else {
-			setOverview(null);
-			setBusy(false);
-		}
+		setSelected(undefined);
+		setOverview(null);
+		setBusy(false);
+		setError(undefined);
+		void loadOverview(false);
 		return () => {
-			overviewGeneration.current += 1;
+			request.current?.abort();
+			request.current = null;
 		};
-	}, [selectedEnvId, summary.keyConfigured, loadOverview]);
+	}, [loadOverview]);
 
-	const envMap = useMemo(() => {
-		const map = new Map<number, string>();
-		for (const env of overview?.environments ?? []) {
-			map.set(env.id, env.name);
-		}
-		return map;
-	}, [overview]);
-
-	const filteredContainers = useMemo(() => {
-		const list = overview?.containers ?? [];
-		const q = containerQuery.trim().toLowerCase();
-		return list.filter((c) => {
-			if (containerFilter === "running" && c.state !== "running") return false;
-			if (containerFilter === "standalone" && c.stack !== null) return false;
-			if (!q) return true;
-			return (
-				c.name.toLowerCase().includes(q) ||
-				c.shortId.toLowerCase().includes(q) ||
-				c.image.toLowerCase().includes(q) ||
-				(c.stack?.toLowerCase().includes(q) ?? false) ||
-				c.ports.toLowerCase().includes(q)
-			);
-		});
-	}, [overview, containerFilter, containerQuery]);
+	const refreshActive = () => {
+		void loadOverview(true, selected);
+	};
+	useDashboardRefresh({
+		interval,
+		panel,
+		busy,
+		enabled: Boolean(autoRefresh && access && summary.keyConfigured),
+		refresh: refreshActive,
+	});
+	const selectHost = (id: number) => {
+		if (id === selected && !error) return;
+		setSelected(id);
+		void loadOverview(false, id);
+	};
 
 	const activeSummary = overview?.summary ?? summary;
 	const status = activeSummary.status;
@@ -735,16 +730,19 @@ export function PortainerEndpointDashboard({
 			} as const
 		)[status.state],
 	);
-	// Unchecked and failed summaries carry placeholder zero counts.
-	const hasCounts = status.state === "connected";
-	const missingCount = busy ? t("metricLoading") : t("metricUnknown");
-	const diskUsage = overview?.diskUsage;
-	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
 	const environments = overview?.environments ?? [];
-	const currentEnvValue = String(overview?.selectedEnvironmentId ?? environments[0]?.id ?? "");
+	const host = environments.find((env) => env.id === selected);
+	const hostOverview = overview?.selectedEnvironmentId === selected ? overview : null;
+	const loading = !overview && !error;
+	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
 
 	return (
-		<section aria-label={t("viewTitle")} className={styles.view} data-portainer-dashboard={compact ? "pane" : "main"}>
+		<section
+			ref={panel}
+			aria-label={t("viewTitle")}
+			className={compact ? `${styles.view} ${resourceStyles.compact}` : styles.view}
+			data-portainer-dashboard={compact ? "pane" : "main"}
+		>
 			<header className={styles.bar}>
 				<span className={`${styles.summaryText} ${styles.dashboardSummary}`} data-portainer-dashboard-summary="">
 					<span className={styles.dashboardIdentity}>
@@ -752,62 +750,69 @@ export function PortainerEndpointDashboard({
 						<span>{activeSummary.baseUrlHost || t("kindTitle")}</span>
 					</span>
 					<span>
-						<span aria-hidden="true" className={styles.dot} data-state={status.state} />
-						{statusLabel}
+						<span aria-hidden="true" className={styles.dot} data-state={error ? "error" : status.state} />
+						{error
+							? t("refreshFailed")
+							: busy
+								? t(host && !hostOverview ? "loadingHost" : "refreshing")
+								: statusLabel}
 					</span>
+					{overview && status.checkedAt !== null ? (
+						<Freshness
+							at={status.checkedAt}
+							staleAfterSeconds={interval / 1000}
+							label={(age, stale) => t(stale ? "staleAge" : "sampleAge", age)}
+						/>
+					) : null}
 					{activeSummary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
-
 				<div className={styles.headTools}>
-					{environments.length > 1 ? (
-						<span data-portainer-env-picker="" style={{ display: "contents" }}>
-							<TargetPicker
-								items={environments.map((env) => ({
-									label: `${env.name} (#${env.id})`,
-									value: String(env.id),
-								}))}
-								label={t("environmentPickerLabel")}
-								onChange={(next) => {
-									const parsed = Number.parseInt(next, 10);
-									if (Number.isFinite(parsed) && parsed > 0) {
-										setSelectedEnvId(parsed);
-									}
-								}}
-								value={currentEnvValue}
-							/>
-						</span>
-					) : null}
-
 					{canEdit ? (
-						<IconButton
-							aria-label={t("commandOpenSettings")}
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
-							title={t("commandOpenSettings")}
-						>
-							<SettingsIcon />
-						</IconButton>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={t("commandOpenSettings")}
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => links.open({ kind: "thing", workspace, thing }, { kind: "settings" })}
+									/>
+								}
+							>
+								<SettingsIcon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup role="tooltip">{t("commandOpenSettings")}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
 					) : null}
-
 					<span data-portainer-refresh="" style={{ display: "contents" }}>
-						<IconButton
-							aria-label={t("refreshButton")}
-							density="compact"
-							disabled={busy || !useAccess || !summary.keyConfigured}
-							hierarchy="tertiary"
-							onClick={() => void loadOverview(true, selectedEnvId)}
-							title={t("refreshButton")}
-						>
-							<RefreshIcon />
-						</IconButton>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={t("refreshButton")}
+										density="compact"
+										hierarchy="tertiary"
+										disabled={busy || !access || !summary.keyConfigured}
+										onClick={refreshActive}
+									/>
+								}
+							>
+								<RefreshIcon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup role="tooltip">{t("refreshButton")}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
 					</span>
 				</div>
 			</header>
-
-			<ErrorLine text={error ?? filterAction.error} />
-			{overview?.warnings.length ? <RowNote>{overview.warnings.join(" ")}</RowNote> : null}
-
+			<ErrorLine text={error} />
 			{!summary.keyConfigured ? (
 				<div className={styles.emptyBox} data-portainer-unconfigured="">
 					<p className={styles.emptyText}>{t("statusUnconfigured")}</p>
@@ -817,183 +822,75 @@ export function PortainerEndpointDashboard({
 						</RowList>
 					) : null}
 				</div>
-			) : (
+			) : access ? (
 				<div className={styles.scrollBody}>
 					<MetricGrid data={{ "data-portainer-kpis": "" }}>
 						<MetricCell
 							label={t("metricInstance")}
 							value={status.portainerVersion ? `v${status.portainerVersion}` : statusLabel}
-							detail={
-								hasCounts
-									? t("metricEnvironmentsUp", status.onlineEnvironmentCount, status.environmentCount)
-									: undefined
+						/>
+						<MetricCell
+							label={t("hostsHeading")}
+							value={
+								overview
+									? `${environments.filter((env) => env.status === "online").length}/${environments.length}`
+									: t(loading ? "metricLoading" : "metricUnknown")
 							}
-						/>
-						<MetricCell
-							label={t("containersHeading")}
-							value={hasCounts ? `${status.runningContainerCount}/${status.containerCount}` : missingCount}
-							detail={hasCounts ? t("metricRunning") : undefined}
-						/>
-						<MetricCell
-							label={t("stacksHeading")}
-							value={hasCounts ? `${status.activeStackCount}/${status.stackCount}` : missingCount}
-							detail={hasCounts ? t("metricActive") : undefined}
-						/>
-						<MetricCell
-							label={t("metricImagesAndVolumes")}
-							value={hasCounts ? `${status.imageCount} · ${status.volumeCount}` : missingCount}
-							detail={
-								diskUsage
-									? t(
-											"metricDiskUsage",
-											formatBytesCompact(diskUsage.imagesSizeBytes + diskUsage.volumesSizeBytes),
-										)
-									: overview && hasCounts
-										? t("metricDiskUnavailable")
-										: undefined
-							}
+							detail={overview ? t("online") : undefined}
 						/>
 					</MetricGrid>
-
-					{/* Environments */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("environmentsHeading")}</span>
-							<span className={styles.mutedBadge}>{environments.length}</span>
-						</h3>
-						{environments.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyEnvironments")}</p>
-						) : (
-							<ul className={styles.list} data-portainer-environments="">
-								{environments.map((env) => (
-									<li className={styles.itemRow} data-portainer-env={env.id} key={env.id}>
-										<div className={styles.itemHead}>
-											<span className={styles.itemPrimary}>
-												<span aria-hidden="true" className={styles.dot} data-state={env.status} />
-												<span>{env.name}</span>
-												{env.dockerVersion ? (
-													<span className={styles.kindPill}>docker {env.dockerVersion}</span>
-												) : null}
-												<span className={styles.mutedBadge}>#{env.id}</span>
-											</span>
-											<span className={styles.mutedBadge}>{env.status}</span>
-										</div>
-										<div className={styles.itemMeta}>
-											{env.totalCpu !== null ? <span>{env.totalCpu} CPU</span> : null}
-											{env.totalMemBytes !== null ? (
-												<span>· {formatBytesCompact(env.totalMemBytes)} RAM</span>
-											) : null}
-											<span>
-												· {env.runningContainerCount} running, {env.stoppedContainerCount} stopped
-											</span>
-											{env.url ? <span>· {env.url}</span> : null}
-										</div>
-									</li>
-								))}
-							</ul>
-						)}
-					</div>
-
-					{/* Compose Stacks */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("stacksHeading")}</span>
-							<span className={styles.mutedBadge}>{overview?.stacks.length ?? 0}</span>
-						</h3>
-						{!overview || overview.stacks.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyStacks")}</p>
-						) : (
-							<ul className={styles.list} data-portainer-stacks="">
-								{overview.stacks.map((stack) => (
-									<li className={styles.itemRow} data-portainer-stack={stack.id} key={stack.id}>
-										<div className={styles.itemHead}>
-											<span className={styles.itemPrimary}>
-												<span aria-hidden="true" className={styles.dot} data-state={stack.status} />
-												<span>{stack.name}</span>
-												<span className={styles.kindPill}>{stack.kind}</span>
-												<span className={styles.mutedBadge}>#{stack.id}</span>
-												<span className={styles.mutedBadge}>{stack.status}</span>
-											</span>
-											<span className={styles.mutedBadge}>
-												{envMap.get(stack.endpointId) ??
-													(stack.endpointId > 0 ? `#${stack.endpointId}` : "")}
-											</span>
-										</div>
-									</li>
-								))}
-							</ul>
-						)}
-					</div>
-
-					{/* Containers */}
-					<div className={styles.section}>
-						<h3 className={styles.sectionHeading}>
-							<span>{t("containersHeading")}</span>
-							<span className={styles.mutedBadge}>{filteredContainers.length}</span>
-						</h3>
-						<div className={styles.filterRow}>
-							<SegmentedControl.Root<PortainerContainerFilter>
-								aria-label={t("defaultFilterLabel")}
-								data-portainer-container-filter=""
-								density="compact"
-								disabled={filterAction.pending}
-								onValueChange={([next]) => {
-									if (!next) return;
-									setLocalFilter(next);
-									void filterAction.run((ctx) => setPrefFilter(next, ctx)).then(() => setLocalFilter(null));
-								}}
-								value={[containerFilter]}
-							>
-								<SegmentedControl.Item data-portainer-filter="all" value="all">
-									{t("filterAll")}
-								</SegmentedControl.Item>
-								<SegmentedControl.Item data-portainer-filter="running" value="running">
-									{t("filterRunning")}
-								</SegmentedControl.Item>
-								<SegmentedControl.Item data-portainer-filter="standalone" value="standalone">
-									{t("filterStandalone")}
-								</SegmentedControl.Item>
-							</SegmentedControl.Root>
-							<div className={styles.searchSlot}>
-								<SearchField
-									autoFocus={false}
-									clearLabel={t("clearContainerSearch")}
-									data={{ "data-portainer-container-search": "" }}
-									onChange={setContainerQuery}
-									placeholder={t("searchContainersPlaceholder")}
-									value={containerQuery}
-								/>
-							</div>
-						</div>
-
-						{filteredContainers.length === 0 ? (
-							<p className={styles.emptyText}>{busy ? t("loading") : t("emptyContainers")}</p>
-						) : (
-							<ul className={styles.list} data-portainer-containers="">
-								{filteredContainers.map((c) => (
-									<li className={styles.itemRow} data-portainer-container={c.name} key={c.id}>
-										<div className={styles.itemHead}>
-											<span className={styles.itemPrimary}>
-												<span aria-hidden="true" className={styles.dot} data-state={c.state} />
-												<span>{c.name}</span>
-												<span className={styles.kindPill}>
-													{c.stack ? `stack:${c.stack}` : "standalone"}
-												</span>
-												<span className={styles.mutedBadge}>#{c.shortId}</span>
-											</span>
-											<span className={styles.mutedBadge}>{c.state}</span>
-										</div>
-										<div className={styles.itemMeta}>
-											<span>{c.image}</span>
-											{c.status ? <span>· {c.status}</span> : null}
-											{c.ports ? <span>· {c.ports}</span> : null}
-										</div>
-									</li>
-								))}
-							</ul>
-						)}
-					</div>
+					{error && !overview ? (
+						<p className={styles.emptyText}>{t("noInventory")}</p>
+					) : (
+						<HostCards
+							environments={environments}
+							selected={selected}
+							loading={loading}
+							onSelect={selectHost}
+							detailId={detailsId}
+						/>
+					)}
+					<section
+						id={detailsId}
+						className={styles.hostDetails}
+						hidden={!host}
+						aria-label={host ? t("hostDetails", host.name) : undefined}
+					>
+						{host ? (
+							<>
+								<div className={styles.itemHead}>
+									<h3 className={styles.sectionHeading}>{t("hostDetails", host.name)}</h3>
+									{environments.length > 1 ? (
+										<span data-portainer-env-picker="">
+											<TargetPicker
+												items={environments.map((env) => ({
+													label: `${env.name} (#${env.id})`,
+													value: String(env.id),
+												}))}
+												label={t("environmentPickerLabel")}
+												onChange={(next) => selectHost(Number(next))}
+												value={String(host.id)}
+											/>
+										</span>
+									) : null}
+								</div>
+								{hostOverview ? (
+									<HostResources
+										key={host.id}
+										overview={hostOverview}
+										host={host}
+										access={access}
+										refresh={refresh}
+									/>
+								) : (
+									<output className={styles.emptyText}>{t(busy ? "loadingHost" : "noHostDetail")}</output>
+								)}
+							</>
+						) : null}
+					</section>
 				</div>
+			) : (
+				<RowNote>{t("unavailable")}</RowNote>
 			)}
 		</section>
 	);

@@ -60,6 +60,16 @@ async function resolveEnvFilePath(env: ExecutionEnv, rawPath: string, context: C
 	return absRes.value;
 }
 
+async function checkWriteTarget(env: ExecutionEnv, path: string, overwrite: boolean | undefined, ctx: Context) {
+	const info = await env.fileInfo(path, ctx);
+	if (!info.ok) {
+		if (info.error.code === "not_found") return;
+		throw invalid("args", `rcarmo.office: cannot inspect target: ${info.error.message}`);
+	}
+	if (info.value.kind !== "file") throw invalid("args", "rcarmo.office: target is not a regular file.");
+	if (!overwrite) throw invalid("args", "rcarmo.office: target already exists. Pass overwrite: true to replace it.");
+}
+
 function parentDirectoryOf(fullPath: string): string | undefined {
 	const normalized = fullPath.replace(/\\/g, "/");
 	const idx = normalized.lastIndexOf("/");
@@ -124,7 +134,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const writeXlsxTool = defineTool({
 			name: "rcarmo__office__doc__write_xlsx",
 			description:
-				"Generate an Excel workbook (.xlsx) on the conversation's active machine from either Markdown pipe tables (`markdown`) or structured `sheets: [{ name, rows }]`.",
+				"Generate an Excel workbook (.xlsx) on the conversation's active machine from either Markdown pipe tables (`markdown`) or structured `sheets: [{ name, rows }]`. Replacing a regular file requires overwrite: true.",
 			parameters: obj({
 				path: str({ min: 1, max: 2048 }),
 				markdown: opt(str({ max: 2_000_000 })),
@@ -142,13 +152,6 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					throw invalid("args", "rcarmo.office: provide either `markdown` or `sheets` for write_xlsx.");
 				}
 
-				if (overwrite === false) {
-					const existing = await env.exists(fullPath, context);
-					if (existing.ok && existing.value) {
-						throw invalid("args", `rcarmo.office: "${fullPath}" already exists and overwrite is false.`);
-					}
-				}
-
 				let built: { readonly bytes: Uint8Array; readonly sheets: string[] };
 				try {
 					built = generateXlsxBytes({ markdown, sheets });
@@ -161,6 +164,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					await env.createDir(parentDir, { recursive: true }, context);
 				}
 
+				await checkWriteTarget(env, fullPath, overwrite, context);
 				const writeRes = await env.writeFile(fullPath, built.bytes, context);
 				if (!writeRes.ok) {
 					throw invalid("args", `rcarmo.office: failed writing "${fullPath}": ${writeRes.error.message}`);
@@ -178,7 +182,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 		const writeDocxTool = defineTool({
 			name: "rcarmo__office__doc__write_docx",
 			description:
-				"Generate a Word document (.docx) on the conversation's active machine from Markdown (`markdown`) with headings, inline formatting, hyperlinks, lists, code blocks, and shaded tables.",
+				"Generate a Word document (.docx) on the conversation's active machine from Markdown (`markdown`) with headings, inline formatting, hyperlinks, lists, code blocks, and shaded tables. Replacing a regular file requires overwrite: true.",
 			parameters: obj({
 				path: str({ min: 1, max: 2048 }),
 				markdown: str({ max: 2_000_000 }),
@@ -193,13 +197,6 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					throw invalid("args", `rcarmo.office: output path "${fullPath}" must end with .docx.`);
 				}
 
-				if (overwrite === false) {
-					const existing = await env.exists(fullPath, context);
-					if (existing.ok && existing.value) {
-						throw invalid("args", `rcarmo.office: "${fullPath}" already exists and overwrite is false.`);
-					}
-				}
-
 				let bytes: Uint8Array;
 				try {
 					bytes = generateDocxBytes({ markdown, title });
@@ -212,6 +209,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 					await env.createDir(parentDir, { recursive: true }, context);
 				}
 
+				await checkWriteTarget(env, fullPath, overwrite, context);
 				const writeRes = await env.writeFile(fullPath, bytes, context);
 				if (!writeRes.ok) {
 					throw invalid("args", `rcarmo.office: failed writing "${fullPath}": ${writeRes.error.message}`);

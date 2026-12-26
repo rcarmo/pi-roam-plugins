@@ -40,8 +40,37 @@ import {
 	tokenizeFrontmatterSpans,
 } from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
-import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict } from "../file-ops.ts";
+import { computeContentSha256, decodeEditableUtf8, hasOptimisticConflict, readEditorSnapshot } from "../file-ops.ts";
 import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
+
+it("bounds snapshot reads, rejects size changes and closes the reader on every path", async () => {
+	let size = 2 * 1024 * 1024 + 1;
+	let closed = 0;
+	const lengths: number[] = [];
+	const env = {
+		openBinaryReader: async () => ({
+			ok: true,
+			value: {
+				info: async () => ({ ok: true, value: { size, mtimeMs: 123 } }),
+				read: async (_offset: number, length: number) => {
+					lengths.push(length);
+					return { ok: true, value: new Uint8Array(3) };
+				},
+				close: async () => {
+					closed++;
+				},
+			},
+		}),
+	} as unknown as Parameters<typeof readEditorSnapshot>[0];
+	await assert.rejects(readEditorSnapshot(env, "fixture", context), /2 MiB/);
+	assert.deepEqual(lengths, []);
+	size = 2;
+	await assert.rejects(readEditorSnapshot(env, "fixture", context), /changed/);
+	size = 3;
+	assert.equal((await readEditorSnapshot(env, "fixture", context))?.mtimeMs, 123);
+	assert.deepEqual(lengths, [3, 4]);
+	assert.equal(closed, 3);
+});
 
 it("validates UTF-8 text, detects SHA-256 optimistic conflicts, maps Shiki tokens to CM6 decorations, and parses FilePane routes", () => {
 	const bytes = new TextEncoder().encode("export const x = 42;\n");

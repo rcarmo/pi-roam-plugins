@@ -220,3 +220,9 @@
 		background: Highlight;
 	}
 }
+
+[data-powertoys-upload-note] {
+	flex: none;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-body-secondary);
+}

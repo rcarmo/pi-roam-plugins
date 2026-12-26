@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-portainer",
-	"version": "0.1.4",
+	"version": "0.2.1",
 	"description": "Workspace-inheritable Portainer endpoint things with pi.secrets API keys, live container and stack inspection, and safe upgrade, image, network, and volume workflows.",
 	"type": "module",
 	"license": "MIT",

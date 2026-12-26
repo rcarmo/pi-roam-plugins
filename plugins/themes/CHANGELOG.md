@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] - 2026-12-25
+
+- Restore only recognised palette properties and colour or shadow values from the local cache. Ignore oversized cache entries.
+
 ## [0.1.6] - 2026-12-25
 
 - Filter the palette gallery with Pi Roam search and keyboard-operable mode choices. Clearing search keeps the current mode.

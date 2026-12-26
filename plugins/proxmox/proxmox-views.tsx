@@ -4,7 +4,7 @@
 // - `ProxmoxClusterView` & `ProxmoxSidePane`: live cluster dashboard and resource history.
 
 import { Button, Field, IconButton, Input, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
@@ -32,9 +32,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
+import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
+import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type ClusterId,
@@ -42,11 +46,14 @@ import {
 	extractProxmoxHostLabel,
 	extractProxmoxOrigin,
 	messages,
+	ProxmoxAutoRefreshPreference,
 	type ProxmoxClusterInput,
 	type ProxmoxClusterOverview,
 	type ProxmoxClusterSummary,
 	type ProxmoxConnectionTestResult,
+	ProxmoxDefaultTimeframePreference,
 	ProxmoxDraft,
+	ProxmoxRefreshMinutesPreference,
 	parseProxmoxTokenInput,
 	type SecretHandle,
 	tryNormalizeProxmoxBaseUrl,
@@ -718,6 +725,12 @@ export function ProxmoxClusterDashboard({
 	const useAccess = held.can.use;
 	const canEdit = held.can.edit !== undefined;
 
+	const [refreshMinutes] = usePreference(ProxmoxRefreshMinutesPreference);
+	const [autoRefresh] = usePreference(ProxmoxAutoRefreshPreference);
+	const [timeframe] = usePreference(ProxmoxDefaultTimeframePreference);
+	const interval = refreshInterval(timeframe, refreshMinutes);
+	const panel = useRef<HTMLElement>(null);
+	const request = useRef<AbortController | null>(null);
 	const [overview, setOverview] = useState<ProxmoxClusterOverview | null>(null);
 	const [historyRefresh, setHistoryRefresh] = useState(0);
 	const [busy, setBusy] = useState(false);
@@ -725,29 +738,48 @@ export function ProxmoxClusterDashboard({
 
 	const loadOverview = useCallback(
 		async (refresh: boolean) => {
-			if (!useAccess || !summary.tokenConfigured) return;
+			if (!useAccess || !summary.tokenConfigured || request.current) return;
+			const running = new AbortController();
+			request.current = running;
 			setBusy(true);
 			setError(undefined);
 			try {
-				const next = await useAccess.overview({ refresh }, BACKGROUND_CONTEXT);
+				const next = await useAccess.overview({ refresh }, withAbortSignal(running.signal, BACKGROUND_CONTEXT));
+				if (running.signal.aborted) return;
 				setOverview(next);
 				if (refresh) setHistoryRefresh((r) => r + 1);
 			} catch (err) {
-				setError(err instanceof Error ? err.message : String(err));
+				if (!running.signal.aborted) setError(err instanceof Error ? err.message : String(err));
 			} finally {
-				setBusy(false);
+				if (request.current === running) {
+					request.current = null;
+					setBusy(false);
+				}
 			}
 		},
 		[useAccess, summary.tokenConfigured],
 	);
 
 	useEffect(() => {
-		void thing;
 		setOverview(null);
-		if (summary.tokenConfigured) {
-			void loadOverview(false);
-		}
-	}, [thing, summary.tokenConfigured, loadOverview]);
+		setBusy(false);
+		setError(undefined);
+		void loadOverview(false);
+		return () => {
+			request.current?.abort();
+			request.current = null;
+		};
+	}, [loadOverview]);
+
+	useDashboardRefresh({
+		interval,
+		panel,
+		busy,
+		enabled: Boolean(autoRefresh && useAccess && summary.tokenConfigured),
+		refresh: () => {
+			void loadOverview(true);
+		},
+	});
 
 	const activeSummary = overview?.summary ?? summary;
 	const status = activeSummary.status;
@@ -776,7 +808,12 @@ export function ProxmoxClusterDashboard({
 	const settingsHref = links.href({ kind: "thing", workspace, thing }, { kind: "settings" });
 
 	return (
-		<section aria-label={t("viewTitle")} className={styles.view} data-proxmox-dashboard={compact ? "pane" : "main"}>
+		<section
+			ref={panel}
+			aria-label={t("viewTitle")}
+			className={compact ? `${styles.view} ${resourceStyles.compact}` : styles.view}
+			data-proxmox-dashboard={compact ? "pane" : "main"}
+		>
 			<header className={styles.bar}>
 				<span className={`${styles.summaryText} ${styles.dashboardSummary}`} data-proxmox-dashboard-summary="">
 					<span className={styles.dashboardIdentity}>
@@ -787,7 +824,9 @@ export function ProxmoxClusterDashboard({
 						<span aria-hidden="true" className={styles.dot} data-state={error ? "error" : status.state} />
 						{error ? t("refreshFailed") : busy ? t("refreshing") : statusLabel}
 					</span>
-					{overview && status.checkedAt !== null ? <Age key={status.checkedAt} at={status.checkedAt} /> : null}
+					{overview && status.checkedAt !== null ? (
+						<Age key={status.checkedAt} at={status.checkedAt} staleAfterSeconds={interval / 1000} />
+					) : null}
 					{summary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
 

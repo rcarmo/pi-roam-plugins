@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -49,8 +48,6 @@ import {
 	parseProxmoxTokenInput,
 } from "../contract.ts";
 import { ProxmoxSecretStaging } from "../staging.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 afterEach(() => {
 	setProxmoxTransportForTests(null);
@@ -193,7 +190,16 @@ function handleMockPveRequest(
 			status: 200,
 			bodyText: JSON.stringify({
 				data: [
-					{ time: 1_700_000_000, cpu: 0.18 },
+					{
+						time: 1_700_000_000,
+						cpu: 0.18,
+						memused: 3,
+						memtotal: 4,
+						rootused: 1,
+						roottotal: 2,
+						iowait: 0.02,
+						netin: 100,
+					},
 					{ time: 1_700_000_060, cpu: 0 },
 					{ time: 1_700_000_180, cpu: 0.42 },
 				],
@@ -645,10 +651,9 @@ it("enforces Use vs Edit RBAC ticks, pi.secrets custody, and destination-change 
 	const mockPve = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${SECRET}`);
 
 	const isolated = await mkdtemp(join(tmpdir(), "proxmox-rbac-"));
-	const proxmoxDir = join(isolated, "proxmox");
-	await cp(ROOT, proxmoxDir, { recursive: true });
+	await stagePlugin(isolated, "proxmox");
 
-	const server = await testServer({ plugins: [proxmoxDir, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_PLACES] }, context);
 	try {
 		const adminPerson = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -783,10 +788,9 @@ it("executes progressive discovery, workflows, and raw requests end-to-end in Co
 	const mockPve = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${SECRET}`);
 
 	const isolated = await mkdtemp(join(tmpdir(), "proxmox-isolated-"));
-	const proxmoxDir = join(isolated, "proxmox");
-	await cp(ROOT, proxmoxDir, { recursive: true });
+	await stagePlugin(isolated, "proxmox");
 
-	const server = await testServer({ plugins: [proxmoxDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -830,7 +834,7 @@ it("executes progressive discovery, workflows, and raw requests end-to-end in Co
 			{ principal: user },
 		);
 
-		const harness = await testHarness(server, { plugins: [proxmoxDir, TEST_PLACES] }, context);
+		const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
 		try {
 			let codeModeOutput = "";
 			harness.respond([
@@ -1039,6 +1043,7 @@ it(
 			);
 			const slider = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] input[type="range"]';
 			const svg = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] svg path';
+			const guide = '[data-proxmox-node="pve1"] [data-proxmox-series="cpu"] [data-proxmox-crosshair]';
 			const tip = '[role="tooltip"]:not([data-ending-style])';
 			const query = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 			const show = (part: string) => browser.wait(`${query(tip)}?.textContent?.includes(${JSON.stringify(part)})`);
@@ -1052,6 +1057,10 @@ it(
 					});
 			};
 			await browser.wait(`${query(slider)}?.value === '3'`);
+			const tones = await browser.evaluate(
+				`Object.fromEntries([...document.querySelectorAll('[data-proxmox-node="pve1"] [data-proxmox-series]')].flatMap(row => { const tone = row.querySelector('svg')?.dataset.meterTone; return tone ? [[row.dataset.proxmoxSeries, tone]] : []; }))`,
+			);
+			assert.deepEqual(tones, { cpu: "cpu", ram: "ram", rootDisk: "storage", ioWait: "io", netIn: "neutral" });
 			// Use the browser's computed colours; CSS tokens must stay legible on the card in both schemes.
 			const colour = `(() => {
 			const path=${query(svg)};
@@ -1078,11 +1087,15 @@ it(
 				x: box.x + box.width / 3,
 				y: box.y + box.height / 2,
 			});
+			await browser.wait(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') != null`);
+			assert.equal(await browser.evaluate(`getComputedStyle(${query(slider)}).cursor`), "crosshair");
+			assert.equal(await browser.evaluate(`${query(guide)}.getBoundingClientRect().width`), 2);
 			await show("CPU · 0%");
 			await key("Tab", 9);
 			await browser.evaluate(`${query(slider)}.focus()`);
 			await key("ArrowRight", 39);
 			await show("CPU · No sample");
+			assert.ok(await browser.evaluate(`${query(guide)}?.querySelector('[data-proxmox-chart-point]') == null`));
 			assert.match(await browser.evaluate<string>(`${query(slider)}.getAttribute('aria-valuetext')`), /No sample$/);
 			assert.equal(await browser.evaluate(`${query(slider)}.matches(':focus-visible')`), true);
 			await browser.escape();

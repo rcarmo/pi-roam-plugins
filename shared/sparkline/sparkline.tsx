@@ -1,5 +1,7 @@
 import styles from "./sparkline.module.css";
 
+export type MeterTone = "neutral" | "cpu" | "ram" | "storage" | "io" | "gpu";
+
 /** Decorative geometry. The caller supplies the metric name and accessible reading. */
 export function Sparkline({
 	width,
@@ -7,7 +9,11 @@ export function Sparkline({
 	strokePath,
 	areaPath,
 	secondaryDashedPath,
+	tone,
+	severity,
 }: {
+	readonly tone?: MeterTone;
+	readonly severity?: "normal" | "warning" | "critical" | undefined;
 	readonly width: number;
 	readonly height: number;
 	readonly strokePath: string;
@@ -16,7 +22,14 @@ export function Sparkline({
 }) {
 	const midY = height - 1;
 	return (
-		<svg aria-hidden="true" className={styles.spark} preserveAspectRatio="none" viewBox={`0 0 ${width} ${height}`}>
+		<svg
+			aria-hidden="true"
+			className={styles.spark}
+			data-meter-tone={tone}
+			data-meter-severity={severity}
+			preserveAspectRatio="none"
+			viewBox={`0 0 ${width} ${height}`}
+		>
 			<line
 				className={styles.sparkBaseline}
 				vectorEffect="non-scaling-stroke"

@@ -19,6 +19,7 @@ import {
 	type Command,
 	command,
 	ErrorLine,
+	PickRow,
 	pageHold,
 	RowHeading,
 	RowList,
@@ -47,13 +48,17 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect } from "react";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { RefreshMinutesField } from "../../shared/resource-dashboard/refresh-field.tsx";
 import {
 	EndpointKind,
 	EndpointView,
+	PortainerAutoRefreshPreference,
 	type PortainerContainerFilter,
 	PortainerDefaultFilterPreference,
 	PortainerPaneClose,
 	PortainerPanePreference,
+	PortainerRefreshMinutesPreference,
+	PortainerRefreshScalePreference,
 } from "./contract.ts";
 import { PortainerPane, portainerPaneRoute } from "./contract.web.ts";
 import { PortainerIcon } from "./icon.tsx";
@@ -239,6 +244,12 @@ function GlobalEndpointsList({ piWorkspace }: { readonly piWorkspace: WorkspaceI
 
 export function PortainerPreferenceSection() {
 	const { t } = useMessages(messages);
+	const [refreshMinutes, setRefreshMinutes] = usePreference(PortainerRefreshMinutesPreference);
+	const minutesAction = useAction();
+	const [autoRefresh, setAutoRefresh] = usePreference(PortainerAutoRefreshPreference);
+	const refreshAction = useAction();
+	const [scale, setScale] = usePreference(PortainerRefreshScalePreference);
+	const scaleAction = useAction();
 	const [paneEnabled, setPaneEnabled] = usePreference(PortainerPanePreference);
 	const [defaultFilter, setDefaultFilter] = usePreference(PortainerDefaultFilterPreference);
 	const paneAction = useAction();
@@ -269,6 +280,28 @@ export function PortainerPreferenceSection() {
 					label={t("enablePaneLabel")}
 					onChange={(next) => void paneAction.run((ctx) => setPaneEnabled(next, ctx))}
 				/>
+				<CheckRow
+					checked={autoRefresh}
+					data={{ "data-portainer-auto-refresh": "" }}
+					description={t("autoRefreshDescription")}
+					disabled={refreshAction.pending}
+					label={t("autoRefreshLabel")}
+					onChange={(next) => void refreshAction.run((ctx) => setAutoRefresh(next, ctx))}
+				/>
+				<PickRow
+					label={t("refreshScale")}
+					value={scale}
+					pending={scaleAction.pending}
+					presentation="dropdown"
+					options={
+						[
+							{ value: "hour", label: t("refreshScaleHour") },
+							{ value: "day", label: t("refreshScaleDay") },
+							{ value: "week", label: t("refreshScaleWeek") },
+						] as const
+					}
+					onPick={(next) => void scaleAction.run((ctx) => setScale(next, ctx))}
+				/>
 				<ValueRow
 					data={{ "data-portainer-filter-pick": defaultFilter }}
 					label={t("defaultFilterLabel")}
@@ -291,7 +324,20 @@ export function PortainerPreferenceSection() {
 					}
 				/>
 			</RowList>
-			<ErrorLine text={paneAction.error ?? filterAction.error} />
+			<RefreshMinutesField
+				value={refreshMinutes}
+				label={t("refreshMinutesLabel")}
+				description={t("refreshMinutesDescription")}
+				invalidMessage={t("refreshMinutesInvalid")}
+				pending={minutesAction.pending}
+				disabled={!autoRefresh}
+				save={(value) => minutesAction.run((ctx) => setRefreshMinutes(value, ctx))}
+			/>
+			<ErrorLine
+				text={
+					paneAction.error ?? refreshAction.error ?? minutesAction.error ?? scaleAction.error ?? filterAction.error
+				}
+			/>
 			{piInfo?.present === true ? <GlobalEndpointsList piWorkspace={piInfo.workspace} /> : null}
 		</Stack>
 	);

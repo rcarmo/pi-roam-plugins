@@ -14,6 +14,12 @@ export const messages = proxmoxPlugin.messages({
 		commandOpenSettings: "Open Proxmox settings",
 		sectionLead:
 			"Proxmox VE clusters are workspace-inheritable things. Add a cluster in This Pi or any project or session Settings under Things so sessions and subagents inherit access without exposing API tokens.",
+		autoRefreshLabel: "Auto-refresh while visible",
+		autoRefreshDescription: "Update the visible dashboard without resetting filters or expanded details.",
+		refreshMinutesLabel: "Refresh minutes per hour of scale",
+		refreshMinutesDescription:
+			"At 5 minutes, Hour refreshes every 5 minutes, Day every 2 hours and Week every 14 hours. Press Enter or leave the field to save.",
+		refreshMinutesInvalid: "Enter a whole number from 1 to 60.",
 		enablePaneLabel: "Show Proxmox pane in sessions",
 		enablePaneDescription: "List Proxmox in the session pane menu and command palette.",
 		defaultTimeframeLabel: "Default metrics timeframe",

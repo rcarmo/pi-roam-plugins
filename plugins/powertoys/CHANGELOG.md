@@ -1,8 +1,28 @@
 # Changelog
 
-## [0.7.4] - 2026-12-25
+## [0.7.8] - 2026-12-26
 
 - Use Pi Roam’s `pi-images` codec to resize remote previews on the server. Send and cache the smaller JPEG or PNG thumbnail, preserving transparency and never sending the source image as a fallback.
+
+## [0.7.7] - 2026-12-26
+
+- Lay out timeline previews side by side within each message, wrapping to the next line as needed.
+- Reduce thumbnail and Open Graph artwork width and height by another 20%. The full-size viewer is unchanged.
+
+## [0.7.6] - 2026-12-25
+
+- Reduce the width and height of timeline thumbnails and Open Graph artwork by 20%. The full-size viewer is unchanged.
+
+## [0.7.5] - 2026-12-25
+
+- Share the System meters’ theme palette with Proxmox. Meter colours and warning thresholds are unchanged.
+
+## [0.7.4] - 2026-12-25
+
+- Check terminal upload names, destinations and batch sizes before writing. Drop up to eight files, at most 16 MiB each and 32 MiB in total.
+- Paste Windows upload paths as literal PowerShell arguments.
+- Keep uploads and pasted paths tied to the receiving terminal. If its machine cannot be verified, use Files on the intended machine.
+- Show argument and edit counts in Timing instead of commands, paths or code. New timing records keep counts, and old argument previews stay hidden.
 
 ## [0.7.3] - 2026-12-25
 

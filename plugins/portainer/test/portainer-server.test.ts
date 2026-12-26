@@ -1,26 +1,30 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import https from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
+	BROWSER_SKIP,
+	DESKTOP,
+	openPage,
 	owner,
 	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
+	targetPath,
 	testHarness,
 	testModelProvider,
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import {
 	decodeDockerMultiplexedBytes,
 	executePortainerRequestCall,
@@ -35,6 +39,7 @@ import {
 	buildPortainerRecommendations,
 	type EndpointId,
 	EndpointKind,
+	EndpointView,
 	extractPortainerOrigin,
 	getPortainerWorkflowHelp,
 	maskPortainerKeyHint,
@@ -45,8 +50,6 @@ import {
 	parsePortainerApiKeyInput,
 } from "../contract.ts";
 import { PortainerSecretStaging } from "../staging.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 afterEach(() => {
 	setPortainerTransportForTests(null);
@@ -151,6 +154,23 @@ function handleMockPortainerRequest(
 				Containers: [{ SizeRw: 16 * 1024 ** 2 }],
 				Volumes: [{ UsageData: { Size: 2 * 1024 ** 3 } }],
 				BuildCache: [],
+			}),
+		};
+	}
+
+	if (
+		method === "GET" &&
+		/^\/endpoints\/1\/docker\/containers\/[a-f0-9]+\/stats$/.test(subPath) &&
+		url.searchParams.get("stream") === "false"
+	) {
+		return {
+			status: 200,
+			bodyText: JSON.stringify({
+				read: new Date().toISOString(),
+				cpu_stats: { cpu_usage: { total_usage: 200 }, system_cpu_usage: 400, online_cpus: 2 },
+				precpu_stats: { cpu_usage: { total_usage: 160 }, system_cpu_usage: 200 },
+				memory_stats: { usage: 256 * 1024 ** 2, limit: 1024 ** 3 },
+				networks: { eth0: { rx_bytes: 4096, tx_bytes: 0 } },
 			}),
 		};
 	}
@@ -277,7 +297,7 @@ function handleMockPortainerRequest(
 	return { status: 404, bodyText: JSON.stringify({ message: `not mocked: ${method} ${subPath}` }) };
 }
 
-async function startLocalMockPortainerServer(expectedKey: string) {
+async function startLocalMockPortainerServer(expectedKey: string, extraHost = false) {
 	const seenUrls: string[] = [];
 	const srv = http.createServer((req, res) => {
 		req.resume();
@@ -290,7 +310,23 @@ async function startLocalMockPortainerServer(expectedKey: string) {
 			res.end(Buffer.from(out.bodyBytes));
 		} else {
 			res.setHeader("Content-Type", "application/json");
-			res.end(out.bodyText);
+			if (extraHost && out.status === 200 && reqUrl === "/api/endpoints") {
+				const environments = JSON.parse(out.bodyText ?? "[]");
+				environments.push({
+					Id: 2,
+					Name: "backup-docker",
+					Status: 2,
+					Snapshots: [
+						{
+							DockerVersion: "27.4.1",
+							TotalCPU: 4,
+							TotalMemory: 16 * 1024 ** 3,
+							Time: Math.floor(Date.now() / 1000) - 300,
+						},
+					],
+				});
+				res.end(JSON.stringify(environments));
+			} else res.end(out.bodyText);
 		}
 	});
 	await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => resolve()));
@@ -650,10 +686,9 @@ it("enforces Use vs Edit RBAC ticks, pi.secrets custody, and destination-change 
 	const mockPortainer = await startLocalMockPortainerServer(KEY);
 
 	const isolated = await mkdtemp(join(tmpdir(), "portainer-rbac-"));
-	const portainerDir = join(isolated, "portainer");
-	await cp(ROOT, portainerDir, { recursive: true });
+	await stagePlugin(isolated, "portainer");
 
-	const server = await testServer({ plugins: [portainerDir, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_PLACES] }, context);
 	try {
 		const adminPerson = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -765,10 +800,9 @@ it("executes progressive discovery, workflows, raw requests, and close_pane end-
 	const mockPortainer = await startLocalMockPortainerServer(KEY);
 
 	const isolated = await mkdtemp(join(tmpdir(), "portainer-codemode-"));
-	const portainerDir = join(isolated, "portainer");
-	await cp(ROOT, portainerDir, { recursive: true });
+	await stagePlugin(isolated, "portainer");
 
-	const server = await testServer({ plugins: [portainerDir, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+	const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
 	try {
 		const user = await owner(server, context);
 		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -811,7 +845,7 @@ it("executes progressive discovery, workflows, raw requests, and close_pane end-
 			{ principal: user },
 		);
 
-		const harness = await testHarness(server, { plugins: [portainerDir, TEST_PLACES] }, context);
+		const harness = await testHarness(server, { plugins: [isolated, TEST_PLACES] }, context);
 		try {
 			let codeModeOutput = "";
 			harness.respond([
@@ -1009,3 +1043,124 @@ it("retains stack variables on redeploy and refuses a failed image pull before s
 		["/api/endpoints/1/docker/images/create"],
 	);
 });
+
+it(
+	"refreshes a staged dashboard in place and fits light and dark narrow panes",
+	{ skip: BROWSER_SKIP },
+	async (test) => {
+		const root = await mkdtemp(join(tmpdir(), "portainer-host-cards-"));
+		test.after(() => rm(root, { recursive: true, force: true }));
+		await stagePlugin(root, "portainer");
+		const key = "ptr_chart_fixture_only";
+		const mock = await startLocalMockPortainerServer(key, true);
+		test.after(mock.close);
+		const page = await openPage({ plugins: [root, TEST_PLACES], as: owner, viewport: DESKTOP }, context);
+		try {
+			const { server, browser, as } = page;
+			const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+			const thing = await server.host.root(
+				async (ctx) => {
+					const draft = await ctx.get(PortainerDraft, {});
+					const workspace = await ctx.get(Workspace, { workspace: pi });
+					try {
+						const { keyHandle } = await draft.stageKey({ secret: key }, ctx);
+						const made = await workspace.makeThing!(
+							{
+								kind: EndpointKind.name,
+								name: "Docker host fixture",
+								input: { baseUrl: mock.baseUrl, keyHandle },
+							},
+							ctx,
+						);
+						return made.thing;
+					} finally {
+						draft.release();
+						workspace.release();
+					}
+				},
+				context,
+				{ principal: as },
+			);
+			// Advance only the dashboard's five-minute timer. Other browser and network timers stay real.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `(() => {
+			const interval=300000, set=window.setTimeout.bind(window), clear=window.clearTimeout.bind(window);
+			const timers=new Map(); let seq=0;
+			window.setTimeout=(fn,ms,...args)=>{if(ms!==interval)return set(fn,ms,...args); const id=--seq;timers.set(id,()=>fn(...args));return id;};
+			window.clearTimeout=(id)=>{if(id<0)timers.delete(id);else clear(id);};
+			window.testRefreshTimers=()=>timers.size;
+			window.testAdvanceRefresh=()=>{const due=[...timers.values()];timers.clear();due.forEach(fn=>fn());};
+		})()`,
+			});
+			await page.open(
+				targetPath([pi], { kind: "thing", workspace: pi, thing }, { kind: "view", view: EndpointView }),
+			);
+			const card = '[data-portainer-container="gitea-web"]';
+			const search = "[data-portainer-container-search]";
+			const stats = `${card} [data-portainer-stats]`;
+			const countStats = () => mock.seenUrls.filter((request) => request.includes("/stats?stream=false")).length;
+			await browser.wait(`document.querySelector('${card}') && window.testRefreshTimers() === 1`);
+			assert.equal(countStats(), 0);
+			await browser.type(search, "gitea");
+			await browser.click(`${card} button`);
+			await browser.wait(`document.querySelector('${stats} time')`);
+			assert.equal(countStats(), 1);
+			assert.match(await browser.text(stats), /256 MiB/);
+			await browser.evaluate(
+				`Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});window.testAdvanceRefresh()`,
+			);
+			assert.equal(countStats(), 1);
+			assert.equal(
+				await browser.evaluate(`document.querySelector('[data-portainer-refresh] button')?.disabled`),
+				false,
+			);
+			await browser.evaluate(
+				`Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});document.dispatchEvent(new Event('visibilitychange'))`,
+			);
+			await browser.wait(
+				`window.testRefreshTimers() === 1 && document.querySelector('${stats}')?.getAttribute('aria-busy') === 'false'`,
+			);
+			assert.equal(countStats(), 2);
+			assert.equal(await browser.evaluate(`document.querySelector('${search}')?.value`), "gitea");
+			assert.equal(
+				await browser.evaluate(`document.querySelector('${card} button')?.getAttribute('aria-expanded')`),
+				"true",
+			);
+
+			for (const width of [320, 390, 760, 1280]) {
+				await browser.size({ width, height: 900, phone: width <= 390 });
+				for (const scheme of ["light", "dark"] as const) {
+					await browser.colorScheme(scheme);
+					await browser.wait(
+						`innerWidth === ${width} && matchMedia('(prefers-color-scheme: dark)').matches === ${scheme === "dark"}`,
+					);
+					const overflowing = await browser.evaluate(`(() => {
+					const view=document.querySelector('[data-portainer-dashboard]');
+					const nodes=[view,...view.querySelectorAll('li,[data-portainer-stats], [data-portainer-kpis]')];
+					return nodes.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.tagName+':'+e.className);
+				})()`);
+					assert.deepEqual(overflowing, [], `${width}px ${scheme}`);
+					if (width === 390 && process.env.PORTAINER_PREVIEW_DIR) {
+						await browser.evaluate(
+							`document.querySelector('[data-portainer-dashboard]').querySelector('[data-portainer-kpis]').scrollIntoView({block:'start'})`,
+						);
+						await browser.screenshot(
+							join(process.env.PORTAINER_PREVIEW_DIR, `portainer-hosts-${scheme}-${width}.png`),
+						);
+						await browser.evaluate(`document.querySelector('${card}').scrollIntoView({block:'center'})`);
+						await browser.screenshot(join(process.env.PORTAINER_PREVIEW_DIR, `portainer-${scheme}-${width}.png`));
+					}
+				}
+			}
+			await browser.click('[data-portainer-env="2"] button');
+			await browser.wait(
+				`document.querySelector('[aria-label="Host: backup-docker"]')?.innerText.includes('This Docker host is offline')`,
+			);
+			assert.ok(!(await browser.evaluate(`Boolean(document.querySelector('${card}'))`)));
+			assert.equal(countStats(), 2);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	},
+);

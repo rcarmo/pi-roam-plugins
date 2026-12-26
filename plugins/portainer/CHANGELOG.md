@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1] - 2026-12-25
+
+- Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.
+
+## [0.2.0] - 2026-12-25
+
+- Show Docker environments as host cards. Filter hosts, Compose stacks, containers and disk usage separately. Expand one running container for a timestamped Docker stats snapshot.
+- Show a successful test with no visible environments separately from a failed test. Scope live inventory and storage to the selected host, and retain the prior inventory on a failed refresh.
+- Refresh the visible dashboard in place. Preferences set the minutes per hour of scale or turn off automatic refresh.
+
 ## [0.1.4] - 2026-12-25
 
 - Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.

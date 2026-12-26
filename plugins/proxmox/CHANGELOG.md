@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.3] - 2026-12-25
+
+- Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.
+
+## [0.2.2] - 2026-12-25
+
+- Refresh visible inventory and charts in place at a rate proportional to the selected Hour, Day or Week window. Set the minutes per hour or disable auto-refresh in **Your preferences → Proxmox**.
+
+## [0.2.1] - 2026-12-25
+
+- Show a high-contrast guide and sample marker as soon as the pointer enters a chart. Missing buckets show the guide without a marker.
+- Use the System meters palette for CPU, RAM, storage, I/O and network charts in both themes.
+
 ## [0.2.0] - 2026-12-25
 
 - Filter nodes, guests and storage independently in the session pane and cluster page. Collapse sections or page through matching cards.
