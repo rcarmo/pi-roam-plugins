@@ -64,7 +64,12 @@ bun run build:site       # generate static GitHub Pages catalog into ./docs
 
 - Use feature branches and pull requests (`gh pr create`) once initial bootstrap is on `main`.
 - Always run `bun run sync:catalog`, `bun run check`, and `bun test` locally before pushing.
-- After every merge, return to the primary checkout and remove the linked worktree with `git worktree remove`. First confirm its tip is on the target branch and it has no tracked changes, untracked work, or active processes. Do not force removal; keep worktrees with unfinished work and report what needs attention.
+
+## Workspace close-out
+
+- Track the linked worktrees, temporary clones and scratch directories created for the task, including those created by subagents. Review the entire list after each merge and before the final handback. Include implementation, integration and validation copies.
+- Return to the primary checkout. Remove completed linked worktrees with `git worktree remove`, without `--force`. Verify the tip is on the target branch, or that its changes landed under different commits after a squash or cherry-pick. Verify there are no tracked edits, untracked work or active processes. Preserve local branch refs with unique history.
+- Remove temporary clones only when they have no unique work or needed files. Clear completed test and build scratch directories only if their contents can be regenerated and nothing is using them. Keep dirty, unmerged, active or uncertain checkouts. Report what you removed and why you kept any task paths.
 
 ## Cache maintenance
 
