@@ -381,7 +381,7 @@
       "pluginName": "rcarmo.powertoys",
       "packageName": "@rcarmo/pi-roam-plugin-powertoys",
       "title": "PowerToys",
-      "version": "0.7.8",
+      "version": "0.7.9",
       "description": "Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing and customise panes, terminals, the compose box and browser titles.",
       "icon": "build",
       "iconSvg": "plugins/powertoys/icon.svg",
@@ -423,7 +423,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.powertoys"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
