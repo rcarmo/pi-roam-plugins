@@ -125,7 +125,7 @@ function entryHtml(token: string, writable: boolean): string {
 	return `<!doctype html>
 <html lang="en" data-token="${token}" data-readonly="${!writable}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Draw.io</title><link rel="stylesheet" href="styles/grapheditor.css">
+<meta name="color-scheme" content="light dark"><title>Draw.io</title><link rel="stylesheet" href="styles/grapheditor.css">
 <script src="js/bootstrap.js"></script></head>
 <body class="geEditor geClassic"><div id="geInfo"><div id="geStatus">Loading Draw.io…</div></div>
 <script src="js/main.js"></script></body></html>`;
@@ -203,7 +203,9 @@ export function makeFrames(load: () => Promise<ClientAssets>) {
 			}
 			const token = randomBytes(24).toString("hex");
 			leases.set(token, { expires: now + LEASE_MS, writable });
-			const options = "embed=1&proto=json&spin=1&offline=1&stealth=1&local=1&noExitBtn=1&libraries=0&lang=en";
+			// Use Draw.io's live media-query listener even in a chromeless, read-only frame.
+			const options =
+				"embed=1&proto=json&spin=1&offline=1&stealth=1&local=1&noExitBtn=1&libraries=0&lang=en&dark=auto";
 			return `${FRAME_ROUTE}/${token}/index.html?${options}${writable ? "&saveAndExit=0" : "&chrome=0&toolbar=0&noSaveBtn=1&saveAndExit=0&edit=0"}`;
 		},
 		async handle(request: FrameRequest): Promise<HttpResponse> {

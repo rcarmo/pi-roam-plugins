@@ -22,6 +22,7 @@ import {
 	DESKTOP,
 	openPage,
 	owner,
+	PHONE,
 	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
@@ -115,6 +116,38 @@ it(
 							modifiers,
 						});
 				}
+				const frame = `document.querySelector('.drawio-view iframe')`;
+				const setTheme = (scheme: "light" | "dark" | "system") =>
+					browser.evaluate(
+						scheme === "system"
+							? `document.documentElement.removeAttribute('data-color-scheme')`
+							: `document.documentElement.setAttribute('data-color-scheme', ${JSON.stringify(scheme)})`,
+					);
+				// Check actual pixels in the opaque frame, not just the parent toolbar or iframe CSS.
+				async function canvasMatches(scheme: "light" | "dark") {
+					let shade = 0;
+					for (let i = 0; i < 30; i++) {
+						const box = await browser.box(".drawio-view iframe");
+						const { data } = (await browser.call("Page.captureScreenshot", {
+							format: "png",
+							clip: { x: box.x + box.width * 0.8, y: box.y + box.height * 0.72, width: 8, height: 8, scale: 1 },
+						})) as { data: string };
+						shade = await browser.evaluate<number>(`(async () => {
+							const image = new Image();
+							image.src = 'data:image/png;base64,${data}';
+							await image.decode();
+							const canvas = document.createElement('canvas');
+							const ctx = canvas.getContext('2d');
+							ctx.drawImage(image, 0, 0);
+							const pixels = ctx.getImageData(0, 0, 8, 8).data;
+							return pixels.reduce((sum, channel, i) => sum + (i % 4 === 3 ? 0 : channel), 0) / (64 * 3);
+						})()`);
+						if (scheme === "light" ? shade > 155 : shade < 105) return;
+						await sleep(100);
+					}
+					assert.fail(`Expected ${scheme} diagram canvas, sampled ${shade}`);
+				}
+				await browser.colorScheme("light");
 				for (const fixture of ["example.drawio", "example.drawio.svg"]) {
 					const initial = await readFile(new URL(`fixtures/${fixture}`, import.meta.url), "utf8");
 					const path = join(folder, fixture);
@@ -134,6 +167,19 @@ it(
 					await key("a", "KeyA", 65, 2);
 					await key("Delete", "Delete", 46);
 					await browser.wait("document.querySelector('[data-drawio-status=\"unsaved\"]') !== null");
+					if (fixture === "example.drawio") {
+						await canvasMatches("light");
+						await browser.evaluate(`void (window.drawioFrame = ${frame})`);
+						await setTheme("dark");
+						await canvasMatches("dark");
+						assert.equal(await browser.evaluate(`document.activeElement === ${frame}`), true);
+						assert.equal(await browser.evaluate(`window.drawioFrame === ${frame}`), true);
+						assert.equal(
+							await browser.evaluate("document.querySelector('.drawio-view').dataset.drawioStatus"),
+							"unsaved",
+						);
+						await setTheme("system");
+					}
 					await browser.click(".drawio-save");
 					await browser.wait("document.querySelector('[data-drawio-status=\"saved\"]') !== null");
 					const saved = await readFile(path, "utf8");
@@ -185,6 +231,8 @@ it(
 				]) {
 					const path = join(folder, name);
 					await writeFile(path, content);
+					await browser.size(name.endsWith(".svg") ? PHONE : DESKTOP);
+					await browser.colorScheme("dark");
 					await opened.open(urlFor(path));
 					const hasCurrentPage = (name: string) =>
 						`${picker}?.textContent.trim() === ${JSON.stringify(name)} && ${picker}.getAttribute('aria-expanded') === 'false'`;
@@ -205,6 +253,7 @@ it(
 						await browser.wait(`${hasCurrentPage(target)} && document.activeElement === ${picker}`);
 					}
 					await browser.wait(hasCurrentPage("Overview"));
+					await canvasMatches("dark");
 					// The child is an opaque frame and Chromium may move it out of process. Wait out any
 					// closing dropdown animation, then clip to the canvas below the parent controls.
 					const preview = async () => {
@@ -233,6 +282,18 @@ it(
 					await choosePage("Review <draft>", "End", 35);
 					const second = await preview();
 					assert.notEqual(second, first, "the diagram canvas should change, not just the picker");
+					await browser.evaluate(`void (window.drawioFrame = ${frame})`);
+					await setTheme("light");
+					await canvasMatches("light");
+					assert.equal(await browser.evaluate(`window.drawioFrame === ${frame}`), true);
+					assert.equal(
+						await browser.evaluate(`${hasCurrentPage("Review <draft>")} && document.activeElement === ${picker}`),
+						true,
+					);
+					await setTheme("system");
+					await canvasMatches("dark");
+					await browser.colorScheme("light");
+					await canvasMatches("light");
 					if (name.endsWith(".svg")) {
 						await browser.click(".drawio-export-svg");
 						const vector = (await readDownload(join(downloadPath, "pages-export.svg"))).toString("utf8");
