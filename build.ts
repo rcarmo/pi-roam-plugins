@@ -898,6 +898,13 @@ function renderShell(opts: {
   <meta name="twitter:image:alt" content="${esc(opts.ogImage.alt)}"/>
   <link rel="icon" type="image/svg+xml" href="${r}assets/icons/brand.svg"/>
   <link rel="stylesheet" href="${r}assets/style.css?v=${cssHash}"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
 </head>
 <body>
   <header class="topbar">
