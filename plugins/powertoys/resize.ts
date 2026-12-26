@@ -105,18 +105,12 @@ export interface HandleLabels {
 export function mountComposerResizeController(root: ParentNode, labels: HandleLabels): () => void {
 	const abort = new AbortController();
 	const { signal } = abort;
-	const trackedFields = new Set<HTMLElement>();
+	const trackedFields = new Map<HTMLElement, () => void>();
 	let manualHeight = readStoredComposerHeight();
 	let activeCleanup: (() => void) | null = null;
 
 	const syncAll = (height: number | null) => {
-		for (const field of trackedFields) {
-			if (!field.isConnected) {
-				trackedFields.delete(field);
-				continue;
-			}
-			applyHeightToField(field, height);
-		}
+		for (const field of trackedFields.keys()) applyHeightToField(field, height);
 	};
 
 	const setHeightAndPersist = (next: number | null) => {
@@ -126,17 +120,10 @@ export function mountComposerResizeController(root: ParentNode, labels: HandleLa
 	};
 
 	const attachField = (field: HTMLElement) => {
-		if (trackedFields.has(field)) {
-			const existing = field.querySelector<HTMLElement>("[data-powertoys-composer-handle]");
-			if (existing !== null) {
-				existing.setAttribute("aria-label", labels.label);
-				existing.title = labels.hint;
-			}
-			applyHeightToField(field, manualHeight);
-			return;
-		}
-		trackedFields.add(field);
-
+		if (trackedFields.has(field) || !root.contains(field)) return;
+		// The page can outlive many sessions. Never tie field listeners to the page's signal.
+		const fieldAbort = new AbortController();
+		const { signal } = fieldAbort;
 		const handle = document.createElement("div");
 		handle.dataset.powertoysComposerHandle = "";
 		handle.setAttribute("role", "separator");
@@ -259,6 +246,12 @@ export function mountComposerResizeController(root: ParentNode, labels: HandleLa
 			{ signal },
 		);
 
+		trackedFields.set(field, () => {
+			if (handle.hasAttribute("data-dragging")) activeCleanup?.();
+			fieldAbort.abort();
+			handle.remove();
+			applyHeightToField(field, null);
+		});
 		field.append(handle);
 		applyHeightToField(field, manualHeight);
 	};
@@ -275,9 +268,18 @@ export function mountComposerResizeController(root: ParentNode, labels: HandleLa
 	scan(root);
 
 	const observer = new MutationObserver((records) => {
+		// Check membership after the whole batch: moving a pane must not interrupt a drag.
+		if (records.some((record) => record.removedNodes.length)) {
+			for (const [field, release] of trackedFields) {
+				if (root.contains(field)) continue;
+				trackedFields.delete(field);
+				release();
+			}
+		}
 		for (const record of records) {
 			for (const added of record.addedNodes) {
-				if (added instanceof HTMLElement) scan(added);
+				if (added instanceof HTMLElement && (added.childElementCount || added.hasAttribute("data-composer-field")))
+					scan(added);
 			}
 		}
 	});
@@ -304,10 +306,7 @@ export function mountComposerResizeController(root: ParentNode, labels: HandleLa
 		activeCleanup?.();
 		observer.disconnect();
 		abort.abort();
-		for (const field of trackedFields) {
-			field.querySelector("[data-powertoys-composer-handle]")?.remove();
-			applyHeightToField(field, null);
-		}
+		for (const release of trackedFields.values()) release();
 		trackedFields.clear();
 	};
 }

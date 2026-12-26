@@ -1,5 +1,6 @@
 import "./rail-slot.css";
 import { useEffect, useState } from "react";
+import { changesSubtree } from "../dom-observer/changes.ts";
 
 // CodingRailSections only offers header and body positions. Keep the footer DOM dependency here.
 const FOOTER = "[data-coding-rail-foot]";
@@ -100,7 +101,24 @@ export function useRailSlots(name: string, order: number): readonly RailSlot[] {
 			setMounts(next);
 		};
 
-		const observer = new MutationObserver(sync);
+		// Streaming messages and portal updates cannot change the footer's position.
+		const observer = new MutationObserver((records) => {
+			if (!active) return;
+			const relevant = records.some((record) => {
+				const target = record.target;
+				if (!(target instanceof Element)) return false;
+				if (record.type === "attributes") {
+					return record.attributeName !== "data-collapsed" || target.hasAttribute("data-coding-sidebar");
+				}
+				// Check direct edits to the slot list or footer siblings, as well as replaced rails.
+				return (
+					target.matches(DOCK) ||
+					(target instanceof HTMLElement && owned.has(target)) ||
+					changesSubtree(record, `${FOOTER},${DOCK}`)
+				);
+			});
+			if (relevant) sync();
+		});
 		observer.observe(document.body, {
 			childList: true,
 			subtree: true,

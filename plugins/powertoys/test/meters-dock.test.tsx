@@ -9,6 +9,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/test
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
+import { Profiler } from "react";
 import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useRailSlots } from "../../../shared/rail-slot/rail-slot.ts";
@@ -21,7 +22,7 @@ import {
 	SystemMetersPreference,
 	type SystemMetricsSnapshot,
 } from "../contract.ts";
-import { SystemMetersPopoverContent } from "../meters-dock.tsx";
+import { SystemMetersDockController, SystemMetersPopoverContent, SystemMetersRailSection } from "../meters-dock.tsx";
 import powertoysWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -62,8 +63,8 @@ const ACCOUNT: SubscriptionAccount = {
 	},
 };
 
-async function startPage(includeSubscriptions = false, address = "/?modal=pi.chrome.me/powertoys") {
-	const fakeSnapshot: SystemMetricsSnapshot = {
+function sample(): SystemMetricsSnapshot {
+	return {
 		hostname: "helios-host",
 		platform: "linux",
 		arch: "arm64",
@@ -213,7 +214,10 @@ async function startPage(includeSubscriptions = false, address = "/?modal=pi.chr
 			},
 		],
 	};
+}
 
+async function startPage(includeSubscriptions = false, address = "/?modal=pi.chrome.me/powertoys") {
+	const fakeSnapshot = sample();
 	const ownerPerson = ids.person("owner");
 	page = await pageStandIns(
 		{
@@ -304,6 +308,104 @@ function metersPreference() {
 	assert.ok(checkbox);
 	return checkbox;
 }
+
+it("commits once per background sample and shares pending reads with manual refresh", async (t) => {
+	let reads = 0;
+	const onRender = t.mock.fn();
+	const snapshot = sample();
+	let pending = Promise.withResolvers<SystemMetricsSnapshot>();
+	page = await pageStandIns(
+		{
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(
+							PowertoysSystemMetrics,
+							() => ({
+								read: async () => {
+									reads++;
+									return reads === 1 ? snapshot : pending.promise;
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+		},
+		context,
+	);
+	const timers = t.mock.method(window, "setInterval");
+	const { rail } = addRail("data-coding-sidebar");
+	page.render(
+		<Profiler id="meters" onRender={onRender}>
+			<SystemMetersDockController />
+		</Profiler>,
+	);
+	try {
+		const cpu = () => rail.querySelector('[data-powertoys-meter-value="cpu"]')?.textContent;
+		await waitFor(() => assert.equal(cpu(), "24%"));
+		const refresh = rail.querySelector<HTMLButtonElement>("[data-powertoys-meters-refresh]");
+		assert.ok(refresh);
+		const tick = await waitFor(() => {
+			const handler = timers.mock.calls.find((call) => call.arguments[1] === snapshot.sampleIntervalMs)
+				?.arguments[0];
+			assert.ok(typeof handler === "function");
+			return handler;
+		});
+		assert.equal(reads, 1, "learning the interval does not trigger a second read");
+		const before = onRender.mock.callCount();
+		const resume = () => document.dispatchEvent(new Event("visibilitychange"));
+		tick();
+		await waitFor(() => assert.equal(reads, 2));
+		assert.equal(onRender.mock.callCount(), before, "no render for the start of a background read");
+		resume();
+		pending.resolve({ ...snapshot, cpuPercent: 33 });
+		await waitFor(() => assert.equal(cpu(), "33%"));
+		assert.equal(reads, 2, "no additional read on resuming while busy");
+		assert.equal(onRender.mock.callCount(), before + 1);
+
+		pending = Promise.withResolvers<SystemMetricsSnapshot>();
+		await page.user.click(refresh);
+		await waitFor(() => assert.ok(refresh.disabled));
+		tick();
+		resume();
+		pending.resolve({ ...snapshot, cpuPercent: 42 });
+		await waitFor(() => assert.equal(cpu(), "42%"));
+		assert.equal(reads, 3);
+		assert.ok(!refresh.disabled);
+		assert.deepEqual(page.errors, []);
+	} finally {
+		pending.resolve(snapshot);
+	}
+});
+
+it("formats a collapsed summary without visiting sparkline history", async (t) => {
+	page = await pageStandIns({}, context);
+	const history = t.mock.fn(() => [24]);
+	page.render(
+		<SystemMetersRailSection
+			collapsed
+			loading={false}
+			onRefresh={() => {}}
+			onToggleCollapsed={() => {}}
+			snapshot={{
+				...sample(),
+				get cpuSeries() {
+					return history();
+				},
+			}}
+		/>,
+	);
+	await waitFor(() =>
+		assert.equal(
+			document.querySelector("[data-powertoys-meters-summary]")?.textContent,
+			"CPU 24% · RAM 38% · 210G free",
+		),
+	);
+	assert.equal(history.mock.callCount(), 0);
+	assert.deepEqual(page.errors, []);
+});
 
 it("opens named System meter details from the keyboard and returns focus on Escape", async () => {
 	const { activePage, fakeSnapshot } = await startPage(false, "/");

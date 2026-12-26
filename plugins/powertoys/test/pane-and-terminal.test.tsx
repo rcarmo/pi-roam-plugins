@@ -313,3 +313,131 @@ it("injects desktop PaneTabBar Zoom/Restore & Split buttons and uploads dropped 
 	dispatchPasteToTerminalField(termField, "'/tmp/second file.png'");
 	assert.equal(pastedIntoPty, "'/tmp/second file.png'");
 });
+
+it("skips title and pane scans during meter and transcript updates but tracks structural changes", async (test) => {
+	page = await pageStandIns(
+		{
+			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+			preferences: [
+				[FocusTitlePreference, true],
+				[PaneControlsPreference, true],
+				[SystemMetersPreference, false],
+				[ComposerResizePreference, false],
+				[TerminalDropPastePreference, false],
+			],
+			builtIns: [
+				"things",
+				"chrome",
+				"commands",
+				"preferences",
+				"sessions",
+				"transcript",
+				"mentions",
+				"layout",
+				"coding",
+				"files",
+			],
+			facets: [{ name: "rcarmo.powertoys", facet: powertoysWeb }],
+			address: "/",
+		},
+		context,
+	);
+	page.render(<main data-test-screen="" />);
+	await waitFor(() => assert.ok(document.querySelector("[data-test-screen]")));
+	const screen = document.querySelector("[data-test-screen]")!;
+	screen.innerHTML = `
+		<span data-coding-title="session">Demo</span>
+		<div data-pane-layout data-form="split"><div data-pane-group><div data-pane-tabs>
+			<span data-pane-tab="one" data-active><span data-pane-title>Files</span></span>
+			<span data-pane-tab="two"><span data-pane-title>Preview</span></span>
+		</div></div></div>
+		<section data-powertoys-meters><span data-powertoys-meter-value="cpu">0%</span></section>
+		<div data-transcript><div data-transcript-markdown></div></div>`;
+	const band = screen.querySelector("[data-pane-tabs]")!;
+	const meter = screen.querySelector("[data-powertoys-meter-value]")!;
+	const stream = screen.querySelector("[data-transcript-markdown]")!;
+	const frame = async () => {
+		// Deliver mutations first so our frame follows any scheduled pane sync.
+		await Promise.resolve();
+		await new Promise((resolve) => window.requestAnimationFrame(resolve));
+	};
+	await waitFor(() => {
+		assert.equal(document.title, "Demo - Files");
+		assert.ok(band.querySelector("[data-powertoys-split-right]"));
+	});
+	await frame();
+	const titles = test.mock.method(document, "querySelector");
+	const panes = test.mock.method(document.body, "querySelectorAll");
+	const scans = () => ({
+		title: titles.mock.calls.filter(({ arguments: [selector] }) => selector === "[data-coding-session]").length,
+		pane: panes.mock.calls.filter(({ arguments: [selector] }) => selector === '[data-pane-layout][data-form="split"]')
+			.length,
+	});
+	for (let i = 1; i <= 5; i++) {
+		meter.firstChild!.nodeValue = `${i}%`;
+		meter.setAttribute("title", `CPU ${i}%`);
+		meter.append(document.createElement("i"));
+		stream.innerHTML = `<h2>Section ${i}</h2><p><strong>Chunk</strong> ${i}</p>`;
+		stream.setAttribute("aria-label", `Answer ${i}`);
+		stream.toggleAttribute("data-active");
+		await frame();
+	}
+	assert.deepEqual(scans(), { title: 0, pane: 0 });
+
+	const second = band.querySelector('[data-pane-tab="two"]')!;
+	band.querySelector("[data-active]")!.removeAttribute("data-active");
+	second.setAttribute("data-active", "");
+	await frame();
+	assert.equal(document.title, "Demo - Preview");
+	assert.deepEqual(scans(), { title: 1, pane: 1 });
+	second.querySelector("[data-pane-title]")!.firstChild!.nodeValue = "Image";
+	await frame();
+	assert.equal(document.title, "Demo - Image");
+	second.remove();
+	await frame();
+	assert.ok(!band.querySelector("[data-powertoys-split-right]"));
+	band.append(second);
+	await frame();
+	assert.ok(band.querySelector("[data-powertoys-split-right]"));
+
+	const group = document.createElement("div");
+	group.innerHTML = "<div data-pane-group></div>";
+	screen.querySelector("[data-pane-layout]")!.append(group);
+	await frame();
+	assert.ok(band.querySelector("[data-powertoys-pane-zoom]"));
+	group.remove();
+	await frame();
+	assert.ok(!band.querySelector("[data-powertoys-pane-zoom]"));
+
+	const modal = document.createElement("div");
+	modal.innerHTML = '<section role="dialog"><h2><span>Settings</span></h2></section>';
+	screen.append(modal);
+	await frame();
+	assert.equal(document.title, "Settings - Demo - Image");
+	modal.querySelector("span")!.textContent = "Plugins";
+	await frame();
+	assert.equal(document.title, "Plugins - Demo - Image");
+	modal.remove();
+	await frame();
+	assert.equal(document.title, "Demo - Image");
+
+	const beforeFocus = scans();
+	band.setAttribute("data-focused", "");
+	await frame();
+	assert.deepEqual(scans(), { title: beforeFocus.title + 1, pane: beforeFocus.pane + 1 });
+
+	screen.innerHTML = `<span data-coding-title="session">Phone</span><span data-coding-title-mark="idle"></span>
+		<div data-coding-strip><span data-active><button title="Files"></button></span></div>`;
+	await frame();
+	assert.equal(document.title, "Phone - Files");
+	screen.querySelector("button")!.title = "Code";
+	await frame();
+	assert.equal(document.title, "Phone - Code");
+	screen.querySelector("[data-coding-title-mark]")!.setAttribute("data-coding-title-mark", "working");
+	await frame();
+	assert.equal(document.title, "⟳ Phone - Code");
+	document.title = "Navigating";
+	window.dispatchEvent(new Event("popstate"));
+	await frame();
+	assert.equal(document.title, "⟳ Phone - Code");
+});

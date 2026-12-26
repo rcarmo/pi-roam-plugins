@@ -5,6 +5,7 @@
 
 import { checkValue, SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineAccess, MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 
 export const MAX_TERMINAL_UPLOAD_FILES = 8;
 export const MAX_TERMINAL_UPLOAD_BYTES = 16 * 1024 * 1024;
@@ -144,15 +145,7 @@ export function watchTerminalUploadSessions(
 	};
 	const observer = new MutationObserver((records) => {
 		// Screen redraws can be frequent. Only rescan on changes that can add/remove a pane or session.
-		const includesPane = (node: Node) =>
-			node instanceof Element && (node.matches(TERMINAL_PANE) || node.querySelector(TERMINAL_PANE) !== null);
-		if (
-			records.some(
-				(record) =>
-					record.type === "attributes" || [...record.addedNodes, ...record.removedNodes].some(includesPane),
-			)
-		)
-			scan();
+		if (records.some((record) => record.type === "attributes" || changesSubtree(record, TERMINAL_PANE))) scan();
 	});
 	observer.observe(root, {
 		childList: true,

@@ -389,3 +389,48 @@ it("drops a newly unmetered account on targeted refresh and keeps a neutral foot
 	}
 	assert.deepEqual(activePage.errors, []);
 });
+
+it("ignores streaming and meter changes but tracks edits to the selected provider label", async (t) => {
+	await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
+	const gauge = await waitFor(() => {
+		const el = document.querySelector<HTMLElement>("[data-subscriptions-foot-gauge]");
+		assert.ok(el);
+		return el;
+	});
+	const composer = document.body.appendChild(document.createElement("div"));
+	composer.setAttribute("data-focused", "");
+	composer.innerHTML = `<div data-composer-root><span data-providers-name>Model</span><span>(GitHub Copilot)</span></div>`;
+	const transcript = document.body.appendChild(document.createElement("article"));
+	transcript.setAttribute("data-transcript", "");
+	const meter = document.body.appendChild(document.createElement("span"));
+	meter.setAttribute("data-powertoys-meter-value", "cpu");
+	try {
+		await waitFor(() => assert.equal(gauge.dataset.subscriptionsFootGauge, copilotId));
+		const one = t.mock.method(document, "querySelector");
+		const many = t.mock.method(document, "querySelectorAll");
+		for (let i = 0; i < 30; i++) {
+			const paragraph = transcript.appendChild(document.createElement("p"));
+			paragraph.textContent = String(i);
+			paragraph.toggleAttribute("data-active");
+			meter.textContent = `${i}%`;
+			await Promise.resolve();
+			await Promise.resolve();
+		}
+		const scans = [
+			many.mock.calls.filter(({ arguments: [selector] }) => selector === "[data-coding-rail-foot]").length,
+			one.mock.calls.filter(
+				({ arguments: [selector] }) => selector === "[data-focused] [data-composer-root] [data-providers-name]",
+			).length,
+		];
+		one.mock.restore();
+		many.mock.restore();
+		assert.deepEqual(scans, [0, 0], "no whole-document footer or picker scans");
+		composer.querySelector("[data-providers-name]")!.nextElementSibling!.firstChild!.nodeValue =
+			`(${RADIUS_ACCOUNT.accountName})`;
+		await waitFor(() => assert.equal(gauge.dataset.subscriptionsFootGauge, radiusId));
+	} finally {
+		composer.remove();
+		transcript.remove();
+		meter.remove();
+	}
+});

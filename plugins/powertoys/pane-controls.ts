@@ -5,6 +5,7 @@
 // immediately when disabled in `Your preferences -> PowerToys`.
 
 import { commandsAt, runCommand } from "@earendil-works/pi-roam/v1/web/kit";
+import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 import { isShiftModEnter, LAYOUT_COMMANDS, type PaneMoveDirection } from "./pane-controls-math.ts";
 
 export { isShiftModEnter, LAYOUT_COMMANDS, type PaneMoveDirection } from "./pane-controls-math.ts";
@@ -77,6 +78,26 @@ function focusBandIfNeededAndRun(bandEl: HTMLElement, layoutEl: HTMLElement, com
 	invokeLayoutCommandAt(target, commandId);
 }
 
+const PANE_STRUCTURE = "[data-pane-layout], [data-pane-group], [data-pane-tabs], [data-pane-tab], [data-zoomed]";
+
+function affectsPaneControls(record: MutationRecord): boolean {
+	if (record.type === "childList") return changesSubtree(record, PANE_STRUCTURE);
+	const target = record.target;
+	if (!(target instanceof Element)) return false;
+	switch (record.attributeName) {
+		case "data-focused":
+			return target.hasAttribute("data-pane-tabs");
+		case "data-active":
+			return target.hasAttribute("data-pane-tab");
+		case "data-form":
+			return target.hasAttribute("data-pane-layout");
+		case "data-zoomed":
+			return target.matches("[data-pane-group], [data-pane-layout] > *");
+		default:
+			return true;
+	}
+}
+
 const activePaneControlRoots = new WeakSet<HTMLElement>();
 
 export function mountPaneControlsController(root: HTMLElement, labels: PaneControlsLabels): () => void {
@@ -88,6 +109,7 @@ export function mountPaneControlsController(root: HTMLElement, labels: PaneContr
 	const syncAll = () => {
 		raf = 0;
 		const layouts = Array.from(root.querySelectorAll<HTMLElement>('[data-pane-layout][data-form="split"]'));
+		const bands = layouts.length ? Array.from(doc.querySelectorAll<HTMLElement>("[data-pane-tabs]")) : [];
 		const seenContainers = new Set<HTMLElement>();
 
 		for (const layout of layouts) {
@@ -99,7 +121,7 @@ export function mountPaneControlsController(root: HTMLElement, labels: PaneContr
 				ownGroups.some((g) => g.hasAttribute("data-zoomed"));
 			const multiGroup = ownGroups.length >= 2 || anyZoomed;
 
-			const ownBands = Array.from(doc.querySelectorAll<HTMLElement>("[data-pane-tabs]")).filter((band) => {
+			const ownBands = bands.filter((band) => {
 				const enclosingLayout = band.closest("[data-pane-layout]");
 				if (enclosingLayout) return enclosingLayout === layout;
 				// Top-bar portalled band: match by its first `[data-pane-tab]` belonging to one of `ownGroups`.
@@ -267,12 +289,23 @@ export function mountPaneControlsController(root: HTMLElement, labels: PaneContr
 	};
 
 	syncAll();
-	const observer = new MutationObserver(schedule);
+	const observer = new MutationObserver((records) => {
+		if (!raf && records.some(affectsPaneControls)) schedule();
+	});
 	observer.observe(root, {
 		childList: true,
 		subtree: true,
 		attributes: true,
-		attributeFilter: ["data-focused", "data-zoomed", "data-form", "data-active"],
+		attributeFilter: [
+			"data-focused",
+			"data-zoomed",
+			"data-form",
+			"data-active",
+			"data-pane-layout",
+			"data-pane-group",
+			"data-pane-tabs",
+			"data-pane-tab",
+		],
 	});
 	doc.addEventListener("focusin", schedule);
 	doc.defaultView?.addEventListener("keydown", onKeyDown, true);

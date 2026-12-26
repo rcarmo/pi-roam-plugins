@@ -101,9 +101,28 @@ export function buildSparklineAreaPath(
 	height = SPARKLINE_HEIGHT,
 	bounds?: { readonly min?: number; readonly max?: number },
 ): string {
-	const line = buildSparklinePath(series, width, height, bounds);
+	return closeArea(buildSparklinePath(series, width, height, bounds), width, height);
+}
+
+function closeArea(line: string, width: number, height: number): string {
 	if (!line) return "";
 	return `${line} L ${width} ${height} L 0 ${height} Z`;
+}
+
+function meterPaths(valid: readonly number[], max?: number, series?: readonly (number | null)[]) {
+	const bounds = max === undefined ? { min: 0 } : { min: 0, max };
+	const width = SPARKLINE_WIDTH;
+	const height = SPARKLINE_HEIGHT;
+	if (series) {
+		const padded = series.length === 1 ? [null, ...series] : series;
+		const strokePath = buildNullableSparklinePath(padded, width, height, bounds);
+		// Missed samples split the stroke, but the fill spans the compacted finite history.
+		if (valid.length < 2) return { strokePath, areaPath: "" };
+		const outline = valid.length === series.length ? strokePath : buildSparklinePath(valid, width, height, bounds);
+		return { strokePath, areaPath: closeArea(outline, width, height) };
+	}
+	const strokePath = buildSparklinePath(valid, width, height, bounds);
+	return { strokePath, areaPath: closeArea(strokePath, width, height) };
 }
 
 export function formatBytesCompact(bytesInput: number | null | undefined): string {
@@ -209,8 +228,6 @@ function buildIoMeterRow(snapshot: SystemMetricsSnapshot, io: IoMetricsSnapshot)
 	if (io.source === null && snapshot.ioPressureSomePercent === null) return null;
 
 	const rateValid = sanitizeFiniteSeries(io.totalBytesPerSecSeries);
-	const ratePadded =
-		io.totalBytesPerSecSeries.length === 1 ? [null, ...io.totalBytesPerSecSeries] : io.totalBytesPerSecSeries;
 	const peakRate = rateValid.length > 0 ? Math.max(...rateValid) : 0;
 	const rateMax = Math.max(MIN_IO_SPARKLINE_BYTES_PER_SEC, peakRate);
 
@@ -264,14 +281,7 @@ function buildIoMeterRow(snapshot: SystemMetricsSnapshot, io: IoMetricsSnapshot)
 		value,
 		subtitle: subtitleParts.join(" · ") || "Storage & process I/O",
 		severity,
-		strokePath: buildNullableSparklinePath(ratePadded, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, {
-			min: 0,
-			max: rateMax,
-		}),
-		areaPath:
-			rateValid.length >= 2
-				? buildSparklineAreaPath(rateValid, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: rateMax })
-				: "",
+		...meterPaths(rateValid, rateMax, io.totalBytesPerSecSeries),
 		secondaryDashedPath:
 			secondarySeries.length > 0
 				? buildSparklinePath(secondarySeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 })
@@ -284,7 +294,6 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 
 	// 1. CPU
 	const cpuValid = sanitizeFiniteSeries(snapshot.cpuSeries);
-	const cpuPadded = snapshot.cpuSeries.length === 1 ? [null, ...snapshot.cpuSeries] : snapshot.cpuSeries;
 	rows.push({
 		id: "cpu",
 		kind: "cpu",
@@ -295,11 +304,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 				? `Sampling ${snapshot.logicalCores} logical cores…`
 				: `${snapshot.cpuPercent.toFixed(1)}% across ${snapshot.logicalCores} cores · load ${snapshot.loadAvg.map((v) => v.toFixed(2)).join(" / ")}`,
 		severity: classifyUsageSeverity(snapshot.cpuPercent, 75, 90),
-		strokePath: buildNullableSparklinePath(cpuPadded, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-		areaPath:
-			cpuValid.length >= 2
-				? buildSparklineAreaPath(cpuValid, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 })
-				: "",
+		...meterPaths(cpuValid, 100, snapshot.cpuSeries),
 	});
 
 	// 2. Host RAM
@@ -315,8 +320,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 				: ""
 		}`,
 		severity: classifyUsageSeverity(snapshot.ramPercent, 80, 92),
-		strokePath: buildSparklinePath(ramClamped, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-		areaPath: buildSparklineAreaPath(ramClamped, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
+		...meterPaths(ramClamped, 100),
 	});
 
 	// 3. Storage (`Free`)
@@ -335,8 +339,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 			value: formatBytesCompact(snapshot.storageAvailableBytes),
 			subtitle: `${formatBytesCompact(snapshot.storageAvailableBytes)} free of ${formatBytesCompact(snapshot.storageTotalBytes)} (${freePct.toFixed(1)}% available)`,
 			severity: classifyUsageSeverity(usedPct, 85, 94),
-			strokePath: buildSparklinePath(storageSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-			areaPath: buildSparklineAreaPath(storageSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
+			...meterPaths(storageSeries, 100),
 		});
 	}
 
@@ -361,8 +364,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 					: ""
 			}`,
 			severity: classifyUsageSeverity(someVal, 15, 40),
-			strokePath: buildSparklinePath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil }),
-			areaPath: buildSparklineAreaPath(someSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil }),
+			...meterPaths(someSeries, psiCeil),
 			secondaryDashedPath:
 				fullSeries.length > 0
 					? buildSparklinePath(fullSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: psiCeil })
@@ -381,8 +383,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 			value: formatBytesCompact(currentRss),
 			subtitle: `Server RSS ${formatBytesCompact(currentRss)} · heap ${formatBytesCompact(snapshot.processMemory.heapUsedBytes)} / ${formatBytesCompact(snapshot.processMemory.heapTotalBytes)}`,
 			severity: "normal",
-			strokePath: buildSparklinePath(rssSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0 }),
-			areaPath: buildSparklineAreaPath(rssSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0 }),
+			...meterPaths(rssSeries),
 		});
 	}
 
@@ -395,7 +396,6 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 		const useBusy = busyValid.length > 0 || gpu.busyPercent !== null;
 		const primarySeries = useBusy ? gpu.busySeries : gpu.memorySeries;
 		const primaryValid = useBusy ? busyValid : memValid;
-		const padded = primarySeries.length === 1 ? [null, ...primarySeries] : primarySeries;
 		rows.push({
 			id: `gpu-${gpu.id}`,
 			kind: "gpu",
@@ -403,11 +403,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 			value: formatGpuValue(gpu),
 			subtitle: formatGpuSubtitle(gpu),
 			severity: classifyUsageSeverity(gpu.busyPercent, 80, 95),
-			strokePath: buildNullableSparklinePath(padded, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-			areaPath:
-				primaryValid.length >= 2
-					? buildSparklineAreaPath(primaryValid, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 })
-					: "",
+			...meterPaths(primaryValid, 100, primarySeries),
 		});
 	}
 
@@ -421,8 +417,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 			value: formatPercentCompact(snapshot.swapPercent),
 			subtitle: `${formatBytesCompact(snapshot.swapUsedBytes)} / ${formatBytesCompact(snapshot.swapTotalBytes)} swap used`,
 			severity: classifyUsageSeverity(snapshot.swapPercent, 50, 85),
-			strokePath: buildSparklinePath(swapSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
-			areaPath: buildSparklineAreaPath(swapSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, { min: 0, max: 100 }),
+			...meterPaths(swapSeries, 100),
 		});
 	}
 

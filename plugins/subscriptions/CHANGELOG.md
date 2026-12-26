@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.9] - 2026-12-26
+
+- Keep the sidebar dock and quota gauge in sync with the selected provider without searching the page for the footer and model picker on every streamed reply or meter update.
+
 ## [0.1.8] - 2026-12-25
 
 - Require HTTPS for custom Radius billing gateways. Refuse invalid addresses instead of sending the request to a fallback gateway.

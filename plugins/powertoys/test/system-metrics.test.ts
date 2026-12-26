@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import {
 	buildNullableSparklinePath,
+	buildSparklineAreaPath,
 	buildSparklinePath,
 	formatBytesCompact,
 	formatDurationCompact,
@@ -443,4 +444,16 @@ it("formats compact bytes, sparklines, and resolved meter rows (including I/O wi
 		["CPU", "RAM", "Free", "I/O", "RSS", "GPU", "SWP"],
 	);
 	assert.equal(rows.find((r) => r.id === "io")?.value, "24M/s");
+	for (const row of rows) {
+		assert.equal(row.areaPath, `${row.strokePath} L 56 14 L 0 14 Z`, row.label);
+	}
+
+	const bounds = { min: 0, max: 100 };
+	for (const cpuSeries of [[], [35], [null, 35, null], [22, null, 35, 40], [22, 35, 40]]) {
+		const [cpu] = resolveSystemMeterRows({ ...sample, cpuSeries });
+		const padded = cpuSeries.length === 1 ? [null, ...cpuSeries] : cpuSeries;
+		const finite = cpuSeries.filter((point) => point !== null);
+		assert.equal(cpu?.strokePath, buildNullableSparklinePath(padded, 56, 14, bounds));
+		assert.equal(cpu?.areaPath, finite.length < 2 ? "" : buildSparklineAreaPath(finite, 56, 14, bounds));
+	}
 });
