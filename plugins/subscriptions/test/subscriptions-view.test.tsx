@@ -434,3 +434,50 @@ it("ignores streaming and meter changes but tracks edits to the selected provide
 		meter.remove();
 	}
 });
+
+it("resets the account list on provider changes only if it was scrolled", async () => {
+	await startPage([RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
+	const stack = await waitFor(() => {
+		const element = document.querySelector<HTMLElement>("[data-subscriptions-rail] [data-subscriptions-stack]");
+		assert.ok(element);
+		return element;
+	});
+	let offset = 0;
+	const accesses: string[] = [];
+	Object.defineProperty(stack, "scrollTop", {
+		configurable: true,
+		get() {
+			accesses.push("read");
+			return offset;
+		},
+		set(value: number) {
+			accesses.push(`write ${value}`);
+			offset = value;
+		},
+	});
+	const composer = document.body.appendChild(document.createElement("div"));
+	composer.setAttribute("data-focused", "");
+	composer.innerHTML = `<div data-composer-root><span data-providers-name>Model</span><span></span></div>`;
+	const select = async (account: SubscriptionAccount) => {
+		composer.querySelector("[data-providers-name]")!.nextElementSibling!.textContent = `(${account.accountName})`;
+		await waitFor(() => {
+			const first = stack.querySelector<HTMLDetailsElement>("[data-subscription-account]");
+			assert.equal(first?.dataset.subscriptionAccount, account.providerId);
+			assert.ok(first?.open);
+		});
+	};
+	try {
+		await select(COPILOT_ACCOUNT);
+		await select(RADIUS_ACCOUNT);
+		assert.deepEqual(accesses, [], "no forced layout on a list already at the top");
+		offset = 70;
+		stack.dispatchEvent(new Event("scroll"));
+		accesses.length = 0;
+		await select(COPILOT_ACCOUNT);
+		assert.equal(offset, 0);
+		await select(RADIUS_ACCOUNT);
+		assert.deepEqual(accesses, ["write 0"], "reset just once without reading layout during a switch");
+	} finally {
+		composer.remove();
+	}
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.10] - 2026-12-26
+
+- Skip the scroll reset when the account list is already at the top. This avoids forcing the browser to recalculate styles during session and provider switches.
+
 ## [0.1.9] - 2026-12-26
 
 - Keep the sidebar dock and quota gauge in sync with the selected provider without searching the page for the footer and model picker on every streamed reply or meter update.
