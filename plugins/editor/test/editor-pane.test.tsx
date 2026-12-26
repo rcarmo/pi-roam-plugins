@@ -11,6 +11,7 @@ import { FileViewers, type ViewerStatus } from "@earendil-works/pi-roam/v1/web/f
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { assertSourceStyle } from "../../../shared/markdown-source/test/source-style.ts";
 import { sidePaneId, TestSessionTabsProvider, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import {
@@ -852,6 +853,23 @@ it("supports Live Preview, Shiki YAML-highlighted frontmatter in Edit, and Obsid
 			"renders rounded tag pills in pi.files.markdown",
 		);
 	});
+
+	// Raw source must retain syntax colours when Live Preview decorations are removed.
+	const liveToggle = document.querySelector<HTMLButtonElement>("[data-editor-toggle-live]")!;
+	const shadow = document.querySelector<HTMLElement>("[data-editor-cm]")!.shadowRoot!;
+	const content = shadow.querySelector<HTMLElement>(".cm-content")!;
+	const view = EditorView.findFromDOM(content)!;
+	await page.user.click(liveToggle);
+	await waitFor(() => {
+		assert.equal(liveToggle.getAttribute("aria-pressed"), "false");
+		assert.ok(shadow.querySelector("[data-editor-md-checkbox]") === null);
+		assert.ok(content.isConnected && EditorView.findFromDOM(content) === view);
+		assert.equal(view.state.doc.toString(), mdDoc);
+		assertSourceStyle(view, "Section Heading", "color", "var(--semantic-color-text-code-keyword)");
+		assertSourceStyle(view, "inline code", "color", "var(--semantic-color-text-code-string)");
+	});
+	await page.user.click(liveToggle);
+	await waitFor(() => assert.ok(shadow.querySelector("[data-editor-md-checkbox]") !== null));
 
 	// 2. Click `View` toggle -> renders Obsidian-style Properties (icons, bold field names, formatted dates, rounded tag pills)!
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-editor-toggle-preview]")!);

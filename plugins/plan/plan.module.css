@@ -235,7 +235,8 @@
 
 /* Full-size Markdown source editor host. */
 .source {
+	position: relative;
 	flex: 1 1 0;
 	min-block-size: 50dvh;
-	padding-block: var(--semantic-dimension-space-padding-x-small);
+	margin-block: var(--semantic-dimension-space-padding-x-small);
 }

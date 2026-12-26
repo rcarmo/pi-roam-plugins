@@ -11,6 +11,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import { useEffect, useState } from "react";
+import { assertSourceStyle } from "../../../shared/markdown-source/test/source-style.ts";
 import {
 	sidePaneId,
 	TabNameReporters,
@@ -309,25 +310,6 @@ async function openWritablePlan({
 		cleanArea,
 		planId,
 	};
-}
-
-function assertSourceStyle(view: EditorView, text: string, property: string, value: string) {
-	const styleRules = view.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
-	const spans = [...view.contentDOM.querySelectorAll("span")].filter((span) => span.textContent?.includes(text));
-	assert.ok(
-		spans.some((span) => {
-			const lastRule = styleRules.findLast((rule) => {
-				const [selector, declarations] = rule.split(" {");
-				return (
-					selector?.startsWith(".") &&
-					span.classList.contains(selector.slice(1)) &&
-					declarations?.split("; ").some((declaration) => declaration.startsWith(`${property}:`))
-				);
-			});
-			return lastRule?.includes(`${property}: ${value};`);
-		}),
-		`styles ${text} with ${property}: ${value}`,
-	);
 }
 
 it("highlights all three checklist markers as editable syntax and updates them on edit and undo", async () => {

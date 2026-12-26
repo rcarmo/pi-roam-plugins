@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.10] - 2026-12-26
+
+- Restore Markdown highlighting for headings, links, code and all three checklist states when installed through Pi Roam.
+
 ## [0.1.9] - 2026-12-26
 
 - Highlight `[ ]`, `[-]` and `[x]` in the Markdown editor using the same status colours as the checklist. The markers remain editable and change colour as you type.
