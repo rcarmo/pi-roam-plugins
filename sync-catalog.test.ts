@@ -148,3 +148,15 @@ test("the pane matrix covers every implemented plugin exactly once, including se
 	);
 	expect(rows.sort()).toEqual(shipped.sort());
 });
+
+test("the root README links every shipped plugin once with its manifest title and ID", async () => {
+	const readme = await Bun.file(join(import.meta.dir, "README.md")).text();
+	const rows = Array.from(readme.matchAll(/\| \[([^\]]+)\]\(plugins\/(\w+)\/\) \| `([^`]+)` \|/g),
+		([, title, slug, name]) => [slug, title, name]);
+	const shipped = [];
+	for (const file of new Bun.Glob("plugins/*/plugin.json").scanSync({ cwd: import.meta.dir })) {
+		const { title, name } = await Bun.file(join(import.meta.dir, file)).json();
+		shipped.push([file.split("/")[1], title, name]);
+	}
+	expect(rows.sort()).toEqual(shipped.sort());
+});

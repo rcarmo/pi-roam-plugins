@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { pluginsByReadmeUpdate } from "./scripts/lib/catalog-order.ts";
+import { pluginsByLastChange } from "./scripts/lib/catalog-order.ts";
 import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
 import type { Catalog } from "./scripts/sync-catalog.ts";
 
@@ -151,15 +151,15 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(wrapSocialDescription("💻💻💻💻", (s) => s.length <= 6)).toEqual(["💻💻…"]);
 	});
 
-	test("renders available plugins in README commit order", () => {
+	test("renders available plugins in plugin directory commit order", () => {
 		const { plugins } = JSON.parse(readFileSync(join(DOCS, "catalog.json"), "utf8")) as Catalog;
 		const html = readFileSync(join(DOCS, "index.html"), "utf8");
 		const slugs = [...html.matchAll(/class="card-title" href="plugins\/([^/]+)\/"/g)].map(([, slug]) => slug);
-		expect(slugs).toEqual(pluginsByReadmeUpdate(ROOT, plugins).map((p) => p.slug));
-		expect(html).toContain("Latest README updates first");
+		expect(slugs).toEqual(pluginsByLastChange(ROOT, plugins).map((p) => p.slug));
+		expect(html).toContain("Latest plugin changes first");
 	});
 
-	test("ranks same-day README commits and breaks batch ties by version commit time", () => {
+	test("ranks any same-day plugin change and breaks batch ties by version commit time", () => {
 		const root = mkdtempSync(join(tmpdir(), "catalog-order-"));
 		const alpha = { path: "plugins/alpha", updatedAt: "2026-01-03" };
 		const zeta = { path: "plugins/zeta", updatedAt: "2026-01-01" };
@@ -181,7 +181,7 @@ describe("static catalog site layout & copy hygiene", () => {
 		const change = (plugin: typeof alpha, file: string, text: string) => writeFileSync(join(root, plugin.path, file), text);
 
 		try {
-			expect(pluginsByReadmeUpdate(root, plugins)).toEqual([alpha, mu, zeta]);
+			expect(pluginsByLastChange(root, plugins)).toEqual([alpha, mu, zeta]);
 			git(["init", "-q"]);
 			for (const plugin of plugins) {
 				mkdirSync(join(root, plugin.path), { recursive: true });
@@ -198,7 +198,20 @@ describe("static catalog site layout & copy hygiene", () => {
 			commit("12:00:00");
 			change(mu, "README.md", "Later the same day.\n");
 			commit("13:00:00");
-			expect(pluginsByReadmeUpdate(root, plugins)).toEqual([mu, zeta, alpha]);
+			expect(pluginsByLastChange(root, plugins)).toEqual([mu, zeta, alpha]);
+			change(alpha, "worker.ts", "// No README or version change.\n");
+			commit("13:00:01");
+			expect(pluginsByLastChange(root, plugins)).toEqual([alpha, mu, zeta]);
+			mkdirSync(join(root, zeta.path, "test"));
+			change(zeta, "test/view.test.tsx", "// Nested test only.\n");
+			commit("13:00:02");
+			expect(pluginsByLastChange(root, plugins)).toEqual([zeta, alpha, mu]);
+			writeFileSync(join(root, "README.md"), "Catalogue notes.\n");
+			commit("13:00:03");
+			expect(pluginsByLastChange(root, plugins)).toEqual([zeta, alpha, mu]);
+			rmSync(join(root, alpha.path, "worker.ts"));
+			commit("13:00:04");
+			expect(pluginsByLastChange(root, plugins)).toEqual([alpha, zeta, mu]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

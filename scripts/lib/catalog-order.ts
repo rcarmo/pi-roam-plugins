@@ -14,14 +14,14 @@ function commitTime(root: string, path: string, diffPattern?: string): number | 
 	}
 }
 
-export function pluginsByReadmeUpdate<T extends Plugin>(root: string, plugins: readonly T[]): T[] {
+export function pluginsByLastChange<T extends Plugin>(root: string, plugins: readonly T[]): T[] {
 	return plugins
 		.map((plugin) => ({
 			plugin,
-			readmeTime: commitTime(root, `${plugin.path}/README.md`) ?? (Date.parse(plugin.updatedAt) / 1000 || 0),
-			// A batch documentation commit can leave many plugins with the same timestamp.
+			changeTime: commitTime(root, `${plugin.path}/`) ?? (Date.parse(plugin.updatedAt) / 1000 || 0),
+			// A batch commit can leave many plugins with the same timestamp.
 			versionTime: commitTime(root, `${plugin.path}/plugin.json`, '^[[:space:]]*"version"[[:space:]]*:') ?? 0,
 		}))
-		.sort((a, b) => b.readmeTime - a.readmeTime || b.versionTime - a.versionTime)
+		.sort((a, b) => b.changeTime - a.changeTime || b.versionTime - a.versionTime)
 		.map(({ plugin }) => plugin);
 }
