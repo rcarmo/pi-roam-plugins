@@ -32,8 +32,10 @@ declare global {
 	}
 }
 
+export type SearchDirection = "older" | "newer";
+
 export interface MountedWebtermHandle {
-	search(query: string, older: boolean | undefined, options: SearchOptions): void;
+	search(query: string, direction: SearchDirection | undefined, options: SearchOptions): void;
 	clearSearch(): void;
 	scrollToPrompt(older: boolean): boolean;
 	pasteText(text: string): void;
@@ -42,6 +44,16 @@ export interface MountedWebtermHandle {
 	syncTheme(): void;
 	focus(): void;
 	dispose(): void;
+}
+
+export function createScrollbackSearch(addon: SearchAddon): MountedWebtermHandle["search"] {
+	return (query, direction, options) => {
+		// Ghostty searches backwards through scrollback: findNext moves towards older output.
+		if (!query) addon.clearDecorations();
+		else if (direction === "older") addon.findNext(query, options);
+		else if (direction === "newer") addon.findPrevious(query, options);
+		else addon.refresh(query, options);
+	};
 }
 
 export interface MountWebtermOptions {
@@ -373,19 +385,7 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 	resizeObserver?.observe(container);
 
 	return {
-		search(query, older, searchOpts) {
-			if (!query) {
-				searchAddon.clearDecorations();
-				return;
-			}
-			if (older === undefined) {
-				searchAddon.refresh(query, searchOpts);
-			} else if (older) {
-				searchAddon.findPrevious(query, searchOpts);
-			} else {
-				searchAddon.findNext(query, searchOpts);
-			}
-		},
+		search: createScrollbackSearch(searchAddon),
 		clearSearch() {
 			searchAddon.clearDecorations();
 		},

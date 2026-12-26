@@ -5,14 +5,23 @@
 //   clipboard image / file drag-drop upload (`<= 16 MiB` × 8 files, quoted path without `Enter`),
 //   single-driver `BroadcastChannel` Resume / Take over banner, and `Read`-only `"Watching only"` mode.
 
-import { Button, IconButton } from "@earendil-works/elanor-react";
+import { Button, IconButton, Search } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { AddIcon, ErrorLine, useCommand, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	AddIcon,
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	CloseIcon,
+	ErrorLine,
+	useCommand,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { SearchResults } from "ghostty-web";
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import {
 	WEBTERM_UPLOAD_MAX_BYTES,
 	WEBTERM_UPLOAD_MAX_FILES,
@@ -24,7 +33,7 @@ import {
 	type WebtermSummary,
 	type WebtermUploadFile,
 } from "./contract.ts";
-import { type MountedWebtermHandle, mountGhosttySession } from "./ghostty-client.ts";
+import { type MountedWebtermHandle, mountGhosttySession, type SearchDirection } from "./ghostty-client.ts";
 import { messages } from "./messages.ts";
 import { TerminalDriverCoordinator } from "./viewer-handoff.ts";
 import {
@@ -40,6 +49,7 @@ import {
 } from "./webterm-commands.ts";
 
 const TERMINALS_STATE = ["terminals"] as const;
+const SEARCH_LIMIT = 1024; // Ghostty SearchAddon measures UTF-16 code units.
 const BELL_ACK_PREFIX = "rcarmo.webterm:bell-ack:";
 
 function readAckedBell(id: string): number {
@@ -131,10 +141,33 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	// Search state
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
+	const searchCountId = useId();
+	const searchTooLong = searchQuery.length > SEARCH_LIMIT;
 	const [searchCase, setSearchCase] = useState(false);
 	const [searchWord, setSearchWord] = useState(false);
 	const [searchRegex, setSearchRegex] = useState(false);
-	const [searchResult, setSearchResult] = useState<SearchResults>({ resultIndex: -1, resultCount: 0 });
+	const [searchResult, setSearchResult] = useState<SearchResults>();
+
+	const runSearch = useCallback(
+		(direction?: SearchDirection) => {
+			// Clear stale highlights rather than silently searching a truncated pattern.
+			handleRef.current?.search(searchTooLong ? "" : searchQuery, direction, {
+				caseSensitive: searchCase,
+				wholeWord: searchWord,
+				regex: searchRegex,
+			});
+		},
+		[searchTooLong, searchQuery, searchCase, searchWord, searchRegex],
+	);
+
+	useEffect(() => {
+		if (searchOpen) runSearch();
+	}, [searchOpen, runSearch]);
+
+	// Reapply the latest query after a window change or reconnect, without reattaching on each keystroke.
+	const searchAfterAttach = useEffectEvent(() => {
+		if (searchOpen) runSearch();
+	});
 
 	// Bell acknowledgement state
 	const [ackedBells, setAckedBells] = useState<Record<string, number>>({});
@@ -166,6 +199,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 		let cancelled = false;
 		let attaching: AbortController | undefined;
 		setConnection("connecting");
+		setSearchResult(undefined);
 		const wantTakeover = takeoverNextRef.current;
 		takeoverNextRef.current = false;
 
@@ -208,7 +242,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 								}
 							},
 							onSearchResult: (res) => {
-								if (!cancelled) setSearchResult(res);
+								if (!cancelled && !request.signal.aborted) setSearchResult(res);
 							},
 							onRemoteTakenOver: () => {
 								if (!cancelled) {
@@ -222,6 +256,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 							return;
 						}
 						handleRef.current = handle;
+						searchAfterAttach();
 					} catch (err) {
 						if (!cancelled && !request.signal.aborted) {
 							setConnection("failed");
@@ -254,16 +289,6 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 	useEffect(() => {
 		handleRef.current?.setFontSize(fontSize);
 	}, [fontSize]);
-
-	// Re-run search when query or flags change
-	useEffect(() => {
-		if (!searchOpen) return;
-		handleRef.current?.search(searchQuery, undefined, {
-			caseSensitive: searchCase,
-			wholeWord: searchWord,
-			regex: searchRegex,
-		});
-	}, [searchOpen, searchQuery, searchCase, searchWord, searchRegex]);
 
 	const handleOpenNew = useCallback(async () => {
 		if (!svc) return;
@@ -372,18 +397,6 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 		if (trigger.ownerDocument.activeElement === trigger) bodyRef.current?.focus({ preventScroll: true });
 	};
 
-	const stepSearch = useCallback(
-		(older: boolean) => {
-			if (!searchQuery) return;
-			handleRef.current?.search(searchQuery, older, {
-				caseSensitive: searchCase,
-				wholeWord: searchWord,
-				regex: searchRegex,
-			});
-		},
-		[searchQuery, searchCase, searchWord, searchRegex],
-	);
-
 	// Register command-palette & keyboard actions while Webterm is mounted.
 	useCommand(NewWebtermCommand, svc ? () => void handleOpenNew() : undefined);
 	useCommand(FindInWebtermCommand, activeTerminal ? openSearchBar : undefined);
@@ -411,6 +424,7 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 		const rootEl = rootRef.current;
 		if (!rootEl) return;
 		const onKeyDown = (ev: KeyboardEvent) => {
+			if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229) return;
 			if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === "f") {
 				if (activeTerminal) {
 					ev.preventDefault();
@@ -422,10 +436,11 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 		const onClick = () => {
 			if (activeTerminal) acknowledgeBell(activeTerminal);
 		};
-		rootEl.addEventListener("keydown", onKeyDown);
+		// Intercept Mod+F before Ghostty's native keydown listener can send Ctrl+F to the PTY.
+		rootEl.addEventListener("keydown", onKeyDown, true);
 		rootEl.addEventListener("click", onClick);
 		return () => {
-			rootEl.removeEventListener("keydown", onKeyDown);
+			rootEl.removeEventListener("keydown", onKeyDown, true);
 			rootEl.removeEventListener("click", onClick);
 		};
 	}, [activeTerminal, acknowledgeBell, openSearchBar]);
@@ -485,9 +500,13 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 
 	const searchCountText = useMemo(() => {
 		if (!searchQuery) return "";
+		if (searchTooLong) return t("searchTooLong");
+		if (!searchResult) return "";
+		if (searchResult.error) return t("searchError");
+		if (searchResult.pending) return "…";
 		if (searchResult.resultCount <= 0) return t("searchNoMatches");
-		return `${searchResult.resultIndex + 1} / ${searchResult.resultCount}`;
-	}, [searchQuery, searchResult, t]);
+		return `${searchResult.resultIndex + 1} / ${searchResult.resultCount}${searchResult.truncated ? "+" : ""}`;
+	}, [searchQuery, searchTooLong, searchResult, t]);
 
 	return (
 		<div className="rcarmo-webterm-root" data-webterm-pane={session} ref={rootRef}>
@@ -517,67 +536,101 @@ export function WebtermSidePane({ session, conversation, route }: SidePartProps<
 			) : null}
 
 			{searchOpen ? (
-				<div className="rcarmo-webterm-search-bar" data-webterm-search-bar="">
-					<input
-						aria-label={t("searchPlaceholder")}
-						className="rcarmo-webterm-search-input"
-						data-webterm-search-input=""
-						onChange={(e) => setSearchQuery(e.target.value)}
-						onKeyDown={(e) => {
-							if (e.key === "Enter") {
-								e.preventDefault();
-								stepSearch(!e.shiftKey);
-							} else if (e.key === "Escape") {
-								e.preventDefault();
-								e.stopPropagation();
-								closeSearchBar();
-							}
-						}}
-						placeholder={t("searchPlaceholder")}
-						ref={searchInputRef}
-						spellCheck={false}
-						type="text"
-						value={searchQuery}
-					/>
-					<button
-						aria-pressed={searchCase}
-						className="rcarmo-webterm-btn"
-						data-webterm-search-case=""
-						onClick={() => setSearchCase((v) => !v)}
-						type="button"
-					>
-						{t("searchCase")}
-					</button>
-					<button
-						aria-pressed={searchWord}
-						className="rcarmo-webterm-btn"
-						data-webterm-search-word=""
-						onClick={() => setSearchWord((v) => !v)}
-						type="button"
-					>
-						{t("searchWord")}
-					</button>
-					<button
-						aria-pressed={searchRegex}
-						className="rcarmo-webterm-btn"
-						data-webterm-search-regex=""
-						onClick={() => setSearchRegex((v) => !v)}
-						type="button"
-					>
-						{t("searchRegex")}
-					</button>
-					<span className="rcarmo-webterm-search-count" data-webterm-search-count="">
-						{searchCountText}
-					</span>
-					<button className="rcarmo-webterm-btn" onClick={() => stepSearch(true)} type="button">
-						↑
-					</button>
-					<button className="rcarmo-webterm-btn" onClick={() => stepSearch(false)} type="button">
-						↓
-					</button>
-					<button className="rcarmo-webterm-btn" onClick={closeSearchBar} type="button">
-						×
-					</button>
+				<div
+					className="rcarmo-webterm-search-bar"
+					data-webterm-search-bar=""
+					onKeyDownCapture={(event) => {
+						if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+							return;
+						if (event.key === "Escape") {
+							event.preventDefault();
+							event.stopPropagation();
+							closeSearchBar();
+						} else if (event.key === "Enter" && event.target === searchInputRef.current) {
+							event.preventDefault();
+							event.stopPropagation();
+							runSearch(event.shiftKey ? "newer" : "older");
+						}
+					}}
+				>
+					<div className="rcarmo-webterm-search-query">
+						<Search
+							aria-describedby={searchCountId}
+							aria-invalid={searchTooLong || !!searchResult?.error}
+							aria-label={t("searchPlaceholder")}
+							data-webterm-search-input=""
+							density="compact"
+							onValueChange={setSearchQuery}
+							placeholder={t("searchPlaceholder")}
+							ref={searchInputRef}
+							rootClassName="rcarmo-webterm-search-input"
+							spellCheck={false}
+							type="text"
+							value={searchQuery}
+						/>
+						<output className="rcarmo-webterm-search-count" data-webterm-search-count="" id={searchCountId}>
+							{searchCountText}
+						</output>
+					</div>
+					<div className="rcarmo-webterm-search-actions">
+						<Button
+							aria-label={t("searchCaseLabel")}
+							aria-pressed={searchCase}
+							data-webterm-search-case=""
+							density="compact"
+							hierarchy={searchCase ? "secondary" : "tertiary"}
+							onClick={() => setSearchCase((v) => !v)}
+							title={t("searchCaseLabel")}
+						>
+							{t("searchCase")}
+						</Button>
+						<Button
+							aria-label={t("searchWordLabel")}
+							aria-pressed={searchWord}
+							data-webterm-search-word=""
+							density="compact"
+							hierarchy={searchWord ? "secondary" : "tertiary"}
+							onClick={() => setSearchWord((v) => !v)}
+							title={t("searchWordLabel")}
+						>
+							{t("searchWord")}
+						</Button>
+						<Button
+							aria-label={t("searchRegexLabel")}
+							aria-pressed={searchRegex}
+							data-webterm-search-regex=""
+							density="compact"
+							hierarchy={searchRegex ? "secondary" : "tertiary"}
+							onClick={() => setSearchRegex((v) => !v)}
+							title={t("searchRegexLabel")}
+						>
+							{t("searchRegex")}
+						</Button>
+						<IconButton
+							aria-keyshortcuts="Enter"
+							aria-label={t("searchOlder")}
+							onClick={() => runSearch("older")}
+							title={`${t("searchOlder")} (Enter)`}
+						>
+							<ArrowUpwardIcon />
+						</IconButton>
+						<IconButton
+							aria-keyshortcuts="Shift+Enter"
+							aria-label={t("searchNewer")}
+							onClick={() => runSearch("newer")}
+							title={`${t("searchNewer")} (Shift+Enter)`}
+						>
+							<ArrowDownwardIcon />
+						</IconButton>
+						<IconButton
+							aria-keyshortcuts="Escape"
+							aria-label={t("searchClose")}
+							onClick={closeSearchBar}
+							title={`${t("searchClose")} (Escape)`}
+						>
+							<CloseIcon />
+						</IconButton>
+					</div>
 				</div>
 			) : null}
 
