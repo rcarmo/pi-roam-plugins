@@ -35,30 +35,32 @@ Mark the visible content with `data-selectable` and enable both `user-select: te
 
 ## Shared source
 
-These modules ship with the Git catalogue. Import them from `shared/` without enabling another plugin. The consuming plugin owns permissions, navigation and actions.
+[Browse component previews and entry points](https://rcarmo.github.io/pi-roam-plugins/components/) or [read the generated index as JSON](https://rcarmo.github.io/pi-roam-plugins/components/index.json). The catalogue build finds each component in this directory. The plugin owns permissions, navigation and actions. Import shared source without enabling another plugin.
 
-| Component | Use it for | Entry point | Consumers |
-| --- | --- | --- | --- |
-| [Workspace file finder](workspace-finder/README.md) | A path input with fuzzy matches, highlights, keyboard completion, and direct file or folder opens. | Web: [`WorkspacePathFinder`](workspace-finder/path-typeahead.tsx). Server: [`WorkspaceSearchPool`](workspace-finder/file-search.ts). Wire schemas: [`schema.ts`](workspace-finder/schema.ts). | [Editor](../plugins/editor/), [Viewer](../plugins/viewer/) |
-| [Presence cursor](presence-cursor/README.md) | Show a person or agent pointing at or walking across content with an Elanor sender colour and curved minimum-jerk trajectories. | Web: [`PresenceCursor`](presence-cursor/presence-cursor.tsx). Motion & walk helpers: [`motion.ts`](presence-cursor/motion.ts). | [System Map](../plugins/systemmap/) (`agent-cursor.ts`, `web.tsx`) and [the map renderer](system-map/system-map.tsx) |
-| [System Map](system-map/README.md) | Multi-column topology and causal-loop maps with inline sparklines, orthogonal rounded connectors, and interactive loop or node slicing. | Web: [`SystemMap`](system-map/system-map.tsx). Pure SVG: [`renderSystemMapSvg`](system-map/svg.ts). Layout: [`layoutSystemMap`](system-map/layout.ts). Schemas: [`schema.ts`](system-map/schema.ts). | [System Map](../plugins/systemmap/) and [System Map widget](system-map/widget.tsx) |
-| [Markdown source](markdown-source/README.md) | Edit a local draft with undo, save shortcuts and Markdown syntax colours. | Web: [`CodeMirrorSource`](markdown-source/code-mirror-source.tsx), [`markdownSource`](markdown-source/markdown-source.ts). | [Plan](../plugins/plan/plan-source.tsx), [Editor](../plugins/editor/cm-surface.tsx) |
-| [Compact Markdown](compact-markdown/README.md) | Read-only Markdown excerpts and log records in narrow panes, with compact headings, image links, and copy support. | Web: [`CompactMarkdown`](compact-markdown/compact-markdown.tsx). | [Dream](../plugins/dream/), [Notify](../plugins/notify/) |
-| [Transfer picker](transfer-picker/README.md) | Search two grouped lists and move one or more items between them. | Web: [`TransferPicker`](transfer-picker/transfer-picker.tsx). | [GitHub Tracker](../plugins/github/web.tsx), [PowerToys](../plugins/powertoys/model-picker.tsx) |
-| [Target picker](target-picker/README.md) | Choose a view target or option in a compact dropdown. The plugin owns access, selection, and fallback. | Web: [`TargetPicker`](target-picker/target-picker.tsx). | [Portainer](../plugins/portainer/), [Proxmox](../plugins/proxmox/), [Viewer](../plugins/viewer/), [Draw.io](../plugins/drawio/) |
-| [Resource dashboard](resource-dashboard/README.md) | Search, page and collapse resource cards, share a single reference, show freshness and schedule refreshes. | Web: [`DashboardAction`](resource-dashboard/dashboard-action.tsx), [`ResourceSection` and `ResourceCard`](resource-dashboard/resource-section.tsx), [`Freshness`](resource-dashboard/freshness.tsx), [`RefreshMinutesField`](resource-dashboard/refresh-field.tsx), [`useDashboardRefresh`](resource-dashboard/refresh.web.ts), [`useDashboardSend`](resource-dashboard/resource-send.tsx). Pure: [`refreshInterval`](resource-dashboard/refresh.ts). | [Proxmox](../plugins/proxmox/), [Portainer](../plugins/portainer/) |
-| [Sparkline](sparkline/README.md) | Draw compact histories with gaps and a fixed or dynamic scale. | Pure: [`sparklinePath`](sparkline/path.ts). Web: [`Sparkline`](sparkline/sparkline.tsx), [`SparklineInspector`](sparkline/inspector.tsx). | [PowerToys](../plugins/powertoys/), [Proxmox](../plugins/proxmox/), [GitHub Tracker](../plugins/github/) |
-| [Metric grid](metric-grid/README.md) | Present labelled dashboard readings and optional detail in a responsive definition list. | Web: [`MetricGrid` and `MetricCell`](metric-grid/metric-grid.tsx). | [Portainer](../plugins/portainer/), [Proxmox](../plugins/proxmox/) |
-| [Send to Agent](send-to-agent/README.md) | Review a bounded pane snapshot and optional note before sending to the agent or posting to main chat. | Web: [`SendToAgent` and `usePaneSend`](send-to-agent/send-to-agent.tsx). Catalogue: [`sendLabels`](send-to-agent/messages.ts). Tests: [`sendStandIn`](send-to-agent/test/stand-in.ts). | [Session panes and Sample counter](../PANE-CAPABILITIES.md) except Plan and System Map, which use their own submission contracts. |
-| [Pane close matching](pane-close/README.md) | Match closable side tabs or a local Thing in one area and spare unsaved files. | [`closableSidePaneIds` and `closableThingPaneId`](pane-close/pane-close.ts), [local Thing hook](pane-close/use-session-thing-tab.ts), [draft protection](pane-close/protection.ts). Contract: [`thingCloseContract`](pane-close/thing-close.ts). Worker: [`thingCloseWorker`](pane-close/thing-close.worker.ts). | [Session panes, Sample counter and System Map](../PANE-CAPABILITIES.md) |
-| [DOM change filter](dom-observer/README.md) | Check added and removed subtrees before rescanning the page. | Web: [`changesSubtree`](dom-observer/changes.ts). | [Subscriptions](../plugins/subscriptions/), [PowerToys](../plugins/powertoys/) |
-| [Sidebar dock slots](rail-slot/README.md) | Mount ordered, independently owned slots above the Coding rail footer. | Web: [`useRailSlots`](rail-slot/rail-slot.ts). | [Subscriptions](../plugins/subscriptions/), [PowerToys](../plugins/powertoys/) |
+### Publish a component
+
+Keep the component’s adoption guide and example together. Add a `README.md` with a title, an opening paragraph, an example, any required permissions and a test. Put the site-only declaration in `preview/index.ts` next to the guide. For example:
+
+```ts
+export default {
+    group: "inspect",
+    summary: "Show a measurement with its unit.",
+    entry: "Web: [`Reading`](reading.tsx).",
+    caption: "A missing reading differs from zero.",
+    html: "<dl><dt>CPU</dt><dd>Not reported</dd></dl>",
+};
+```
+
+Choose `choose`, `inspect`, `collaborate` or `integrate` for the task group. Entry links resolve from the component directory. Use fictional data and meaningful initial HTML. Keep examples independent of sessions, service calls, real files and credentials. Reuse pure helpers when available. Don’t load the host to demonstrate a control.
+
+For an interactive example, export a default function taking the example’s `HTMLElement` from `preview/client.ts`. Query inside that element. Put optional styles in `preview/style.css`, scoped to the example, and use the catalogue’s scheme-aware tokens. See the [sparkline declaration](sparkline/preview/index.ts) and [sample inspector](sparkline/preview/client.ts). Never import preview files into plugin code.
+
+Run `bun run build:site` and `bun run test:repo`. CI discovers each folder, checks the declaration and entry links, derives consumers from relative TypeScript imports starting at the plugin facets, and publishes the gallery and JSON index. It does not write generated files back to `main`. There is no separate list of components to edit. The gallery shows examples of behaviour, not live Pi Roam sessions. Test the actual controls through their consumers.
 
 ## Candidates to extract
 
-These still have plugin-specific implementations. Use the linked code as a reference, not as a shared import.
+Use the linked plugin code as a reference, not as a shared import.
 
 - **Pane-close requests.** [Editor](../plugins/editor/pane-close.worker.ts), [Viewer](../plugins/viewer/pane-close.worker.ts), and [Plan](../plugins/plan/pane-close.worker.ts) use the same event-and-admission pattern. A helper could handle request sequencing and session admission while each plugin defines which tabs it can close.
-- **Markdown source highlighting.** [Editor](../plugins/editor/shiki-decorations.ts) and [Plan](../plugins/plan/plan-source.tsx) both style CodeMirror Markdown source. Look for a common theme mapping that leaves each plugin's editing logic intact.
 
-When you extract a component, add a shared-source entry with its import, supported facet, consumers, and a link to its adoption guide. Document which permissions and actions the consumer must supply, and cover the shared behaviour in consumer tests.
+When you extract a component, document which permissions and actions the consumer must supply. Cover the shared behaviour in each consumer’s tests.

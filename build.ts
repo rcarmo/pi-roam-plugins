@@ -11,9 +11,9 @@
  *    `--col-wide: 68rem` for multi-column plugin grids and the icon contact sheet) centered on the same axis.
  */
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { marked, type Tokens } from "marked";
+import { marked } from "marked";
 import { render as renderPele } from "pele";
 import {
 	DARK_ICON_THEME,
@@ -27,6 +27,8 @@ import {
 import { pluginsByLastChange } from "./scripts/lib/catalog-order.ts";
 import { CATALOG_COLOURS, CATALOG_FONTS, publishCatalogFonts } from "./scripts/lib/catalog-theme.ts";
 import { OG_HEIGHT, OG_WIDTH, type SocialCard, writeSocialCards } from "./scripts/lib/social-cards.ts";
+import { collectComponents, publishExamples } from "./scripts/site/components.ts";
+import { componentPage, designPage } from "./scripts/site/pages.ts";
 import type { Catalog, CatalogEntry, CatalogPerson } from "./scripts/sync-catalog.ts";
 
 const ROOT = resolve(import.meta.dir);
@@ -156,6 +158,7 @@ function social(slug: string, card: SocialCard) {
 	};
 }
 
+const gallery = await collectComponents(catalog.plugins);
 const CSS = `${publishCatalogFonts(join(OUT, "assets"))}
 
 :root {
@@ -847,6 +850,8 @@ main {
   .cmd-box { flex-direction: column; align-items: stretch; }
   .copy-btn { align-self: flex-end; }
 }
+${readFileSync(join(ROOT, "scripts/site/guide.css"), "utf8")}
+
 `;
 
 const cssHash = createHash("sha256").update(CSS).digest("hex").slice(0, 10);
@@ -861,15 +866,15 @@ const indexImage = social("index", {
 	icon: "brand",
 });
 const designImage = social("design", {
-	title: "Pi Mosaic & Wire",
-	description: "Light and dark palettes, editorial typography and the 64×64 plugin icon system.",
+	title: "Designing Pi Roam plugins",
+	description: "Choose controls, design session interactions and explore the catalogue’s visual language.",
 	kicker: "DESIGN SYSTEM",
 	identifier: "rcarmo/pi-roam-plugins",
 	icon: "brand",
 });
 
 const componentTitle = "Shared UX components";
-const componentDescription = "Find reusable controls, renderers and helpers from the Pi Roam plugin catalogue.";
+const componentDescription = "Explore shared components with examples, previews and adoption guides for plugin authors.";
 const componentImage = social("components", {
 	title: componentTitle,
 	description: componentDescription,
@@ -913,7 +918,7 @@ function renderShell(opts: {
   <meta name="twitter:image" content="${esc(opts.ogImage.url)}"/>
   <meta name="twitter:image:alt" content="${esc(opts.ogImage.alt)}"/>
   <link rel="icon" type="image/svg+xml" href="${r}assets/icons/brand.svg"/>
-  <link rel="stylesheet" href="${r}assets/style.css?v=${cssHash}"/>
+  <link rel="stylesheet" href="${r}assets/style.css?v=${cssHash}"/>${opts.activeNav === "components" ? `\n  <link rel="stylesheet" href="${r}assets/${previewCss}"/>` : ""}
   <script type="text/javascript">
     (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -932,7 +937,7 @@ function renderShell(opts: {
       <div class="nav-links">
         <a href="${r}" class="${opts.activeNav === "catalog" ? "active" : ""}">Catalog</a>
         <a href="${r}#roadmap">Roadmap</a>
-        <a href="${r}design/" class="${opts.activeNav === "design" ? "active" : ""}">Design</a>
+        <a href="${r}design/" ${opts.activeNav === "design" ? 'class="active" aria-current="page"' : ""}>Design</a>
         <a href="${r}components/"${opts.activeNav === "components" ? ' class="active" aria-current="page"' : ""}>Components</a>
         <div class="nav-links-aux">
           <a href="${r}catalog.json">JSON</a>
@@ -1065,69 +1070,22 @@ for (const plugin of catalog.plugins) {
 	writeFileSync(join(OUT, "plugins", plugin.slug, "index.html"), renderPluginPage(plugin));
 }
 
-// Render Design System page (`docs/design/index.html`)
-const designMd = readFileSync(join(ROOT, "DESIGN.md"), "utf8");
-const rawDesignHtml = postProcessMarkdownHtml(marked.parse(designMd) as string, "../");
-const sheetImgHtml = `<img class="sheet-preview" src="../assets/icons/contact-sheet.svg" alt="Pi Mosaic &amp; Wire icon sheet"/>`;
-const designHtml = rawDesignHtml.replace(/(<\/p>)/, `$1\n${sheetImgHtml}`);
-writeFileSync(
-	join(OUT, "design", "index.html"),
-	renderShell({
-		title: "Pi Mosaic & Wire — Design System",
-		description: "Dual-scheme design rules, typography, and 64×64 SVG icon specification for pi-roam-plugins.",
-		path: "design/",
-		ogImage: designImage,
-		rootRel: "../",
-		activeNav: "design",
-		body: `    <div class="col-prose"><div class="topical"><a href="../">← All plugins</a><span>·</span><span>Visual Specification</span></div></div>
-    <article class="prose">${designHtml}</article>`,
-	}),
-);
-
-// Build the component index from the adoption guides in shared/.
-const sharedRoot = join(ROOT, "shared");
-const sharedSource = `${REPO_URL}/blob/main/shared`;
-const componentList = readdirSync(sharedRoot, { withFileTypes: true })
-	.filter((entry) => entry.isDirectory() && existsSync(join(sharedRoot, entry.name, "README.md")))
-	.map(({ name }) => {
-		const tokens = marked.lexer(readFileSync(join(sharedRoot, name, "README.md"), "utf8"));
-		const headingIndex = tokens.findIndex((token) => token.type === "heading" && token.depth === 1);
-		if (headingIndex < 0) throw new Error(`shared/${name}/README.md needs an H1 title`);
-		const heading = tokens[headingIndex] as Tokens.Heading;
-		const intro = tokens.slice(headingIndex + 1).find((token) => token.type !== "space");
-		const guide = `${sharedSource}/${encodeURIComponent(name)}/README.md`;
-		let summary = "";
-		if (intro?.type === "paragraph") {
-			marked.walkTokens([intro], (token) => {
-				if (token.type === "link") token.href = new URL(token.href, guide).href;
-			});
-			summary = marked.parser([intro]);
-		}
-		return { title: heading.text, guide, summary };
-	})
-	.sort((a, b) => a.title.localeCompare(b.title, "en"))
-	.map(({ title, guide, summary }) => `<h2><a href="${esc(guide)}">${esc(title)}</a></h2>\n${summary}`)
-	.join("\n");
-
-writeFileSync(
-	join(OUT, "components", "index.html"),
-	renderShell({
-		title: `${componentTitle} — Pi Roam plugins`,
-		description: componentDescription,
-		path: "components/",
-		ogImage: componentImage,
-		rootRel: "../",
-		activeNav: "components",
-		body: `    <section class="hero col-prose">
-      <h1>${componentTitle}</h1>
-      <p class="hero-lead">Import these components from <code>shared/</code> without enabling another plugin. Each component links to its adoption guide on GitHub.</p>
-      <p>Start with a <a href="${sharedSource}/README.md#host-controls">Pi Roam or Elanor control</a> when it already handles the interaction.</p>
-    </section>
-    <article class="prose" aria-label="Shared component index">
-${componentList}
-    </article>`,
-	}),
-);
+// Keep the interactive examples out of plugin pages and the main catalogue.
+const script = await publishExamples(gallery, OUT);
+const examples = gallery.entries.map(item => item.css).join("\n");
+const previewCss = `examples-${createHash("sha256").update(examples).digest("hex").slice(0, 10)}.css`;
+writeFileSync(join(OUT, "assets", previewCss), examples);
+writeFileSync(join(OUT, "design", "index.html"), renderShell({
+	title: "Designing Pi Roam plugins",
+	description: "Choose reusable components, follow Pi Roam interaction patterns and explore the catalogue design system.",
+	path: "design/", ogImage: designImage, rootRel: "../", activeNav: "design",
+	body: postProcessMarkdownHtml(designPage(readFileSync(join(ROOT, "DESIGN.md"), "utf8"), gallery), "../"),
+}));
+writeFileSync(join(OUT, "components", "index.html"), renderShell({
+	title: `${componentTitle} — Pi Roam plugins`, description: componentDescription,
+	path: "components/", ogImage: componentImage, rootRel: "../", activeNav: "components",
+	body: componentPage(componentTitle, script, gallery),
+}));
 
 // Build Catalog Index (`docs/index.html`)
 const plannedItems = ICON_ITEMS.filter((i) => i.slug !== "brand" && !shippedSlugs.has(i.slug));

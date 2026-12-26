@@ -1,0 +1,19 @@
+.demo-metrics {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+	gap: 1rem;
+	margin: 0;
+}
+.demo-metrics dt {
+	color: var(--muted);
+	font-size: 0.86rem;
+}
+.demo-metrics dd {
+	margin: 0.15rem 0 0;
+	font-size: 1.22rem;
+	font-weight: 550;
+}
+.demo-metrics small {
+	display: block;
+	font-weight: 400;
+}

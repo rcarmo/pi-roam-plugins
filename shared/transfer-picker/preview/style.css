@@ -1,0 +1,33 @@
+.transfer {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 0.5rem;
+}
+.transfer fieldset {
+	margin: 0;
+	padding: 0.5rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	align-self: stretch;
+	min-inline-size: 0;
+}
+.transfer label {
+	display: block;
+	padding-block: 0.3rem;
+	cursor: pointer;
+}
+.transfer button {
+	display: block;
+	width: 100%;
+	margin-block: 0.3rem;
+}
+@media (max-width: 28rem) {
+	.transfer {
+		grid-template-columns: 100%;
+	}
+	.transfer > div {
+		display: flex;
+		gap: 0.45rem;
+	}
+}

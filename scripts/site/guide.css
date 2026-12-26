@@ -1,0 +1,231 @@
+/* Author guides: text and working examples share the same reading axis. */
+.topic-nav,
+.guide-end {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem 1.4rem;
+	margin-block: 1.3rem;
+	font-size: 0.92rem;
+	font-weight: 550;
+}
+.topic-nav a,
+.guide-link,
+.guide-end a {
+	color: var(--link-hover);
+}
+.guide-end {
+	border-top: 1px solid var(--border-strong);
+	padding-top: 1rem;
+}
+.gallery [hidden],
+.gallery .example-row [hidden] {
+	display: none;
+}
+.gallery :focus-visible,
+.design-guide :focus-visible,
+.topic-nav :focus-visible {
+	outline: 2px solid var(--link-hover);
+	outline-offset: 3px;
+}
+.manual {
+	border-top: 1px solid var(--border);
+	padding-block: 0.8rem;
+	font-size: 1rem;
+}
+.manual summary,
+.gallery summary {
+	cursor: pointer;
+	font-weight: 550;
+}
+.manual summary::marker,
+.gallery summary::marker {
+	color: var(--link-hover);
+}
+.manual[open] summary {
+	margin-bottom: 0.8rem;
+}
+.design-guide .sheet-preview {
+	width: 100%;
+	margin: 0.7rem 0;
+}
+.design-guide h2,
+.gallery section {
+	scroll-margin-block-start: 1rem;
+}
+.gallery .hero {
+	max-width: var(--col-prose);
+}
+.design-guide figcaption,
+.specimen figcaption,
+.consumers {
+	font-size: 0.9rem;
+	line-height: 1.5;
+	color: var(--muted);
+}
+.example-filter {
+	display: flex;
+	gap: 0.7rem;
+	align-items: center;
+	flex-wrap: wrap;
+	margin-top: 1.6rem;
+	font-size: 0.94rem;
+}
+.example-filter label {
+	font-weight: 550;
+}
+.example-filter input {
+	flex: 1 1 11rem;
+	max-width: 25rem;
+}
+.example-filter output {
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+}
+.gallery h2 {
+	font: 400 1.75rem / 1.2 var(--font-serif);
+	margin: 2.1rem 0 0;
+	padding-bottom: 0.8rem;
+	border-bottom: 1px solid var(--border-strong);
+}
+.example-row {
+	display: grid;
+	grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+	gap: clamp(2rem, 6vw, 5rem);
+	align-items: start;
+	padding-block: 1.8rem;
+	font-size: 1rem;
+}
+.example-row + .example-row {
+	border-top: 1px solid var(--border);
+}
+.component-copy h3 {
+	font: 550 1.16rem / 1.35 var(--font-sans);
+	margin: 0;
+}
+.component-copy h3 a {
+	text-decoration: none;
+}
+.component-copy h3 a:is(:hover, :focus-visible)::after {
+	content: " #";
+	color: var(--muted);
+}
+.component-copy p {
+	margin: 0.5rem 0;
+}
+.component-copy details {
+	font-size: 0.92rem;
+	margin: 0.8rem 0 0.45rem;
+}
+.component-copy .consumers p {
+	display: inline;
+}
+.guide-link {
+	font-size: 0.92rem;
+}
+.specimen {
+	margin: 0;
+	min-width: 0;
+}
+.specimen figcaption {
+	margin-top: 0.55rem;
+	font-size: 0.85rem;
+}
+.demo {
+	background: var(--card);
+	padding: 1.1rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 10px;
+	font-size: 0.925rem;
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+}
+.demo > * {
+	min-width: 0;
+}
+.demo-row,
+.demo-line {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+.demo-line {
+	padding: 0.55rem 0;
+	border-bottom: 1px solid var(--border);
+}
+.demo-line:last-child {
+	padding-bottom: 0;
+	border: 0;
+}
+.demo-line:first-child {
+	padding-top: 0;
+}
+.demo small,
+.demo output {
+	color: var(--muted);
+	font-size: 0.88rem;
+}
+.demo > output {
+	display: block;
+	margin-top: 0.7rem;
+}
+.gallery :is(input[type="search"], textarea, button, select) {
+	font: inherit;
+	line-height: 1.35;
+	color: var(--fg);
+	background: var(--surface);
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	min-height: 2.2rem;
+	padding: 0.45rem 0.7rem;
+	max-width: 100%;
+	min-width: 0;
+}
+.gallery :is(button, select, input[type="checkbox"], input[type="range"]) {
+	cursor: pointer;
+	accent-color: var(--link-hover);
+}
+.gallery :is(button, select):hover:not(:disabled) {
+	border-color: var(--link-hover);
+}
+.gallery button:disabled {
+	color: var(--muted);
+	cursor: not-allowed;
+	background: var(--card);
+}
+.gallery input::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+.demo :is(input[type="search"], input[type="range"], textarea) {
+	display: block;
+	width: 100%;
+	margin: 0.5rem 0;
+	resize: vertical;
+}
+.demo select {
+	margin-inline-start: 0.6rem;
+	max-width: calc(100% - 0.6rem);
+}
+.demo .demo-row select {
+	margin: 0;
+}
+@media (max-width: 52rem) {
+	.example-row {
+		grid-template-columns: 100%;
+		gap: 1rem;
+		padding-block: 1.15rem;
+	}
+	.example-filter label {
+		width: 100%;
+	}
+}
+@media (max-width: 28rem) {
+	.demo {
+		padding: 0.8rem;
+	}
+	.example-filter input {
+		flex-basis: 8rem;
+	}
+}
