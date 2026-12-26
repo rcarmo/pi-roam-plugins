@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.4] - 2026-12-26
+
+- Confirm before discarding pending exports. Keep unsaved settings intact and show any error in the confirmation so you can retry.
+
 ## [0.3.3] - 2026-12-25
 
 - Use the configured query endpoint without following redirects. Stop reading VictoriaMetrics and Graphite responses above 16 MiB.

@@ -288,7 +288,7 @@
       "pluginName": "rcarmo.plan",
       "packageName": "@rcarmo/pi-roam-plugin-plan",
       "title": "Plan",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "description": "Session Plan checklist side-pane, 3-state read/write/edit/patch/update agent tools, and prefix-preserving context snapshots.",
       "icon": "view_agenda",
       "iconSvg": "plugins/plan/icon.svg",
@@ -322,7 +322,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.plan"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -651,7 +651,7 @@
       "pluginName": "rcarmo.telemetry",
       "packageName": "@rcarmo/pi-roam-plugin-telemetry",
       "title": "Telemetry",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "description": "Remote Carbon TCP and VictoriaMetrics/Graphite exporter and multi-instance query backend for rcarmo.usage.",
       "icon": "steps",
       "iconSvg": "plugins/telemetry/icon.svg",
@@ -683,7 +683,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.telemetry"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -833,7 +833,7 @@
       "pluginName": "rcarmo.webterm",
       "packageName": "@rcarmo/pi-roam-plugin-webterm",
       "title": "Webterm",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export.",
       "icon": "terminal",
       "iconSvg": "plugins/webterm/icon.svg",
@@ -868,7 +868,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.webterm"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
