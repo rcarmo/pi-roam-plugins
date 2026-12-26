@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
 import type { Catalog } from "./scripts/sync-catalog.ts";
@@ -25,12 +25,13 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(proc.exitCode).toBe(0);
 	}, 30_000);
 
-	test("publishes a PNG social card for the home, design and plugin pages", () => {
+	test("publishes a PNG social card for every catalogue page", () => {
 		const ogDir = join(DOCS, "assets", "og");
 		const base = "https://rcarmo.github.io/pi-roam-plugins/";
 		const pages = [
 			{ name: "index", path: "" },
 			{ name: "design", path: "design/" },
+			{ name: "components", path: "components/" },
 			...readdirSync(join(DOCS, "plugins")).map((name) => ({ name, path: `plugins/${name}/` })),
 		];
 		for (const { name, path } of pages) {
@@ -60,6 +61,27 @@ describe("static catalog site layout & copy hygiene", () => {
 			'<title id="card-title">Pi Roam plugins</title>',
 		);
 		expect(readFileSync(join(ogDir, "proxmox.svg"), "utf8")).toContain("Inspect Proxmox VE clusters");
+	});
+
+	test("generates a top-level component index from shared adoption guides", () => {
+		const shared = join(ROOT, "shared");
+		const folders = readdirSync(shared, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && existsSync(join(shared, entry.name, "README.md")))
+			.map((entry) => entry.name)
+			.sort();
+		const html = readFileSync(join(DOCS, "components", "index.html"), "utf8");
+		const guideLinks = [...html.matchAll(/<h2><a href="https:\/\/github\.com\/rcarmo\/pi-roam-plugins\/blob\/main\/shared\/([^/]+)\/README\.md">/g)]
+			.map(([, folder]) => decodeURIComponent(folder))
+			.sort();
+		expect(guideLinks).toEqual(folders);
+		expect(html).toContain("<h1>Shared UX components</h1>");
+		expect(html).toContain('<a href="../components/" class="active" aria-current="page">Components</a>');
+		expect(html).toContain('href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/schema.ts"');
+		for (const file of collectTextFiles(DOCS).filter((path) => path.endsWith(".html"))) {
+			const nav = readFileSync(file, "utf8").split("</nav>")[0];
+			const componentDir = relative(dirname(file), join(DOCS, "components")).replaceAll("\\", "/") || "../components";
+			expect(nav, file).toContain(`href="${componentDir}/"`);
+		}
 	});
 
 	test("self-hosts Pi Roam’s Niphra webfonts with their licences", () => {
