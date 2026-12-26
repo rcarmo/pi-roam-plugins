@@ -1,0 +1,36 @@
+# GitHub tracker
+
+Choose **+ → GitHub tracker** in a session to see open issues and pull requests updated in the last 24 hours. Repositories appear in order of latest activity. Each shows up to five changes. Use the button below the list to see the rest. Follow a repository name or an item title to open it on GitHub.
+
+[![Open issues and pull requests with daily stars and activity grouped by repository.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/github-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/github-pane.png)
+
+## Choose repositories
+
+Sign in to GitHub.com with `gh auth login` on the Pi, as the account that runs Pi Roam. Run `gh auth status` there to check access. Only Pi owners can use the tracker. They share the GitHub CLI account, selection, schedule and cached data.
+
+Open **Your preferences → GitHub tracker**. Search **Available**, tick repositories and choose **Add selected**. The list includes repositories you own, collaborate on or can access through an organisation. You can track up to 30. To stop tracking a repository and delete its cached data, select it under **Tracked** and choose **Remove selected**.
+
+## Set the schedule
+
+The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** works outside the schedule.
+
+## Read the charts
+
+The pane hides repositories without a push, an issue or pull request update, a new star or an observed fall in stars in the last 24 hours. A closed issue can make a repository active, but only open work appears in the table. **New** means the item was created in that window. The age beside each title shows how long ago it changed.
+
+The charts cover 30 UTC days including today. Hover or tap a chart to see the date, value and scale. With the chart focused, use the arrow keys to move a day at a time, Home and End to jump to either end, and Escape to dismiss the tooltip. Stars show the latest total for each day. Before the first observation, the tracker estimates totals from the dates when current stargazers added their stars. GitHub omits people who later removed their stars. The other charts count issues and pull requests opened each day, including those since closed.
+
+## Local cache
+
+The server keeps up to 30 UTC days of issue and pull request titles, numbers, states, timestamps and daily counts in `github/tracker.json` under Pi’s data directory. It does not store a GitHub token. The first check each UTC day reconciles the full window. Later checks stop paging when they reach the previous successful check. The cache survives restarts and expires even while hourly checks are paused.
+
+The repository picker reuses the list of accessible repositories in memory for one hour. Choose **Reload repositories** to fetch it sooner.
+
+Each refresh reads up to 1,000 records per series per repository. The pane flags incomplete histories and leaves gaps for missing days. If a refresh fails, the pane marks cached results as stale.
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.github
+```

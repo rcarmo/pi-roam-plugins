@@ -169,6 +169,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("notify"),
 	},
 	{
+		slug: "github",
+		title: "GitHub tracker",
+		pluginName: "rcarmo.github",
+		issueNumber: 159,
+		tier: "tier2",
+		tierLabel: "OBS",
+		roamManifestIcon: "published_with_changes",
+		subtitle: "Repository activity",
+		summary: "Recent issues and pull requests with daily stars and activity charts.",
+		...itemPaths("github"),
+	},
+	{
 		slug: "usage",
 		title: "Usage",
 		pluginName: "rcarmo.usage",
@@ -671,6 +683,27 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[0, 2, "yellow"],
 					[1, 0, "coral"],
 					[1, 1, "coral"],
+				],
+			},
+		],
+	},
+	github: {
+		wire: [
+			`<path d="M20 22V42M20 38C20 29 44 37 44 24V22"/>`,
+			`<circle cx="20" cy="17" r="5"/>`,
+			`<circle cx="44" cy="17" r="5"/>`,
+			`<circle cx="20" cy="47" r="5"/>`,
+		],
+		groups: [
+			{
+				originX: 31,
+				originY: 37,
+				cellSize: 6,
+				cells: [
+					[1, 0, "blue"],
+					[1, 1, "cyan"],
+					[1, 2, "green"],
+					[0, 2, "green"],
 				],
 			},
 		],

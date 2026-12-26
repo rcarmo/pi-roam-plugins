@@ -131,6 +131,20 @@
       "darkAssetPath": "assets/icons/dark/notify.svg"
     },
     {
+      "slug": "github",
+      "title": "GitHub tracker",
+      "pluginName": "rcarmo.github",
+      "issueNumber": 159,
+      "tier": "tier2",
+      "tierLabel": "OBS",
+      "roamManifestIcon": "published_with_changes",
+      "subtitle": "Repository activity",
+      "summary": "Recent issues and pull requests with daily stars and activity charts.",
+      "assetPath": "assets/icons/github.svg",
+      "lightAssetPath": "assets/icons/light/github.svg",
+      "darkAssetPath": "assets/icons/dark/github.svg"
+    },
+    {
       "slug": "usage",
       "title": "Usage",
       "pluginName": "rcarmo.usage",
