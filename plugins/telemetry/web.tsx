@@ -2,10 +2,11 @@
 // remote Carbon TCP shipping and VictoriaMetrics / Graphite multi-instance queries in `rcarmo.usage`.
 
 import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	type Command,
+	ConfirmSheet,
 	command,
 	ErrorLine,
 	type Held,
@@ -24,7 +25,7 @@ import {
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
 	DEFAULT_CARBON_PORT,
 	DEFAULT_INTERVAL_MINUTES,
@@ -124,7 +125,8 @@ function TelemetryPreferenceForm({
 	const saveAction = useAction();
 	const testAction = useAction();
 	const flushAction = useAction();
-	const discardAction = useAction();
+	const [discarding, setDiscarding] = useState(false);
+	const statusHeading = useRef<HTMLSpanElement>(null);
 
 	const [enabled, setEnabled] = useState(status.config.enabled);
 	const [host, setHost] = useState(status.config.host);
@@ -165,11 +167,12 @@ function TelemetryPreferenceForm({
 		instance: instance.trim() || "piroam",
 	})}.<provider>.<model>`;
 
-	const busy = saveAction.pending || testAction.pending || flushAction.pending || discardAction.pending;
+	const busy = saveAction.pending || testAction.pending || flushAction.pending || discarding;
 	const hasQueuedWork = status.pendingSeries > 0 || status.queuedBatches > 0;
 
 	const handleSave = (event: FormEvent) => {
 		event.preventDefault();
+		if (busy || confirmingDiscard) return;
 		setNotice(null);
 		void saveAction.run(async (ctx) => {
 			await held.plain.configure(draftConfig(), ctx);
@@ -194,18 +197,26 @@ function TelemetryPreferenceForm({
 		});
 	};
 
-	const handleDiscard = () => {
-		setNotice(null);
-		void discardAction.run(async (ctx) => {
+	const handleDiscard = async (ctx: Context) => {
+		if (!hasQueuedWork) return;
+		setDiscarding(true);
+		try {
 			await held.plain.discard({ confirmed: true }, ctx);
-			setConfirmingDiscard(false);
-			setNotice(t("discardedNotice"));
-		});
+			if (!ctx.abortSignal?.aborted) setNotice(t("discardedNotice"));
+		} finally {
+			setDiscarding(false);
+		}
 	};
 
-	const activeError = saveAction.error ?? testAction.error ?? flushAction.error ?? discardAction.error ?? undefined;
+	const closeDiscard = () => {
+		setConfirmingDiscard(false);
+		// Let the sheet restore focus unless its trigger has disappeared or is still disabled.
+		if (!hasQueuedWork || discarding) requestAnimationFrame(() => statusHeading.current?.focus());
+	};
 
-	return (
+	const activeError = saveAction.error ?? testAction.error ?? flushAction.error;
+
+	const form = (
 		<form className={styles.section} data-telemetry-settings="ready" onSubmit={handleSave}>
 			<RowNote>{t("sectionNote")}</RowNote>
 
@@ -380,7 +391,11 @@ function TelemetryPreferenceForm({
 			</div>
 
 			<Stack gap="xSmall">
-				<RowHeading>{t("statusHeading")}</RowHeading>
+				<RowHeading>
+					<span ref={statusHeading} tabIndex={-1}>
+						{t("statusHeading")}
+					</span>
+				</RowHeading>
 				<RowList>
 					<ValueRow
 						label={t("stateLabel")}
@@ -402,45 +417,35 @@ function TelemetryPreferenceForm({
 
 			{hasQueuedWork ? (
 				<div className={styles.buttonRow}>
-					{confirmingDiscard ? (
-						<>
-							<span data-telemetry-confirm-discard="" style={{ display: "contents" }}>
-								<Button
-									disabled={busy}
-									hierarchy="secondary"
-									onClick={handleDiscard}
-									pending={discardAction.pending}
-									semantic="negative"
-									type="button"
-								>
-									{t("confirmDiscardAction")}
-								</Button>
-							</span>
-							<span data-telemetry-cancel-discard="" style={{ display: "contents" }}>
-								<Button
-									disabled={busy}
-									hierarchy="secondary"
-									onClick={() => setConfirmingDiscard(false)}
-									type="button"
-								>
-									{t("cancelDiscardAction")}
-								</Button>
-							</span>
-						</>
-					) : (
-						<span data-telemetry-discard="" style={{ display: "contents" }}>
-							<Button
-								disabled={busy}
-								hierarchy="secondary"
-								onClick={() => setConfirmingDiscard(true)}
-								type="button"
-							>
-								{t("discardAction")}
-							</Button>
-						</span>
-					)}
+					<span data-telemetry-discard="" style={{ display: "contents" }}>
+						<Button
+							aria-haspopup="dialog"
+							disabled={busy}
+							hierarchy="secondary"
+							onClick={() => setConfirmingDiscard(true)}
+							semantic="negative"
+							type="button"
+						>
+							{t("discardAction")}
+						</Button>
+					</span>
 				</div>
 			) : null}
 		</form>
+	);
+
+	return (
+		<>
+			{form}
+			{confirmingDiscard ? (
+				<ConfirmSheet
+					act={t("confirmDiscardAction")}
+					onClose={closeDiscard}
+					onConfirm={handleDiscard}
+					text={t("discardConsequence")}
+					title={t("discardQuestion")}
+				/>
+			) : null}
+		</>
 	);
 }

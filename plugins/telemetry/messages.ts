@@ -25,8 +25,10 @@ export const messages = telemetryPlugin.messages({
 		testAction: "Test connection",
 		flushAction: "Flush now",
 		discardAction: "Discard pending exports",
-		confirmDiscardAction: "Confirm discard",
-		cancelDiscardAction: "Keep queued exports",
+		discardQuestion: "Discard pending exports?",
+		discardConsequence:
+			"This permanently deletes pending telemetry series and queued Carbon batches without sending them. Your settings will not change.",
+		confirmDiscardAction: "Discard exports",
 		savedNotice: "Telemetry settings saved.",
 		testedVmNotice:
 			"Connected to Carbon TCP and verified VictoriaMetrics HTTP query endpoint; settings were not saved.",

@@ -2,9 +2,17 @@
 // Uses a local Markdown draft and adheres to Elanor's side-pane bar and button hierarchy.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { type Access, ErrorLine, NotAvailable, RowNote, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Access,
+	ConfirmSheet,
+	ErrorLine,
+	NotAvailable,
+	RowNote,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import type { SidePartProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -114,7 +122,8 @@ export function PlanChecklistView({
 	const [draftBaseRevision, setDraftBaseRevision] = useState<number>(livePlan.revision);
 	const [conflictRemote, setConflictRemote] = useState<StructuredSessionPlan | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [confirmingReset, setConfirmingReset] = useState(false);
+	// Confirmation and any retries apply only to the revision visible when Reset was pressed.
+	const [resetRevision, setResetRevision] = useState<number | null>(null);
 	const [status, setStatus] = useState<{ text: string; kind: PlanStatusKind }>(() => ({
 		text: livePlan.adopted ? `v${livePlan.revision}` : t("statusDefault"),
 		kind: "info",
@@ -127,7 +136,6 @@ export function PlanChecklistView({
 	useEffect(() => {
 		if (livePlan.revision === prevRevisionRef.current) return;
 		prevRevisionRef.current = livePlan.revision;
-		setConfirmingReset(false);
 		if (editing && draft !== livePlan.markdown && livePlan.revision !== draftBaseRevision) {
 			setConflictRemote(livePlan);
 			setStatus({ text: t("statusConflict"), kind: "warning" });
@@ -153,7 +161,6 @@ export function PlanChecklistView({
 			prevRevisionRef.current = result.plan.revision;
 			setConflictRemote(null);
 			setDraft(null);
-			setConfirmingReset(false);
 			setStatus({ text: okText, kind: "ok" });
 			return result.plan;
 		},
@@ -164,7 +171,6 @@ export function PlanChecklistView({
 		setDraft(livePlan.markdown);
 		setDraftBaseRevision(livePlan.revision);
 		setConflictRemote(null);
-		setConfirmingReset(false);
 	}, [livePlan.markdown, livePlan.revision]);
 
 	const cancelEditing = useCallback(() => {
@@ -212,22 +218,19 @@ export function PlanChecklistView({
 		[applyMutationOutcome, busy, editing, livePlan.revision, writer],
 	);
 
-	const handleReset = useCallback(async () => {
-		if (!writer || busy) return;
-		if (!confirmingReset) {
-			setConfirmingReset(true);
-			return;
-		}
+	const handleReset = async (ctx: Context) => {
+		if (!writer || busy || resetRevision === null) return;
+		if (resetRevision !== livePlan.revision) throw new Error(t("resetConflict"));
 		setBusy(true);
 		try {
-			const res = await writer.reset({}, BACKGROUND_CONTEXT);
+			const res = await writer.reset({ expectedRevision: resetRevision }, ctx);
+			if (ctx.abortSignal?.aborted) return;
+			if (!res.ok) throw new Error(t("resetConflict"));
 			applyMutationOutcome(res, t("statusReset"));
-		} catch (err) {
-			setStatus({ text: err instanceof Error ? err.message : String(err), kind: "error" });
 		} finally {
 			setBusy(false);
 		}
-	}, [applyMutationOutcome, busy, confirmingReset, t, writer]);
+	};
 
 	const handleSubmitToModel = useCallback(async () => {
 		if (!writer || busy) return;
@@ -329,13 +332,15 @@ export function PlanChecklistView({
 							<>
 								<span data-plan-reset="" style={{ display: "contents" }}>
 									<Button
+										aria-haspopup="dialog"
 										className={styles.quiet}
 										density="compact"
 										disabled={busy}
 										hierarchy="tertiary"
-										onClick={() => void handleReset()}
+										onClick={() => setResetRevision(livePlan.revision)}
+										type="button"
 									>
-										{confirmingReset ? t("confirmResetButton") : t("resetButton")}
+										{t("resetButton")}
 									</Button>
 								</span>
 								<span data-plan-edit="" style={{ display: "contents" }}>
@@ -450,6 +455,15 @@ export function PlanChecklistView({
 					</div>
 				</div>
 			)}
+			{canWrite && !editing && resetRevision !== null ? (
+				<ConfirmSheet
+					act={t("confirmResetButton")}
+					onClose={() => setResetRevision(null)}
+					onConfirm={handleReset}
+					text={t("resetConsequence")}
+					title={t("resetQuestion")}
+				/>
+			) : null}
 		</section>
 	);
 }

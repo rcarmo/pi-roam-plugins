@@ -11,7 +11,7 @@ import {
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
@@ -113,12 +113,19 @@ async function openSettings(
 function telemetryFixture({
 	beforeRead,
 	beforeSave,
+	beforeDiscard,
 }: {
 	beforeRead?: Promise<void>;
 	beforeSave?: (attempt: number) => Promise<void>;
+	beforeDiscard?: (attempt: number) => Promise<void>;
 } = {}) {
 	const status = standInValue(INITIAL_STATUS);
-	const calls = { configure: [] as TelemetryConfig[], test: [] as TelemetryConfig[], flush: 0, discard: 0 };
+	const calls = {
+		configure: [] as TelemetryConfig[],
+		test: [] as TelemetryConfig[],
+		flush: 0,
+		discard: [] as boolean[],
+	};
 	const service: StandIn = {
 		serve: (host) => {
 			host.serve(
@@ -148,8 +155,9 @@ function telemetryFixture({
 							calls.flush += 1;
 							return { flushedBatches: 1, status: status.value };
 						},
-						discard: async () => {
-							calls.discard += 1;
+						discard: async ({ confirmed }) => {
+							calls.discard.push(confirmed);
+							await beforeDiscard?.(calls.discard.length);
 							status.set({ ...status.value, pendingSeries: 0, queuedBatches: 0, queuedBytes: 0 });
 							return status.value;
 						},
@@ -215,15 +223,6 @@ it("shows loading, then Telemetry preview, diagnostics, and action feedback", as
 	);
 	assert.equal(calls.flush, 1);
 
-	await activePage.user.click(ui.getByRole("button", { name: "Discard pending exports" }));
-	assert.equal(calls.discard, 0);
-	await activePage.user.click(ui.getByRole("button", { name: "Confirm discard" }));
-	await waitFor(() =>
-		assert.match(section.querySelector("[data-telemetry-notice]")?.textContent ?? "", /Discarded pending telemetry/),
-	);
-	assert.equal(calls.discard, 1);
-	await waitFor(() => assert.match(section.textContent ?? "", /Queued Carbon batches\s*0 \(0 B\)/));
-
 	assert.deepEqual(activePage.errors, []);
 });
 
@@ -283,6 +282,88 @@ async function replaceValue(activePage: PageStandIns, input: HTMLInputElement, v
 	await activePage.user.clear(input);
 	if (value !== "") await activePage.user.type(input, value);
 }
+
+const discardDialog = { name: "Discard pending exports?" };
+
+for (const viewport of [DESKTOP, PHONE]) {
+	const back = viewport === DESKTOP;
+	it(`cancels discard via ${back ? "Back" : "Cancel"} and restores focus without saving the draft`, async () => {
+		const { service, calls } = telemetryFixture();
+		const activePage = await openSettings(service);
+		activePage.behavior.setViewport(viewport, "light");
+		const section = await waitFor(() => settings("ready"));
+		const { instance } = fields(section);
+		await replaceValue(activePage, instance, "draft");
+		const trigger = within(section).getByRole("button", { name: "Discard pending exports" });
+		trigger.focus();
+		await activePage.user.keyboard("{Enter}");
+		const dialog = await activePage.screen.findByRole("dialog", discardDialog);
+		assert.match(dialog.textContent ?? "", /permanently deletes pending telemetry series and queued Carbon batches/);
+		const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+		cancel.focus();
+		activePage.behavior.setViewport(viewport, "dark");
+		assert.ok(document.activeElement === cancel);
+		if (back) activePage.back();
+		else await activePage.user.click(cancel);
+		await waitFor(() => {
+			assert.ok(!activePage.screen.queryByRole("dialog", discardDialog));
+			assert.ok(document.activeElement === trigger);
+		});
+		assert.equal(fields(section).instance.value, "draft");
+		assert.deepEqual(calls.configure, []);
+		assert.deepEqual(calls.discard, []);
+		assert.deepEqual(activePage.errors, []);
+	});
+}
+
+it("retries a refused discard once, keeps the unsaved draft and focuses status when the queue empties", async () => {
+	const finishDiscard = Promise.withResolvers<void>();
+	const { service, calls } = telemetryFixture({
+		beforeDiscard: async (attempt) => {
+			if (attempt === 1) throw invalid("args", "Fixture could not discard exports.");
+			await finishDiscard.promise;
+		},
+	});
+	const activePage = await openSettings(service);
+	const section = await waitFor(() => settings("ready"));
+	const ui = within(section);
+	const { prefix } = fields(section);
+	await replaceValue(activePage, prefix, "Draft.Pi");
+	const trigger = ui.getByRole<HTMLButtonElement>("button", { name: "Discard pending exports" });
+	await activePage.user.click(trigger);
+	const dialog = within(await activePage.screen.findByRole("dialog", discardDialog));
+	const confirm = dialog.getByRole<HTMLButtonElement>("button", { name: "Discard exports" });
+	assert.deepEqual(calls.discard, []);
+	assert.equal(confirm.form, null);
+	prefix.form?.requestSubmit();
+	await activePage.user.click(confirm);
+	assert.equal((await dialog.findByRole("alert")).textContent, "Fixture could not discard exports.");
+	assert.equal(confirm.disabled, false);
+	assert.equal(prefix.value, "Draft.Pi");
+	assert.deepEqual(calls.discard, [true]);
+
+	try {
+		await activePage.user.dblClick(confirm);
+		await waitFor(() => assert.deepEqual(calls.discard, [true, true]));
+		assert.equal(trigger.disabled, true);
+		assert.equal(confirm.disabled, true);
+		assert.equal(dialog.getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled, true);
+		assert.ok(!dialog.queryByRole("alert"));
+	} finally {
+		finishDiscard.resolve();
+	}
+	await waitFor(() => {
+		assert.ok(!activePage.screen.queryByRole("dialog", discardDialog));
+		assert.ok(!ui.queryByRole("button", { name: "Discard pending exports" }));
+		assert.equal(document.activeElement?.textContent, "Delivery status");
+	});
+	assert.match(section.querySelector("[data-telemetry-notice]")?.textContent ?? "", /Discarded pending telemetry/);
+	assert.match(section.textContent ?? "", /Queued Carbon batches\s*0 \(0 B\)/);
+	assert.equal(fields(section).prefix.value, "Draft.Pi");
+	assert.deepEqual(calls.discard, [true, true]);
+	assert.deepEqual(calls.configure, []);
+	assert.deepEqual(activePage.errors, []);
+});
 
 it("retains the text limits and blocks empty, non-integral and out-of-range numbers from saving", async () => {
 	const { service, calls } = telemetryFixture();

@@ -197,6 +197,13 @@ it("persists session plan across turns, guards revision conflicts, and deduplica
 				assert.equal(conflictRes.current.revision, 1);
 			}
 
+			const staleReset = await harness.host.root(async (rootCtx) => {
+				const remote = await rootCtx.get(SessionPlan, { session: harness.session });
+				return remote.reset!({ expectedRevision: 0 }, rootCtx);
+			}, context);
+			assert.ok(!staleReset.ok && staleReset.conflict);
+			assert.equal(staleReset.current.markdown, afterTurn1.markdown);
+
 			// Count `PlanContextEntry` snapshots committed in the root conversation after Turn 1 (adopted mid-Turn 1 -> materialized on step 2!).
 			const countContextSnapshots = async () => {
 				const open = await harness.harness(context);

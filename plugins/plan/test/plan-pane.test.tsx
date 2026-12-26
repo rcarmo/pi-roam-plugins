@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { EditorView } from "@codemirror/view";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import { allow, constant, BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
+import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHostedRoute, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
@@ -96,7 +96,13 @@ afterEach(async () => {
 	}
 });
 
-it("updates Plan progress and preserves Markdown highlighting, conflict, save, cancel, and send behaviour", async () => {
+async function openWritablePlan({
+	viewport = DESKTOP,
+	beforeReset,
+}: {
+	viewport?: typeof DESKTOP;
+	beforeReset?: () => Promise<void>;
+} = {}) {
 	let currentPlan: StructuredSessionPlan = structuredPlanDetails({
 		session: testSession,
 		adopted: true,
@@ -118,6 +124,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	});
 	let pushPlanUpdate: ((next: StructuredSessionPlan) => void) | undefined;
 	const submittedPrompts: string[] = [];
+	const resetRevisions: (number | undefined)[] = [];
 
 	page = await pageStandIns(
 		{
@@ -170,7 +177,11 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 									update: async () => ({ ok: true as const, plan: currentPlan }),
 									toggle: async ({ index, status, expectedRevision }) =>
 										mutate(expectedRevision, (md) => toggleChecklistItemStatus(md, index, status)),
-									reset: async ({ expectedRevision }) => mutate(expectedRevision, () => DEFAULT_PLAN),
+									reset: async ({ expectedRevision }) => {
+										resetRevisions.push(expectedRevision);
+										await beforeReset?.();
+										return mutate(expectedRevision, () => DEFAULT_PLAN);
+									},
 									submit: async ({ markdown, expectedRevision }) => {
 										if (markdown !== undefined) {
 											const m = mutate(expectedRevision, () => normalizeStoredPlanMarkdown(markdown));
@@ -189,11 +200,20 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 			builtIns: ["things", "chrome", "commands", "preferences", "sessions", "transcript", "mentions", "layout"],
 			facets: [{ name: "rcarmo.plan", facet: planWeb }],
 			address: "/",
+			viewport,
+			colorScheme: "light",
 		},
 		context,
 	);
 	page.render(<StandalonePlanPane />);
 
+	const reset = await page.screen.findByRole<HTMLButtonElement>("button", { name: "Reset" });
+	assert.ok(pushPlanUpdate);
+	return { page, reset, resetRevisions, submittedPrompts, pushPlanUpdate, plan: () => currentPlan };
+}
+
+it("updates Plan progress and preserves Markdown highlighting, conflict, save, cancel, and send behaviour", async () => {
+	const { page, plan, submittedPrompts, pushPlanUpdate } = await openWritablePlan();
 	// Verify initial progress, blockquote explanation, and all three checklist states.
 	await waitFor(() => {
 		assertProgress(1, 3, 33);
@@ -216,7 +236,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	// Editor is not loaded: Plan's source still gets the same semantic Markdown styling.
 	const { shadow, content: cmContent, view: cmView } = await openPlanSource();
 	assertProgress(2, 3, 67);
-	assert.equal(cmView.state.doc.toString(), currentPlan.markdown);
+	assert.equal(cmView.state.doc.toString(), plan().markdown);
 	assert.equal(cmContent.classList.contains("cm-lineWrapping"), true);
 	const styleRules = cmView.state.facet(EditorView.styleModule).flatMap((module) => module.getRules().split("\n"));
 	for (const [text, property, value] of [
@@ -262,7 +282,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	assert.equal(cmView.state.doc.toString(), localDraft, "undo restores the source");
 	cmView.dispatch({ selection: { anchor: 18 } });
 
-	pushPlanUpdate?.(
+	pushPlanUpdate(
 		structuredPlanDetails({
 			session: testSession,
 			adopted: true,
@@ -298,7 +318,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		assert.equal(fireEvent.keyDown(content, { key, ctrlKey: true, composed: true }), false);
 		await waitFor(() => {
 			assert.ok(document.querySelector("[data-plan-source]") === null, "save closes the source editor");
-			assert.equal(currentPlan.markdown, savedMarkdown);
+			assert.equal(plan().markdown, savedMarkdown);
 		});
 	}
 	const { view: canceledView } = await openPlanSource();
@@ -308,7 +328,7 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 	await waitFor(() => {
 		assertProgress(1, 3, 33);
 		assert.ok(document.querySelector("[data-plan-source]") === null, "cancel closes the source editor");
-		assert.equal(currentPlan.markdown, savedMarkdown, "cancel leaves the persisted plan unchanged");
+		assert.equal(plan().markdown, savedMarkdown, "cancel leaves the persisted plan unchanged");
 	});
 
 	await page.user.click(document.querySelector<HTMLButtonElement>("[data-plan-submit] button")!);
@@ -316,6 +336,99 @@ it("updates Plan progress and preserves Markdown highlighting, conflict, save, c
 		assert.deepEqual(submittedPrompts, [buildPlanSubmissionPrompt(savedMarkdown)]);
 	});
 
+	assert.deepEqual(page.errors, []);
+});
+
+const resetDialog = { name: "Reset the session plan?" };
+
+it("returns focus after Back and retries a refused reset only once on double click", async () => {
+	const finish = Promise.withResolvers<void>();
+	let refuse = true;
+	const { page, reset, resetRevisions, plan } = await openWritablePlan({
+		beforeReset: async () => {
+			if (refuse) {
+				refuse = false;
+				throw invalid("args", "Reset refused.");
+			}
+			await finish.promise;
+		},
+	});
+	const original = plan();
+	const assertClosed = () => {
+		assert.ok(page.screen.queryByRole("dialog", resetDialog) === null);
+		assert.ok(document.activeElement === reset);
+	};
+	assert.equal(reset.getAttribute("aria-haspopup"), "dialog");
+	reset.focus();
+	await page.user.keyboard("{Enter}");
+	const modal = await page.screen.findByRole("dialog", resetDialog);
+	assert.match(modal.textContent ?? "", /default checklist for everyone in this session/);
+	assert.match(modal.textContent ?? "", /steps, notes and progress will be lost/);
+	page.back();
+	await waitFor(assertClosed);
+	assert.deepEqual(resetRevisions, []);
+	assert.equal(plan(), original);
+
+	await page.user.click(reset);
+	const sheet = within(await page.screen.findByRole("dialog", resetDialog));
+	const confirm = sheet.getByRole<HTMLButtonElement>("button", { name: "Reset plan" });
+	await page.user.click(confirm);
+	assert.match((await sheet.findByRole("alert")).textContent ?? "", /Reset refused/);
+	assert.equal(confirm.disabled, false);
+	assert.deepEqual(resetRevisions, [1]);
+	page.behavior.setViewport(DESKTOP, "dark");
+	try {
+		await page.user.dblClick(confirm);
+		await waitFor(() => {
+			assert.deepEqual(resetRevisions, [1, 1]);
+			assert.equal(confirm.disabled, true);
+			assert.equal(reset.disabled, true);
+			assert.ok(sheet.queryByRole("alert") === null);
+		});
+		assert.equal(plan(), original);
+	} finally {
+		finish.resolve();
+	}
+	await waitFor(assertClosed);
+	assert.equal(plan().markdown, DEFAULT_PLAN);
+	assert.equal(plan().revision, 2);
+	assert.deepEqual(resetRevisions, [1, 1]);
+	assertProgress(0, 5, 0);
+	assert.deepEqual(page.errors, []);
+});
+
+it("protects newer revisions during reset and requires a fresh confirmation on a phone", async () => {
+	const finish = Promise.withResolvers<void>();
+	const { page, reset, resetRevisions, plan, pushPlanUpdate } = await openWritablePlan({
+		viewport: PHONE,
+		beforeReset: () => finish.promise,
+	});
+	const newer = structuredPlanDetails({ ...plan(), revision: 2, markdown: "- [x] New work" });
+	await page.user.click(reset);
+	const sheet = within(await page.screen.findByRole("dialog", resetDialog));
+	const confirm = sheet.getByRole("button", { name: "Reset plan" });
+	try {
+		await page.user.click(confirm);
+		await waitFor(() => assert.deepEqual(resetRevisions, [1]));
+		pushPlanUpdate(newer);
+	} finally {
+		finish.resolve();
+	}
+	assert.match((await sheet.findByRole("alert")).textContent ?? "", /review the updated plan/);
+	page.behavior.setViewport(PHONE, "dark");
+	await page.user.click(confirm);
+	assert.deepEqual(resetRevisions, [1], "a stale confirmation cannot reset the next revision");
+	await page.user.click(sheet.getByRole("button", { name: "Cancel" }));
+	await waitFor(() => assert.ok(document.activeElement === reset));
+	assert.equal(plan(), newer);
+	assertProgress(1, 1, 100);
+	assert.ok(page.screen.queryByRole("alert") === null, "a reset conflict is not an edit conflict");
+	await page.user.click(reset);
+	const fresh = within(await page.screen.findByRole("dialog", resetDialog));
+	await page.user.click(fresh.getByRole("button", { name: "Reset plan" }));
+	await waitFor(() => assert.ok(document.activeElement === reset));
+	assert.deepEqual(resetRevisions, [1, 2]);
+	assert.equal(plan().markdown, DEFAULT_PLAN);
 	assert.deepEqual(page.errors, []);
 });
 
