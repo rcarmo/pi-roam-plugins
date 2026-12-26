@@ -126,6 +126,16 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(wrapSocialDescription("💻💻💻💻", (s) => s.length <= 6)).toEqual(["💻💻…"]);
 	});
 
+	test("includes the Clarity project once in each page head", () => {
+		for (const file of collectTextFiles(DOCS).filter((path) => path.endsWith(".html"))) {
+			const html = readFileSync(file, "utf8");
+			const head = html.split("</head>")[0];
+			expect(head, file).toContain("https://www.clarity.ms/tag/");
+			expect(head, file).toContain('"zyux09kn2e"');
+			expect(html.match(/www\.clarity\.ms\/tag\//g), file).toHaveLength(1);
+		}
+	});
+
 	test("links every page to the current stylesheet digest", () => {
 		const css = readFileSync(join(DOCS, "assets/style.css"), "utf8");
 		const hash = createHash("sha256").update(css).digest("hex").slice(0, 10);
