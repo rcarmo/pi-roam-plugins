@@ -11,7 +11,7 @@ Anyone with read access can follow progress. You need **Send** access to edit th
 - Choose **Edit** to replace the five starter items with your own Markdown checklist. Save with **Done**, `Cmd+S` or `Ctrl+S`. The plan can contain up to 64 KiB of Markdown.
 - Click the circle beside a step to cycle through pending (`[ ]`), in progress (`[-]`) and complete (`[x]`). Only one step can be in progress. Starting another returns the previous one to pending.
 - Choose **Send** to ask the agent to continue with the next relevant step and update the plan as it works. If the agent is busy, the request steers the current turn.
-- Choose **Reset**, then **Confirm reset**, to restore the starter checklist. Resetting the conversation leaves the plan intact.
+- To restore the five starter items for everyone, choose **Reset** and confirm the change. Resetting the conversation leaves the plan intact.
 
 If the plan changes while you edit it, Plan keeps your draft. **Cancel** discards your draft. **Overwrite remote** replaces the shared revision shown in the warning.
 

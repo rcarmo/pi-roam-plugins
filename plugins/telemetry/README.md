@@ -28,7 +28,7 @@ In **Your preferences → Telemetry**, check **Delivery status** for pending ser
 
 Before changing the host, Carbon port, prefix or instance name, empty the queue. **Flush now** sends pending metrics to the saved destination. Check the queue again after a large backlog. Pi Roam marks a batch as delivered when the TCP write succeeds. Verify that the figures appear in the remote charts.
 
-To delete unsent metrics, select **Discard pending exports** and then **Confirm discard**. This leaves the local Usage ledger intact.
+To delete unsent metrics, select **Discard pending exports** and confirm the deletion. This leaves the local Usage ledger intact.
 
 ## What leaves this Pi
 
