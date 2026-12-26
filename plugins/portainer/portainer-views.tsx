@@ -41,7 +41,8 @@ import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
-import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { useDashboardSend } from "../../shared/resource-dashboard/resource-send.tsx";
+import type { SendTarget } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type EndpointId,
@@ -752,6 +753,15 @@ export function PortainerEndpointDashboard({
 					.join("\n")
 			: null;
 
+	const { summaryButton, reference } = useDashboardSend({
+		target: sendTarget,
+		source: t("paneTitle"),
+		t,
+		scope: t("sendScope", thing),
+		summary: sendContext,
+		available: Boolean(access && summary.keyConfigured && overview && !busy && !error),
+	});
+
 	return (
 		<section
 			ref={panel}
@@ -791,16 +801,7 @@ export function PortainerEndpointDashboard({
 							<SettingsIcon />
 						</DashboardAction>
 					) : null}
-					{sendTarget ? (
-						<SendToAgent
-							compact
-							context={() => sendContext}
-							disabled={!sendContext}
-							source={t("paneTitle")}
-							t={t}
-							target={sendTarget}
-						/>
-					) : null}
+					{summaryButton}
 					<span data-portainer-refresh="" style={{ display: "contents" }}>
 						<DashboardAction
 							label={t("refreshButton")}
@@ -843,6 +844,7 @@ export function PortainerEndpointDashboard({
 						<p className={styles.emptyText}>{t("noInventory")}</p>
 					) : (
 						<HostCards
+							reference={reference}
 							environments={environments}
 							selected={selected}
 							loading={loading}
@@ -876,6 +878,7 @@ export function PortainerEndpointDashboard({
 								</div>
 								{hostOverview ? (
 									<HostResources
+										reference={reference}
 										key={host.id}
 										overview={hostOverview}
 										host={host}

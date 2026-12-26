@@ -40,7 +40,8 @@ import { DashboardAction } from "../../shared/resource-dashboard/dashboard-actio
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
-import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { useDashboardSend } from "../../shared/resource-dashboard/resource-send.tsx";
+import type { SendTarget } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type ClusterId,
@@ -826,6 +827,15 @@ export function ProxmoxClusterDashboard({
 					.join("\n")
 			: null;
 
+	const { summaryButton, reference } = useDashboardSend({
+		target: sendTarget,
+		source: t("paneTitle"),
+		t,
+		scope: t("sendScope", thing),
+		summary: sendContext,
+		available: Boolean(sendContext),
+	});
+
 	return (
 		<section
 			ref={panel}
@@ -859,16 +869,7 @@ export function ProxmoxClusterDashboard({
 						</DashboardAction>
 					) : null}
 
-					{sendTarget ? (
-						<SendToAgent
-							compact
-							context={() => sendContext}
-							disabled={!sendContext}
-							source={t("paneTitle")}
-							t={t}
-							target={sendTarget}
-						/>
-					) : null}
+					{summaryButton}
 					<span data-proxmox-refresh="" style={{ display: "contents" }}>
 						<DashboardAction
 							label={t("refreshButton")}
@@ -918,7 +919,13 @@ export function ProxmoxClusterDashboard({
 					{error && !overview ? (
 						<p className={styles.emptyText}>{t("noInventory")}</p>
 					) : useAccess ? (
-						<Resources overview={overview} busy={busy} access={useAccess} refresh={historyRefresh} />
+						<Resources
+							reference={reference}
+							overview={overview}
+							busy={busy}
+							access={useAccess}
+							refresh={historyRefresh}
+						/>
 					) : null}
 				</div>
 			)}

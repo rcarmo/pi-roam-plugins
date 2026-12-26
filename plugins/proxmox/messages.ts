@@ -6,6 +6,13 @@ import { proxmoxPlugin } from "./plugin.ts";
 export const messages = proxmoxPlugin.messages({
 	en: {
 		...sendLabels,
+		sendReferenceLabel: (item: string) => `Send to Agent — ${item}`,
+		sendScope: (id: string) => `Proxmox cluster: ${id}`,
+		sendNode: (node: string) => `Node: ${node}`,
+		sendGuest: (type: string, vmid: number, name: string, node: string) =>
+			`${type} #${vmid}: ${name} · Node: ${node}`,
+		sendStorage: (storage: string, node: string | null) =>
+			`Storage: ${storage}${node ? ` · Node: ${node}` : " · Cluster-wide"}`,
 		sendClusterCounts: (nodes: string, vms: string, containers: string) =>
 			`Selected cluster: ${nodes} nodes online, ${vms} QEMU VMs running, ${containers} LXC containers running.`,
 		sendQuorum: "Quorate.",

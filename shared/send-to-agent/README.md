@@ -25,6 +25,8 @@ The web component holds `AgentConversation` without reading the transcript. It n
 
 The preview freezes at most 4,000 UTF-16 code units and marks a truncated excerpt. The optional note has its own 4,000-unit limit. **Send** or Cmd/Ctrl+Enter submits a follow-up to the agent. **Post to chat** appears only in the main conversation. Both send plain text. The message labels the source and context as data, quotes them as JSON and appends the note separately. This encoding does not remove secrets or make instructions inside the snapshot trustworthy.
 
+For repeated buttons, call `const send = usePaneSend(target)` once in the parent and render `send({ source, t, context, compact: true, triggerLabel })` inside each keyed card. The buttons share one conversation permission check. Give each a translated `triggerLabel` that identifies the item. See [Resource dashboard](../resource-dashboard/README.md).
+
 For structured submissions, retain the plugin’s own permission checks, revision checks and retry protocol. [Plan](../../plugins/plan/) and [System Map](../../plugins/systemmap/) need more than a text snapshot.
 
 ## Test the boundary

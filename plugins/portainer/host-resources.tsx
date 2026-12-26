@@ -2,10 +2,11 @@ import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, RowNote, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
+import type { ResourceReference } from "../../shared/resource-dashboard/resource-send.tsx";
 import { readContainerStats } from "./container-stats.ts";
 import {
 	type EndpointKind,
@@ -47,25 +48,38 @@ function useSectionLabels(title: string) {
 	};
 }
 
-function ResourceName({ name, status, label }: { name: string; status: string; label?: string }) {
+function ResourceName({
+	action,
+	name,
+	status,
+	label,
+}: {
+	action?: ReactNode;
+	name: string;
+	status: string;
+	label?: string;
+}) {
 	return (
 		<div className={styles.itemHead}>
 			<strong>{name}</strong>
 			<span className={styles.itemMeta}>
 				<span aria-hidden="true" className={styles.dot} data-state={status} />
 				{label ?? status}
+				{action}
 			</span>
 		</div>
 	);
 }
 
 export function HostCards({
+	reference,
 	environments,
 	selected,
 	loading,
 	onSelect,
 	detailId,
 }: {
+	reference: ResourceReference;
 	environments: readonly PortainerEnvironmentSummary[];
 	selected: number | undefined;
 	loading: boolean;
@@ -93,6 +107,7 @@ export function HostCards({
 				return (
 					<ResourceCard key={host.id} data-portainer-env={host.id} className={active ? styles.selectedHost : ""}>
 						<ResourceName
+							action={reference(t("sendHost", host.id, host.name))}
 							name={host.name}
 							status={host.status}
 							label={host.status === "unknown" ? t("unknown") : t(host.status)}
@@ -134,11 +149,13 @@ export function HostCards({
 }
 
 export function HostResources({
+	reference,
 	overview,
 	host,
 	access,
 	refresh,
 }: {
+	reference: ResourceReference;
 	overview: PortainerOverview;
 	host: PortainerEnvironmentSummary;
 	access: EndpointUse;
@@ -193,6 +210,7 @@ export function HostResources({
 				render={(stack) => (
 					<ResourceCard key={stack.id} data-portainer-stack={stack.id}>
 						<ResourceName
+							action={reference(t("sendStack", stack.id, stack.name, host.id))}
 							name={stack.name}
 							status={stack.status}
 							label={stack.status === "unknown" ? t("unknown") : t(stack.status)}
@@ -241,6 +259,7 @@ export function HostResources({
 				)}
 				render={(container) => (
 					<ContainerCard
+						action={reference(t("sendContainer", container.name, container.shortId, host.id))}
 						key={container.id}
 						container={container}
 						hostId={host.id}
@@ -266,10 +285,12 @@ export function HostResources({
 					<ResourceCard key={category.key} data-portainer-disk-category={category.key}>
 						<div className={styles.itemHead}>
 							<strong>{category.title}</strong>
-							<span>
+							<span className={styles.itemMeta}>
 								{disk?.unavailableCategories?.includes(category.key)
 									? t("metricUnknown")
 									: formatBytesCompact(category.size)}
+								{!disk?.unavailableCategories?.includes(category.key) &&
+									reference(t("sendDisk", category.title, host.id))}
 							</span>
 						</div>
 						{!("count" in category) || disk?.unavailableCategories?.includes(category.key) ? null : (
@@ -283,6 +304,7 @@ export function HostResources({
 }
 
 function ContainerCard({
+	action,
 	container,
 	hostId,
 	access,
@@ -290,6 +312,7 @@ function ContainerCard({
 	open,
 	toggle,
 }: {
+	action: ReactNode;
 	container: PortainerContainerOverviewRow;
 	hostId: number;
 	access: EndpointUse;
@@ -301,7 +324,7 @@ function ContainerCard({
 	const detailsId = useId();
 	return (
 		<ResourceCard data-portainer-container={container.name}>
-			<ResourceName name={container.name} status={container.state} />
+			<ResourceName action={action} name={container.name} status={container.state} />
 			<div className={styles.itemMeta}>
 				<span>{container.image}</span>
 				<span className={styles.kindPill}>{container.stack ?? t("standalone")}</span>

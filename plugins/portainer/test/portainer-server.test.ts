@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { checkCardPreview } from "../../../shared/resource-dashboard/test/reference-browser.ts";
 import {
 	decodeDockerMultiplexedBytes,
 	executePortainerRequestCall,
@@ -1054,7 +1055,10 @@ it(
 		const key = "ptr_chart_fixture_only";
 		const mock = await startLocalMockPortainerServer(key, true);
 		test.after(mock.close);
-		const page = await openPage({ plugins: [root, TEST_PLACES], as: owner, viewport: DESKTOP }, context);
+		const page = await openPage(
+			{ plugins: [root, TEST_PLACES, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP },
+			context,
+		);
 		try {
 			const { server, browser, as } = page;
 			const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -1170,6 +1174,13 @@ it(
 			);
 			assert.ok(!(await browser.evaluate(`Boolean(document.querySelector('${card}'))`)));
 			assert.equal(countStats(), 2);
+			await checkCardPreview(
+				page,
+				pi,
+				"rcarmo.portainer.pane",
+				'[data-portainer-container="gitea-web"]',
+				"Container: gitea-web",
+			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await page.close(context);

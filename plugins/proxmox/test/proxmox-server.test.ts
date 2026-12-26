@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { checkCardPreview } from "../../../shared/resource-dashboard/test/reference-browser.ts";
 import {
 	executeProxmoxRequestCall,
 	type ProxmoxLowLevelRequest,
@@ -1011,7 +1012,10 @@ it(
 		const secret = "fake-chart-fixture-token";
 		const mock = await startLocalMockPveServer(`PVEAPIToken=root@pam!piroam=${secret}`);
 		test.after(mock.close);
-		const page = await openPage({ plugins: [root, TEST_PLACES], as: owner, viewport: DESKTOP }, context);
+		const page = await openPage(
+			{ plugins: [root, TEST_PLACES, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP },
+			context,
+		);
 		try {
 			const { server, browser, as } = page;
 			const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
@@ -1120,6 +1124,7 @@ it(
 			});
 			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 			await show("CPU · 42%");
+			await checkCardPreview(page, pi, "rcarmo.proxmox.pane", '[data-proxmox-node="pve1"]', "Node: pve1");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await page.close(context);

@@ -31,7 +31,13 @@ The pane and cluster page mark the inventory **Stale** after one refresh interva
 
 In **Your preferences → Proxmox**, choose the initial window (default **Day**), hide the pane from session menus or turn off **Auto-refresh while visible**. With **Refresh minutes per hour of scale** set to the default of 5, **Hour** refreshes every five minutes, **Day** every two hours and **Week** every 14 hours.
 
-In the session pane, **Send to Agent** previews the selected cluster’s totals for nodes, VMs and containers, plus quorum if reported. The preview omits cluster and guest names, URLs and credentials.
+## Share a resource with the agent
+
+In the session pane, choose **Send to Agent** on a node, guest or storage card. The preview identifies the cluster by its Pi Roam Thing ID and names the selected resource. A guest reference includes the type, VMID and node. A storage reference includes the node or says the storage is cluster-wide.
+
+To share counts instead, use **Send to Agent** in the header. This previews node, VM and container totals and quorum when available, without resource names.
+
+Check the preview, add an optional note and choose **Send**. Everyone who can read the conversation can see the message. Neither action includes the server URL, credentials, charts or the rest of the inventory.
 
 ## Control what agents can change
 
