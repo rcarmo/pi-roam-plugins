@@ -1,21 +1,26 @@
 # Themes
 
-Fifty-six UI, syntax, and terminal colour palettes for Pi Roam, with custom accent tinting for the default appearance.
+Choose a colour palette for Pi Roam’s interface, code highlighting and terminals. To change only the accent colour, apply a tint to the default appearance.
 
-[![Themes settings dialog](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)
+[![Themes preferences with the Default palette selected, accent swatches and filters for dark, light and automatic palettes.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/themes-dialog.png)
 
-## Features
+## Choose a palette
 
-- **56 palettes across light, dark, and automatic modes:** Includes Dracula, Catppuccin (Latte, Frappe, Macchiato, Mocha), Nord, Gruvbox, Tokyo Night (Night, Storm, Light), Solarized, GitHub, VS Code Modern, Ayu, Rose Pine, Everforest, Monokai Original and Pro, Ristretto, Cobalt2, SynthWave '84 and SynthWave '84 Full, Turbo Pascal, AS/400 Green Screen (5250), Lumon, Noctis, Bearded Arc, and accessibility-focused palettes.
-- **Live UI, Shiki, and Ghostty terminal synchronisation:** Maps each palette onto Pi Roam's `--semantic-color-*` custom properties with WCAG 4.5:1 UI text contrast guards while keeping authored syntax colours intact and refreshing open Ghostty terminal palettes immediately.
-- **Striped tables:** Turn on **Striped tables** in **Your preferences → Themes** to shade alternating body rows, including in Markdown tables. The checkbox works with any palette and is off by default.
-- **Default accent tinting:** Apply a preset or custom `#RRGGBB` accent colour while keeping Pi Roam's native light and dark neutral surfaces.
-- **Zero-flash startup and clean teardown:** Caches the active palette per browser via `PageHeadScripts` so reloads paint in the chosen theme immediately, and restores stock Pi Roam styling cleanly when switched back to `Default` or disabled.
-- **Dedicated settings section and command menu:** Browse the searchable swatch gallery under **Your preferences -> Themes** (`?modal=pi.chrome.me/themes`), or run **Choose colour palette...** / **Open theme gallery...** from `Cmd+K` / `Ctrl+K`.
+Open **Your preferences → Themes** or run **Open theme gallery…** from `Cmd+K` or `Ctrl+K`. Search the 56 palettes by name or ID, then select a swatch. If you know the name, run **Choose colour palette…** to switch directly. Agents can list palettes and accent swatches with `rcarmo__themes__catalog__list` in Code Mode.
 
-## How it works
+**Light** and **Dark** filter the gallery to palettes with a fixed appearance. **Auto** lists palettes such as Default, GitHub and Solarized that follow Pi Roam’s appearance setting. If Pi Roam follows the system, those palettes switch when the system changes.
 
-Pi Roam uses your palette or default accent tint and resolves automatic mode against the current light or dark setting. It adjusts UI text for contrast but keeps the palette's original syntax colours. The browser saves the result and applies it before the next page paints.
+## Adjust the default colours
+
+Under **Default accent tint**, choose a preset or enter a colour such as `#1D9BF0` and select **Apply**. This switches the palette to **Default** and keeps Pi Roam’s light and dark backgrounds. Choose **Reset tint** to clear the accent override.
+
+**Striped tables** shades alternate rows, including in Markdown tables. It works with any palette and is off by default.
+
+## How colours apply
+
+When you select a palette, the plugin updates open Ghostty terminals and Pi Roam’s `--semantic-color-*` properties. It adjusts interface text to target a contrast ratio of at least 4.5:1 against its background. Shiki keeps the palette’s original syntax colours.
+
+The browser saves the active colours so it can apply them before the next page paints. To restore Pi Roam’s original colours, choose **Default** and clear any tint.
 
 ```mermaid
 ---
@@ -27,7 +32,7 @@ flowchart LR
   subgraph Input["Settings"]
     Prefs["`**Preferences**
 Palette or tint`"]
-    Scheme["`**System appearance**
+    Scheme["`**Pi Roam appearance**
 Light or dark`"]
   end
   Derive["`**Resolve theme**

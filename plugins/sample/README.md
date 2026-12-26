@@ -1,16 +1,22 @@
 # Sample counter
 
-Starter reference plugin demonstrating a Pi Roam thing kind, live server state, system-adaptive **Pi Mosaic & Wire** icon (`SampleIcon`), React view, and automated tests.
+Use this small plugin to see how Pi Roam shares state. Create a **Sample counter** in a workspace or session and press **+1**. Everyone viewing that counter sees the number change.
 
 [![Sample counter showing 12 above the +1 button.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/sample-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/sample-pane.png)
 
-## What it adds
+## Try it with another person
 
-- **Sample counter** (`rcarmo.sample.counter`): a shared counter thing that Editors can create in any workspace or session, Viewers can read live, and Participants can increment.
-- **Theme-adaptive kind icon** (`icon.tsx`): embeds the **Pi Mosaic & Wire** SVG directly as inline JSX (`SampleIcon`, `size = 20` default) on `thingPage` and `CounterScreen`, inheriting Pi Roam’s `--semantic-color-*` light and dark tokens.
+An editor can create a counter. Each counter starts at zero and the server saves its value separately. Viewers can follow the count. Participants and editors can increase it.
 
-## Enable
+## Where to look in the source
+
+- `contract.ts` defines the `rcarmo.sample.counter` kind and who can read or change it.
+- `server.ts` stores the count and adds one for each `increment` call.
+- `web.tsx` displays the live value in `CounterScreen` and shows **+1** to people with write access. `SampleIcon` in `icon.tsx` follows the light or dark appearance.
+
+## Installation
 
 ```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
 pi-roam plugin on rcarmo.sample
 ```

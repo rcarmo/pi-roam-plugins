@@ -1,44 +1,44 @@
 # Office
 
-Open Word documents (`.docx`), spreadsheets (`.xlsx`, `.ods`, `.xls`), presentations (`.pptx`), and delimited tables (`.csv`, `.tsv`) directly in **Files**, and read or generate Office files on the active session machine from Code Mode.
+Review documents, spreadsheets and slides in **Files** without changing the originals. In Code Mode, agents can extract text and tables or create Word documents and Excel workbooks.
 
 [![Office spreadsheet showing weekly film processing volumes, sales, costs and margins, with comment markers and tabs for Weekly sales and Rates.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/office-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/office-pane.png)
 
 Download the [sample film lab workbook](https://github.com/rcarmo/pi-roam-plugins/raw/refs/heads/main/demo-data/office/lab-orders.xlsx) and open it in **Files**.
 
-## File viewers
+## Inspect a spreadsheet or table
 
-Once enabled, clicking any supported file in **Files** or a message chip opens its dedicated viewer beside the conversation:
+Open a file from **Files** or select its path in a message. If the file opens in another view, use **Show as** in the **File** pane to switch views.
 
-- **Document (`.docx`):** Renders pages, headings, lists, tables, headers, footers, footnotes, and inline images through `docx-preview`. Includes zoom controls (**−**, **+**, **Fit**, **100%**), **Continuous** flow, **Changes** and **Comments** toggles, and in-document text search.
-- **Spreadsheet (`.xlsx`, `.ods`, `.xls`):** Renders multi-sheet workbooks with `@e965/xlsx`, preserving merged cells, number/date formatting, cell comments, and external links. Includes a bottom sheet switcher, **Formulae** and **Comments** toggles, column sorting, row filtering, and **CSV ↓** / **JSON ↓** export for the active sheet.
-- **Presentation (`.pptx`):** Renders slides onto an HTML canvas with `pptxviewjs` (including `chart.js` charts), slide step controls, keyboard arrow navigation, zoom scaling, and cross-slide text search.
-- **Grid (`.csv`, `.tsv`):** Auto-detects comma, semicolon, tab, and pipe delimiters with RFC 4180 quoted-field parsing. Click any column header to sort numerically, chronologically, or alphabetically while keeping the raw **Text** viewer available in the viewer menu.
+- **Spreadsheet** (`.xlsx`, `.ods`, `.xls`) shows up to 200 columns per sheet. Use the tabs at the bottom to switch sheets. Turn on **Formulae** to see how values are calculated. **Comments** marks cells with notes. Hover over a marked cell to read its comment.
+- **Grid** (`.csv`, `.tsv`) detects commas, semicolons, tabs or pipes in CSV files and always uses tabs for TSV. It handles quoted fields, including line breaks and escaped quotes, following RFC 4180. Choose **Source** to check the original text.
 
-## Isolation and safety
+In either view, type in **Filter or search…** to narrow the rows. Select a column heading to sort by number, date or text. Select it again to reverse the order and a third time to clear the sort. **Show more rows** displays another 500 rows at a time. The spreadsheet shows merged cells only when no sort or filter is active.
 
-Untrusted document content never executes scripts or leaks styles into the Pi Roam interface:
+## Export a sheet
 
-- **Shadow DOM style isolation:** Word documents render with `renderAltChunks: false` inside an isolated `ShadowRoot` whose styles are sanitized (`@import`, `expression()`, and external `url()` rules stripped) and attached via `adoptedStyleSheets`.
-- **Markup and link scrubbing:** Executable elements (`<script>`, `<iframe>`, `<object>`, `<form>`), inline event attributes, external tracking pixels, and `javascript:` / `data:text/html` links are stripped before attach. Spreadsheet cells and CSV grids render through React text nodes without `innerHTML`.
+In **Spreadsheet**, choose **CSV** or **JSON** to download the active sheet. The export uses the original sheet data, including rows hidden by a filter. Sorting the view does not change the order of the exported rows.
 
-## Agent tools (`rcarmo__office`)
+## Review a document or presentation
 
-Agents read and write files on the conversation's active machine (`This device` or a connected SSH / Radius `pi-env` host). Both writers refuse an existing file unless you pass `overwrite: true`. They reject links at the final path. The check and write are separate operations.
+- **Document** (`.docx`) shows pages with headings, lists, tables, inline images, headers, footers and footnotes. Use **Continuous** to read without page breaks. Turn on **Changes** or **Comments** to review annotations. Search within the document or adjust the zoom with **−**, **+**, **Fit** and **100%**.
+- **Presentation** (`.pptx`) lets you search across slides and zoom in on details. Use the previous and next buttons, press the left or right arrow key, or enter a slide number.
 
-Office checks ZIP directories before opening a package. The limits are 4,096 entries, 32 MiB per expanded entry and 128 MiB of declared expanded data in total.
+## Read and create files in Code Mode
 
-| Tool | Purpose |
-|---|---|
-| `rcarmo__office__doc__read` | Extract `.docx`, `.odt`, `.xlsx`, `.ods`, `.xls`, `.pptx`, `.odp`, `.csv`, or `.tsv` files (up to 32 MiB) into structured Markdown plus package metadata. Legacy OLE2 `.doc` / `.ppt` containers are rejected with a clear message. |
-| `rcarmo__office__doc__write_xlsx` | Create an `.xlsx` workbook from Markdown pipe tables (grouped by heading) or structured `sheets: [{ name, rows }]` arrays, with automatic column widths. |
-| `rcarmo__office__doc__write_docx` | Create a styled `.docx` document from Markdown headings, bold/italic/code runs, external links, nested bullet and numbered lists, horizontal rules, and shaded tables. |
-| `rcarmo__office__doc__open` | Open any supported Office or CSV/TSV path in the session **Office** side-pane for everyone viewing the session. |
-| `rcarmo__office__doc__close` | Close open **Office** side-panes in the session (all open tabs or tabs matching an optional `path`). |
+The `rcarmo__office` tools read and write files on the conversation’s active machine: **This device** or a `pi-env` host connected by SSH or Radius.
 
-## How it works
+- `rcarmo__office__doc__read` extracts structured Markdown and available metadata from all the formats above, plus `.odt` and `.odp`. These two formats have no Office viewer. Legacy OLE2 `.doc` and `.ppt` files are unsupported. The input limit is 32 MiB. Use `maxChars` to change the default output limit of 100,000 characters.
+- `rcarmo__office__doc__write_xlsx` creates an `.xlsx` workbook from Markdown pipe tables or `sheets: [{ name, rows }]`. It uses Markdown headings to name sheets and sets column widths automatically.
+- `rcarmo__office__doc__write_docx` creates a `.docx` document from Markdown. It handles headings, bold and italic text, inline code, code blocks, external links, nested bullet and numbered lists, horizontal rules and shaded tables.
 
-Browser viewers stream bytes or UTF-8 text from the session's `Files` capability and render them client-side without external conversion services. In worker sessions, Code Mode tools read and write files directly through the active conversation's `pi-env` execution environment.
+Both writers reject symbolic links at the final path. To replace an existing regular file, pass `overwrite: true`. Another process can change the target between the check and the write.
+
+Use `rcarmo__office__doc__open` to show a file in the **Office** pane for everyone viewing the session. Each reader needs access through **Files**. `rcarmo__office__doc__close` closes all Office tabs in the session, or only those matching an optional `path`.
+
+## How Office handles files
+
+The browser reads binary files or UTF-8 text through **Files** and renders them locally, without an external conversion service. Code Mode tools run in the session worker.
 
 ```mermaid
 ---
@@ -48,22 +48,28 @@ config:
 ---
 flowchart LR
   Env["`**Session machine**
-Local or SSH pi-env`"]
+Local or remote`"]
   subgraph Worker["Session worker"]
     Tools["`**rcarmo__office**
 read · write_xlsx · write_docx`"]
   end
-  subgraph Browser["Browser File pane"]
-    Docx["`**Document**
-ShadowRoot docx-preview`"]
-    Sheet["`**Spreadsheet & Grid**
-@e965/xlsx · CSV sort/filter`"]
-    Slide["`**Presentation**
-Canvas pptxviewjs`"]
+  subgraph Browser["Browser"]
+    Docx["Document"]
+    Sheet["Spreadsheet and Grid"]
+    Slide["Presentation"]
   end
   Env <--> Tools
-  Env --> Docx & Sheet & Slide
+  Env --> Files["Files"]
+  Files --> Docx & Sheet & Slide
 ```
+
+Office checks the ZIP directory before opening a package. It allows up to 4,096 entries, with declared uncompressed sizes of at most 32 MiB per entry and 128 MiB in total.
+
+For Word files, `docx-preview` runs with `renderAltChunks: false`. Before displaying the result, Office removes scripts, frames, objects, forms, inline event handlers, external image URLs and unsafe links such as `javascript:` and `data:text/html`.
+
+Office strips `@import`, `expression()` and external `url()` references from document styles. It applies the filtered styles inside a `ShadowRoot` using `adoptedStyleSheets`.
+
+The spreadsheet viewer uses `@e965/xlsx` for workbook data, including number and date formats. It checks external links before displaying them. Both table viewers render cell text through React without `innerHTML`. For presentations, `pptxviewjs` draws slides on an HTML canvas and uses `chart.js` for charts.
 
 ## Installation
 

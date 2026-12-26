@@ -1,43 +1,53 @@
 # Portainer
 
-Connect Portainer instances as workspace-inheritable things in **Settings → Things**, inspect live Docker environments, Compose stacks, containers, and disk usage in the **Portainer** session pane, and give agents bounded Code Mode workflows while keeping API keys sealed on the server.
+The **Portainer** session pane shows running containers, Compose stacks and Docker disk usage by host. The dashboard is read-only. Agents need permission to change a host through Code Mode.
 
 [![Portainer pane showing two Docker hosts, the selected host’s Compose stacks and disk usage, and a Docker stats snapshot for the Prometheus container.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/portainer-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/portainer-pane.png)
 
-## Add and configure an endpoint
+## Connect a Portainer server
 
-Open **Settings → Things → + New → Portainer endpoint** in **This Pi**, a project, or a session:
+1. In **This Pi**, a project or a session, open **Settings → Things → + New → Portainer endpoint**. Sessions below that workspace can inherit the connection.
+2. Enter a hostname, IP address or full URL. A bare hostname uses HTTPS on port 9443. Paste a Portainer access token (`ptr_…`) into **API key**. Use an account with access only to the environments and actions you want to share.
+3. Select **Test connection** to count the Docker environments the key can see. Pi Roam also checks the Portainer version and stack count where available. If the test succeeds but shows no Docker environments, check the account’s access. After a failed test, **Save anyway** lets you add an offline server.
 
-- Enter a hostname, IP address, or full URL and a Portainer access token (`ptr_…`). A bare hostname uses HTTPS on port 9443. Use an access token from a Portainer account with only the environments and permissions you want to share.
-- Select **Test connection** to check that the token can list Docker environments. The test also shows the Portainer version and stack count when available. If the key works but has no visible Docker environments, the test says so. **Save anyway** lets you add an offline endpoint. API keys live in Pi Roam's active vault. Changing the URL requires re-entering the API key.
-- New endpoints verify TLS certificates and start in **Read-only mode**, with **Allow destructive workflows** off. Use **Allow self-signed TLS** only on a trusted network. An explicit `http://` proxy URL sends `X-API-Key` in cleartext to that proxy; use HTTPS where possible.
+Pi Roam verifies TLS certificates by default. Use **Allow self-signed TLS** only on a trusted network. Prefer HTTPS: an `http://` proxy URL sends `X-API-Key` to the proxy in clear text. If you change the API URL, enter the key again.
 
-People with **Edit** manage the connection, credentials, and guardrails. People and session agents with **Use** can inspect environments and perform any actions allowed by both the endpoint's guardrails and the Portainer token. Turning off read-only mode grants those write capabilities to everyone with **Use**, including inherited access in sessions below the endpoint's workspace.
+## Inspect a Docker host
 
-## Preferences and session pane
+Choose **+ → Portainer** in a session. If several servers are available, select a **Portainer endpoint**. Choose **View host** under **Docker hosts** or select a host from **Docker environment**. Each card shows the Docker version, capacity and time of Portainer’s last host snapshot when available.
 
-Choose **+ → Portainer** in a session. The pane selects an inherited Portainer connection; **Docker environment** selects a host managed by that connection. Each host card shows the Docker version, capacity and Portainer’s last snapshot time when available.
+Filter **Docker hosts**, **Compose stacks**, **Containers** and **Disk usage** independently. **All**, **Running** and **Standalone** apply only to containers. Disk usage covers images, volumes, writable container layers and the build cache.
 
-Filter **Docker hosts**, **Compose stacks**, **Containers** and **Disk usage** independently. Choose **View host** to see that host’s stacks, containers and Docker disk usage. The **All**, **Running** and **Standalone** filters apply to containers only. Open **Details** on one running container for a Docker stats snapshot; CPU can exceed 100% across several cores, and network and disk I/O readings are counters since the container started. Docker does not provide history through this view.
+Open **Details** on a running container to see its **Docker stats snapshot**. CPU usage of 100% represents one core, so a container can exceed 100%. Network and disk I/O counters show totals since the container started. Choose **Refresh sample** for another reading. This view has no history.
 
-The header shows when the server last fetched the inventory. **Refresh** fetches it again and updates the open container’s stats. A failed refresh keeps the last successful inventory for that host. Offline or refused reads are marked as unavailable; they are not zero counts.
+## Refresh the inventory
 
-Open **Your preferences → Portainer** to choose a default container filter, show or hide the pane, or change automatic refresh. **Refresh scale** sets cadence, not a history window: at the default five **Refresh minutes per hour of scale**, Hour refreshes every five minutes, Day every two hours and Week every 14 hours. Automatic refresh runs only while the dashboard is visible.
+The header shows when Pi Roam last fetched the inventory. **Refresh** updates it and the open container’s stats. If the refresh fails, the last successful inventory for that host stays on screen. Offline hosts and refused requests can leave counts unavailable.
 
-## Agent workflows in Code Mode
+In **Your preferences → Portainer**, choose the initial container filter (default **All**), hide the pane from session menus or turn off **Auto-refresh while visible**. **Refresh scale** controls how often Pi Roam checks the host. With **Refresh minutes per hour of scale** set to the default of 5, **Hour** refreshes every five minutes, **Day** every two hours and **Week** every 14 hours.
 
-Agents discover and call Portainer operations progressively under `rcarmo__portainer__endpoint`:
+## Control what agents can change
 
-- `discover` and `overview` find inherited Portainer endpoints and read live environment, stack, container, and disk-usage summaries.
-- `capabilities`, `recommend`, and `workflow_help` narrow 42 workflows across six families (`container`, `endpoint`, `image`, `network`, `stack`, and `volume`) before calling `workflow`—including `stack.pull_and_update` for Compose stacks and `container.upgrade` with automatic rollback if a replacement standalone container fails to start.
-- `request` (`request_help`) runs raw `/api` and Docker Engine proxy requests or sequential batches when curated workflows do not cover an endpoint. Raw writes require read-only mode to be off and **Allow destructive workflows** to be on. Batch retries apply only to reads.
-- `open_pane` opens Portainer beside the conversation. `close_pane` asks connected browsers to close open Portainer tabs in that session.
+People with **Edit** manage the connection, key and **Workflow guardrails**. Changes apply to everyone with **Use**, including agents and people who inherit access. Portainer also checks the account’s permissions.
 
-Container upgrades are for standalone Docker containers. The workflow pulls the image before stopping the original, preserves an originally stopped state, and attempts to restore the original when a replacement fails to start. A lost connection can leave the outcome uncertain; inspect the containers before retrying. Use the stack workflow for Compose-managed containers.
+- New endpoints have **Read-only mode** on and **Allow destructive workflows** off. Agents can inspect the host and make raw `GET` requests.
+- Turning off **Read-only mode** allows actions such as redeploying a stack or running commands inside a container (`container.exec`).
+- Deleting a container, pruning images and sending raw requests other than `GET` also require **Allow destructive workflows**.
 
-## How it works
+## Run a workflow in Code Mode
 
-The Pi Roam server performs each authenticated request. It reads the API key from the active vault for the duration of the operation, checks the endpoint guardrails, and clears the mutable secret buffer afterward. The browser sends the key to the server when a person enters it. Dashboard reads and session tools never receive the stored key.
+Under `rcarmo__portainer__endpoint`, use `discover` to find available connections and `overview` to inspect environments, stacks, containers and disk usage. `open_pane` opens the dashboard beside the conversation. `close_pane` asks connected browsers to close Portainer tabs in that session.
+
+Use `capabilities` to browse 42 workflows by family (`container`, `endpoint`, `image`, `network`, `stack`, `volume`) or `recommend` to search by task. Check the arguments and restrictions with `workflow_help` before calling `workflow`.
+
+- For a Compose stack, `stack.pull_and_update` pulls images and redeploys the stack.
+- For a standalone container, `container.upgrade` pulls the image before stopping the original. If the original was stopped, the replacement stays stopped. If the replacement fails to start, the workflow attempts to restore the original. After a lost connection or an incomplete rollback, inspect the containers before retrying.
+
+For other operations, see `request_help`. Use `request` for raw `/api` or Docker Engine proxy calls, individually or in sequential batches. Batch retries apply only to `GET` requests.
+
+## Where the API key goes
+
+The browser sends the key to Pi Roam when you enter it. The server stores it in the active vault, checks the workflow rules and authenticates requests to Portainer. It clears the temporary key buffer after each operation. Dashboard reads and session tools never receive the stored key.
 
 ```mermaid
 ---
@@ -52,7 +62,7 @@ Endpoint view, pane, settings`"]
 Code Mode tools`"]
   subgraph Server["Pi Roam server"]
     Endpoint["`**Portainer endpoint**
-Guardrails and HTTP client`"]
+Apply workflow rules`"]
     Vault["`**Active vault**
 Sealed API key`"]
   end

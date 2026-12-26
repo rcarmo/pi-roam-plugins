@@ -1,28 +1,33 @@
 # Notify
 
-Send Pushover and HTTPS Web Push or webhook alerts when sessions finish or fail. Configure channels, optional model-backed notification synthesis, trigger rules, Markdown stripping, and quiet hours in **Your preferences → Notify**, and open **Notify** from a session's **+** menu to inspect recent deliveries.
+Get a Pushover or webhook alert when an agent finishes a turn or encounters an error. Set up delivery in **Your preferences → Notify** and open **+ → Notify** in a session to check the log.
 
 [![Notify delivery log showing three alerts sent through Pushover and a webhook, and one backup alert suppressed during quiet hours.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/notify-pane.png)
 
-## Configure in preferences
+## Connect and test a channel
 
-Open **Your settings → Your preferences → Notify** (or run **Open notify settings…** from the command palette):
+Channel settings and the delivery log require Pi owner access. Open **Your settings → Your preferences → Notify** or run **Open notify settings…** from the command palette. Configure either or both channels:
 
-- **Enable notify pane:** Shows or hides **Notify** in session **+** menus and the command palette.
-- **Pushover (`pi.secrets`) & HTTPS Web Push / webhook (`pi.secrets`):** Seals credentials on the server with Pi Roam's active vault key (`Secrets.seal` / `Secrets.unseal`). Plaintext tokens, keys, and ciphertexts never enter `pi.preferences`, browser storage, worker processes, or transcripts; only masked hints (`user ••••1234` or `https://host`) return to the form. Use the final public HTTPS URL for a webhook. All resolved addresses must be public. The dispatcher refuses redirects and sets a ten-second request deadline per channel.
-- **Notification summarizer (off by default):** Toggle **Summarize notifications before sending**, choose any configured provider and model with Pi Roam's model picker, and edit or reset the synthesis prompt. Enabling this sends notification content to the selected model provider. Disabled triggers, quiet-hour suppressions, and unconfigured channels skip synthesis so no tokens are wasted. Tokens and API-equivalent costs spent in summarizer calls are tracked both in **Notify** preferences and in **Usage** / **Telemetry** (`rcarmo.usage`).
-- **Triggers & Markdown stripping:** Choose which automatic session transitions dispatch alerts (**Alert when a session fails**, **Alert when a session needs input**, **Alert when a background run completes**) and toggle **Strip Markdown from notifications** to convert headings, emphasis, links, lists, tables, and code fences into clean plain text before delivery. The built-in worker currently reports completion and failure only. The needs-input setting requires a separate event source.
-- **Quiet hours, test delivery & 30-day log control:** Enable **Suppress low and normal alerts during quiet hours** with an `HH:MM` window and IANA timezone (`high`-priority alerts and **Send test notification** still deliver), or click **Clear local log** to purge stored entries immediately (older entries prune automatically after 30 days).
+- **Pushover**: Enter the **App token** and **User key**, optionally name a device, then select **Seal Pushover**.
+- **HTTPS Web Push / webhook**: Enter the final public HTTPS URL and select **Seal endpoint**. The endpoint must accept a JSON POST with `trigger`, `priority`, `title`, `message` and `timestamp`. If you supply an **HMAC signing secret**, Notify signs the body with HMAC-SHA256 and sends the signature in `x-notify-signature`.
 
-## View recent notifications
+Choose **Send test notification**. Notify gives each channel ten seconds to respond, refuses redirects and requires every address returned for the webhook host to be public. To stop sending to a channel, select **Clear Pushover** or **Clear Web Push / webhook**.
 
-Choose **+ → Notify** in a session (or call `rcarmo__notify__pane__open` and `rcarmo__notify__pane__close` from Code Mode) to open or close the read-only **Notify** viewer pane beside the conversation. It lists recent deliveries from the last 30 days (including summarized token counts when synthesized) with a compact **Markdown** / **Plaintext** preview toggle, plus buttons to refresh or jump to **Your preferences → Notify**.
+## Choose when to send alerts
 
-Workers can read only the recent deliveries recorded for their own session. The owner can still inspect the full log, including test deliveries and older entries without a session.
+- **Alert when a session fails** is on by default. A generation error produces a high-priority alert with up to 300 characters of the error message.
+- **Alert when a background run completes** is off by default. The built-in worker reports every normally completed turn, including interactive replies. The alert includes up to 240 characters of the reply.
+- **Alert when a session needs input** is on by default, but requires another source to report `needs_you`. The built-in worker reports only errors and completions.
 
-## How it works
+Agents can also send alerts directly with `rcarmo__notify__push__send`, independently of the automatic triggers.
 
-Non-secret rules (`pane`, `log-format`, `summarizer`, `strip-markdown`, `triggers`, and `quiet-hours`) are registered in `pi.preferences` and mirrored on the server so background workers can evaluate transitions when no browser tab is open. When the summarizer is enabled and at least one channel is active, the server synthesizes the alert through `pi.providers`, reports cumulative token deltas to `rcarmo.usage`, and unseals channel credentials from `pi.secrets` in memory only during outbound HTTPS dispatch.
+Quiet hours are off by default. Enable **Suppress low and normal alerts during quiet hours** and save an `HH:MM` interval and IANA time zone (initially 23:00–07:00 UTC). Notify logs suppressed alerts without sending them later. High-priority alerts (`high`), tests and agent requests with `force: true` bypass quiet hours.
+
+## Control what leaves the server
+
+**Summarize notifications before sending** is off by default. To use it, enable the option, choose a model and edit or reset the **Summarizer prompt**. Notify sends the original title, message, trigger and priority to the selected provider through `pi.providers`. It skips the model call for disabled triggers, suppressed alerts and alerts with no configured channel.
+
+**Strip Markdown from notifications** is also off by default. It converts headings, emphasis, links, lists, tables and code fences to plain text after any summary and before delivery.
 
 ```mermaid
 ---
@@ -31,32 +36,31 @@ config:
     curve: step
 ---
 flowchart LR
-  Prefs["`**Your preferences**
-Rules, summarizer, test`"]
-  Worker["`**Session worker**
-push__send and transitions`"]
+  Worker["Session alert"] --> Check
+  Test["Test alert"] --> Check
   subgraph Server["Pi Roam server"]
-    Gate["`**Notify gateway**
-Triggers, quiet hours, Markdown`"]
-    LLM["`**Summarizer**
-Provider model call`"]
-    Vault["`**pi.secrets**
-AES-256-GCM seal and unseal`"]
+    Check["Check rules"] --> Send["Send alert"]
+    Check -->|Skipped| Log["Local log"]
+    Vault["pi.secrets"] --> Send
+    Send --> Log
   end
-  Usage["`**Usage ledger**
-Tracked token spend`"]
-  Viewer["`**Notify pane**
-Read-only delivery viewer`"]
-  Out["`**HTTPS channels**
-Pushover and Web Push`"]
-  Prefs --> Gate
-  Worker --> Gate
-  Gate <--> LLM
-  LLM --> Usage
-  Vault <--> Gate
-  Gate --> Viewer
-  Gate --> Out
+  Send <--> Model["Optional summary"]
+  Send --> Out["Pushover or webhook"]
 ```
+
+The server uses the active `pi.secrets` vault key to encrypt credentials (`Secrets.seal`, AES-256-GCM) and decrypts them in memory for delivery (`Secrets.unseal`). After saving, the form and workers receive only hints such as `user ••••1234` or `https://host`. Notify keeps credentials out of browser storage, transcripts and `pi.preferences`.
+
+The server keeps a copy of the delivery rules so they apply with the browser closed. `pi.preferences` stores `pane`, `log-format`, `summarizer`, `strip-markdown`, `triggers` and `quiet-hours`.
+
+## Check the delivery log
+
+The read-only pane shows up to 200 recent entries across sessions, including tests and older entries without a session. `sent` means at least one channel returned an HTTP 2xx response. Check the channel names and any errors for partial failures. Use the header controls to refresh the list, open preferences or switch between **Markdown** and **Plaintext**.
+
+The pane shows token counts for summaries when available. Notify displays total tokens and estimated API costs in preferences and reports them to Usage (`rcarmo.usage`) when enabled. Telemetry can export these metrics.
+
+Notify keeps up to 500 records for 30 days in local SQLite storage, including message text for skipped alerts. **Clear local log** permanently deletes the records and leaves channels and settings intact.
+
+**Enable notify pane** controls visibility in the session menu and command palette. Hiding the pane does not stop alerts. In Code Mode, `rcarmo__notify__pane__open` and `rcarmo__notify__pane__close` control the pane. `rcarmo__notify__status` returns recent deliveries only for the agent’s own session.
 
 ## Installation
 
