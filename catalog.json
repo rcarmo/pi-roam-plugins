@@ -369,7 +369,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.portainer"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"
@@ -470,7 +470,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.proxmox"
       },
-      "updatedAt": "2026-12-25",
+      "updatedAt": "2026-12-26",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

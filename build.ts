@@ -1068,7 +1068,8 @@ writeFileSync(
 // Build Catalog Index (`docs/index.html`)
 const plannedItems = ICON_ITEMS.filter((i) => i.slug !== "brand" && !shippedSlugs.has(i.slug));
 
-const shippedCardsHtml = catalog.plugins
+const shippedCardsHtml = [...catalog.plugins]
+	.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.title.localeCompare(b.title, "en") || a.slug.localeCompare(b.slug))
 	.map((p) => {
 		const meta = iconBySlug.get(p.slug);
 		const tierLabel = meta?.tierLabel ?? "SEED";
@@ -1167,7 +1168,7 @@ const indexBody = `    <section class="hero col-prose">
     <section class="col-wide" id="available-section">
       <div class="section-head">
         <h2>Available Plugins</h2>
-        <span class="section-note">Ready to install</span>
+        <span class="section-note">Newest releases first</span>
       </div>
       <div class="grid" id="shipped-grid">
 ${shippedCardsHtml}

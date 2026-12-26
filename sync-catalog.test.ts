@@ -36,19 +36,31 @@ describe("sync-catalog", () => {
 				}),
 			);
 			await writeFile(join(root, "plugins", "alpha", "README.md"), "# Alpha Tool\n\nBody.\n");
-			await writeFile(join(root, "plugins", "alpha", "CHANGELOG.md"), "## [0.2.0]\n\n- Initial.\n");
+			const changelogPath = join(root, "plugins", "alpha", "CHANGELOG.md");
+			await writeFile(
+				changelogPath,
+				"## [0.3.0] - 2026-03-01\n\n- Unshipped.\n\n## [0.2.0] - 2026-02-01\n\n- Initial.\n",
+			);
+			await writeFile(
+				join(root, "catalog.json"),
+				JSON.stringify({ plugins: [{ slug: "alpha", version: "0.2.0", updatedAt: "2026-01-31" }] }),
+			);
 			await writeFile(join(root, "plugins", "alpha", "icon.svg"), "<svg></svg>\n");
 			await writeFile(join(root, "plugins", "alpha", "server.ts"), "export default {};\n");
 
 			const catalog = await generateCatalog(root);
 			expect(catalog.version).toBe(1);
 			expect(catalog.plugins).toHaveLength(1);
+			expect(catalog.plugins[0]?.updatedAt).toBe("2026-02-01");
 			expect(catalog.plugins[0]?.pluginName).toBe("rcarmo.alpha");
 			expect(catalog.plugins[0]?.iconSvg).toBe("plugins/alpha/icon.svg");
 			expect(catalog.plugins[0]?.facets).toEqual(["server"]);
 			expect(catalog.plugins[0]?.tags).toEqual(["alpha", "tools"]);
 			expect(catalog.plugins[0]?.owner).toEqual({ login: "rcarmo", url: "https://github.com/rcarmo" });
 			expect(catalog.plugins[0]?.contributors).toEqual([{ login: "octocat", url: "https://github.com/octocat" }]);
+
+			await writeFile(changelogPath, "## [0.2.0]\n\n- Initial.\n");
+			expect((await generateCatalog(root)).plugins[0]?.updatedAt).toBe("2026-01-31");
 		} finally {
 			await rm(root, { recursive: true, force: true });
 		}

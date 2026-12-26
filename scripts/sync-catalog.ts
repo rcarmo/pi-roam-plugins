@@ -274,7 +274,9 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 				`plugins/${slug}: README.md H1 (${firstHeading ?? "missing"}) must match plugin.json title ("# ${manifest.title}")`,
 			);
 		}
-		if (!changelog.includes(`## [${manifest.version}]`)) {
+		const releaseHeading = `## [${manifest.version}]`;
+		const releaseLine = changelog.split(/\r?\n/).find((line) => line.startsWith(releaseHeading));
+		if (!releaseLine) {
 			throw new Error(`plugins/${slug}: CHANGELOG.md missing "## [${manifest.version}]" section`);
 		}
 
@@ -297,8 +299,9 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 		}
 
 		const prevEntry = existingBySlug.get(slug) ?? {};
+		const releaseDate = /^\s+-\s+(\d{4}-\d{2}-\d{2})\s*$/.exec(releaseLine.slice(releaseHeading.length))?.[1];
 		const preservedDate = existingDates.get(`${slug}@${manifest.version}`);
-		const updatedAt = preservedDate ?? (await gitLastCommitDate(repoRoot, `plugins/${slug}`)) ?? today;
+		const updatedAt = releaseDate ?? preservedDate ?? (await gitLastCommitDate(repoRoot, `plugins/${slug}`)) ?? today;
 		const hasIconSvg = existsSync(join(pluginDir, "icon.svg"));
 
 		const owner =
