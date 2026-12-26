@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.12] - 2026-12-26
+
+- Release closed session panes and their resize handles without waiting for another resize. Closing a pane during a drag also ends the drag.
+- Update system meters once per reading. Streaming text and meter updates no longer trigger page-wide searches for the window title, pane controls or sidebar footer.
+
 ## [0.7.11] - 2026-12-26
 
 - Hover over or focus a timeline preview to read the full page title, description and URL. Image previews also show the original format, pixel dimensions and byte count.

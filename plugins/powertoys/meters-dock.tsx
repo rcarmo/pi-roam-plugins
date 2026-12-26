@@ -68,8 +68,7 @@ export function SystemMetersDockController() {
 	const activeMounts = mounts.filter((m) => !m.collapsed);
 	const hold = useHeld(PowertoysSystemMetrics, activeMounts.length > 0 ? {} : undefined, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
-	const clientRef = useRef(client);
-	clientRef.current = client;
+	const refresh = useRef<((manual: boolean) => void) | null>(null);
 
 	const [collapsed, setCollapsed] = useState<boolean>(() => readStoredCollapsed());
 	const [snapshot, setSnapshot] = useState<SystemMetricsSnapshot | null>(null);
@@ -83,63 +82,55 @@ export function SystemMetersDockController() {
 		});
 	}, []);
 
-	const shouldPoll = activeMounts.length > 0 && !collapsed && client !== undefined;
-
-	const refreshNow = useCallback(async (signal?: AbortSignal) => {
-		const remote = clientRef.current;
-		if (!remote) return;
-		setLoading(true);
-		try {
-			const ctx = signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT;
-			const next = await remote.read({}, ctx);
-			if (!signal?.aborted) {
-				setSnapshot(next);
-			}
-		} catch {
-			// Keep previous reading on transient reconnects.
-		} finally {
-			if (!signal?.aborted) {
-				setLoading(false);
-			}
-		}
-	}, []);
-
-	// Fetch at least one snapshot when mounted & ready (even if collapsed, so the summary line shows live numbers),
-	// and poll every `sampleIntervalMs` while expanded & visible.
+	// One read at a time across mounts, timer ticks, visibility changes and the refresh button.
 	useEffect(() => {
-		if (activeMounts.length === 0 || client === undefined) return;
+		if (!client) return;
 		const abort = new AbortController();
-		const intervalMs = snapshot?.sampleIntervalMs ?? DEFAULT_POLL_MS;
 		let inFlight = false;
-
-		const tick = async () => {
-			if (inFlight || abort.signal.aborted || document.visibilityState === "hidden") return;
+		let manualRefresh = false;
+		refresh.current = async (manual) => {
+			if (abort.signal.aborted || (!manual && document.visibilityState === "hidden")) return;
+			// Only explicit refreshes need a pending state. A click can join an existing poll.
+			if (manual) {
+				manualRefresh = true;
+				setLoading(true);
+			}
+			if (inFlight) return;
 			inFlight = true;
 			try {
-				await refreshNow(abort.signal);
+				const next = await client.read({}, withAbortSignal(abort.signal, BACKGROUND_CONTEXT));
+				if (!abort.signal.aborted) setSnapshot(next);
+			} catch {
+				// Keep previous reading on transient reconnects.
 			} finally {
 				inFlight = false;
+				if (manualRefresh && !abort.signal.aborted) setLoading(false);
+				manualRefresh = false;
 			}
 		};
-
-		void tick();
-		if (!shouldPoll) {
-			return () => abort.abort();
-		}
-
-		const timer = window.setInterval(() => {
-			void tick();
-		}, intervalMs);
-		const onVis = () => {
-			if (document.visibilityState !== "hidden") void tick();
-		};
-		document.addEventListener("visibilitychange", onVis, { signal: abort.signal });
-
 		return () => {
-			window.clearInterval(timer);
+			refresh.current = null;
 			abort.abort();
+			if (manualRefresh) setLoading(false);
 		};
-	}, [activeMounts.length, client, refreshNow, shouldPoll, snapshot?.sampleIntervalMs]);
+	}, [client]);
+
+	// Prime the summary even when collapsed. Learning the sample interval only resets the timer.
+	useEffect(() => {
+		if (!client) return;
+		const tick = () => refresh.current?.(false);
+		tick();
+		if (collapsed) return;
+		document.addEventListener("visibilitychange", tick);
+		return () => document.removeEventListener("visibilitychange", tick);
+	}, [client, collapsed]);
+
+	const intervalMs = snapshot?.sampleIntervalMs ?? DEFAULT_POLL_MS;
+	useEffect(() => {
+		if (!client || collapsed) return;
+		const timer = window.setInterval(() => refresh.current?.(false), intervalMs);
+		return () => window.clearInterval(timer);
+	}, [client, collapsed, intervalMs]);
 
 	if (activeMounts.length === 0) return null;
 
@@ -150,7 +141,7 @@ export function SystemMetersDockController() {
 					<SystemMetersRailSection
 						collapsed={collapsed}
 						loading={loading}
-						onRefresh={() => void refreshNow()}
+						onRefresh={() => refresh.current?.(true)}
 						onToggleCollapsed={toggleCollapsed}
 						snapshot={snapshot}
 					/>,
@@ -177,10 +168,10 @@ export function SystemMetersRailSection({
 }) {
 	const { t } = useMessages(messages);
 
-	const rows = useMemo(() => (snapshot ? resolveSystemMeterRows(snapshot) : []), [snapshot]);
+	const rows = useMemo(() => (!collapsed && snapshot ? resolveSystemMeterRows(snapshot) : []), [collapsed, snapshot]);
 
 	const compactHeadline = useMemo(() => {
-		if (!snapshot) return "";
+		if (!collapsed || !snapshot) return "";
 		const parts: string[] = [];
 		if (snapshot.cpuPercent !== null) parts.push(`CPU ${formatPercentCompact(snapshot.cpuPercent)}`);
 		parts.push(`RAM ${formatPercentCompact(snapshot.ramPercent)}`);
@@ -188,7 +179,7 @@ export function SystemMetersRailSection({
 			parts.push(`${formatBytesCompact(snapshot.storageAvailableBytes)} free`);
 		}
 		return parts.join(" · ");
-	}, [snapshot]);
+	}, [collapsed, snapshot]);
 
 	return (
 		<section aria-label={t("metersTitle")} className={styles.railPane} data-powertoys-meters="">

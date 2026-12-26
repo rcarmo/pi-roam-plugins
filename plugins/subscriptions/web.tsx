@@ -60,6 +60,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
 import {
 	estimatedTimeToHitLimitSeconds,
@@ -539,29 +540,45 @@ function useDomChatContext(): ActiveChatContext {
 	const [ctx, setCtx] = useState<ActiveChatContext>(readDomChatContext);
 
 	useEffect(() => {
-		let queued = false;
-		const sync = () => {
-			if (queued) return;
-			queued = true;
-			queueMicrotask(() => {
-				queued = false;
-				const next = readDomChatContext();
-				setCtx((prev) =>
-					prev.session === next.session &&
-					prev.focusedPaneTitle === next.focusedPaneTitle &&
-					prev.pickerProviderLabel === next.pickerProviderLabel
-						? prev
-						: next,
-				);
+		const observer = new MutationObserver((records) => {
+			// Observer delivery already batches mutations. Ignore streamed messages and meter ticks.
+			const relevant = records.some((record) => {
+				const target = record.target instanceof Element ? record.target : record.target.parentElement;
+				if (!target) return false;
+				if (record.type === "attributes") {
+					if (record.attributeName === "data-active") return target.querySelector("[data-pane-title]") !== null;
+					if (record.attributeName === "data-focused")
+						return target.querySelector("[data-pane-title],[data-composer-root]") !== null;
+					return true;
+				}
+				if (target.closest("[data-pane-title]")) return true;
+				// The account label is a sibling of the model name. Ignore edits to the prompt itself.
+				if (target.closest("[data-composer-root]") && !target.closest("[data-message]")) return true;
+				return changesSubtree(record, "[data-coding-session],[data-pane-title],[data-providers-name]");
 			});
-		};
-		const observer = new MutationObserver(sync);
+			if (!relevant) return;
+			const next = readDomChatContext();
+			setCtx((prev) =>
+				prev.session === next.session &&
+				prev.focusedPaneTitle === next.focusedPaneTitle &&
+				prev.pickerProviderLabel === next.pickerProviderLabel
+					? prev
+					: next,
+			);
+		});
 		observer.observe(document.body, {
 			childList: true,
 			subtree: true,
 			characterData: true,
 			attributes: true,
-			attributeFilter: ["data-coding-session", "data-focused", "data-active"],
+			attributeFilter: [
+				"data-coding-session",
+				"data-focused",
+				"data-active",
+				"data-pane-title",
+				"data-composer-root",
+				"data-providers-name",
+			],
 		});
 		return () => observer.disconnect();
 	}, []);

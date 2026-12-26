@@ -80,7 +80,12 @@ import {
 	watchTerminalUploadSessions,
 } from "./terminal-upload.ts";
 import { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
-import { formatFocusDocumentTitle, readMountedSessionId, type SessionTitleFacts } from "./title.ts";
+import {
+	formatFocusDocumentTitle,
+	observeTitleMutations,
+	readMountedSessionId,
+	type SessionTitleFacts,
+} from "./title.ts";
 
 export { SystemMetersDockController, SystemMetersPopoverContent, SystemMetersRailSection } from "./meters-dock.tsx";
 export { CloseTimingCommand, TimingSidePane, TimingWaterfallIcon } from "./timing-pane.tsx";
@@ -437,20 +442,7 @@ function FocusTitleFollower() {
 			});
 		};
 
-		const observer = new MutationObserver(schedule);
-		observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-			characterData: true,
-			attributes: true,
-			attributeFilter: [
-				"data-focused",
-				"data-active",
-				"data-coding-session",
-				"data-coding-title-mark",
-				"aria-selected",
-			],
-		});
+		const observer = observeTitleMutations(document.body, schedule);
 
 		window.addEventListener("popstate", schedule, { signal });
 		document.addEventListener("focusin", schedule, { signal });

@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-subscriptions",
-	"version": "0.1.8",
+	"version": "0.1.9",
 	"description": "Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.",
 	"type": "module",
 	"license": "MIT",
