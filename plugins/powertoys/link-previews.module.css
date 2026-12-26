@@ -36,18 +36,13 @@
 	outline: 2px solid var(--semantic-color-focus-halo);
 }
 .thumbnail {
-	flex: none;
-	inline-size: 96px;
-	max-inline-size: 100%;
-	aspect-ratio: 3 / 2;
 	object-fit: cover;
 	border-radius: var(--semantic-dimension-radius-small);
 }
-/* Fit the standard 1200 × 630 Open Graph image at a fifth of its width. */
 .coverCard {
 	justify-self: start;
 	inline-size: 100%;
-	max-inline-size: calc(240px + 2 * var(--preview-card-padding) + 2px);
+	max-inline-size: calc(192px + 2 * var(--preview-card-padding) + 2px);
 	flex-direction: column;
 	align-items: stretch;
 }
@@ -94,10 +89,11 @@
 	[data-transcript]
 	[data-transcript-images]:not(:has([data-transcript-image-failed]))
 	> [data-image-grid-item],
-.local {
+.local,
+.thumbnail {
 	flex: none;
 	min-block-size: 0;
-	inline-size: 96px;
+	inline-size: 76.8px;
 	max-inline-size: 100%;
 	aspect-ratio: 3 / 2;
 }
