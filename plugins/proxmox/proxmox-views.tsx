@@ -38,6 +38,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { MetricCell, MetricGrid } from "../../shared/metric-grid/metric-grid.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
 	type ClusterId,
@@ -810,7 +811,7 @@ export function ProxmoxClusterDashboard({
 		<section
 			ref={panel}
 			aria-label={t("viewTitle")}
-			className={styles.view}
+			className={compact ? `${styles.view} ${resourceStyles.compact}` : styles.view}
 			data-proxmox-dashboard={compact ? "pane" : "main"}
 		>
 			<header className={styles.bar}>

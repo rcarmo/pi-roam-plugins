@@ -38,6 +38,7 @@
 	gap: 6px;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	font-size: var(--resource-text-size, var(--semantic-typography-ui-secondary-font-size));
 	font-variant-numeric: tabular-nums;
 }
 
@@ -252,7 +253,7 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-	font-size: 12px;
+	font-size: var(--resource-text-size, 12px);
 }
 
 .selectedHost {
