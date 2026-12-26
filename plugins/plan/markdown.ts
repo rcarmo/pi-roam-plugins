@@ -92,7 +92,7 @@ function normalizeText(value: unknown, fallback = ""): string {
 	return typeof value === "string" ? value.trim() : fallback;
 }
 
-function statusFromMarkdownMarker(marker: string): PlanItemStatus {
+export function statusFromMarkdownMarker(marker: string): PlanItemStatus {
 	if (marker.toLowerCase() === "x") return "completed";
 	if (marker === "-") return "in_progress";
 	return "pending";

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.9] - 2026-12-26
+
+- Highlight `[ ]`, `[-]` and `[x]` in the Markdown editor using the same status colours as the checklist. The markers remain editable and change colour as you type.
+
 ## [0.1.8] - 2026-12-26
 
 - Add **Save and send** to the source editor. The plan and continuation request are committed together; a stale revision or rejected request leaves the draft intact.
