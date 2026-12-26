@@ -1,0 +1,10 @@
+.draft {
+	font: 0.9rem / 1.55 var(--font-mono);
+}
+.draft strong {
+	color: var(--link-hover);
+	font-size: 1.1rem;
+}
+.draft span {
+	color: var(--muted);
+}

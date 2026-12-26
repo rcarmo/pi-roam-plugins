@@ -1,20 +1,54 @@
-# Pi Mosaic & Wire — Design System, Typography & Icon Specification
+# Designing Pi Roam plugins
 
-Plugin panes follow Pi Roam’s active theme. The web catalogue and adaptive SVG icons follow the operating system’s colour scheme. Social cards use a fixed PNG for each scheme.
+Start with the task in the pane. Use the controls Pi Roam and Elanor already provide, then look for shared behaviour before writing a new component.
 
-## Plugin controls and themes
+## Reusable components
 
-Choose controls by what the person needs to do. In Viewer, for example, `PickRow` sets the default backdrop, `TargetPicker` changes it for the current view and `SearchField` filters directory entries. The [component index](https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/README.md) lists Pi Roam and Elanor controls, shared components and examples.
+Viewer uses three controls for related tasks. Choose a control based on what changes and how long the choice should last.
 
-Use the host’s semantic tokens for text, surfaces, spacing and type. For example, use `var(--semantic-color-text-secondary)` for supporting text and `var(--semantic-dimension-space-gap-small)` between related controls. Avoid copying the catalogue’s type scale and colours into plugin styles.
+| Task | Use | Who owns the result? |
+| --- | --- | --- |
+| Set a default backdrop | Pi Roam `PickRow` in preferences | The person’s saved preference |
+| Change this view’s backdrop | [Target picker](shared/target-picker/README.md) | The open view |
+| Complete a workspace path | [Workspace file finder](shared/workspace-finder/README.md) | The plugin checks access before opening a file |
 
-Check narrow and wide panes in both schemes. Change the theme with a field in focus. The draft, selection and focus should survive the change. Check that charts and canvas drawings update too, and preserve the original colours of images and documents.
+Use a host control directly when it already does the job. Keep specialised behaviour local until two plugins need it. Extract the part they share, including its styles, and move both consumers together. A visual resemblance alone does not justify a new abstraction.
 
----
+The [component guide](shared/README.md) explains how to publish a preview. Keep browser code separate from server and worker code. Each plugin still decides what a person can read, what an action does and where to navigate.
+
+## UX design paradigms
+
+### Choose where the work lives
+
+Use a session side pane for work beside a conversation. Use a workspace Thing for an object people can return to, such as a System Map. Put personal defaults in preferences. Opening a pane should not run a command, create a shell or change the underlying object.
+
+A close request names a view, not its contents. Match the session, area and route. Leave dirty or saving drafts open. The [pane matrix](PANE-CAPABILITIES.md) lists each plugin’s tools and sharing limits.
+
+### Make state and ownership visible
+
+Keep a local draft apart from saved state. [Markdown source](shared/markdown-source/README.md) edits a draft. For live collaborative text, use Pi Roam’s `TextEditor` with `useCollabText`. When saving a revisioned draft, check the revision and keep the person’s edits if another viewer saved first.
+
+Distinguish a loading view, an empty result and a refused read. Show when a reading was sampled. Keep missing samples as gaps rather than plotting zero. A [resource dashboard](shared/resource-dashboard/README.md) lets people filter one section without losing their place in another.
+
+### Keep the keyboard in the current task
+
+Use Pi Roam’s `Menu` and `Popover` wrappers. Escape should dismiss the surface and return focus to the trigger. If the action removed that row, focus the next row or a heading. Give icon buttons a translated accessible name. In read-only panes, mark the visible content with `data-selectable` and keep controls outside the selection.
 
 ### Review before sending
 
-Use [Send to Agent](shared/send-to-agent/README.md) beside the selection or in the pane toolbar. Keep the accessible name on compact triggers. Show what will leave the pane and identify the source. Keep a long preview scrollable and the note editable without resetting either when live data updates. Dismiss with Escape and return focus to the trigger. Keep **Post to chat** distinct from **Send**; explain who can read the message before the person confirms.
+Use [Send to Agent](shared/send-to-agent/README.md) beside the selection or in the pane toolbar. Check source access and conversation Send separately. Show exactly what will leave the pane. Keep the preview and note stable while readings change. **Send** queues a follow-up. **Post to chat** does not start a turn, but the agent can read it in the next digest.
+
+## Plugin controls and themes
+
+Use the host’s semantic tokens for text, surfaces, spacing and type. For example, use `var(--semantic-color-text-secondary)` for supporting text and `var(--semantic-dimension-space-gap-small)` between related controls. The catalogue’s palette and type scale belong to the website, not to plugin panes.
+
+Check narrow and wide panes in both schemes. Change the theme with a field in focus. The draft, selection and focus should survive the change. Check that charts and canvas drawings update too, and preserve the original colours of images and documents.
+
+## Catalogue design system
+
+Pi Mosaic & Wire gives the same plugin a recognisable shape in the catalogue, a compact pane and a shared link. The wire drawing identifies the tool even without colour. The mosaic cells group related plugins. At small sizes, removing the tile and registration marks leaves more room for the drawing.
+
+The catalogue uses Pi Roam’s Niphra fonts on warm neutral surfaces. A narrow reading column keeps paragraphs easy to follow. Tables, screenshots and diagrams can extend beyond it so their labels remain legible. Adaptive pages and SVGs follow the system scheme. A social network that only accepts a fixed image gets a PNG.
 
 ## 1. Dual-Scheme Color & Surface Tokens
 
@@ -47,7 +81,7 @@ Surfaces use warm-achromatic graphite steps (aligned with `@earendil-works/desig
 | `--surface` | `#F4F4F0` | `#1D1D1C` | Inset code blocks, wells, and table headers |
 | `--card` | `#FFFFFF` | `#20201F` | Plugin cards and framed callouts |
 | `--border` | `#E3E3DE` | `#2E2E2C` | Hairline rules and card borders |
-| `--border-strong` | `#C7C7C0` | `#464642` | Interactive focus/hover borders |
+| `--border-strong` | `#C5C5BD` | `#484844` | Interactive focus/hover borders |
 | `--fg` | `#171716` | `#F2F2EE` | Primary ink |
 | `--muted` | `#575752` | `#A8A8A2` | Secondary body text and summaries |
 | `--subtle` | `#767670` | `#7E7E78` | Metadata timestamps, versions, and captions |
@@ -118,7 +152,7 @@ Every icon is generated by `scripts/generate-icons.ts` in **three coordinated fo
 
 ## 4. Social cards
 
-`bun run build:site` generates 1280 × 640 cards for the catalogue home, the design page and each shipped plugin. The layout takes its 80 px safe area and icon-plus-text composition from the [portfolio card generator](https://github.com/rcarmo/rcarmo.github.io/blob/master/build.ts). The cards use warm graphite surfaces and Pi Mosaic & Wire tiles, with Niphra Serif titles and Niphra Sans descriptions to match Pi Roam’s UI. A coloured pip and a text label identify the plugin tier.
+`bun run build:site` generates 1280 × 640 cards for the catalogue home, the design and components pages and each shipped plugin. The layout takes its 80 px safe area and icon-plus-text composition from the [portfolio card generator](https://github.com/rcarmo/rcarmo.github.io/blob/master/build.ts). The cards use warm graphite surfaces and Pi Mosaic & Wire tiles, with Niphra Serif titles and Niphra Sans descriptions to match Pi Roam’s UI. A coloured pip and a text label identify the plugin tier.
 
 Each card has three files in `docs/assets/og/`: `<name>.png` (light), `<name>-dark.png`, and `<name>.svg` (system-adaptive). The home card uses `index`. Open Graph and Twitter metadata point to the light PNG and supply alt text. The SVG outlines the same Niphra glyphs as the PNG, so it displays without a font request. The build uses resvg and the packaged Niphra fonts; it needs no browser or separate SVG conversion command.
 

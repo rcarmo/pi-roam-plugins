@@ -1,0 +1,30 @@
+.pointer-plane {
+	display: flex;
+	justify-content: space-around;
+	position: relative;
+	padding: 0.5rem 0 3.5rem;
+}
+.pointer-plane span {
+	padding: 0.5rem;
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+}
+.pointer-plane b {
+	position: absolute;
+	left: 20%;
+	top: 3rem;
+	background: var(--link-hover);
+	color: var(--card);
+	border-radius: 0 6px 6px 6px;
+	padding: 0.1rem 0.42rem;
+	font-size: 0.78rem;
+}
+.pointer-plane b::before {
+	content: "";
+	position: absolute;
+	left: -5px;
+	top: -8px;
+	border: 6px solid transparent;
+	border-left-color: var(--link-hover);
+	border-top-color: var(--link-hover);
+}

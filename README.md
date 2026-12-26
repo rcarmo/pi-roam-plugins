@@ -53,7 +53,7 @@ The [catalogue](https://rcarmo.github.io/pi-roam-plugins/) lists current version
 
 ## Development
 
-Check the [pane and collaboration matrix](PANE-CAPABILITIES.md) for agent tools, sharing limits and exceptions. The [component index](shared/README.md) lists host controls, shared source and adoption guides. Follow the [development checklist](AGENTS.md#session-panes-and-collaboration) when adding a pane.
+Check the [pane and collaboration matrix](PANE-CAPABILITIES.md) for agent tools, sharing limits and exceptions. See the [UX design patterns](https://rcarmo.github.io/pi-roam-plugins/design/) and [component previews](https://rcarmo.github.io/pi-roam-plugins/components/). The [contributor guide](shared/README.md) covers host controls and how to publish a shared component. Follow the [development checklist](AGENTS.md#session-panes-and-collaboration) when adding a pane.
 
 ```sh
 bun install --frozen-lockfile --ignore-scripts

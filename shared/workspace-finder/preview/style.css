@@ -1,0 +1,11 @@
+.gallery .path-list button {
+	display: block;
+	width: 100%;
+	text-align: left;
+	font-family: var(--font-mono);
+	background: none;
+	border-color: transparent;
+}
+.gallery .path-list button:hover {
+	background: var(--surface);
+}

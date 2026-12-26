@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { JSDOM } from "jsdom";
+import { validateExample } from "./scripts/site/components.ts";
 import { pluginsByLastChange } from "./scripts/lib/catalog-order.ts";
 import { wrapSocialDescription } from "./scripts/lib/social-cards.ts";
 import type { Catalog } from "./scripts/sync-catalog.ts";
@@ -65,25 +67,72 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(readFileSync(join(ogDir, "proxmox.svg"), "utf8")).toContain("Inspect Proxmox VE clusters");
 	});
 
-	test("generates a top-level component index from shared adoption guides", () => {
-		const shared = join(ROOT, "shared");
-		const folders = readdirSync(shared, { withFileTypes: true })
-			.filter((entry) => entry.isDirectory() && existsSync(join(shared, entry.name, "README.md")))
-			.map((entry) => entry.name)
-			.sort();
-		const html = readFileSync(join(DOCS, "components", "index.html"), "utf8");
-		const guideLinks = [...html.matchAll(/<h2><a href="https:\/\/github\.com\/rcarmo\/pi-roam-plugins\/blob\/main\/shared\/([^/]+)\/README\.md">/g)]
-			.map(([, folder]) => decodeURIComponent(folder))
-			.sort();
-		expect(guideLinks).toEqual(folders);
+	test("publishes one component-owned preview, guide and index entry per shared directory", async () => {
+		const folders = readdirSync(join(ROOT, "shared"), { withFileTypes: true })
+			.filter(entry => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules")
+			.map(entry => entry.name).sort();
+		const html = readFileSync(join(DOCS, "components/index.html"), "utf8");
+		const index = JSON.parse(readFileSync(join(DOCS, "components/index.json"), "utf8"));
+		expect(index.map((item: {name:string}) => item.name).sort()).toEqual(folders);
+		expect([...html.matchAll(/data-example="([\w-]+)"/g)].map(([,name])=>name).sort()).toEqual(folders);
+		for (const item of index) {
+			const folder = join(ROOT,"shared",item.name,"preview");
+			const declaration = (await import(join(folder,"index.ts"))).default;
+			expect(item.summary).toBe(declaration.summary);
+			expect(html).toContain(declaration.html);
+			expect(item.interactive).toBe(existsSync(join(folder,"client.ts")));
+			expect(html).toContain(`href="https://github.com/rcarmo/pi-roam-plugins/blob/main/${item.guide}"`);
+			for (const slug of item.users) expect(existsSync(join(DOCS,"plugins",slug,"index.html"))).toBe(true);
+		}
+		expect(index.find((item:{name:string})=>item.name === "send-to-agent").users).toContain("proxmox");
 		expect(html).toContain("<h1>Shared UX components</h1>");
 		expect(html).toContain('<a href="../components/" class="active" aria-current="page">Components</a>');
 		expect(html).toContain('href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/schema.ts"');
 		for (const file of collectTextFiles(DOCS).filter((path) => path.endsWith(".html"))) {
-			const nav = readFileSync(file, "utf8").split("</nav>")[0];
+			const page=readFileSync(file, "utf8");
 			const componentDir = relative(dirname(file), join(DOCS, "components")).replaceAll("\\", "/") || "../components";
-			expect(nav, file).toContain(`href="${componentDir}/"`);
+			expect(page.split("</nav>")[0], file).toContain(`href="${componentDir}/"`);
+			if (file !== join(DOCS,"components/index.html")) expect(page).not.toContain('assets/examples-');
 		}
+	});
+
+	test("rejects an incomplete preview, an invalid task or a stale source link", () => {
+		const sample = {group:"inspect",summary:"Metrics",entry:"[Path](path.ts)",caption:"Example",html:"<b>1</b>"} as const;
+		expect(()=>validateExample("sparkline",{...sample,html:""})).toThrow("needs html");
+		expect(()=>validateExample("sparkline",{...sample,group:"old" as never})).toThrow("Unknown task");
+		expect(()=>validateExample("sparkline",{...sample,entry:"[Gone](gone.ts)"})).toThrow("Broken entry point");
+	});
+
+	test("mounts the local gallery bundle without host plugins, network or analytics", () => {
+		const html=readFileSync(join(DOCS,"components/index.html"),"utf8");
+		const {window}=new JSDOM(html,{runScripts:"outside-only"});
+		try {
+			const doc=window.document;
+			const script=doc.querySelector('script[src*="examples-"]')!.getAttribute("src")!;
+			window.eval(readFileSync(join(DOCS,"components",script),"utf8"));
+			const search=doc.querySelector<HTMLInputElement>("#component-filter")!;
+			search.value="Proxmox";
+			search.dispatchEvent(new window.Event("input"));
+			expect(doc.querySelector<HTMLElement>("#metric-grid")!.hidden).toBe(false);
+			expect(doc.querySelector<HTMLElement>("#compact-markdown")!.hidden).toBe(true);
+			doc.querySelector<HTMLButtonElement>("#reset-filter")!.click();
+			expect(doc.activeElement===search).toBe(true);
+			const open=doc.querySelector<HTMLButtonElement>("#send-to-agent button")!;
+			open.click();
+			expect(doc.activeElement?.tagName).toBe("TEXTAREA");
+			expect(doc.querySelector("#review-sample button:disabled")?.textContent).toBe("Send");
+			doc.activeElement!.dispatchEvent(new window.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+			expect(doc.activeElement===open).toBe(true);
+		} finally {window.close()}
+	});
+
+	test("puts plugin UX before the catalogue specification and links to real previews", () => {
+		const design=readFileSync(join(DOCS,"design/index.html"),"utf8");
+		const gallery=readFileSync(join(DOCS,"components/index.html"),"utf8");
+		expect([...design.matchAll(/<h2 id="([^"]+)"/g)].map(([,id])=>id)).toEqual(["components","patterns","plugin-controls-and-themes","catalogue"]);
+		expect(design.indexOf("contact-sheet.svg")).toBeGreaterThan(design.indexOf('id="catalogue"'));
+		expect(design).toContain("Host controls by task");
+		for (const [,name] of design.matchAll(/href="\.\.\/components\/#([\w-]+)"/g)) expect(gallery).toContain(`id="${name}"`);
 	});
 
 	test("self-hosts Pi Roam’s Niphra webfonts with their licences", () => {

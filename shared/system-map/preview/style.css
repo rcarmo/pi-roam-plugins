@@ -1,0 +1,12 @@
+[data-example="system-map"] .demo {
+	padding: 0;
+}
+.map-viewport {
+	overflow-x: auto;
+}
+#sample-topology {
+	display: block;
+	width: 100%;
+	min-width: 28rem;
+	height: auto;
+}

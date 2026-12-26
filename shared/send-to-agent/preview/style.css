@@ -1,0 +1,8 @@
+#review-sample {
+	margin-top: 0.65rem;
+}
+#review-sample p {
+	padding: 0.6rem;
+	background: var(--surface);
+	border-radius: 6px;
+}
