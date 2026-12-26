@@ -25,7 +25,7 @@ A save never creates a replacement for a file that was removed. Editor saves to 
 
 ## Edit and preview Markdown
 
-**Live** is on by default. It shows the Markdown syntax on the line you’re editing and formats the surrounding text, including bold, italics, strikethrough and inline code. Turn it off to see the raw markup throughout the file.
+**Live** is on by default. It shows the Markdown syntax on the line you’re editing and formats the surrounding text, including bold, italics, strikethrough and inline code. Turn it off to see the raw markup throughout the file. Headings, links and code stay highlighted.
 
 You can fold headings, use **Copy** on fenced code blocks and read GitHub or Obsidian callouts such as `> [!note]` and `> [!warning]`. Ticking a task changes `- [ ]` to `- [x]` in the draft. Save to keep the change.
 

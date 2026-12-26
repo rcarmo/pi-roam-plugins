@@ -1,12 +1,10 @@
 // Pure mapping of Pi Roam's host Shiki `CodeColors` (`@earendil-works/elanor-code-themes`)
 // AND Markdown / Shiki-YAML Frontmatter syntax highlighting onto CSP-clean CodeMirror 6
-// `DecorationSet` and `HighlightStyle` inside Shadow DOM (`adoptedStyleSheets`).
+// `DecorationSet` inside Shadow DOM (`adoptedStyleSheets`).
 
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { type Extension, type Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import { type Range, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { CodeColors } from "@earendil-works/pi-roam/v1/web";
-import { tags } from "@lezer/highlight";
 import type { MarkdownConfig } from "@lezer/markdown";
 import { type FrontmatterTokenRole, parseMarkdownFrontmatter, tokenizeFrontmatterSpans } from "./frontmatter.ts";
 
@@ -201,55 +199,6 @@ export const markdownFrontmatterField = StateField.define<DecorationSet>({
 	provide: (field) => EditorView.decorations.from(field),
 });
 
-/**
- * Lezer Markdown syntax highlighting for CodeMirror 6 (raw Markdown & active-line marks),
- * matched to View & Live Preview heading hierarchy (`1.5em / 1.3em / 1.15em / 1.05em`).
- */
-export const MARKDOWN_HIGHLIGHT_STYLE = HighlightStyle.define([
-	// Lezer tags the whole list or quote. Colour its mark instead so inline code and links keep their own styles.
-	{
-		tag: [tags.processingInstruction, tags.contentSeparator, tags.meta],
-		color: "var(--semantic-color-text-code-punctuation)",
-	},
-	{
-		tag: tags.heading1,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "700",
-		fontSize: "1.5em",
-	},
-	{
-		tag: tags.heading2,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "650",
-		fontSize: "1.3em",
-	},
-	{
-		tag: tags.heading3,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "630",
-		fontSize: "1.15em",
-	},
-	{
-		tag: tags.heading4,
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "620",
-		fontSize: "1.05em",
-	},
-	{
-		tag: [tags.heading5, tags.heading6, tags.heading],
-		color: "var(--semantic-color-text-code-keyword)",
-		fontWeight: "600",
-	},
-	{ tag: tags.strong, fontWeight: "700" },
-	{ tag: tags.emphasis, fontStyle: "italic" },
-	{ tag: tags.strikethrough, textDecoration: "line-through", color: "var(--semantic-color-text-secondary)" },
-	{ tag: [tags.link, tags.url], color: "var(--semantic-color-text-link)" },
-	{ tag: [tags.monospace, tags.string], color: "var(--semantic-color-text-code-string)" },
-	{ tag: tags.comment, color: "var(--semantic-color-text-code-comment)", fontStyle: "italic" },
-]);
-
-export const markdownHighlightingExtension: Extension = syntaxHighlighting(MARKDOWN_HIGHLIGHT_STYLE);
-
 export const setShikiDecorations = StateEffect.define<CodeColors>();
 
 export const shikiDecorationsField = StateField.define<DecorationSet>({
@@ -301,35 +250,9 @@ export const askedLineField = StateField.define<DecorationSet>({
  * Shadow-DOM CodeMirror 6 theme derived 100% from Elanor / `rcarmo.themes` CSS custom properties.
  */
 export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
-	"&": {
-		height: "100%",
-		color: "var(--semantic-color-text-code, var(--semantic-color-text-primary))",
-		backgroundColor: "transparent",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
-	"&.cm-focused": {
-		outline: "none",
-	},
-	".cm-scroller": {
-		overflow: "auto",
-		fontFamily: "var(--semantic-typography-code-primary-font-family, monospace)",
-		lineHeight: "1.55",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
-	".cm-content": {
-		caretColor: "var(--semantic-color-text-primary)",
-		minHeight: "100%",
-		paddingBlock: "8px 28px",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
-	".cm-line": {
-		caretColor: "var(--semantic-color-text-primary)",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
+	"&": { backgroundColor: "transparent" },
+	".cm-scroller": { lineHeight: "1.55", WebkitUserSelect: "text", userSelect: "text" },
+	".cm-content": { paddingBlock: "8px 28px" },
 	".cm-cursor, .cm-dropCursor": {
 		borderLeftColor: "var(--semantic-color-text-primary)",
 		borderLeftWidth: "2px",

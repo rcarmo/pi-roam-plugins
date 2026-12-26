@@ -4,8 +4,7 @@
 // - Pi Roam's shared Shiki tokenizer (`useCodeColors`, 200+ languages) for all code & config files
 // - Native browser caret in normal mode (`user-select: text` + `caret-color`) and `@replit/codemirror-vim` (`:w` to save).
 
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { indentWithTab } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
@@ -21,6 +20,8 @@ import {
 import { type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
+import { markdownSource } from "../../shared/markdown-source/markdown-source.ts";
 import {
 	type EditorFontSize,
 	type EditorProseFont,
@@ -35,7 +36,6 @@ import {
 	ELANOR_SHADOW_EDITOR_THEME,
 	frontmatterMarkdownExtension,
 	markdownFrontmatterField,
-	markdownHighlightingExtension,
 	setAskedLineEffect,
 	setFrontmatterYamlColors,
 	setShikiDecorations,
@@ -85,10 +85,6 @@ function ensureVimWriteEx(): void {
 	}
 }
 
-function readOnlyExtension(writable: boolean): Extension {
-	return [EditorState.readOnly.of(!writable), EditorView.editable.of(writable)];
-}
-
 function tabSizeExtension(tabSize: EditorTabSize): Extension {
 	return [EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize))];
 }
@@ -109,11 +105,7 @@ function whitespaceExtension(show: boolean, inMarkdownLivePreview: boolean): Ext
 
 function languageSyntaxExtension(language: string | undefined): Extension {
 	if (isMarkdownLanguage(language)) {
-		return [
-			markdown({ base: markdownLanguage, extensions: [frontmatterMarkdownExtension] }),
-			markdownHighlightingExtension,
-			markdownFrontmatterField,
-		];
+		return [markdownSource({ extensions: [frontmatterMarkdownExtension] }), markdownFrontmatterField];
 	}
 	return [shikiDecorationsField];
 }
@@ -150,25 +142,19 @@ export function CodeMirrorShikiSurface({
 	useWarmCodeColors();
 
 	const isMarkdown = isMarkdownLanguage(language);
-	const hostRef = useRef<HTMLDivElement>(null);
 	const viewRef = useRef<EditorView | null>(null);
-	const onChangeRef = useRef(onChange);
 	const onCursorRef = useRef(onCursorChange);
 	const onSaveRef = useRef(onSaveShortcut);
-	onChangeRef.current = onChange;
 	onCursorRef.current = onCursorChange;
 	onSaveRef.current = onSaveShortcut;
 
 	const compartments = useRef({
-		readOnly: new Compartment(),
 		vim: new Compartment(),
 		tabSize: new Compartment(),
 		fontSize: new Compartment(),
 		whitespace: new Compartment(),
-		lineWrap: new Compartment(),
 		languageSyntax: new Compartment(),
 		livePreview: new Compartment(),
-		ariaLabel: new Compartment(),
 	});
 
 	// Sync `docText` immediately whenever `(initialValue, valueRevision)` resets the buffer!
@@ -223,99 +209,54 @@ export function CodeMirrorShikiSurface({
 		[],
 	);
 
-	// Mount CodeMirror 6 inside an open ShadowRoot (`adoptedStyleSheets` — CSP `style-src 'self'` clean!).
-	// Note: `drawSelection()` is intentionally omitted in normal mode so the browser's crisp native
-	// blinking caret (`caret-color: var(--semantic-color-text-primary)`) renders natively.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: compartments reconfigure live props without recreating EditorView
-	useLayoutEffect(() => {
-		const el = hostRef.current;
-		if (!el) return;
+	const syncViewport = (v: EditorView) => {
+		if (v.state.doc.lines === 0) return;
+		const startLine0 = Math.max(0, v.state.doc.lineAt(v.viewport.from).number - 1 - 16);
+		const endLine0 = Math.min(v.state.doc.lines, v.state.doc.lineAt(v.viewport.to).number + 32);
+		setShownLines((prev) =>
+			Math.abs(prev.from - startLine0) < 8 && Math.abs(prev.to - endLine0) < 8
+				? prev
+				: { from: startLine0, to: Math.max(startLine0 + 64, endLine0) },
+		);
+	};
 
+	function extensions(): Extension {
 		ensureVimWriteEx();
-		const shadow = el.shadowRoot ?? el.attachShadow({ mode: "open" });
-		shadow.replaceChildren();
-
-		const holder = el.ownerDocument.createElement("div");
-		holder.style.position = "absolute";
-		holder.style.top = "0";
-		holder.style.right = "0";
-		holder.style.bottom = "0";
-		holder.style.left = "0";
-		shadow.append(holder);
-
 		const c = compartments.current;
-		const syncViewport = (v: EditorView) => {
-			if (v.state.doc.lines === 0) return;
-			const startLine0 = Math.max(0, v.state.doc.lineAt(v.viewport.from).number - 1 - 16);
-			const endLine0 = Math.min(v.state.doc.lines, v.state.doc.lineAt(v.viewport.to).number + 32);
-			setShownLines((prev) =>
-				Math.abs(prev.from - startLine0) < 8 && Math.abs(prev.to - endLine0) < 8
-					? prev
-					: { from: startLine0, to: Math.max(startLine0 + 64, endLine0) },
-			);
-		};
-
-		const view = new EditorView({
-			parent: holder,
-			root: shadow,
-			state: EditorState.create({
-				doc: initialValue,
-				extensions: [
-					EditorState.lineSeparator.of("\n"),
-					c.vim.of(vimMode ? vim() : []),
-					c.readOnly.of(readOnlyExtension(writable)),
-					c.tabSize.of(tabSizeExtension(tabSize)),
-					c.fontSize.of(fontSizeExtension(fontSize)),
-					c.whitespace.of(whitespaceExtension(showWhitespace, isMarkdownLanguage(language) && livePreview)),
-					c.lineWrap.of(lineWrap ? EditorView.lineWrapping : []),
-					c.languageSyntax.of(languageSyntaxExtension(language)),
-					c.livePreview.of(livePreviewCompartmentExtension(language, livePreview, proseFont)),
-					c.ariaLabel.of(EditorView.contentAttributes.of({ "aria-label": label })),
-					lineNumbers(),
-					highlightActiveLineGutter(),
-					highlightActiveLine(),
-					indentOnInput(),
-					bracketMatching(),
-					history(),
-					search({ top: true }),
-					highlightSelectionMatches(),
-					askedLineField,
-					ELANOR_SHADOW_EDITOR_THEME,
-					keymap.of([
-						{
-							key: "Mod-s",
-							run: () => {
-								onSaveRef.current();
-								return true;
-							},
-						},
-						indentWithTab,
-						...defaultKeymap,
-						...historyKeymap,
-						...searchKeymap,
-					]),
-					EditorView.updateListener.of((update) => {
-						if (update.docChanged) {
-							const next = update.state.doc.toString();
-							setDocState({ rev: valueRevision, text: next });
-							onChangeRef.current(next);
-						}
-						if (update.viewportChanged || update.docChanged) {
-							syncViewport(update.view);
-						}
-						if (update.selectionSet || update.docChanged) {
-							const head = update.state.selection.main.head;
-							const lineObj = update.state.doc.lineAt(head);
-							onCursorRef.current?.({
-								line: lineObj.number,
-								col: head - lineObj.from + 1,
-							});
-						}
-					}),
-				],
+		return [
+			c.vim.of(vimMode ? vim() : []),
+			c.tabSize.of(tabSizeExtension(tabSize)),
+			c.fontSize.of(fontSizeExtension(fontSize)),
+			c.whitespace.of(whitespaceExtension(showWhitespace, isMarkdownLanguage(language) && livePreview)),
+			c.languageSyntax.of(languageSyntaxExtension(language)),
+			c.livePreview.of(livePreviewCompartmentExtension(language, livePreview, proseFont)),
+			lineNumbers(),
+			highlightActiveLineGutter(),
+			highlightActiveLine(),
+			indentOnInput(),
+			bracketMatching(),
+			search({ top: true }),
+			highlightSelectionMatches(),
+			askedLineField,
+			ELANOR_SHADOW_EDITOR_THEME,
+			keymap.of([indentWithTab, ...searchKeymap]),
+			EditorView.updateListener.of((update) => {
+				if (update.viewportChanged || update.docChanged) {
+					syncViewport(update.view);
+				}
+				if (update.selectionSet || update.docChanged) {
+					const head = update.state.selection.main.head;
+					const lineObj = update.state.doc.lineAt(head);
+					onCursorRef.current?.({
+						line: lineObj.number,
+						col: head - lineObj.from + 1,
+					});
+				}
 			}),
-		});
+		];
+	}
 
+	function mount(view: EditorView) {
 		viewRef.current = view;
 		saveByView.set(view, () => onSaveRef.current());
 		syncViewport(view);
@@ -331,16 +272,8 @@ export function CodeMirrorShikiSurface({
 		return () => {
 			if (viewRef.current === view) viewRef.current = null;
 			saveByView.delete(view);
-			view.destroy();
-			holder.remove();
 		};
-	}, [valueRevision]);
-
-	useLayoutEffect(() => {
-		viewRef.current?.dispatch({
-			effects: compartments.current.readOnly.reconfigure(readOnlyExtension(writable)),
-		});
-	}, [writable]);
+	}
 
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
@@ -369,12 +302,6 @@ export function CodeMirrorShikiSurface({
 	}, [isMarkdown, livePreview, showWhitespace]);
 
 	useLayoutEffect(() => {
-		viewRef.current?.dispatch({
-			effects: compartments.current.lineWrap.reconfigure(lineWrap ? EditorView.lineWrapping : []),
-		});
-	}, [lineWrap]);
-
-	useLayoutEffect(() => {
 		const v = viewRef.current;
 		if (!v) return;
 		v.dispatch({
@@ -392,12 +319,6 @@ export function CodeMirrorShikiSurface({
 			),
 		});
 	}, [language, livePreview, proseFont]);
-
-	useLayoutEffect(() => {
-		viewRef.current?.dispatch({
-			effects: compartments.current.ariaLabel.reconfigure(EditorView.contentAttributes.of({ "aria-label": label })),
-		});
-	}, [label]);
 
 	useLayoutEffect(() => {
 		const v = viewRef.current;
@@ -425,11 +346,22 @@ export function CodeMirrorShikiSurface({
 	}, [askedLine]);
 
 	return (
-		<div
+		<CodeMirrorSource
 			className={className}
 			data-editor-cm=""
 			data-editor-live-preview={isMarkdown && livePreview ? "true" : "false"}
-			ref={hostRef}
+			extensions={extensions}
+			initialValue={initialValue}
+			key={valueRevision}
+			label={label}
+			lineWrap={lineWrap}
+			onChange={(text) => {
+				setDocState({ rev: valueRevision, text });
+				onChange(text);
+			}}
+			onMount={mount}
+			onSave={onSaveShortcut}
+			writable={writable}
 		/>
 	);
 }
