@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.8] - 2026-12-26
+
+- Restore Markdown source highlighting when installed through Pi Roam. The editor and its highlighter now use the same CodeMirror View.
+
 ## [0.5.7] - 2026-12-26
 
 - Preview and send the current file reference or a selected source excerpt from a session Editor pane.
