@@ -65,6 +65,7 @@ import {
 	validateProxmoxTokenId,
 } from "./contract.ts";
 import { createMachineLinkReviews, MachineLinkSchema, machineLinkMethods } from "./machine-links.server.ts";
+import { retainOverview } from "./overview-cache.ts";
 import { proxmoxPlugin } from "./plugin.ts";
 import { ProxmoxSecretStaging } from "./staging.ts";
 
@@ -630,7 +631,13 @@ export default defineFacet((host, self) => {
 						},
 						async ({ overview, health }, stored, guard) => {
 							await publishHealth(health, guard, ctx);
-							overviewCache.set(thing, { expiresAt: Date.now() + OVERVIEW_CACHE_TTL_MS, stored, overview });
+							const now = Date.now();
+							retainOverview(
+								overviewCache,
+								thing,
+								{ expiresAt: now + OVERVIEW_CACHE_TTL_MS, stored, overview },
+								now,
+							);
 						},
 					);
 					return overview;

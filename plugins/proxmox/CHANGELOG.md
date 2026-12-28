@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.15] - 2026-12-28
+
+- Remove expired cluster overview entries after a successful check and keep at most 128 recent overviews in memory.
+
 ## [0.2.14] - 2026-12-27
 
 - In a guest’s Details, review and associate an existing Pi SSH Machine in the current workspace. Open its native settings after Pi rechecks the guest registration and access.
