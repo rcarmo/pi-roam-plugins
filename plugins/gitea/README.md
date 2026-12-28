@@ -28,7 +28,7 @@ For this origin the configured CA takes precedence over both the checkbox and an
 
 ## Read recent activity
 
-The pane groups issues and pull requests updated in the past 24 hours by repository. Rows show state and comment count where Gitea supplies them. The 30-day charts show daily star samples, counts of issues and pull requests created on each UTC day, and commits from Gitea’s date-filtered default-branch history, grouped by commit time. Each refresh requests up to 10 pages of 50 commits from Gitea for the chart. Missing samples and incomplete reads appear as gaps.
+The pane groups issues and pull requests updated in the past 24 hours by repository, in the same table as GitHub Tracker: number, title, then fixed columns for actions and age. Gitea’s state and comment count sit after the title. In a pane narrower than about 38rem they join the number line above a two-line title. Commits and releases use compact tables like branch pushes. A commit message stays beside its hash at every width, and the author moves under the message in a narrow column. The 30-day charts show daily star samples, counts of issues and pull requests created on each UTC day, and commits from Gitea’s date-filtered default-branch history, grouped by commit time. Each refresh requests up to 10 pages of 50 commits from Gitea for the chart. Missing samples and incomplete reads appear as gaps.
 
 **Commits on** shows up to five entries from the first page of the default branch, using commit time. **Branch pushes** shows up to five recorded branch push events from Gitea's repository activity feed, using the event time. The table shows each branch once and gives each push its own row, newest first within each branch. Gitea reports the commit count for each push; different pushes can include the same commits. An older commit can appear in a new push. The feed can omit events because of Gitea's visibility settings. The tracker checks up to three pages of 20 events and marks an incomplete scan. It excludes tags, mirrors and the separate branch-creation entries. **Published releases** uses publication time and reads up to five entries from the first page. All three feeds use the same rolling 24-hour window.
 
@@ -52,7 +52,7 @@ Changes apply to open panes and Pi saves them as personal preferences. Turning e
 
 ## Inspect an issue or change
 
-Choose **Details** on an issue or pull request. The pane reads its description and up to 12 conversation comments. For a pull request it also shows base, head and merge base when available, total changes reported by Gitea, and the first page of reviews and changed filenames, with up to 12 entries each. File rows show status and line counts where available. Descriptions and comments appear as plain text with long entries shortened.
+Choose **Show details**, the arrow on an issue or pull request row. The pane reads its description and up to 12 conversation comments. For a pull request it also shows base, head and merge base when available, total changes reported by Gitea, and the first page of reviews and changed filenames, with up to 12 entries each. File rows show status and line counts where available. Descriptions and comments appear as plain text with long entries shortened.
 
 Choose the **View diff** icon on a commit, or **View diff** in pull request details to read the current unified diff. The pane uses the old and new filenames to colour supported source languages on each side. Other files stay plain, and `+` and `-` identify changes in either view. Focus the patch to scroll it with the keyboard. The pane requests text only, up to 128 KiB and 2,000 lines. Follow the item title or commit link for the full view on Gitea. Details and diffs load on demand and are not written to the tracker cache. Only Pi owners can read them.
 
@@ -70,7 +70,7 @@ Choose **Review changes** and check the instance, owner or organisation, target 
 
 ## Share a public issue or pull request
 
-On a visible row, choose **Send to Agent** and review the URL. You need Send permission in the pane’s conversation. Sharing requires a public observation on this server run less than an hour ago. When you submit, the tracker checks the repository and item again without the token. If the check fails, it sends nothing. The snapshot contains only the reviewed URL.
+Hover over an issue or pull request, or move keyboard focus to its row, to find the **Send to Agent** bubble at the right. On touch screens it stays visible. Open it and review the URL. You need Send permission in the pane’s conversation. Sharing requires a public observation on this server run less than an hour ago. When you submit, the tracker checks the repository and item again without the token. If the check fails, it sends nothing. The snapshot contains only the reviewed URL.
 
 Agents can request that the pane open or close in their session. The tools do not read tracker data, refresh Gitea or make repository changes.
 

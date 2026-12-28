@@ -33,7 +33,7 @@
 .bar > output,
 .view small,
 .view time,
-.itemNumber,
+.number,
 .revision,
 .charts {
 	color: var(--semantic-color-text-secondary);
@@ -86,20 +86,12 @@
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
-.work,
-.activityList ul,
 .detailList {
 	list-style: none;
 	margin: 0;
 	padding: 0;
 }
-.itemTitle {
-	min-inline-size: 0;
-}
-.itemMeta {
-	display: block;
-}
-.itemNumber,
+.number,
 .revision,
 .view time,
 .view small {
@@ -138,6 +130,9 @@
 @container (width < 38rem) {
 	.metric {
 		grid-template-columns: minmax(0, 1fr);
+		/* A reading that wraps must not push its sparkline below the others. */
+		grid-template-rows: 1fr auto;
+		align-self: stretch;
 		gap: 2px;
 	}
 	.charts {
@@ -146,6 +141,7 @@
 	.reading {
 		justify-content: space-between;
 		flex-wrap: wrap;
+		align-self: start;
 	}
 	.view .bar {
 		flex-wrap: wrap;
@@ -153,6 +149,32 @@
 	.view .bar output {
 		order: 1;
 		flex-basis: 100%;
+	}
+}
+/* Four charts keep GitHub Tracker's stacked readings at every width: inline readings would leave each sparkline
+ * narrower than one of GitHub Tracker's three until the pane is about 62rem wide. */
+@container (width >= 38rem) {
+	.charts[data-metrics="4"] {
+		gap: var(--gap);
+	}
+	.charts[data-metrics="4"] .metric {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: 1fr auto;
+		align-self: stretch;
+		gap: 2px;
+	}
+	.charts[data-metrics="4"] .reading {
+		justify-content: space-between;
+		flex-wrap: wrap;
+		align-self: start;
+	}
+}
+/* Where "Commits" and its count no longer fit side by side, every count goes under its label alike. */
+@container (width < 23.5rem) {
+	.charts[data-metrics="4"] .reading {
+		flex-direction: column;
+		align-items: start;
+		gap: 0;
 	}
 }
 @container (width < 31rem) {
@@ -225,54 +247,6 @@
 	display: grid;
 	align-content: start;
 	gap: var(--row-space);
-}
-.activityRow {
-	display: grid;
-	grid-template-areas: "text controls age";
-	grid-template-columns: minmax(0, 1fr) auto max-content;
-	align-items: baseline;
-	column-gap: var(--gap);
-	padding-block: var(--row-space);
-}
-.workRow {
-	grid-template-areas: "number text controls age";
-	grid-template-columns: max-content minmax(0, 1fr) auto max-content;
-}
-.itemNumber {
-	grid-area: number;
-	inline-size: clamp(4em, 18cqi, 6.5em);
-}
-.rowText {
-	grid-area: text;
-	min-inline-size: 0;
-}
-.commitTitle {
-	display: grid;
-	grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-	column-gap: var(--gap);
-}
-.commitTitle > * {
-	min-inline-size: 0;
-	overflow-wrap: anywhere;
-}
-.rowControls {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--row-space);
-	grid-area: controls;
-}
-.rowControls:empty {
-	display: none;
-}
-.commitRow {
-	align-items: start;
-}
-.rowAge {
-	grid-area: age;
-	min-inline-size: 3em;
-	text-align: end;
-	white-space: nowrap;
 }
 .file {
 	display: grid;
@@ -382,21 +356,6 @@
 	outline-offset: -2px;
 }
 @container (width < 31rem) {
-	.activityRow {
-		grid-template-areas:
-			"text age"
-			"controls controls";
-		grid-template-columns: minmax(0, 1fr) max-content;
-	}
-	.workRow {
-		grid-template-areas:
-			"number text age"
-			". controls controls";
-		grid-template-columns: max-content minmax(0, 1fr) max-content;
-	}
-	.rowControls {
-		margin-block-start: var(--row-space);
-	}
 	.file {
 		grid-template-columns: minmax(0, 1fr);
 		gap: calc(var(--gap) * 0.5);
@@ -414,41 +373,50 @@
 }
 .codeActivity section {
 	min-inline-size: 0;
+	/* Each feed folds its own optional columns by the width it actually gets. */
+	container: activity / inline-size;
 }
 .pushTableScroll {
 	overflow-x: auto;
 }
-.pushTable {
+.pushTable,
+.activityTable {
 	inline-size: 100%;
 	border-collapse: collapse;
 	font-size: var(--type-secondary);
 	line-height: var(--leading-secondary);
 	white-space: nowrap;
 }
-.pushTable :is(th, td) {
+.pushTable :is(th, td),
+.activityTable :is(th, td) {
 	padding-block: calc(var(--row-space) / 2);
 	padding-inline-end: var(--gap);
 	text-align: start;
 	vertical-align: top;
 }
-.pushTable tr > :last-child {
+.pushTable tr > :last-child,
+.activityTable tr > :last-child {
 	padding-inline-end: 0;
 }
-.pushTable thead {
+.pushTable thead,
+.activityTable thead {
 	color: var(--semantic-color-text-secondary);
 }
-.pushTable th {
+.pushTable th,
+.activityTable thead th {
 	font-weight: var(--selected);
 }
 .pushBranch {
 	inline-size: 40%;
 }
-.pushTable :is(th, td).pushNumber {
+.pushTable :is(th, td).pushNumber,
+.activityTable :is(th, td).activityNumber {
 	/* Size to the contents, leaving the rest of the table for the two text columns. */
 	inline-size: 1%;
 	text-align: end;
 }
-.pushText {
+.pushText,
+.cellText {
 	display: block;
 	/* Let the headers set minimum widths; long names must not widen the table. */
 	inline-size: 0;
@@ -456,13 +424,131 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-/* A commit keeps its diff icon in its own column beside the hash at every width. */
-@container (width < 31rem) {
-	.activityRow.commitRow {
-		grid-template-areas: "text controls age";
-		grid-template-columns: minmax(0, 1fr) auto max-content;
+
+/* GitHub Tracker's table: number and title, then fixed slots so ages and actions line up across rows. */
+.work {
+	inline-size: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+.work td {
+	padding: 2px 0;
+}
+.work .slot {
+	/* GitHub Tracker's freshness column; Details takes its place, so titles get the same width. */
+	inline-size: 3.2em;
+}
+.work .age {
+	inline-size: 3em;
+	text-align: end;
+}
+.work .shareSlot {
+	inline-size: var(--semantic-dimension-size-medium, 2rem);
+}
+.slot {
+	block-size: var(--semantic-dimension-size-medium, 2rem);
+	text-align: end;
+	vertical-align: middle;
+	white-space: nowrap;
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+	.work tr:not(:hover):not(:focus-within) .shareSlot > button:not([aria-expanded="true"]) {
+		opacity: 0;
+		pointer-events: none;
 	}
-	.commitRow .rowControls {
-		margin-block-start: 0;
+}
+.item {
+	display: grid;
+	grid-template-areas: "number title meta";
+	/* Gitea's state and comment count take one column after the title. */
+	grid-template-columns: 7em minmax(0, 1fr) 12em;
+	align-items: baseline;
+	gap: var(--gap);
+}
+.number {
+	grid-area: number;
+}
+.title {
+	grid-area: title;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.meta {
+	grid-area: meta;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+@container (width < 38rem) {
+	/* The number and Gitea's metadata run as one line of text above the title, as GitHub Tracker stacks a narrow row. */
+	.item {
+		display: block;
+	}
+	.meta {
+		white-space: normal;
+		overflow: visible;
+	}
+	.title {
+		white-space: normal;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.work td {
+		vertical-align: top;
+	}
+}
+
+.commit {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	column-gap: var(--gap);
+	/* Like .cellText: long messages must not widen the table. */
+	inline-size: 0;
+	min-inline-size: 100%;
+}
+.commitLink {
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
+	align-items: baseline;
+}
+.message {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--semantic-color-text-primary);
+}
+.foldedAuthor {
+	display: none;
+	grid-column: 2;
+}
+.commitTable .slot {
+	inline-size: 1%;
+	padding-block: 0;
+	vertical-align: top;
+}
+.commitTable td.commitAuthor {
+	inline-size: 22%;
+}
+.releaseTag {
+	inline-size: 1%;
+}
+@container activity (width < 26rem) {
+	/* The message stays beside its hash and wraps there; the author moves under it. */
+	.message {
+		white-space: normal;
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		-webkit-box-orient: vertical;
+	}
+	.foldedAuthor {
+		display: block;
+	}
+	.commitTable .commitAuthor {
+		display: none;
 	}
 }

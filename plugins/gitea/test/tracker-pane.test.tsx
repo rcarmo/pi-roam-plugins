@@ -836,7 +836,7 @@ it("aligns activity at 720px and on a phone in both schemes", async (test) => {
 	assert.equal(Boolean(within(privateRepo).queryByRole("button", { name: /^Send to Agent:/ })), false);
 	const meta = row.getByText("Merged · 4 comments · New");
 	const number = row.getByText("PR #7");
-	const ageOf = (link: HTMLElement) => link.closest("li")!.querySelector("time")!;
+	const ageOf = (link: HTMLElement) => link.closest("tr")!.querySelector("time")!;
 	const fontSize = (node: HTMLElement) => Number.parseFloat(getComputedStyle(node).fontSize);
 	const noOverflow = (node: HTMLElement) => assert.ok(node.scrollWidth <= node.clientWidth + 1);
 	const wide = { ...DESKTOP, width: 720, height: 780 };
@@ -849,18 +849,29 @@ it("aligns activity at 720px and on a phone in both schemes", async (test) => {
 			assert.ok(fontSize(title) > fontSize(meta));
 			assert.equal(fontSize(commits), fontSize(meta));
 			assert.equal(fontSize(meta), fontSize(ageOf(title)));
-			assert.ok(number.getBoundingClientRect().right <= title.getBoundingClientRect().left);
-			assert.ok(meta.getBoundingClientRect().top >= title.getBoundingClientRect().bottom);
-			assert.equal(title.getBoundingClientRect().left, issue.getBoundingClientRect().left);
-			assert.equal(ageOf(title).getBoundingClientRect().right, ageOf(issue).getBoundingClientRect().right);
-			assert.ok(ageOf(privateTitle).getBoundingClientRect().right <= privateRepo.getBoundingClientRect().right);
-			assert.ok(title.getClientRects().length > 1);
+			const box = (node: HTMLElement) => node.getBoundingClientRect();
+			assert.equal(box(title).left, box(issue).left);
+			assert.equal(box(ageOf(title)).right, box(ageOf(issue)).right);
+			assert.ok(box(ageOf(privateTitle)).right <= box(privateRepo).right);
+			// The Details disclosure keeps its own column after the text, level with the row.
+			assert.ok(box(details).left >= box(title).right);
+			assert.ok(box(details).left >= box(meta).right);
+			assert.ok(box(details).top < box(title).bottom);
+			assert.ok(box(details).right <= box(ageOf(title)).left);
 			if (viewport.phone) {
-				assert.ok(details.getBoundingClientRect().top >= meta.getBoundingClientRect().bottom);
-				assert.ok(pushes.getBoundingClientRect().top > commits.getBoundingClientRect().bottom);
+				// GitHub Tracker's narrow row: the number line (here with Gitea's metadata) above a two-line title.
+				assert.ok(box(number).bottom <= box(title).top + 1);
+				assert.ok(box(meta).bottom <= box(title).top + 1);
+				assert.ok(box(title).height > Number.parseFloat(getComputedStyle(title).lineHeight));
+				assert.ok(box(title).height <= 2 * Number.parseFloat(getComputedStyle(title).lineHeight) + 1);
+				assert.ok(box(pushes).top > box(commits).bottom);
 			} else {
-				assert.ok(details.getBoundingClientRect().left >= title.getBoundingClientRect().right);
-				assert.equal(commits.getBoundingClientRect().top, pushes.getBoundingClientRect().top);
+				// GitHub Tracker's wide row: one line with the number, title and Gitea's metadata in columns.
+				assert.ok(box(number).right <= box(title).left);
+				assert.ok(box(meta).left >= box(title).right);
+				assert.ok(Math.abs(box(meta).top - box(title).top) < box(title).height);
+				assert.ok(title.scrollWidth > title.clientWidth);
+				assert.equal(box(commits).top, box(pushes).top);
 			}
 			// GitHub Tracker's chart layout: the daily metrics sit side by side in one row.
 			const charts = row.getAllByRole("slider").map((chart) => chart.getBoundingClientRect().top);

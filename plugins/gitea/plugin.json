@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.gitea",
-	"version": "0.2.9",
+	"version": "0.2.10",
 	"title": "Gitea Tracker",
 	"description": "Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories.",
 	"icon": "cloud_sync",

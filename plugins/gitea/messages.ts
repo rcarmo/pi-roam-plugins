@@ -104,7 +104,8 @@ export const messages = giteaPlugin.messages({
 		stateMerged: "Merged",
 		stateDraft: "Draft",
 		comments: (n: number) => `${n} ${n === 1 ? "comment" : "comments"}`,
-		details: "Details",
+		showDetails: "Show details",
+		hideDetails: "Hide details",
 		detailsLabel: (repo: string, type: string, n: number) => `Details: ${repo} · ${type} #${n}`,
 		loadingDetails: "Reading item details…",
 		detailsFailed:
@@ -118,6 +119,8 @@ export const messages = giteaPlugin.messages({
 		pushActor: "Pushed by",
 		pushCommits: "Commits",
 		pushAge: "Age",
+		commitColumn: "Commit",
+		commitAuthor: "Author",
 		pushCountsNote: "Commits reported by Gitea for each push. Different pushes may include the same commits.",
 		pushActorUnknown: "Gitea did not report who pushed.",
 		feedWaiting: "Waiting for a refresh.",

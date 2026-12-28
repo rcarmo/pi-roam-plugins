@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.10] - 2026-12-28
+
+- Lay out issues and pull requests in GitHub Tracker's table, so titles, ages and **Send to Agent** line up with its columns at every pane width. State and comment count take a column after the title and join the number line in narrow panes. **Show details** is an arrow in its own column.
+- Show **Send to Agent** on row hover or keyboard focus, as GitHub Tracker does. It stays visible on touch screens.
+- Show both issue and PR totals in the toolbar, including zero, when both are displayed.
+- Put recent commits and releases in compact tables like branch pushes. Commit messages stay beside their hashes, with the diff icon level with the row.
+- Keep the four 30-day charts level when a count wraps, and keep their readings above the sparklines in wide panes so each chart stays at least as wide as GitHub Tracker's.
+
 ## [0.2.9] - 2026-12-28
 
 - Let the Pi server operator trust a private CA for one HTTPS origin. Gitea can renew its certificate without interrupting tracking or requiring owners to reconnect. The tracker still verifies the hostname and certificate chain.

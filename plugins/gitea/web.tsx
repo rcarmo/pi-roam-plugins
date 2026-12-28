@@ -6,6 +6,7 @@ import {
 	ConfirmSheet,
 	command,
 	ErrorLine,
+	ExpandLessIcon,
 	ExpandMoreIcon,
 	Menu,
 	PickRow,
@@ -192,9 +193,12 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 	const changes = rows.flatMap((row) => enabledItems(row, display));
 	const pulls = changes.filter((item) => item.pr).length;
 	const issues = changes.length - pulls;
-	const totals = [issues ? t("issueCount", issues) : null, pulls ? t("pullCount", pulls) : null]
-		.filter(Boolean)
-		.join(" · ");
+	// GitHub Tracker's totals: both counts, zeros included, for each kind the person shows.
+	const totals = changes.length
+		? [display.issues ? t("issueCount", issues) : null, display.pulls ? t("pullCount", pulls) : null]
+				.filter(Boolean)
+				.join(" · ")
+		: "";
 	const selected = state.settings.repos.length > 0;
 	const pending = state.busy || action.pending;
 	const rateLimited = now < state.rateUntil;
@@ -352,7 +356,8 @@ const Repository = memo(function Repository({
 			</div>
 			{row.active >= now - DAY && <History name={row.name} days={row.days} display={display} />}
 			{items.length > 0 && (
-				<ul className={styles.work} aria-label={t("itemList", row.name)}>
+				// GitHub Tracker's table: number and title, then fixed columns, so ages and actions line up across rows.
+				<table className={styles.work} aria-label={t("itemList", row.name)}>
 					{items.map((item) => {
 						const url = repoUrl && itemUrl(repoUrl, item);
 						const expiresAt = expiry(item);
@@ -368,45 +373,55 @@ const Repository = memo(function Repository({
 							.filter(Boolean)
 							.join(" · ");
 						return (
-							<li key={key}>
-								<div className={`${styles.activityRow} ${styles.workRow}`}>
-									<small className={styles.itemNumber} id={`${inspector}-number`}>
-										{kind} #{item.number}
-									</small>
-									<div className={styles.rowText}>
-										{url ? (
-											<a
-												className={styles.itemTitle}
-												href={url}
-												aria-describedby={`${inspector}-number${metadata ? ` ${inspector}-meta` : ""}`}
-												rel="noreferrer"
-												target="_blank"
-											>
-												{item.title}
-											</a>
-										) : (
-											<span className={styles.itemTitle}>{item.title}</span>
-										)}
-										{metadata && (
-											<small className={styles.itemMeta} id={`${inspector}-meta`}>
-												{metadata}
-											</small>
-										)}
-									</div>
-									<div className={styles.rowControls}>
+							<tbody key={key}>
+								<tr>
+									<td>
+										<div className={styles.item}>
+											<small className={styles.number} id={`${inspector}-number`}>
+												{kind} #{item.number}
+											</small>{" "}
+											{metadata && (
+												<small className={styles.meta} id={`${inspector}-meta`} title={metadata}>
+													{metadata}
+												</small>
+											)}
+											{url ? (
+												<a
+													className={styles.title}
+													href={url}
+													aria-describedby={`${inspector}-number${metadata ? ` ${inspector}-meta` : ""}`}
+													rel="noreferrer"
+													target="_blank"
+												>
+													{item.title}
+												</a>
+											) : (
+												<span className={styles.title}>{item.title}</span>
+											)}
+										</div>
+									</td>
+									<td className={styles.slot}>
 										{url && canRead && (
-											<Button
+											<IconButton
 												density="compact"
 												hierarchy="tertiary"
 												aria-label={t("detailsLabel", row.name, kind, item.number)}
+												title={t(open ? "hideDetails" : "showDetails")}
 												aria-expanded={open}
 												aria-controls={open ? inspector : undefined}
 												disabled={!open && rateLimited}
 												onClick={() => onDetail(key)}
 											>
-												{t("details")}
-											</Button>
+												{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+											</IconButton>
 										)}
+									</td>
+									<td className={styles.age}>
+										<time title={stamp(item.updated)} dateTime={new Date(item.updated).toISOString()}>
+											{age(item.updated)}
+										</time>
+									</td>
+									<td className={`${styles.slot} ${styles.shareSlot}`}>
 										{url &&
 											expiresAt > checkedAt &&
 											send?.({
@@ -426,29 +441,26 @@ const Repository = memo(function Repository({
 												compact: true,
 												triggerLabel: t("sendReference", row.name, kind, item.number),
 											})}
-									</div>
-									<time
-										className={styles.rowAge}
-										title={stamp(item.updated)}
-										dateTime={new Date(item.updated).toISOString()}
-									>
-										{age(item.updated)}
-									</time>
-								</div>
+									</td>
+								</tr>
 								{open && (
-									<ItemInspector
-										id={inspector}
-										client={client}
-										binding={binding}
-										repo={row.name}
-										number={item.number}
-										pr={item.pr}
-									/>
+									<tr>
+										<td colSpan={4}>
+											<ItemInspector
+												id={inspector}
+												client={client}
+												binding={binding}
+												repo={row.name}
+												number={item.number}
+												pr={item.pr}
+											/>
+										</td>
+									</tr>
 								)}
-							</li>
+							</tbody>
 						);
 					})}
-				</ul>
+				</table>
 			)}
 			{enabled.length > PREVIEW && (
 				<div>
@@ -474,7 +486,23 @@ const Repository = memo(function Repository({
 							count={row.commits?.rows.length ?? 0}
 						/>
 						{row.commits && row.commits.rows.length > 0 && (
-							<ul>
+							<table
+								className={`${styles.activityTable} ${styles.commitTable}`}
+								aria-labelledby={`${id}-commits`}
+							>
+								<thead>
+									<tr>
+										<th scope="col" colSpan={2}>
+											{t("commitColumn")}
+										</th>
+										<th scope="col" className={styles.commitAuthor}>
+											{t("commitAuthor")}
+										</th>
+										<th scope="col" className={styles.activityNumber}>
+											{t("pushAge")}
+										</th>
+									</tr>
+								</thead>
 								{row.commits.rows.map(({ sha, title, author, at }) => {
 									const short = sha.slice(0, 10);
 									const key = commitKey(row.name, sha);
@@ -484,31 +512,38 @@ const Repository = memo(function Repository({
 										repoUrl && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)
 											? `${repoUrl}/commit/${sha}`
 											: null;
+									const subject = title || t("unnamedCommit");
+									// The message keeps its own column beside the hash at every width.
 									const label = (
 										<>
 											<code className={styles.revision}>{short}</code>{" "}
-											<span>{title || t("unnamedCommit")}</span>
+											<span className={styles.message}>{subject}</span>
 										</>
 									);
 									return (
-										<li key={sha}>
-											<div className={`${styles.activityRow} ${styles.commitRow}`}>
-												<div className={styles.rowText}>
-													{link ? (
-														<a
-															className={`${styles.itemTitle} ${styles.commitTitle}`}
-															href={link}
-															rel="noreferrer"
-															target="_blank"
-														>
-															{label}
-														</a>
-													) : (
-														<span className={`${styles.itemTitle} ${styles.commitTitle}`}>{label}</span>
-													)}
-													{author && <small className={styles.itemMeta}>{author}</small>}
-												</div>
-												<div className={styles.rowControls}>
+										<tbody key={sha}>
+											<tr>
+												<td>
+													<div className={styles.commit}>
+														{link ? (
+															<a
+																className={styles.commitLink}
+																href={link}
+																title={subject}
+																rel="noreferrer"
+																target="_blank"
+															>
+																{label}
+															</a>
+														) : (
+															<span className={styles.commitLink} title={subject}>
+																{label}
+															</span>
+														)}
+														{author && <small className={styles.foldedAuthor}>{author}</small>}
+													</div>
+												</td>
+												<td className={styles.slot}>
 													{link && canRead && (
 														<IconButton
 															density="compact"
@@ -537,28 +572,35 @@ const Repository = memo(function Repository({
 															</svg>
 														</IconButton>
 													)}
-												</div>
-												<time
-													className={styles.rowAge}
-													title={t("committedAt", stamp(at))}
-													dateTime={new Date(at).toISOString()}
-												>
-													{age(at)}
-												</time>
-											</div>
+												</td>
+												<td className={styles.commitAuthor}>
+													<span className={styles.cellText} title={author || undefined}>
+														{author || "—"}
+													</span>
+												</td>
+												<td className={styles.activityNumber}>
+													<time title={t("committedAt", stamp(at))} dateTime={new Date(at).toISOString()}>
+														{age(at)}
+													</time>
+												</td>
+											</tr>
 											{open && (
-												<DiffPreview
-													client={client}
-													binding={binding}
-													repo={row.name}
-													commit={sha}
-													id={inspector}
-												/>
+												<tr>
+													<td colSpan={4}>
+														<DiffPreview
+															client={client}
+															binding={binding}
+															repo={row.name}
+															commit={sha}
+															id={inspector}
+														/>
+													</td>
+												</tr>
 											)}
-										</li>
+										</tbody>
 									);
 								})}
-							</ul>
+							</table>
 						)}
 					</section>
 				)}
@@ -578,8 +620,8 @@ const Repository = memo(function Repository({
 				</section>
 			</div>
 			{row.releases && row.releases.length > 0 && (
-				<section className={styles.activityList}>
-					<h3>
+				<section className={styles.activityList} aria-labelledby={`${id}-releases`}>
+					<h3 id={`${id}-releases`}>
 						{repoUrl ? (
 							<a href={`${repoUrl}/releases`} rel="noreferrer" target="_blank">
 								{t("releases")}
@@ -588,24 +630,27 @@ const Repository = memo(function Repository({
 							t("releases")
 						)}
 					</h3>
-					<ul>
-						{row.releases.map(({ id, tag, title, at }) => (
-							<li className={styles.activityRow} key={id}>
-								<span className={styles.rowText}>
-									<code className={styles.revision}>{tag}</code>
-									{title && title !== tag && (
-										<>
-											{" · "}
-											<span className={styles.itemTitle}>{title}</span>
-										</>
-									)}
-								</span>
-								<time className={styles.rowAge} dateTime={new Date(at).toISOString()}>
-									{age(at)}
-								</time>
-							</li>
-						))}
-					</ul>
+					<table className={styles.activityTable} aria-labelledby={`${id}-releases`}>
+						<tbody>
+							{row.releases.map(({ id, tag, title, at }) => (
+								<tr key={id}>
+									<td className={styles.releaseTag}>
+										<code className={styles.revision}>{tag}</code>
+									</td>
+									<td>
+										{title && title !== tag && (
+											<span className={styles.cellText} title={title}>
+												{title}
+											</span>
+										)}
+									</td>
+									<td className={styles.activityNumber}>
+										<time dateTime={new Date(at).toISOString()}>{age(at)}</time>
+									</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
 				</section>
 			)}
 		</section>

@@ -74,7 +74,7 @@
     },
     "plugins/gitea": {
       "name": "@rcarmo/pi-roam-plugin-gitea",
-      "version": "0.2.8",
+      "version": "0.2.10",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.12.0",
       },

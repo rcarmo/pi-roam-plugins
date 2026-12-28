@@ -31,7 +31,11 @@ export const History = memo(function History({
 	// Commits usually outnumber issues and PRs; their own scale keeps the other charts readable.
 	const commitPeak = Math.max(1, ...days.map((day) => day.commits ?? 0));
 	return (
-		<div className={styles.charts} style={{ "--metrics": available.length } as CSSProperties}>
+		<div
+			className={styles.charts}
+			data-metrics={available.length}
+			style={{ "--metrics": available.length } as CSSProperties}
+		>
 			<small>{t("history")}</small>
 			{available.map((key) => {
 				const series = days.map((day) => (key === "stars" && !day.observed ? null : (day[key] ?? null)));
