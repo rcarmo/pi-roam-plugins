@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.16] - 2026-12-28
+
+- Move the active account first without reopening or collapsing cards. The sidebar and session pane share manual expand and collapse choices while the browser page is open.
+
 ## [0.1.15] - 2026-12-27
 
 - Send Radius billing requests only to the gateway configured for this Pi. Ask for a new sign-in when the credential belongs to a different gateway.
