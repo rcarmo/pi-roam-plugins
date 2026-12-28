@@ -34,6 +34,7 @@ import {
 	useHeld,
 	useMe,
 	useMessages,
+	usePageSlot,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -75,7 +76,7 @@ import {
 	type UsageWindow,
 	usageWindowTiming,
 } from "./contract.ts";
-import { SubscriptionsPane } from "./contract.web.ts";
+import { SubscriptionAccountOpenSlot, SubscriptionRailDefaultSlot, SubscriptionsPane } from "./contract.web.ts";
 import { SubscriptionsIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { subscriptionsPlugin } from "./plugin.ts";
@@ -729,7 +730,6 @@ function SubscriptionsBottomDockController({
 		[state.accounts, activeAccountId],
 	);
 	const hasConnectedAccounts = orderedAccounts.length > 0;
-	const activeKey = `${domChat.session ?? "start"}:${activeAccountId ?? domChat.pickerProviderLabel ?? ""}`;
 
 	return (
 		<>
@@ -762,7 +762,6 @@ function SubscriptionsBottomDockController({
 								<div className="subscriptions-root subscriptions-rail-pane" data-subscriptions-rail="">
 									<SubscriptionsPanelContent
 										activeAccountId={activeAccountId}
-										activeContextKey={activeKey}
 										compactRail
 										onOpenPane={openPane}
 										state={state}
@@ -1120,7 +1119,6 @@ export function SubscriptionsSidePane({ session, conversation }: SidePartProps<u
 			<div className="subscriptions-pane-inner">
 				<SubscriptionsPanelContent
 					activeAccountId={activeAccount?.providerId}
-					activeContextKey={`${session}:${conversation}:${activeProviderId ?? ""}`}
 					compactRail={false}
 					sendTarget={{ session, conversation }}
 					state={state}
@@ -1133,28 +1131,32 @@ export function SubscriptionsSidePane({ session, conversation }: SidePartProps<u
 function SubscriptionsPanelContent({
 	state,
 	activeAccountId,
-	activeContextKey,
 	compactRail,
 	onOpenPane,
 	sendTarget,
 }: {
 	readonly state: SubscriptionPollState;
 	readonly activeAccountId: ProviderId | undefined;
-	readonly activeContextKey: string | null;
 	readonly compactRail: boolean;
 	readonly onOpenPane?: (() => void) | undefined;
 	readonly sendTarget?: SendTarget;
 }) {
 	const { t } = useMessages(messages);
-	const stackRef = useRef<HTMLDivElement>(null);
-	const scrolled = useRef(false);
+	const [railDefault, setRailDefault] = usePageSlot(SubscriptionRailDefaultSlot);
 
 	const ordered = useMemo(
 		() => orderAccountsByActive(state.accounts, activeAccountId),
 		[state.accounts, activeAccountId],
 	);
 
-	const defaultOpenId = activeAccountId;
+	// Seed the dock's default once. Later provider changes affect order and emphasis only.
+	const hasAccounts = ordered.length > 0;
+	useLayoutEffect(() => {
+		if (compactRail && hasAccounts && railDefault === undefined) {
+			setRailDefault((before) => (before === undefined ? (activeAccountId ?? null) : before));
+		}
+	}, [activeAccountId, compactRail, hasAccounts, railDefault, setRailDefault]);
+	const defaultOpenId = railDefault === undefined ? activeAccountId : railDefault;
 	const showLegend = ordered.length > 0 && ordered.some((a) => (a.usage?.windows.length ?? 0) > 0);
 
 	// Limit the snapshot to the active provider's summary rings. Adapter-provided text,
@@ -1172,14 +1174,6 @@ function SubscriptionsPanelContent({
 		].join("\n");
 	};
 	const sendContext = sendTarget ? snapshot() : null;
-
-	useLayoutEffect(() => {
-		// Even a no-op scrollTop write can force style and layout during a session switch.
-		if (activeContextKey !== null && scrolled.current && stackRef.current) {
-			scrolled.current = false;
-			stackRef.current.scrollTop = 0;
-		}
-	}, [activeContextKey]);
 
 	return (
 		<>
@@ -1228,21 +1222,13 @@ function SubscriptionsPanelContent({
 			{ordered.length === 0 && state.loading ? (
 				<LoadingStatus className="subscriptions-empty" label={t("checkingAccounts")} />
 			) : null}
-			<div
-				aria-busy={state.loading}
-				className="subscriptions-stack"
-				data-subscriptions-stack=""
-				onScroll={(event) => {
-					scrolled.current = event.currentTarget.scrollTop !== 0;
-				}}
-				ref={stackRef}
-			>
+			<div aria-busy={state.loading} className="subscriptions-stack" data-subscriptions-stack="">
 				{ordered.map((account) => (
 					<SubscriptionAccountCard
 						account={account}
-						activeContextKey={activeContextKey}
 						compactRail={compactRail}
-						isActive={account.providerId === defaultOpenId}
+						initiallyOpen={!compactRail || account.providerId === defaultOpenId}
+						isActive={account.providerId === activeAccountId}
 						key={account.providerId}
 						now={state.now}
 					/>
@@ -1369,32 +1355,20 @@ function shownWindows(windows: readonly UsageWindow[]): UsageWindow[] {
 
 function SubscriptionAccountCard({
 	account,
+	initiallyOpen,
 	isActive,
-	activeContextKey,
 	compactRail,
 	now,
 }: {
 	readonly account: SubscriptionAccount;
+	readonly initiallyOpen: boolean;
 	readonly isActive: boolean;
-	readonly activeContextKey: string | null;
 	readonly compactRail: boolean;
 	readonly now: number;
 }) {
 	const { t } = useMessages(messages);
-	const disclosure = useRef<HTMLDetailsElement>(null);
-	const appliedKeyRef = useRef<string | null>(null);
-
-	useLayoutEffect(() => {
-		if (!disclosure.current) return;
-		if (appliedKeyRef.current !== activeContextKey) {
-			appliedKeyRef.current = activeContextKey;
-		}
-		if (isActive) {
-			disclosure.current.open = true;
-		} else if (compactRail) {
-			disclosure.current.open = false;
-		}
-	}, [isActive, activeContextKey, compactRail]);
+	const [open, setOpen] = usePageSlot(SubscriptionAccountOpenSlot, account.providerId);
+	const expanded = open ?? initiallyOpen;
 
 	const [, subtitle, fallbackKind] = PROVIDER_META[account.provider];
 	const markKind = account.thingKind ?? fallbackKind;
@@ -1422,8 +1396,12 @@ function SubscriptionAccountCard({
 			data-subscription-account={account.providerId}
 			data-subscription-active={isActive ? "" : undefined}
 			data-subscription-provider={account.provider}
-			open={isActive || !compactRail}
-			ref={disclosure}
+			onToggle={(event) => {
+				// Ignore nested folds and the native event from a change we already applied.
+				const details = event.currentTarget;
+				if (event.target === details && details.open !== expanded) setOpen(details.open);
+			}}
+			open={expanded}
 		>
 			<summary>
 				<DisclosureChevron />

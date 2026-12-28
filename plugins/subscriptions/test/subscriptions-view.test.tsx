@@ -5,7 +5,7 @@ import { it, type TestContext } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, type KindName } from "@earendil-works/pi-roam/v1";
 import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
-import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { type ModelId, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
@@ -224,6 +224,17 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	assert.ok(footSlot !== null && inboxEntry !== null, "mounts permanent footer gauge slot beside Inbox");
 	assert.ok(footSlot.nextElementSibling === inboxEntry, "stands immediately before Inbox icon");
 
+	const railCard = (id: string) =>
+		document.querySelector<HTMLDetailsElement>(`[data-subscriptions-rail] [data-subscription-account="${id}"]`)!;
+	const radius = railCard(radiusId);
+	const copilot = railCard(copilotId);
+	assert.equal(radius.open, true, "opens the first featured card initially");
+	assert.equal(copilot.open, false, "leaves other cards closed initially");
+	const radiusSummary = radius.querySelector("summary")!;
+	radiusSummary.focus();
+	await activePage.user.keyboard("{Enter}");
+	assert.equal(radius.open, false, "a person can collapse the featured account");
+
 	// Simulate active chat composer switching its selected model/provider to GitHub Copilot
 	const fakeComposer = document.createElement("div");
 	fakeComposer.setAttribute("data-focused", "");
@@ -231,18 +242,28 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 	document.body.append(fakeComposer);
 
 	await waitFor(() => {
-		const rail = document.querySelector<HTMLElement>("[data-subscriptions-rail]")!;
-		const cards = [...rail.querySelectorAll<HTMLDetailsElement>("[data-subscription-account]")];
-		assert.equal(cards[0]?.dataset.subscriptionAccount, copilotId, "moves active chat provider to top");
-		assert.equal(cards[0]?.open, true, "expands active chat provider");
-		assert.equal(cards[1]?.open, false, "collapses inactive provider in compact bottom rail");
-		const footGauge = foot.querySelector<HTMLButtonElement>("[data-subscriptions-foot-gauge]");
+		assert.equal(railCard(copilotId).hasAttribute("data-subscription-active"), true);
 		assert.equal(
-			footGauge?.dataset.subscriptionsFootGauge,
+			foot.querySelector<HTMLButtonElement>("[data-subscriptions-foot-gauge]")?.dataset.subscriptionsFootGauge,
 			copilotId,
-			"updates permanent footer gauge to active provider",
 		);
 	});
+	const cards = [...document.querySelectorAll("[data-subscriptions-rail] [data-subscription-account]")];
+	assert.equal(cards[0] === copilot && cards[1] === radius, true, "moves the same cards");
+	assert.equal(copilot.open, false, "switching providers keeps the new featured card collapsed");
+	assert.equal(radius.open, false, "keeps the previous featured card collapsed");
+
+	await activePage.user.click(copilot.querySelector("summary")!);
+	assert.equal(copilot.open, true);
+	const providerLabel = fakeComposer.querySelector("[data-providers-name]")!.nextElementSibling!;
+	providerLabel.textContent = "(Radius Credits)";
+	await waitFor(() => {
+		assert.equal(radius.hasAttribute("data-subscription-active"), true);
+		assert.equal(radius.open, false, "returning to this provider does not reopen it");
+		assert.equal(copilot.open, true, "a manually opened card stays open when inactive");
+	});
+	providerLabel.textContent = "(GitHub Copilot)";
+	await waitFor(() => assert.equal(copilot.hasAttribute("data-subscription-active"), true));
 
 	// Click the permanent footer gauge to open the rich Context/Cache-style Popover
 	const footGaugeBtn = foot.querySelector<HTMLButtonElement>("[data-subscriptions-foot-gauge]")!;
@@ -288,6 +309,10 @@ it("docks at the bottom of the sidebar, mounts a permanent rich-popover gauge be
 
 	// Expand sidebar again and uncheck preference -> hides bottom pane while keeping permanent gauge beside Inbox!
 	await activePage.user.click(collapseBtn);
+	await waitFor(() => {
+		assert.equal(railCard(radiusId)?.open, false, "sidebar remount keeps the collapsed account");
+		assert.equal(railCard(copilotId)?.open, true, "sidebar remount keeps the expanded account");
+	});
 	await activePage.user.click(await activePage.screen.findByRole("link", { name: /your settings/i }));
 	await activePage.user.click(await activePage.screen.findByRole("link", { name: "Subscriptions" }));
 	const railCheckbox = document.querySelector<HTMLElement>(
@@ -561,7 +586,7 @@ it("ignores streaming and meter changes but tracks edits to the selected provide
 	}
 });
 
-it("resets the account list on provider changes only if it was scrolled", async (t) => {
+it("does not write the account list scroll position on provider changes", async (t) => {
 	await startPage(t, [RADIUS_ACCOUNT, COPILOT_ACCOUNT]);
 	const stack = await waitFor(() => {
 		const element = document.querySelector<HTMLElement>("[data-subscriptions-rail] [data-subscriptions-stack]");
@@ -589,7 +614,6 @@ it("resets the account list on provider changes only if it was scrolled", async 
 		await waitFor(() => {
 			const first = stack.querySelector<HTMLDetailsElement>("[data-subscription-account]");
 			assert.equal(first?.dataset.subscriptionAccount, account.providerId);
-			assert.ok(first?.open);
 		});
 	};
 	try {
@@ -600,12 +624,72 @@ it("resets the account list on provider changes only if it was scrolled", async 
 		stack.dispatchEvent(new Event("scroll"));
 		accesses.length = 0;
 		await select(COPILOT_ACCOUNT);
-		assert.equal(offset, 0);
+		assert.equal(offset, 70);
 		await select(RADIUS_ACCOUNT);
-		assert.deepEqual(accesses, ["write 0"], "reset just once without reading layout during a switch");
+		assert.deepEqual(accesses, [], "a switch does not reset a scrolled list either");
 	} finally {
 		composer.remove();
 	}
+});
+
+it("shares manual account disclosures with the sidebar and keeps them when opening a different chat pane", async (t) => {
+	const session = ids.session("subscription-disclosures");
+	const choice = { provider: copilotId, model: "fixture" as ModelId, thinking: "off" } as const;
+	const model = standInValue<ModelChoice | null>(choice);
+	const activePage = await startPage(t, [RADIUS_ACCOUNT, COPILOT_ACCOUNT], "/", undefined, { session, model });
+	const routeShape = { parse: () => ({ value: undefined, inner: [] }), format: () => [] };
+	function QuotaPane({ conversation }: { readonly conversation: ConversationKey }) {
+		const route = useHostedRoute(routeShape, [], () => {});
+		return <SubscriptionsSidePane conversation={conversation} route={route} session={session} />;
+	}
+	const show = (conversation: ConversationKey) => {
+		activePage.render(
+			<>
+				<Root />
+				<QuotaPane conversation={conversation} key={conversation} />
+			</>,
+		);
+	};
+	const card = (surface: "rail" | "pane", account: string) =>
+		document.querySelector<HTMLDetailsElement>(
+			`[data-subscriptions-${surface}] [data-subscription-account="${account}"]`,
+		);
+	const select = (surface: "rail" | "pane", account: string) => {
+		const summary = card(surface, account)?.querySelector("summary");
+		assert.ok(summary);
+		summary.click();
+	};
+	show(ROOT_CONVERSATION);
+	await waitFor(() => {
+		assert.equal(card("rail", radiusId)?.open, true);
+		assert.equal(card("pane", radiusId)?.open, true);
+		assert.equal(card("pane", copilotId)?.hasAttribute("data-subscription-active"), true);
+	});
+	select("pane", radiusId);
+	await waitFor(() => assert.equal(card("rail", radiusId)?.open, false));
+	select("rail", copilotId);
+	await waitFor(() => assert.equal(card("rail", copilotId)?.open, true));
+	select("pane", copilotId);
+	await waitFor(() => assert.equal(card("rail", copilotId)?.open, false));
+
+	model.set({ ...choice, provider: radiusId });
+	await waitFor(() => {
+		assert.equal(card("pane", radiusId)?.hasAttribute("data-subscription-active"), true);
+		assert.equal(card("pane", radiusId)?.open, false);
+		assert.equal(card("pane", copilotId)?.open, false);
+	});
+	const before = card("pane", radiusId)!;
+	const next = ids.conversation("2");
+	show(next);
+	await waitFor(() => {
+		assert.equal(before.isConnected, false, "the former chat's pane actually unmounted");
+		assert.equal(card("pane", radiusId)?.hasAttribute("data-subscription-active"), true);
+		assert.equal(card("pane", radiusId)?.open, false);
+		assert.equal(card("pane", copilotId)?.open, false);
+	});
+	select("rail", radiusId);
+	await waitFor(() => assert.equal(card("pane", radiusId)?.open, true));
+	assert.deepEqual(activePage.errors, []);
 });
 
 it("previews just the pane conversation's active provider quota without account names or billing details", async (t) => {

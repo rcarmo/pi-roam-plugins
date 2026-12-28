@@ -751,7 +751,7 @@
       "pluginName": "rcarmo.subscriptions",
       "packageName": "@rcarmo/pi-roam-plugin-subscriptions",
       "title": "Subscriptions",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "description": "Provider subscription window, pacing, and prepaid credit meters for Pi Roam with a sidebar dock, footer gauge, and session split pane.",
       "icon": "dock_to_right",
       "iconSvg": "plugins/subscriptions/icon.svg",
@@ -785,7 +785,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.subscriptions"
       },
-      "updatedAt": "2026-12-27",
+      "updatedAt": "2026-12-28",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

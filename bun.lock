@@ -235,7 +235,7 @@
     },
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
