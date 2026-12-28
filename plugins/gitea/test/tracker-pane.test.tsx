@@ -63,7 +63,7 @@ const longTitle =
 	"Keep refresh, selection and the repository activity pane responsive with long issue and pull request titles";
 const longPath = "components/repository-activity/screens/recent-changes/format-default-branch-commit-timestamp.ts";
 const fixtureDetail: ItemDetails = {
-	description: 'Private PR fixture <img src="https://outside.invalid/image.png">',
+	description: "## Private PR fixture",
 	comments: { rows: [{ id: 1, author: "alex", at: Date.now(), body: "The new timer is easier to test." }], total: 1 },
 	pull: {
 		base: { ref: "main", sha },
@@ -301,7 +301,18 @@ async function mount(
 												? {
 														...fixtureDetail,
 														description:
-															"Keep refresh controls responsive while repository data arrives.",
+															"Keep refresh controls **responsive** while repository data arrives.",
+														comments: {
+															total: 1,
+															rows: [
+																{
+																	id: 1,
+																	author: "alex",
+																	at: now,
+																	body: "The new timer is easier to test with `Date.now()`.",
+																},
+															],
+														},
 													}
 												: fixtureDetail)
 										);
@@ -650,7 +661,7 @@ it("reads private details and native diff only on request, preserving focus in f
 	const detail = await inside.findByRole("region", { name: "Details: team/private · PR #7" });
 	assert.equal(detailButton.getAttribute("aria-controls"), detail.id);
 	const panel = within(detail);
-	await panel.findByText(fixtureDetail.description);
+	await panel.findByRole("heading", { name: "Private PR fixture" });
 	panel.getByText("src/pane.ts");
 	panel.getByText(longPath);
 	panel.getByText("Modified");
@@ -796,7 +807,7 @@ it("ignores late detail and diff results after changing items or losing reposito
 		await waitFor(() => assert.equal(reads.length, 1));
 		await user.click(screen.getByRole("button", { name: "Details: team/private · PR #7" }));
 		first.resolve({ description: "Superseded item body" });
-		await screen.findByText(fixtureDetail.description);
+		await screen.findByRole("heading", { name: "Private PR fixture" });
 		assert.ok(!screen.queryByText("Superseded item body"));
 		await user.click(screen.getByRole("button", { name: "View diff" }));
 		await waitFor(() => assert.equal(diffs.length, 1));
@@ -809,6 +820,78 @@ it("ignores late detail and diff results after changing items or losing reposito
 		first.resolve({ description: "Superseded item body" });
 		diff.resolve(patch);
 	}
+});
+
+it("renders Markdown in expanded descriptions and comments without loading images or enabling unsafe links", async (test) => {
+	const image = "https://outside.invalid/markdown-image.png";
+	const rawImage = "https://outside.invalid/raw-image.png";
+	const external = "https://outside.invalid/guide";
+	const { screen, user, reads, sends, behavior } = await mount(test, {
+		readDetails: async () => ({
+			description: [
+				"## Change summary",
+				"",
+				"**Updated** the timer.",
+				"",
+				"- First timer check",
+				"- Second timer check",
+				"",
+				"```",
+				"const interval = 30000;",
+				"```",
+				"",
+				`[Guide](${external}), [unsafe](jav&#x61;script:alert%281%29), [local](/preferences).`,
+				"",
+				`![Timing diagram](${image})`,
+				"",
+				`<img src="${rawImage}" onerror="window.__giteaMarkdownRan = true">`,
+				"",
+				"<script>window.__giteaMarkdownRan = true</script>",
+			].join("\n"),
+			comments: {
+				rows: [{ id: 1, at: Date.now(), author: "alex", body: "### Review notes\n\n- *Check* with `Date.now()`." }],
+				total: 1,
+			},
+		}),
+	});
+	const button = await screen.findByRole("button", { name: "Details: team/private · PR #7" });
+	assert.equal(reads.length, 0);
+	assert.equal(Boolean(screen.queryByRole("heading", { name: "Change summary" })), false);
+	await user.click(button);
+	const inspector = await screen.findByRole("region", { name: "Details: team/private · PR #7" });
+	const panel = within(inspector);
+	await panel.findByRole("heading", { name: "Change summary", level: 4 });
+	panel.getByRole("heading", { name: "Review notes", level: 5 });
+	assert.equal(panel.getByText("Updated").closest("strong")?.textContent, "Updated");
+	assert.equal(panel.getByText("Check").closest("em")?.textContent, "Check");
+	assert.ok(panel.getAllByRole("listitem").some((item) => item.textContent === "First timer check"));
+	assert.ok(panel.getByText("Check").closest("ul > li"));
+	assert.ok(panel.getByText("const interval = 30000;").closest("pre"));
+	assert.ok(panel.getByText("Date.now()").closest("code"));
+	assert.ok(inspector.hasAttribute("data-selectable"));
+	for (const [label, href] of [
+		["Timing diagram", image],
+		["Guide", external],
+	]) {
+		const link = panel.getByRole<HTMLAnchorElement>("link", { name: label });
+		assert.equal(link.href, href);
+		assert.equal(link.target, "_blank");
+		assert.ok(link.relList.contains("noreferrer") && link.relList.contains("noopener"));
+	}
+	assert.equal(Boolean(panel.queryByRole("link", { name: /unsafe|local/ })), false);
+	assert.equal(inspector.querySelectorAll("img, picture, script, [onerror]").length, 0);
+	assert.equal(Reflect.get(window, "__giteaMarkdownRan"), undefined);
+	assert.equal(performance.getEntriesByName(image).length + performance.getEntriesByName(rawImage).length, 0);
+	const guide = panel.getByRole("link", { name: "Guide" });
+	guide.focus();
+	for (const viewport of [DESKTOP, PHONE]) {
+		for (const scheme of ["dark", "light"] as const) {
+			await behavior.setViewport(viewport, scheme);
+			assert.equal(document.activeElement === guide, true);
+			assert.ok(inspector.scrollWidth <= inspector.clientWidth + 1);
+		}
+	}
+	assert.deepEqual(sends, []);
 });
 
 it("aligns activity at 720px and on a phone in both schemes", async (test) => {
@@ -920,7 +1003,7 @@ it("aligns activity at 720px and on a phone in both schemes", async (test) => {
 	}
 });
 
-it("shows branch push time separately from commit time and keeps quiet tracked repositories visible", async (test) => {
+it("shows branch push time separately from commit time and keeps feed status on active repositories", async (test) => {
 	const { screen, snapshot, replace, behavior, sends } = await mount(test);
 	const privateRepo = await screen.findByRole("region", { name: "team/private" });
 	const privateContent = within(privateRepo);
@@ -1030,11 +1113,10 @@ it("shows branch push time separately from commit time and keeps quiet tracked r
 		}
 	}
 	const [published, tracked] = snapshot.rows;
+	const publicRepo = within(screen.getByRole("region", { name: "team/public" }));
 	const rows = [
 		{
 			...published!,
-			active: 0,
-			items: [],
 			code: { commits: { status: "unavailable" }, pushes: { status: "ready", at: snapshot.last } },
 		} satisfies Repo,
 		{
@@ -1045,12 +1127,99 @@ it("shows branch push time separately from commit time and keeps quiet tracked r
 	replace({ ...snapshot, rows });
 	await within(pushes).findByText(/Stale · last read/);
 	within(pushes).getByText("feature/retry");
-	const quiet = within(screen.getByRole("region", { name: "team/public" }));
-	quiet.getByText(/Unavailable from Gitea/);
-	quiet.getByText(/No branch pushes in the visible 24-hour feed/);
-	assert.ok(!quiet.queryByRole("table"));
+	publicRepo.getByText(/Unavailable from Gitea/);
+	publicRepo.getByText(/No branch pushes in the visible 24-hour feed/);
 	replace({ ...snapshot, rows: [{ ...rows[0]!, pushes: { rows: [], limited: true } }, rows[1]!] });
-	await quiet.findByText(/Activity scan limit reached/);
+	await publicRepo.findByText(/Activity scan limit reached/);
+});
+
+it("hides quiet repositories, shows new activity and ages it out on the pane timer", async (test) => {
+	const realNow = Date.now;
+	const browserWindow: Window = window;
+	const realInterval = browserWindow.setInterval;
+	const ticks = new Set<() => void>();
+	// Run the registered pane timer without waiting for its real 30-second interval.
+	browserWindow.setInterval = (handler, delay, ...args) => {
+		if (delay === 30_000 && typeof handler === "function") ticks.add(() => handler(...args));
+		return realInterval.call(browserWindow, handler, delay, ...args);
+	};
+	try {
+		const { screen, snapshot, replace, log, user } = await mount(test, { withDisplay: true });
+		const base = snapshot.rows[0]!;
+		const code = snapshot.rows[1]!;
+		const at = snapshot.last - 60_000;
+		const old = snapshot.last - DAY - 1;
+		const empty = { ...base, active: 0, items: [] };
+		const rows = [
+			{ ...empty, name: "team/history-only" },
+			{
+				...empty,
+				name: "team/older",
+				active: old,
+				items: [{ ...base.items[0]!, updated: old, created: old }],
+				commits: { branch: "main", rows: [{ ...code.commits!.rows[0]!, at: old }] },
+				pushes: { limited: false, rows: [{ ...code.pushes!.rows[0]!, at: old }] },
+				releases: [{ ...code.releases![0]!, at: old }],
+			},
+			{
+				...empty,
+				name: "team/push-only",
+				active: at,
+				pushes: { limited: false, rows: [{ ...code.pushes!.rows[0]!, at }] },
+			},
+			{
+				...empty,
+				name: "team/commit-only",
+				active: at,
+				commits: { branch: "main", rows: [{ ...code.commits!.rows[0]!, at }] },
+			},
+			{ ...empty, name: "team/release-only", active: at, releases: [{ ...code.releases![0]!, at }] },
+		];
+		const state = { ...snapshot, settings: { ...snapshot.settings, repos: rows.map(({ name }) => name) }, rows };
+		const repo = (name: string) => screen.queryByRole("region", { name: `team/${name}` });
+		const quiet = "No reported repository activity in the last 24 hours.";
+		await screen.findByRole("region", { name: base.name });
+		replace(state);
+		await screen.findByRole("region", { name: "team/release-only" });
+		assert.equal(Boolean(repo("history-only")), false);
+		assert.equal(Boolean(repo("older")), false);
+		within(repo("push-only")!).getByRole("table", { name: "Branch pushes" });
+		within(repo("commit-only")!).getByRole("table", { name: "Commits on main" });
+		within(repo("release-only")!).getByRole("table", { name: "Published releases" });
+		assert.equal(Boolean(screen.queryByText(quiet)), false);
+
+		replace({ ...state, failed: ["team/history-only", "team/push-only"] });
+		const warning = /Could not refresh team\/history-only, team\/push-only/;
+		await screen.findByText(warning);
+		within(repo("push-only")!).getByText(/^Stale · (?!last read)/);
+		assert.equal(Boolean(repo("history-only")), false);
+
+		replace({ ...state, rows: rows.slice(0, 2) });
+		await screen.findByText(quiet);
+		assert.equal(Boolean(screen.queryByText(warning)), false);
+		assert.equal(screen.getByRole<HTMLButtonElement>("button", { name: "Refresh now" }).disabled, false);
+
+		const renewed = { ...rows[0]!, active: at, items: [{ ...base.items[0]!, updated: at, created: at }] };
+		replace({ ...state, rows: [renewed, rows[1]!] });
+		const active = await screen.findByRole("region", { name: renewed.name });
+		const option = screen.getByRole("checkbox", { name: "Pull requests" });
+		await user.click(option);
+		await waitFor(() => assert.equal(Boolean(within(active).queryByRole("link", { name: longTitle })), false));
+		assert.ok(active.isConnected, "An update still counts when its row is turned off");
+		assert.equal(Boolean(screen.queryByText(quiet)), false);
+
+		Date.now = () => at + DAY + 1;
+		for (const tick of ticks) tick();
+		await screen.findByText(quiet);
+		assert.equal(active.isConnected, false);
+		assert.equal(
+			log.calls.some(({ method }) => method === "refresh" || method === "configure"),
+			false,
+		);
+	} finally {
+		browserWindow.setInterval = realInterval;
+		Date.now = realNow;
+	}
 });
 
 it("inspects UTC commit counts, zeroes and gaps and keeps the selected day on a live theme change", async (test) => {
@@ -1108,7 +1277,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		const changedIssue = () => repo.queryByRole("link", { name: "Clarify when a scheduled refresh is paused" });
 		const details = repo.getByRole("button", { name: "Details: team/public · PR #7" });
 		await user.click(details);
-		await screen.findByText(fixtureDetail.description);
+		await screen.findByRole("heading", { name: "Private PR fixture" });
 		await loaded();
 		assert.ok(displayPanel.scrollWidth <= displayPanel.clientWidth + 1);
 		const displayTop = displayPanel.getBoundingClientRect().top + window.scrollY;

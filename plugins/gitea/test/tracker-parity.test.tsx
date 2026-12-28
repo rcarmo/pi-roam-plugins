@@ -34,7 +34,7 @@ const history = (scale: number) =>
 	}));
 const days = history(1);
 const ready = { status: "ready" as const, at: now };
-// One representative tracker: a public repository with every row kind and a quieter private one.
+// One representative tracker: a public repository with every row kind and a history-only private one that both panes omit.
 const state: Snapshot = {
 	settings: { repos: ["team/activity", "team/private"], enabled: true, start: 0, end: 0 },
 	settingsRevision: 0,
@@ -51,7 +51,7 @@ const state: Snapshot = {
 		{
 			name: "team/activity",
 			at: now,
-			active: now,
+			active: now - 3 * minute,
 			partial: false,
 			clipped: false,
 			description: "",
@@ -112,7 +112,7 @@ const state: Snapshot = {
 		{
 			name: "team/private",
 			at: now,
-			active: now - 30 * minute,
+			active: now - 2 * DAY,
 			partial: false,
 			clipped: false,
 			description: "",
@@ -293,7 +293,7 @@ it("lays out GitHub and Gitea Tracker panes alike at the same pane widths", asyn
 		);
 	}
 	page.render(<Panes />);
-	await waitFor(() => assert.equal(document.querySelectorAll("input[type=range]").length, 2 * 3 + 2 * 4));
+	await waitFor(() => assert.equal(document.querySelectorAll("input[type=range]").length, 3 + 4));
 	// Both panes offer the same row action for a public repository's items.
 	await waitFor(() =>
 		assert.deepEqual(

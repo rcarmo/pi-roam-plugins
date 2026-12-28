@@ -97,7 +97,7 @@
 .view small {
 	font-size: 0.875rem;
 }
-.detailSection h4,
+.detailSection > h4,
 .detailSection small,
 .refs dt,
 .refs code {
@@ -234,12 +234,11 @@
 	font-weight: 600;
 }
 .detailList,
-.prose,
 .refs {
 	font-size: var(--type-secondary);
 	line-height: var(--leading-secondary);
 }
-.detailSection h4 {
+.detailSection > h4 {
 	margin: 0;
 	font-weight: var(--selected);
 }
@@ -278,13 +277,12 @@
 		var(--semantic-font-family-mono, ui-monospace, monospace)
 	);
 }
-.detailList li:not(.file) + li {
+.detailList > li:not(.file) + li {
 	margin-block-start: calc(var(--gap) * 0.5);
 }
-.prose {
-	margin: 0;
-	white-space: pre-wrap;
-	unicode-bidi: plaintext;
+.detailSection a {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 .refs {
 	display: grid;

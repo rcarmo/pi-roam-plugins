@@ -1,6 +1,6 @@
 # Compact Markdown
 
-`CompactMarkdown` renders the body of a note excerpt or log record in a narrow pane. Dream uses it for search hits and Notify for delivery messages.
+`CompactMarkdown` renders short Markdown bodies in a narrow pane. Dream uses it for search hits, Notify for delivery messages, and Gitea Tracker for issue and pull request descriptions and comments.
 
 Import `CompactMarkdown` from `../../shared/compact-markdown/compact-markdown.tsx` in the plugin's web facet and render `<CompactMarkdown text={recordText} />`. Keep format selection, plain text, metadata and access checks in the plugin.
 

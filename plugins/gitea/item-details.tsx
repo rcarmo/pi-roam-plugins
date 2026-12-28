@@ -2,6 +2,7 @@ import { Button } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { ErrorLine, type Held, RowNote, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { DIFF_BYTES, DIFF_LINES, type DiffTarget, type ItemDetails, type Selection, type Tracker } from "./contract.ts";
 import { DiffText } from "./diff-text.tsx";
@@ -131,7 +132,7 @@ export function ItemInspector({
 					<section className={styles.detailSection}>
 						<h4>{t("repoDescription")}</h4>
 						{read.value.description ? (
-							<p className={styles.prose}>{read.value.description}</p>
+							<CompactMarkdown text={read.value.description} />
 						) : (
 							<RowNote>{t("noDescription")}</RowNote>
 						)}
@@ -161,7 +162,7 @@ export function ItemInspector({
 										{author && `${author} · `}
 										<time dateTime={new Date(at).toISOString()}>{date(at)}</time>
 									</small>
-									<p className={styles.prose}>{body}</p>
+									<CompactMarkdown text={body} />
 								</li>
 							))}
 						</ol>

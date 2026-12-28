@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.11] - 2026-12-28
+
+- Hide repositories without reported activity in **Last 24 hours**. Tracking, display preferences and refresh warnings stay unchanged.
+- Render Markdown in expanded issue and pull request descriptions and comments. Images appear as links.
+
 ## [0.2.10] - 2026-12-28
 
 - Lay out issues and pull requests in GitHub Tracker's table, so titles, ages and **Send to Agent** line up with its columns at every pane width. State and comment count take a column after the title and join the number line in narrow panes. **Show details** is an arrow in its own column.

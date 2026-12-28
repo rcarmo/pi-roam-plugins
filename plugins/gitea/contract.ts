@@ -228,7 +228,7 @@ export function recentActivity(row: Repo, now: number): Repo {
 
 export function recent(rows: readonly Repo[], now: number) {
 	return rows
-		.slice()
+		.filter((row) => row.active >= now - DAY)
 		.sort((a, b) => b.active - a.active)
 		.map((row) => recentActivity(row, now));
 }
