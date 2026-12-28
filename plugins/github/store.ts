@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { invalid } from "@earendil-works/pi-roam/v1";
 import { api, type Cli } from "./api.ts";
+import { loadCache } from "./cache.ts";
 import { DAY, type Settings, type Snapshot } from "./contract.ts";
 import { type CachedRepo, collect, discover, historyStart, overview } from "./github.ts";
 
@@ -34,9 +35,7 @@ export class Store {
 		this.cli = api(cli);
 		mkdirSync(dir, { recursive: true, mode: 0o700 });
 		this.file = join(dir, "tracker.json");
-		const saved = existsSync(this.file)
-			? JSON.parse(readFileSync(this.file, "utf8"))
-			: { settings: { enabled: true, start: 0, end: 0, repos: [] }, last: 0, cache: [], failed: [] };
+		const saved = loadCache(this.file, now);
 		this.cache = saved.cache.map(({ public: _public, ...row }: CachedRepo) => row);
 		this.state = {
 			settings: saved.settings,
@@ -148,6 +147,7 @@ export class Store {
 		);
 		if (!pending.size) return false;
 		if (manual && now < this.manualAfter) throw invalid("args", "Wait a few seconds before refreshing again.");
+		if (manual) this.manualAfter = now + 5000;
 		this.inFlight = pending;
 		this.publish({ ...before, busy: true }, null, now);
 		try {
@@ -169,8 +169,10 @@ export class Store {
 				if (old) rows.push(stale ? { ...old, public: false } : old);
 			}
 			this.publish({ ...this.state, last: all ? now : before.last, busy: false, failed }, rows, now);
-			if (manual) this.manualAfter = now + 5000;
 			return true;
+		} catch (error) {
+			if (signal?.aborted && error === signal.reason) return false;
+			throw error;
 		} finally {
 			this.inFlight.clear();
 			if (this.state.busy) this.publish({ ...this.state, busy: false }, null, now);

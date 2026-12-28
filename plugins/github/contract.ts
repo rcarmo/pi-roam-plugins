@@ -18,24 +18,32 @@ import { githubPlugin } from "./plugin.ts";
 export const DAY = 86_400_000;
 export const LIMIT = 30;
 const hour = int({ min: 0, max: 23 });
-const settings = obj({ repos: arr(str(), { max: LIMIT }), enabled: bool(), start: hour, end: hour });
-export type Settings = Static<typeof settings>;
-const item = obj({ number: int(), pr: bool(), title: str(), updated: int(), created: int() });
+export const SettingsSchema = obj({ repos: arr(str(), { max: LIMIT }), enabled: bool(), start: hour, end: hour });
+export type Settings = Static<typeof SettingsSchema>;
+export const itemFields = { number: int(), pr: bool(), title: str(), updated: int(), created: int() };
+const item = obj(itemFields);
 export type Item = Static<typeof item>;
 const sample = union([int(), nul()]);
-const daily = obj({ day: int(), stars: sample, observed: bool(), issues: sample, pulls: sample });
-export type Daily = Static<typeof daily>;
+export const DailySchema = obj({ day: int(), stars: sample, observed: bool(), issues: sample, pulls: sample });
+export type Daily = Static<typeof DailySchema>;
 const repo = obj({
 	name: str(),
 	at: int(),
 	active: int(),
 	items: arr(item),
-	days: arr(daily),
+	days: arr(DailySchema),
 	partial: bool(),
 	public: opt(bool()),
 });
 export type Repo = Static<typeof repo>;
-const snapshot = obj({ settings, zone: str(), last: int(), busy: bool(), failed: arr(str()), rows: arr(repo) });
+const snapshot = obj({
+	settings: SettingsSchema,
+	zone: str(),
+	last: int(),
+	busy: bool(),
+	failed: arr(str()),
+	rows: arr(repo),
+});
 export type Snapshot = Static<typeof snapshot>;
 export const Tracker = githubPlugin.remote("tracker", {
 	version: 1,
@@ -45,7 +53,7 @@ export const Tracker = githubPlugin.remote("tracker", {
 	state: { snapshot },
 	methods: {
 		discover: method(obj({ force: bool() }), arr(str())),
-		configure: method(settings, bool()),
+		configure: method(SettingsSchema, bool()),
 		refresh: method(obj({}), bool()),
 	},
 });

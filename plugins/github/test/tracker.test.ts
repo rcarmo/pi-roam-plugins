@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -432,4 +432,91 @@ it("rejects unscoped errors, HTTP refusals and incomplete public rows", async ()
 		);
 		assert.equal(rows.size, 0);
 	}
+});
+
+it("quarantines malformed or inconsistent tracker caches without losing the original bytes", async (test) => {
+	const dir = await mkdtemp(join(tmpdir(), "gh-corrupt-"));
+	test.after(() => rm(dir, { recursive: true, force: true }));
+	const file = join(dir, "tracker.json");
+	const fixture = { settings, last: now, failed: [], cache: [] };
+	const valid = await single(now, undefined, async () => response(result()));
+	const cases = [
+		"{truncated",
+		"null",
+		JSON.stringify({ ...fixture, settings: { ...settings, end: 27 } }),
+		JSON.stringify({ ...fixture, failed: ["team/untracked"] }),
+		JSON.stringify({ ...fixture, cache: [{ ...valid, work: [{ ...valid.work[0], open: "yes" }] }] }),
+		JSON.stringify({ ...fixture, cache: [{ ...valid, days: [{ ...valid.days[0], observed: 1 }] }] }),
+		JSON.stringify({ ...fixture, cache: [valid, valid] }),
+	];
+	const quarantined = new Set<string>();
+	for (const contents of cases) {
+		await writeFile(file, contents, "utf8");
+		const store = new Store(dir, undefined, now);
+		assert.deepEqual(store.state.settings, { enabled: true, start: 0, end: 0, repos: [] });
+		assert.deepEqual(store.state.rows, []);
+		const names = await readdir(dir);
+		const saved = names.find((name) => name.startsWith("tracker.json.corrupt-") && !quarantined.has(name));
+		assert.ok(saved);
+		quarantined.add(saved);
+		assert.equal(await readFile(join(dir, saved), "utf8"), contents);
+		assert.ok(!names.includes("tracker.json"));
+	}
+	await mkdir(file);
+	assert.throws(() => new Store(dir, undefined, now), { code: "EISDIR" }, "a read failure is not corrupt JSON");
+});
+
+it("preserves cancellation even when gh settles late and hides non-JSON failure output", async () => {
+	const signal = new AbortController();
+	const reason = new Error("refresh cancelled");
+	const cli = api(async () => {
+		signal.abort(reason);
+		throw Object.assign(new Error("CLI failure"), { code: 1, stdout: "unstructured error" });
+	});
+	await assert.rejects(cli(["graphql"], signal.signal), (error) => error === reason);
+	const late = new AbortController();
+	await assert.rejects(
+		collect(
+			new Set(["team/a"]),
+			now,
+			new Map(),
+			async () => {
+				late.abort(reason);
+				return response(result());
+			},
+			late.signal,
+		),
+		(error) => error === reason,
+	);
+	for (const output of ["diagnostic that must stay private", JSON.stringify({ errors: "not an array" })]) {
+		await assert.rejects(
+			api(async () => {
+				throw Object.assign(new Error("CLI failure"), { code: 1, stdout: output });
+			})(["graphql"]),
+			{ message: "GitHub request failed" },
+		);
+	}
+});
+
+it("throttles a manual refresh that starts and is cancelled without publishing partial results", async (test) => {
+	const dir = await mkdtemp(join(tmpdir(), "gh-abort-"));
+	test.after(() => rm(dir, { recursive: true, force: true }));
+	let calls = 0;
+	const abort = new AbortController();
+	const store = new Store(
+		dir,
+		withListing(settings.repos, async () => {
+			if (++calls === 1) abort.abort(new Error("cancelled"));
+			return response(result());
+		}),
+		now,
+	);
+	await store.discover();
+	store.configure(settings);
+	assert.equal(await store.refresh(true, abort.signal, now), false);
+	assert.deepEqual([store.state.last, store.state.busy, store.state.rows.length], [0, false, 0]);
+	await assert.rejects(store.refresh(true, undefined, now + 4999), /Wait a few seconds/);
+	assert.equal(calls, 1);
+	assert.equal(await store.refresh(true, undefined, now + 5000), true);
+	assert.equal(calls, 2);
 });

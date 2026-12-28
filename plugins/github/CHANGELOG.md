@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.7] - 2026-12-28
+
+- Recover from an invalid local cache and preserve the original file for inspection.
+- Cancel a stopped refresh without publishing partial results. The five-second manual refresh limit also applies to failed or cancelled checks.
+
 ## [0.1.6] - 2026-12-26
 
 - Add an agent guide for `rcarmo.github:agent-guide` in Pi Roam’s built-in Docs.

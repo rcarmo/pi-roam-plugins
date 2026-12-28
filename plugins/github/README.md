@@ -22,7 +22,7 @@ The bubble is available on visible items from repositories verified public by a 
 
 ## Set the schedule
 
-The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** checks all tracked repositories, even outside the schedule. Allow five seconds between manual checks.
+The server checks once per hour even with the pane closed. **From** includes the start hour and **Until** excludes the end hour, in the time zone shown in preferences. For example, 22:00 to 06:00 runs overnight. Equal hours run all day, the default. Turn off **Refresh hourly** to pause. **Refresh now** checks all tracked repositories, even outside the schedule. Allow five seconds between manual checks, including failed or cancelled checks.
 
 Opening the pane reads the cache without contacting GitHub. The server checks up to five repositories in one request. If you add repositories after the hourly check, the next scheduled check in that hour reads only the additions.
 
@@ -34,7 +34,7 @@ Each repository shows its 30-day charts above its issue and pull request list. T
 
 ## Local cache
 
-The server keeps up to 30 UTC days of issue and pull request titles, numbers, states, timestamps and daily counts in `github/tracker.json` under Pi’s data directory. It does not store a GitHub token. The first check each UTC day reconciles the full window. Later checks stop paging when they reach the previous successful check. The cache survives restarts and expires even while hourly checks are paused.
+The server keeps up to 30 UTC days of issue and pull request titles, numbers, states, timestamps and daily counts in `github/tracker.json` under Pi’s data directory. It does not store a GitHub token. The first check each UTC day reconciles the full window. Later checks stop paging when they reach the previous successful check. The cache survives restarts and expires even while hourly checks are paused. If the file contains invalid data, the tracker renames it to `tracker.json.corrupt-*` and starts with an empty selection and cache.
 
 The repository picker reuses the list of accessible repositories in memory for one hour. Choose **Reload repositories** to fetch it sooner. Owners share a single request while it runs. For 30 seconds after a manual reload, the button returns the same list.
 

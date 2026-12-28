@@ -1,7 +1,7 @@
 import type { Cli } from "./api.ts";
 import { DAY, type Daily, type Item, type Repo } from "./contract.ts";
 
-const fullName = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
+export const fullName = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
 export async function discover(cli: Cli, signal?: AbortSignal) {
 	const names = await cli(
 		[
@@ -95,7 +95,8 @@ export async function collect(
 			if (first.done) throw new Error("Missing initial request");
 			return { name, pages, cursors: first.value };
 		});
-	while (queue.length && !signal?.aborted) {
+	while (queue.length) {
+		signal?.throwIfAborted();
 		const batch = queue.splice(0, 5).filter(({ name }) => names.has(name));
 		if (!batch.length) continue;
 		let reply: { data?: Record<string, Result | null>; errors?: { path?: unknown[] }[] };
@@ -103,8 +104,10 @@ export async function collect(
 			reply = JSON.parse(await cli(query(batch), signal));
 			if (!reply.data || reply.errors?.some((e) => !batch.some((_, i) => e.path?.[0] === `r${i}`))) continue;
 		} catch {
+			signal?.throwIfAborted();
 			continue;
 		}
+		signal?.throwIfAborted();
 		for (const [i, job] of batch.entries()) {
 			const alias = `r${i}`;
 			const result = reply.data[alias];
@@ -118,6 +121,7 @@ export async function collect(
 			}
 		}
 	}
+	signal?.throwIfAborted();
 	return rows;
 }
 

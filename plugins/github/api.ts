@@ -13,22 +13,36 @@ const gh: Cli = async (args, signal) => {
 	return stdout;
 };
 
+function hasGraphqlErrors(body: string): boolean {
+	try {
+		const errors = (JSON.parse(body) as { errors?: unknown } | null)?.errors;
+		return Array.isArray(errors) && errors.length > 0;
+	} catch {
+		return false;
+	}
+}
+
 // gh exits non-zero even when only one GraphQL alias failed. Keep scoped
 // errors for the collector, but never pass process output to the browser.
 export function api(cli = gh): Cli {
 	// Primary quotas are separate. A secondary limit can affect both APIs.
 	const retryAt = { graphql: 0, rest: 0, shared: 0 };
 	return async (args, signal) => {
+		signal?.throwIfAborted();
 		const bucket = args[0] === "graphql" ? "graphql" : "rest";
 		if (Date.now() < Math.max(retryAt[bucket], retryAt.shared)) throw new Error("GitHub rate limit");
 		let output: string;
+		let failed = false;
 		let failure: { stdout?: string; stderr?: string; code?: number } | undefined;
 		try {
 			output = await cli([...args, "--include"], signal);
 		} catch (error) {
+			signal?.throwIfAborted();
+			failed = true;
 			failure = error as typeof failure;
 			output = failure?.stdout ?? "";
 		}
+		signal?.throwIfAborted();
 		const graphql = bucket === "graphql";
 		// --paginate emits one header block per page. The repository picker
 		// filters the remaining lines against the owner/name format.
@@ -47,7 +61,7 @@ export function api(cli = gh): Cli {
 		if (
 			limited ||
 			/^HTTP\/\S+ [45]\d\d/m.test(output) ||
-			(failure && (!graphql || failure.code !== 1 || !JSON.parse(body)?.errors?.length))
+			(failed && (!graphql || failure?.code !== 1 || !hasGraphqlErrors(body)))
 		)
 			throw new Error("GitHub request failed");
 		return body;
