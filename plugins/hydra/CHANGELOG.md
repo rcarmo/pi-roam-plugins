@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Run the parent on macOS, supervised by Pi. Build it from source and follow `tools/hydra/macos.md`. Remote hosts still need Linux.
+
 ## [0.3.5] - 2026-12-27
 
 - Change a paired host’s existing Linux execution account with `rebind --user NAME`. Hydra keeps the pairing, both homes and the retained release for binary rollback, and refuses while Work sessions are running.

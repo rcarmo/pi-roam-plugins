@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +35,8 @@ import { archivePreparation } from "../setup.ts";
 import { Fixture } from "./fixtures/provision-machine.ts";
 
 it("requires a live owner approval, then installs once via private native stdin", { timeout: 90_000 }, async (t) => {
-	const dir = await mkdtemp(join(tmpdir(), "hydra-provision-"));
+	// A handoff path must not contain a symlink. On macOS, TMPDIR is under /var, which is a symlink.
+	const dir = await mkdtemp(join(await realpath(tmpdir()), "hydra-provision-"));
 	const previous = process.env.PI_HYDRA_DIR;
 	process.env.PI_HYDRA_DIR = dir;
 	const parent = createServer((socket) => socket.end());

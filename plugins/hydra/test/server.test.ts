@@ -160,7 +160,11 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 			await until(ref.linkPath, (value) => value === "unpaired", within("unpaired before claiming", c));
 			assert.equal(probes.length, 0);
 			await assert.rejects(ref.revoke(0, c));
+			const written = performance.now();
 			await writeFile(pin, syntheticPeer, { mode: 0o600 });
+			await until(ref.paired, (value) => value, within("the claimed pin", c));
+			// If the watch does not work, refresh() finds the pin only on its 3-second timer.
+			assert.ok(performance.now() - written < 1500, "the slot watch did not report the pin");
 			await until(ref.linkPath, (value) => value === "relay", within("the live relay path", c));
 			assert.ok(probes.length > 0);
 			assert.ok(probes.every((frame) => frame === `?${slotOf(thing)}`));

@@ -27,6 +27,7 @@ const scriptLimit = 16 * 1024;
 const blockLimit = 64 * 1024;
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const validId = (id: string) => /^[a-z][a-z0-9-]{0,47}$/.test(id);
+const supported = process.platform === "linux" || process.platform === "darwin";
 const unavailable = () => new Error("Hydra handoff is not available.");
 
 async function privateDirectory<T>(path: string, use: (dir: FileHandle) => Promise<T>): Promise<T> {
@@ -41,7 +42,7 @@ async function privateDirectory<T>(path: string, use: (dir: FileHandle) => Promi
 }
 
 async function withHandoffs<T>(dir: string, use: (folder: FileHandle) => Promise<T>): Promise<T> {
-	if (process.platform !== "linux" || !dir.startsWith("/")) throw unavailable();
+	if (!supported || !dir.startsWith("/")) throw unavailable();
 	const parts = dir.split("/").filter((part) => part && part !== ".");
 	const leaf = parts.pop();
 	if (!leaf || leaf === ".." || parts.includes("..")) throw unavailable();
@@ -194,7 +195,7 @@ function send(stream: Writable, data: string): Promise<void> {
 export async function runHandoff(profile: Handoff, block: string, ctx: Context): Promise<boolean> {
 	const signal = ctx.abortSignal;
 	if (
-		process.platform !== "linux" ||
+		!supported ||
 		signal?.aborted ||
 		block.length > blockLimit ||
 		Buffer.byteLength(block) > blockLimit ||

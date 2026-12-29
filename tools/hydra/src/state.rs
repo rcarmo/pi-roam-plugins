@@ -1,4 +1,4 @@
-//! Linux filesystem transaction contract: all parent-side writers take an
+//! Filesystem transaction contract: all parent-side writers take an
 //! exclusive flock on a separately opened descriptor of the private state
 //! directory **itself** (not a lockfile). Hold it from before examining a slot
 //! through invitation publication/rotation, claim, or revocation (including

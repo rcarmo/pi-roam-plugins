@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmod, chown, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	chmod,
+	chown,
+	link,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
@@ -19,7 +31,8 @@ const unavailable = { name: "Error", message: "Hydra handoff is not available." 
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function scratch(t: TestContext) {
-	const dir = await mkdtemp(join(tmpdir(), "hydra-handoff-"));
+	// A handoff path must not contain a symlink. On macOS, TMPDIR is under /var, which is a symlink.
+	const dir = await mkdtemp(join(await realpath(tmpdir()), "hydra-handoff-"));
 	const folder = join(dir, "handoffs");
 	t.after(() => rm(dir, { force: true, recursive: true }));
 	await mkdir(folder, { mode: 0o700 });
@@ -192,8 +205,16 @@ it("runs only the captured script, with exact stdin, no custom argv or environme
 			`[ "$#" = 0 ] && [ "$PWD" = / ] && [ "$(umask)" = 0077 ] || exit 5`,
 			`[ "\${${key}+present}" != present ] && [ "\${HOME+present}" != present ] || exit 6`,
 			`[ "$PATH" = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ] || exit 7`,
-			`[ ! -e /proc/$$/fd/3 ] && [ /proc/$$/fd/1 -ef /dev/null ] && [ /proc/$$/fd/2 -ef /dev/null ] || exit 8`,
-			`cat /proc/$$/cmdline >${shellQuote(argv)} || exit 9`,
+			...(process.platform === "darwin"
+				? [
+						`[ ! -e /dev/fd/3 ] || exit 8`,
+						`[ "$(/usr/sbin/lsof -a -p $$ -d 1,2 -Fn | grep -c '^n/dev/null$')" = 2 ] || exit 8`,
+						`ps -ww -o args= -p $$ >${shellQuote(argv)} || exit 9`,
+					]
+				: [
+						`[ ! -e /proc/$$/fd/3 ] && [ /proc/$$/fd/1 -ef /dev/null ] && [ /proc/$$/fd/2 -ef /dev/null ] || exit 8`,
+						`cat /proc/$$/cmdline >${shellQuote(argv)} || exit 9`,
+					]),
 			`cat >${shellQuote(received)} || exit 10`,
 			`printf 'synthetic stdout'; printf 'synthetic stderr' >&2`,
 		].join("\n"),
@@ -202,11 +223,16 @@ it("runs only the captured script, with exact stdin, no custom argv or environme
 	await put("runner", { script: "exit 97" });
 	assert.equal(await runHandoff(approved, payload, BACKGROUND_CONTEXT), true);
 	assert.deepEqual(await readFile(received), Buffer.from(payload));
-	const ran = (await readFile(argv, "utf8")).split("\0");
-	assert.equal(ran[0], "/bin/sh");
-	assert.equal(ran[1], "-c");
-	assert.equal(ran[3], "hydra-handoff");
-	assert.equal(ran.length, 5);
+	const line = await readFile(argv, "utf8");
+	// ps joins the arguments with spaces, so on macOS the test checks only the start and the end.
+	const ran = process.platform === "darwin" ? [line] : line.split("\0");
+	if (process.platform === "darwin") assert.match(line, /^\/bin\/sh -c .* hydra-handoff\n$/s);
+	else {
+		assert.equal(ran[0], "/bin/sh");
+		assert.equal(ran[1], "-c");
+		assert.equal(ran[3], "hydra-handoff");
+		assert.equal(ran.length, 5);
+	}
 	assert.ok(!ran.some((arg) => arg.includes(marker) || arg.includes(payload)));
 });
 
@@ -245,9 +271,12 @@ it(
 		controller.abort("synthetic abort reason");
 		assert.equal(await running, false);
 		const dead = await poll(async () => {
-			const stat = await readFile(`/proc/${pid}/stat`, "utf8").catch(() => "");
+			const stat =
+				process.platform === "darwin"
+					? spawnSync("/bin/ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout
+					: await readFile(`/proc/${pid}/stat`, "utf8").catch(() => "");
 			// An unreaped zombie no longer runs; not all test-host PID 1s reap it promptly.
-			return !stat || stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z") ? true : undefined;
+			return !stat || /(^|\) )Z/.test(stat) ? true : undefined;
 		});
 		assert.ok(dead, "helper survived cancellation");
 	},

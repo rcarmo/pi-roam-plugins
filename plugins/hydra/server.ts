@@ -116,7 +116,7 @@ export default defineFacet((host, self) => {
 	contribute(host, hydraPlugin.id("supervisor"), (part) => {
 		const runtime = part.registry(ServerRuntime);
 		part.onLive(async (ctx) => {
-			if (process.platform !== "linux" || !ctx.abortSignal) return;
+			if (!["linux", "darwin"].includes(process.platform) || !ctx.abortSignal) return;
 			await supervise(directory(runtime.value.dataDir), ctx.abortSignal, (reason) =>
 				console.warn(`Hydra: managed parent unavailable (${reason}); retrying.`),
 			);
@@ -184,7 +184,12 @@ export default defineFacet((host, self) => {
 				try {
 					await withStateDirectory(dir, (root) =>
 						withStateDirectory(statePath(root, slotOf(machine)), async (folder) => {
-							watcher = watch(statePath(folder, "."), (_event, file) => {
+							// fs.watch fails on the /.vol path that statePath() returns on macOS, so
+							// watch the folder by name there. The name could point to another folder
+							// by now, but an event only calls refresh(), and refresh() checks the
+							// folder again before it reads the pin.
+							const target = process.platform === "darwin" ? join(dir, slotOf(machine)) : statePath(folder, ".");
+							watcher = watch(target, (_event, file) => {
 								if (!file || file === "peer") void refresh();
 							});
 							watcher.on("error", () => watcher?.close());

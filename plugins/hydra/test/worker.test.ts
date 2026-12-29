@@ -31,9 +31,12 @@ import { Hydra, type HydraId } from "../contract.ts";
 import { slotOf } from "../invite.ts";
 import { Targets } from "../own.ts";
 
+// The folder under HOME where pi-env keeps its data.
+const dataPath = process.platform === "darwin" ? ["Library", "Application Support", "Pi"] : [".local", "share", "pi"];
+
 it("the real MachineEnvs entry checks the worker's live scope and uses pi-env for every machine operation", async (t) => {
 	const daemon = piEnvDaemons().local;
-	if (process.platform !== "linux" || !daemon) return t.skip("needs a Linux pi-env daemon");
+	if (!["linux", "darwin"].includes(process.platform) || !daemon) return t.skip("needs a pi-env daemon");
 	const dir = await mkdtemp(join(tmpdir(), "hydra-worker-"));
 	const prev = process.env.PI_HYDRA_DIR;
 	process.env.PI_HYDRA_DIR = dir;
@@ -148,7 +151,7 @@ it("the real MachineEnvs entry checks the worker's live scope and uses pi-env fo
 				const file = join(dir, "fixture.txt");
 				assert.ok((await env.writeFile(file, "remote file", ctx)).ok);
 				assert.deepEqual(await env.readTextFile(file, ctx), { ok: true, value: "remote file" });
-				assert.equal(await entry.uploads(machine, h.workspace, ctx), join(dir, ".local", "share", "pi", "uploads"));
+				assert.equal(await entry.uploads(machine, h.workspace, ctx), join(dir, ...dataPath, "uploads"));
 				assert.equal(
 					await (
 						await entry.fetch(machine, h.workspace, `http://127.0.0.1:${address.port}`, undefined, ctx)
@@ -217,8 +220,20 @@ it("the real MachineEnvs entry checks the worker's live scope and uses pi-env fo
 					async (c) => {
 						const ref = await c.get(Hydra.contract, { workspace: h.workspace, thing: machine });
 						assert.ok(ref.revoke && ref.pairingRevision);
-						const revision = await until(ref.pairingRevision, Boolean, within("owner revision", c));
-						await ref.revoke(revision, c);
+						// macOS reports the replaced pin late. Until the report arrives, pairingRevision
+						// is old and revoke() refuses it, so wait for the next revision and try again.
+						const bounded = within("owner revision", c);
+						for (let done = false; !done; ) {
+							const revision = await until(ref.pairingRevision, Boolean, bounded);
+							done = await ref.revoke(revision, c).then(
+								() => true,
+								(error) => {
+									if (error.details?.message?.key !== "pairingChanged") throw error;
+									return false;
+								},
+							);
+							if (!done) await until(ref.pairingRevision, (next) => !!next && next !== revision, bounded);
+						}
 					},
 					ctx,
 					{ principal: by },

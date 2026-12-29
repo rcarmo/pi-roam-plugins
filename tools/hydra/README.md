@@ -46,6 +46,10 @@ printf '%s %s %s %s\n' "$route" "$base" "$(awk '$2 == "pi-roam-hydra-linux-x64.t
 
 If you mirror the release, use its HTTPS base URL in `distribution` with the same filenames and checksums. Leave credentials, queries and fragments out of the base URL. GitHub’s HTTPS redirects to release assets work without changing the configured base. Pick one of the following ways to run the parent.
 
+### Run the parent on macOS
+
+The commands above are for Linux. On a Mac, build the parent from source, then follow [Run Hydra on a Mac](macos.md).
+
 ### Let Pi supervise the parent
 
 On Linux with `/proc` available, create the opt-in checksum file **after** verifying and extracting the release. Then enable Hydra. If it was already enabled, disable and re-enable it during a maintenance window.
@@ -55,7 +59,7 @@ cd "$PI_HYDRA_DIR"
 sha256sum pi-roam-hydra | cut -d' ' -f1 > supervise.sha256
 ```
 
-Pi checks the locally installed binary against this checksum before each start. The checksum pins the file, not its publisher. It cannot replace release verification. Pi binds an ephemeral UDP port, retries a failed process with backoff and stops its child on unload. If Pi dies, the child exits. This mode is for relay routes. Use external supervision if you need a fixed bind address or `relay-only`.
+Pi checks the locally installed binary against this checksum before each start. The checksum pins the file, not its publisher. It cannot replace release verification. Pi binds an ephemeral UDP port, retries a failed process with backoff and stops its child on unload. If Pi dies, the child exits. On macOS, this can take about a second. This mode is for relay routes. Use external supervision if you need a fixed bind address or `relay-only`.
 
 ### Use your own service manager
 

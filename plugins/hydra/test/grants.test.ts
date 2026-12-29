@@ -10,11 +10,16 @@ import { invite } from "../invite.ts";
 it("holds the Rust directory lock throughout async work, releases it on error and rejects unsafe permissions", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "hydra-lock-"));
 	t.after(() => rm(dir, { force: true, recursive: true }));
-	const probe = () => spawnSync("/usr/bin/flock", ["-xn", dir, "true"]).status;
+	// Another process must see the lock. When the lock is taken, lockf exits with 75 and flock with 1.
+	const [tool, args, busy] =
+		process.platform === "darwin"
+			? (["/usr/bin/lockf", ["-ks", "-t", "0", dir, "true"], 75] as const)
+			: (["/usr/bin/flock", ["-xn", dir, "true"], 1] as const);
+	const probe = () => spawnSync(tool, args).status;
 	await assert.rejects(
 		locked(dir, async () => {
 			await stat(dir);
-			assert.equal(probe(), 1);
+			assert.equal(probe(), busy);
 			throw new Error("cancel");
 		}),
 		/cancel/,

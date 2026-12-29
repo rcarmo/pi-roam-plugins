@@ -637,6 +637,27 @@ async fn bind(key: SecretKey, builder: Builder, is_parent: bool) -> Result<Endpo
         .await?)
 }
 
+// If Pi crashes, the parent that it started must exit too.
+fn exit_with_supervisor(pid: i32) -> Result<()> {
+    use rustix::process::getppid;
+    let supervised = move || getppid().map(|id| id.as_raw_pid()) == Some(pid);
+    // Request the signal before the check below. Pi could otherwise die between the two.
+    #[cfg(target_os = "linux")]
+    rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::TERM))?;
+    ensure!(supervised(), "supervisor not running");
+    // macOS has no such signal. When Pi dies, this process gets a new parent PID, so check it.
+    #[cfg(not(target_os = "linux"))]
+    std::thread::Builder::new()
+        .name("supervisor".into())
+        .spawn(move || {
+            while supervised() {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            std::process::exit(1);
+        })?;
+    Ok(())
+}
+
 async fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if args == ["--version"] {
@@ -648,17 +669,10 @@ async fn run() -> Result<()> {
         [role, dir, addr, socket] if role == "agent" => (dir, addr, Some(socket)),
         _ => bail!("pi-roam-hydra parent DIR BIND | agent DIR BIND SOCKET"),
     };
-    // A managed parent must not outlive Pi after a crash. Arm the Linux
-    // parent-death signal before checking for an already-orphaned process.
     if socket.is_none()
         && let Ok(pid) = env::var("PI_HYDRA_SUPERVISOR_PID")
     {
-        use rustix::process::{Signal, getppid, set_parent_process_death_signal};
-        set_parent_process_death_signal(Some(Signal::TERM))?;
-        ensure!(
-            getppid().map(|id| id.as_raw_pid()) == Some(pid.parse()?),
-            "supervisor not running"
-        );
+        exit_with_supervisor(pid.parse()?)?;
     }
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
     env::set_current_dir(dir)?;

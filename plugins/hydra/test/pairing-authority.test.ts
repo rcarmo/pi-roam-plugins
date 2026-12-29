@@ -34,12 +34,12 @@ it("rechecks pairing authority and confirmation after waiting for the real state
 		[await pluginFacet(builtInPlugin("environments"), "server", ctx)],
 	);
 
-	// Observe our own flock child's start, not a guessed sleep or a process scan.
+	// Observe our own lock helper's start, not a guessed sleep or a process scan.
 	const spawn = childProcess.spawn;
 	let queued: (() => void) | undefined;
 	const hook = t.mock.method(childProcess, "spawn", (cmd: string, args: readonly string[], options: SpawnOptions) => {
 		const child = spawn(cmd, args, options);
-		if (cmd === "/usr/bin/flock") queued?.();
+		if (cmd === "/usr/bin/flock" || cmd === "/usr/bin/lockf") queued?.();
 		return child;
 	});
 	syncBuiltinESMExports();

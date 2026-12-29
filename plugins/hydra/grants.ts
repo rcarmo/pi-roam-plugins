@@ -1,14 +1,25 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { type BigIntStats, constants, lstatSync } from "node:fs";
+import { type BigIntStats, constants, fstatSync, lstatSync } from "node:fs";
 import { type FileHandle, mkdir, open, rename, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
 export const slotOf = (machine: string) => createHash("sha256").update(machine).digest("hex").slice(0, 32);
 export type CheckAuthority = () => Promise<void>;
 
-// Linux dirfd-relative access without re-resolving a slot or the locked root.
-export const statePath = (dir: FileHandle, name: string) => `/proc/self/fd/${dir.fd}/${name}`;
+// Returns a path that still reaches the open file or directory after someone
+// renames it or puts another one at its old name. macOS has no /proc, and its
+// /dev/fd/N cannot open a file inside a directory, so macOS uses
+// /.vol/<device>/<inode>. Keep the handle open while you use the path. An open
+// handle stops the system from giving the inode to another file.
+export function handlePath(handle: FileHandle) {
+	if (process.platform !== "darwin") return `/proc/self/fd/${handle.fd}`;
+	const { dev, ino } = fstatSync(handle.fd, { bigint: true });
+	return `/.vol/${dev}/${ino}`;
+}
+
+// Opens a name in an open directory without looking up the directory's own path again.
+export const statePath = (dir: FileHandle, name: string) => `${handlePath(dir)}/${name}`;
 
 export async function withStateDirectory<T>(path: string, use: (dir: FileHandle) => Promise<T>): Promise<T> {
 	const dir = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -22,14 +33,20 @@ export async function withStateDirectory<T>(path: string, use: (dir: FileHandle)
 	}
 }
 
-// Linux flock is attached to the open file description, not the helper PID.
-// fd 3 in flock and fd in Pi reference the SAME description. Pi keeps the
+// flock(2) is attached to the open file description, not the helper PID.
+// fd 3 in the helper and fd in Pi reference the SAME description. Pi keeps the
 // lock after the helper exits, until the handle closes in finally. Rust locks
 // this directory inode too. No shell, ticket or user-supplied argv.
+// macOS has no flock(1). Its lockf(1) takes the same flock(2) lock.
+const lockHelper: [string, string[]] =
+	process.platform === "darwin"
+		? ["/usr/bin/lockf", ["-s", "-t", "5", "3"]]
+		: ["/usr/bin/flock", ["--exclusive", "--timeout", "5", "3"]];
+
 export function locked<T>(path: string, write: (dir: FileHandle) => Promise<T>): Promise<T> {
 	return withStateDirectory(path, async (dir) => {
 		await new Promise<void>((resolve, reject) => {
-			const lock = spawn("/usr/bin/flock", ["--exclusive", "--timeout", "5", "3"], {
+			const lock = spawn(...lockHelper, {
 				stdio: ["ignore", "ignore", "ignore", dir.fd],
 				env: {},
 			});
@@ -131,7 +148,8 @@ async function retireEntry(folder: FileHandle, name: string) {
 		const code = (error as NodeJS.ErrnoException).code;
 		// A directory at a reserved filename is invalid too. Move it out of
 		// use without following it or walking/deleting any of its contents.
-		if (code === "EISDIR")
+		// unlink(2) on a directory gives EISDIR on Linux and EPERM on macOS.
+		if (code === "EISDIR" || code === "EPERM")
 			await rename(path, statePath(folder, `.unusable-${name}-${randomBytes(8).toString("hex")}`));
 		else if (code !== "ENOENT") throw error;
 	}

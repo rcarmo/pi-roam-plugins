@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { constants as fs } from "node:fs";
 import { open } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
+import { handlePath, statePath } from "./grants.ts";
 import { validRoute } from "./invite.ts";
 
 // Only the absence of opt-in state means someone else owns the lifecycle.
@@ -28,9 +29,8 @@ async function managed(dir: string, signal: AbortSignal) {
 	try {
 		const info = await root.stat();
 		if (info.uid !== process.getuid?.() || info.mode & 0o077) throw new StartupError("Unsafe parent directory");
-		const cwd = `/proc/self/fd/${root.fd}`;
 		const local = async (name: string, limit: number) => {
-			const file = await open(`${cwd}/${name}`, fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK);
+			const file = await open(statePath(root, name), fs.O_RDONLY | fs.O_NOFOLLOW | fs.O_NONBLOCK);
 			try {
 				const st = await file.stat();
 				if (
@@ -62,9 +62,15 @@ async function managed(dir: string, signal: AbortSignal) {
 			for await (const chunk of file.createReadStream({ autoClose: false, signal })) hash.update(chunk);
 			if (hash.digest("hex") !== digest.trim()) throw new StartupError("Unverified parent");
 			signal.throwIfAborted();
-			// Execute the verified descriptor, not a path looked up again. fd 4 also
-			// anchors the private directory through exec, even across a rename.
-			const child = spawn("/proc/self/fd/3", ["parent", "/proc/self/fd/4", "0.0.0.0:0"], {
+			// Run the file that was just verified. Its name could point to another file
+			// by now. On Linux, the child opens its own fds 3 and 4. macOS cannot run a
+			// file from an fd, so there the paths name the inodes. The child inherits the
+			// fds, and these open fds keep the inodes from being given to other files.
+			const [executable, state] =
+				process.platform === "darwin"
+					? [handlePath(file), handlePath(root)]
+					: ["/proc/self/fd/3", "/proc/self/fd/4"];
+			const child = spawn(executable, ["parent", state, "0.0.0.0:0"], {
 				env: { PI_HYDRA_SUPERVISOR_PID: String(process.pid) },
 				stdio: ["ignore", "ignore", "pipe", file.fd, root.fd],
 			});
