@@ -138,7 +138,7 @@ Double-click the handle to restore automatic sizing. With the handle focused, us
 - **Show quick pane zoom and split controls** adds buttons to desktop pane tabs. Use `Shift+Mod+Enter` to zoom or restore a pane. Use the arrows to move a pane. You can split a group to the right or below when it contains at least two tabs.
 - **Hide "Invite people" from the compose box** removes the invitation when you work alone. You still see who is present in shared sessions.
 - **Show the machine icon in the compose box** puts the machine type’s icon in the location button, for example Hydra or Portainer. SSH uses a terminal and Radius uses a cloud. The computer icon stays in forced colours mode, on **This device**, and for machines you cannot read or that have no distinct icon. The tooltip and location picker work as before. Off by default.
-- **Update browser title with current focus** puts the session name and focused pane in the browser tab. It also shows the parent project where applicable, the active view or dialog and the turn status: `⟳` working, `●` needs attention or `!` failed. Turn it off to restore Pi Roam’s title.
+- **Update browser title with current focus** puts the session name and focused pane in the browser tab. It also shows the parent project where applicable, the active view or dialog and the turn status: a six-position Braille spinner for working (updated once per second), `●` needs attention or `!` failed. Turn it off to restore Pi Roam’s title.
 
 ## Drop files or paste images into a terminal
 

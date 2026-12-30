@@ -12,7 +12,7 @@ import {
 	SystemMetersPreference,
 	TerminalDropPastePreference,
 } from "../contract.ts";
-import { followDocumentTitle } from "../title.ts";
+import { followDocumentTitle, workingTitleFrame } from "../title.ts";
 import powertoysWeb, { PowertoysHold } from "../web.tsx";
 import { allowlistPageServices } from "./allowlist-page-services.ts";
 
@@ -71,6 +71,13 @@ it("does not feed a generated tab title back into the next page hold while sessi
 		session.setAttribute("data-coding-title", "session");
 		session.textContent = "Chat Chat";
 		await waitFor(() => assert.equal(document.title, "Chat Chat - Files"));
+		const mark = screen.appendChild(document.createElement("span"));
+		mark.dataset.codingTitleMark = "working";
+		await waitFor(() => assert.equal(document.title, `${workingTitleFrame(0)} Chat Chat - Files`));
+		await waitFor(() => assert.equal(document.title, `${workingTitleFrame(1)} Chat Chat - Files`), { timeout: 1800 });
+		mark.dataset.codingTitleMark = "idle";
+		await waitFor(() => assert.equal(document.title, "Chat Chat - Files"));
+		mark.remove();
 		await draw(0);
 		assert.equal(document.title, "Chat Chat - Files");
 		session.remove();
@@ -112,4 +119,15 @@ it("hands the original title to a reloaded bundle and restores it when the last 
 	assert.equal(doc.title, "Chat - New host title");
 	again();
 	assert.equal(doc.title, "New host title");
+});
+
+it("uses six distinct five-dot frames for the working title", () => {
+	const frames = Array.from({ length: 6 }, (_, index) => workingTitleFrame(index));
+	assert.equal(new Set(frames).size, 6);
+	for (const frame of frames) {
+		const bits = frame.codePointAt(0)! - 0x2800;
+		assert.equal(bits.toString(2).replaceAll("0", "").length, 5);
+		assert.ok(bits < 64);
+	}
+	assert.equal(workingTitleFrame(6), frames[0]);
 });

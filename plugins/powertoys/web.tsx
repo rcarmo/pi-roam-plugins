@@ -429,6 +429,8 @@ function FocusTitleFollower() {
 	const originalTitle = useRef<string | null>(null);
 	const [sessionId, setSessionId] = useState<string | undefined>(undefined);
 	const factsRef = useRef<SessionTitleFacts | undefined>(undefined);
+	const frameRef = useRef(0);
+	const timerRef = useRef<number | undefined>(undefined);
 	const labelsRef = useRef({
 		defaultPane: t("defaultPaneTitle"),
 		inbox: t("inboxScreenTitle"),
@@ -448,7 +450,24 @@ function FocusTitleFollower() {
 		const nextTitle = formatFocusDocumentTitle(document, foundSession !== undefined ? factsRef.current : undefined, {
 			appTitle: originalTitle.current,
 			...labelsRef.current,
+			workingFrame: frameRef.current,
 		});
+		const domStatus = document
+			.querySelector<HTMLElement>("[data-coding-title-mark]")
+			?.dataset.codingTitleMark?.trim();
+		const status = (foundSession !== undefined ? factsRef.current?.status : undefined) ?? domStatus;
+		const working = status === "working" && /[\u2800-\u28ff]/u.test(nextTitle);
+		if (working && timerRef.current === undefined) {
+			timerRef.current = window.setTimeout(() => {
+				timerRef.current = undefined;
+				frameRef.current++;
+				syncNow();
+			}, 1000);
+		} else if (!working && timerRef.current !== undefined) {
+			window.clearTimeout(timerRef.current);
+			timerRef.current = undefined;
+			frameRef.current = 0;
+		}
 		if (document.title !== nextTitle) {
 			document.title = nextTitle;
 		}
@@ -492,6 +511,9 @@ function FocusTitleFollower() {
 				return () => {
 					observer.disconnect();
 					abort.abort();
+					window.clearTimeout(timerRef.current);
+					timerRef.current = undefined;
+					frameRef.current = 0;
 					originalTitle.current = null;
 				};
 			}),

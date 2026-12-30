@@ -769,7 +769,7 @@ it("formats contextual browser titles across sessions, focused panes, turn statu
 	);
 	assert.equal(
 		formatFocusDocumentTitle(container, { name: "Refactor auth", place: "Backend", status: "working" }, "Pi"),
-		"⟳ Refactor auth - Terminals · Backend",
+		"⠽ Refactor auth - Terminals · Backend",
 	);
 	assert.equal(
 		formatFocusDocumentTitle(container, { name: "Refactor auth", status: "needs-you" }, "Pi"),

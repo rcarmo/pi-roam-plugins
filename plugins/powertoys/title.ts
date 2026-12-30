@@ -44,13 +44,26 @@ export interface TitleFallbacks {
 	readonly defaultPane?: string | undefined;
 	readonly inbox?: string | undefined;
 	readonly newSession?: string | undefined;
+	/** Frame of the six-position working indicator. */
+	readonly workingFrame?: number | undefined;
 }
 
 const STATUS_PREFIX: Readonly<Record<string, string>> = {
-	working: "⟳ ",
 	"needs-you": "● ",
 	failed: "! ",
 };
+
+// Clockwise around the six-dot Braille cell. The leading dot and four-dot
+// trail leave one gap, which moves clockwise on each frame.
+const BRAILLE_RING = [1, 2, 4, 32, 16, 8] as const;
+export function workingTitleFrame(frame: number): string {
+	const head = ((Math.trunc(frame) % BRAILLE_RING.length) + BRAILLE_RING.length) % BRAILLE_RING.length;
+	let dots = 0;
+	for (let trail = 0; trail < 5; trail++) {
+		dots |= BRAILLE_RING[(head - trail + BRAILLE_RING.length) % BRAILLE_RING.length]!;
+	}
+	return String.fromCodePoint(0x2800 + dots);
+}
 
 function cleanText(value: string | null | undefined): string {
 	return (value ?? "").replace(/\s+/g, " ").trim();
@@ -218,7 +231,8 @@ export function formatFocusDocumentTitle(
 
 	if (sessionName !== "") {
 		const statusKey = sessionFacts?.status ?? domStatus;
-		const prefix = STATUS_PREFIX[statusKey] ?? "";
+		const prefix =
+			statusKey === "working" ? `${workingTitleFrame(opts.workingFrame ?? 0)} ` : (STATUS_PREFIX[statusKey] ?? "");
 		const effectivePane = pane ?? opts.defaultPane ?? "Chat";
 		const place = cleanText(sessionFacts?.place);
 		const core =
