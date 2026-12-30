@@ -173,7 +173,8 @@ while data := os.read(0, 100):
         su = self.system / 'su'
         su.rename(self.system / 'switch-uid')
         executable(su, f'''#!/bin/sh
-if flock -n 7 7<"{self.hook.parent}"; then exit 1; fi
+flock -n -E 42 7 7<"{self.hook.parent}"
+[ "$?" -eq 42 ] || exit 1
 exec switch-uid "$@"
 ''')
         self.run_install()
