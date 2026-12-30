@@ -8,7 +8,7 @@
 
 import { type CalloutStyle, calloutStyle } from "./obsidian-model.ts";
 import { isImageTarget } from "./obsidian-syntax.ts";
-import { insertSanitisedHtml, renderMath } from "./render-engines.ts";
+import { renderMath } from "./render-engines.ts";
 
 export interface TransclusionHandlers {
 	readonly onWikilink?: (target: string, modKey: boolean) => void;
@@ -94,11 +94,8 @@ function renderInline(parent: HTMLElement, text: string, handlers: TransclusionH
 		if (math !== undefined) {
 			const el = doc.createElement("span");
 			el.className = "cm-md-math";
-			el.textContent = math;
+			renderMath(el, math, false);
 			parent.append(el);
-			void renderMath(math, false).then((html) => {
-				if (html && el.isConnected) insertSanitisedHtml(el, html);
-			});
 			continue;
 		}
 		if (tag !== undefined && !whole.startsWith("# ")) {

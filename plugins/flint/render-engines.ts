@@ -1,60 +1,62 @@
-// Lazy KaTeX / Mermaid (Pele) rendering for Flint (#348), built on Elanor
-// Markdown's engines so Reading mode and Live Preview share one cached,
-// trust-disabled pipeline. KaTeX and Pele load on first use only — a note
-// without math or diagrams never pays for them. Live Preview renders KaTeX
-// as MathML (native browser typesetting, no webfont/CSS inside the editor's
-// shadow DOM); Reading mode uses the host Formula/Diagram components with
-// full KaTeX HTML. Diagrams become SVG blob images in Live Preview, so no
-// diagram markup or script ever enters the editor DOM.
+// Reading inherits the page's Markdown engines, KaTeX stylesheet and fonts.
+// CodeMirror widgets live in a shadow root outside that React tree. Chord
+// requires static imports, so use the local renderers directly in Live preview.
+import katex from "katex";
+import { render as renderMermaid } from "pele";
 
-import { katexMath, mathEngine, peleDiagrams } from "@earendil-works/elanor-markdown/engines";
-
-/** Reading-mode engines for `MarkdownEnginesProvider`. */
-export const flintReadingMath = katexMath(() => import("katex").then((module) => module.default));
-export const flintReadingDiagram = peleDiagrams(() => import("pele/lazy"));
-
-const liveMath = mathEngine(async () => {
-	const katex = (await import("katex")).default;
-	return (tex, layout) => {
-		let reachesOutside = false;
-		try {
-			const markup = katex.renderToString(tex, {
-				displayMode: layout === "display",
-				output: "mathml",
-				throwOnError: true,
-				trust: () => {
-					reachesOutside = true;
-					return false;
-				},
-				strict: "ignore",
-				maxSize: 20,
-				maxExpand: 1000,
-			});
-			return reachesOutside ? null : markup;
-		} catch {
-			return null; // Parse error: caller keeps the TeX source visible.
-		}
-	};
-});
-
-const liveDiagram = peleDiagrams(() => import("pele/lazy"));
-
-/** Typeset TeX to MathML, or null when it cannot be rendered safely. */
-export function renderMath(tex: string, display: boolean): Promise<string | null> {
-	return liveMath.draw(tex, display ? "display" : "inline").catch(() => null);
+/** Native MathML needs no webfonts. Leave untrusted or invalid TeX as source. */
+export function renderMath(host: HTMLElement, tex: string, display: boolean): void {
+	const markup = mathML(tex, display);
+	if (markup) insertSanitisedHtml(host, markup);
+	else host.textContent = tex;
 }
 
-export function peekMath(tex: string, display: boolean): string | null | undefined {
-	return liveMath.peek(tex, display ? "display" : "inline");
+function mathML(tex: string, display: boolean): string | null {
+	let reachesOutside = false;
+	try {
+		const markup = katex.renderToString(tex, {
+			displayMode: display,
+			output: "mathml",
+			throwOnError: true,
+			trust: () => {
+				reachesOutside = true;
+				return false;
+			},
+			strict: "ignore",
+			maxSize: 20,
+			maxExpand: 1000,
+		});
+		return reachesOutside ? null : markup;
+	} catch {
+		return null; // Parse error: caller keeps the TeX source visible.
+	}
 }
 
-/** Render Mermaid source to SVG (Pele), or null on a diagram error. */
-export function renderDiagram(source: string): Promise<string | null> {
-	return liveDiagram.draw(source).catch(() => null);
-}
+// Keep the same bound as the page's diagram engine across widget remounts.
+const diagrams = new Map<string, string | null>();
+const MAX_DIAGRAMS = 256;
 
-export function peekDiagram(source: string): string | null | undefined {
-	return liveDiagram.peek(source);
+/** Draw a Mermaid fence for an isolated SVG image, never inline SVG. */
+export function renderDiagram(source: string): string | null {
+	const cached = diagrams.get(source);
+	if (cached !== undefined) {
+		diagrams.delete(source);
+		diagrams.set(source, cached);
+		return cached;
+	}
+	let svg: string | null;
+	try {
+		svg = renderMermaid(source, {
+			fontSize: 14,
+			images: false,
+			linkSchemes: ["http", "https", "mailto"],
+		}).svg;
+	} catch {
+		svg = null;
+	}
+	if (diagrams.size >= MAX_DIAGRAMS) diagrams.delete(diagrams.keys().next().value!);
+	diagrams.set(source, svg);
+	return svg;
 }
 
 const FORBIDDEN_TAGS = new Set(["script", "iframe", "object", "embed", "link", "meta", "base", "form", "style"]);
@@ -65,7 +67,7 @@ const FORBIDDEN_TAGS = new Set(["script", "iframe", "object", "embed", "link", "
  * hrefs. Renderer output is already trust-disabled; this is defence in depth
  * for the editor's shadow DOM.
  */
-export function insertSanitisedHtml(host: HTMLElement, html: string): void {
+function insertSanitisedHtml(host: HTMLElement, html: string): void {
 	const doc = new DOMParser().parseFromString(html, "text/html");
 	const walk = (node: Node) => {
 		for (const child of [...node.childNodes]) {

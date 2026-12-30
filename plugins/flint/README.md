@@ -20,7 +20,7 @@ Wikilinks support aliases, headings and block references: `[[Note]]`, `[[Folder/
 
 Embeds use `![[Note]]`, `![[Note#Heading]]`, `![[Note#^block]]` and `![[image.png]]`. Note embeds render the transcluded section in Live preview and Reading, with cycle and depth protection; click the embed title to open the source note. Inline tags such as `#project/active` are shown as pills; clicking one searches the vault. Highlights (`==text==`), comments (`%%text%%`), footnotes (hover for the definition, click to jump between reference and definition) and trailing block IDs (`^block`) are recognised in Live preview and preserved in the source.
 
-Inline math (`$x^2$`), block math (`$$…$$` and ` ```math ` fences) and Mermaid diagrams (` ```mermaid ` fences) render typeset in Live preview and Reading. Move the cursor into the formula or fence to edit its source. Renderers load lazily, only for notes that use them, and a formula or diagram that cannot render stays visible as source.
+Inline math (`$x^2$`), block math (`$$…$$` and ` ```math ` fences) and Mermaid diagrams (` ```mermaid ` fences) render locally in Live preview and Reading. In Live preview, move the cursor into a formula or fence to edit the source, even if it fails to render.
 
 Use **Files** for the vault explorer, **Outline** to jump between headings, **Backlinks** to find notes linking to the current note (including through aliases and Markdown links), and **Find** to search note text across the vault. Completion, tags and backlinks come from an incremental vault index; if the vault is too large to index completely, Flint says so instead of silently truncating. The status bar shows the cursor position and word and character counts.
 

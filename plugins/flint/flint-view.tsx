@@ -2,8 +2,7 @@
 // reading modes over one raw-Markdown buffer, typed properties, outline,
 // backlinks, vault search, image insert/crop and hash-checked autosave.
 
-import { Markdown, MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
-import "katex/dist/katex.min.css";
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Chip, EmptyState, IconButton, Input, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
@@ -107,7 +106,6 @@ import {
 	withImageSize,
 } from "./obsidian-syntax.ts";
 import { toReadingMarkdown } from "./reading.ts";
-import { flintReadingDiagram, flintReadingMath } from "./render-engines.ts";
 import { mayShareExcerpt } from "./share-context.ts";
 
 const CURRENT = ["current"] as const;
@@ -1582,13 +1580,11 @@ export function FlintFileViewer({
 								className={`${prefs.readableLine ? styles.reading : `${styles.reading} ${styles.readingWide}`} ${cssClasses.join(" ")}`}
 								data-flint-reading=""
 							>
-								<MarkdownEnginesProvider engines={{ diagram: flintReadingDiagram, math: flintReadingMath }}>
-									<Markdown
-										components={readingComponents}
-										text={toReadingMarkdown(readingText ?? draft)}
-										urlTransform={flintUrlTransform}
-									/>
-								</MarkdownEnginesProvider>
+								<Markdown
+									components={readingComponents}
+									text={toReadingMarkdown(readingText ?? draft)}
+									urlTransform={flintUrlTransform}
+								/>
 							</div>
 						) : (
 							<div className={`${styles.buffer} ${cssClasses.join(" ")}`}>

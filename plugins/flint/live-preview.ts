@@ -34,7 +34,7 @@ import {
 	type Wikilink,
 	withImageSize,
 } from "./obsidian-syntax.ts";
-import { insertSanitisedHtml, peekDiagram, peekMath, renderDiagram, renderMath, svgBlobUrl } from "./render-engines.ts";
+import { renderDiagram, renderMath, svgBlobUrl } from "./render-engines.ts";
 import { renderTransclusion } from "./transclusion-dom.ts";
 
 export interface DecorationEntry {
@@ -335,6 +335,14 @@ const handlersFacet = Facet.define<FlintLivePreviewHandlers, FlintLivePreviewHan
 	combine: (values) => values[0] ?? {},
 });
 
+function releaseImage(dom: HTMLElement) {
+	const image = dom.querySelector("img");
+	if (image) {
+		image.onload = null;
+		URL.revokeObjectURL(image.src);
+	}
+}
+
 // Only the pane's workspace reader may supply an image. Never put a Markdown URL in src.
 class ImageWidget extends WidgetType {
 	readonly alt: string;
@@ -446,11 +454,7 @@ class ImageWidget extends WidgetType {
 		return wrap;
 	}
 	override destroy(dom: HTMLElement) {
-		const image = dom.querySelector("img");
-		if (image) {
-			image.onload = null;
-			URL.revokeObjectURL(image.src);
-		}
+		releaseImage(dom);
 	}
 }
 
@@ -589,25 +593,11 @@ class MathWidget extends WidgetType {
 	override eq(other: MathWidget) {
 		return this.tex === other.tex && this.display === other.display;
 	}
-	override toDOM(view: EditorView) {
+	override toDOM() {
 		const el = document.createElement("span");
 		el.className = this.display ? "cm-md-math cm-md-math-display" : "cm-md-math";
 		el.title = this.tex;
-		const cached = peekMath(this.tex, this.display);
-		if (cached) {
-			insertSanitisedHtml(el, cached);
-		} else {
-			// TeX stays visible until KaTeX loads; a parse error keeps it visible.
-			el.textContent = this.tex;
-			if (cached === undefined) {
-				void renderMath(this.tex, this.display).then((html) => {
-					if (html && view.dom.contains(el)) {
-						insertSanitisedHtml(el, html);
-						view.requestMeasure();
-					}
-				});
-			}
-		}
+		renderMath(el, this.tex, this.display);
 		return el;
 	}
 }
@@ -624,35 +614,25 @@ class DiagramWidget extends WidgetType {
 	override toDOM(view: EditorView) {
 		const wrap = document.createElement("span");
 		wrap.className = "cm-md-diagram";
-		const show = (svg: string | null) => {
-			if (svg) {
-				const img = document.createElement("img");
-				img.className = "cm-md-diagram-img";
-				img.alt = "Mermaid diagram";
-				img.src = svgBlobUrl(svg);
-				img.addEventListener("load", () => view.requestMeasure());
-				wrap.replaceChildren(img);
-			} else {
-				const error = document.createElement("span");
-				error.className = "cm-md-diagram-error";
-				error.textContent =
-					"Mermaid diagram could not be rendered. Move the cursor into the fence to edit its source.";
-				wrap.replaceChildren(error);
-			}
-			view.requestMeasure();
-		};
-		const cached = peekDiagram(this.source);
-		if (cached !== undefined) show(cached);
-		else {
-			const loading = document.createElement("span");
-			loading.className = "cm-md-diagram-loading";
-			loading.textContent = "Rendering diagram…";
-			wrap.appendChild(loading);
-			void renderDiagram(this.source).then((svg) => {
-				if (view.dom.contains(wrap)) show(svg);
-			});
+		const svg = renderDiagram(this.source);
+		if (svg) {
+			const img = document.createElement("img");
+			img.className = "cm-md-diagram-img";
+			img.alt = "Mermaid diagram";
+			img.onload = () => view.requestMeasure();
+			img.src = svgBlobUrl(svg);
+			wrap.append(img);
+		} else {
+			const error = document.createElement("span");
+			error.className = "cm-md-diagram-error";
+			error.textContent =
+				"Mermaid diagram could not be rendered. Move the cursor into the fence to edit its source.";
+			wrap.append(error);
 		}
 		return wrap;
+	}
+	override destroy(dom: HTMLElement) {
+		releaseImage(dom);
 	}
 	override ignoreEvent() {
 		return false;
@@ -2138,7 +2118,6 @@ export function markdownLivePreviewTheme(proseFont: FlintProseFont): Extension {
 		".cm-md-diagram": { display: "block", textAlign: "center", padding: "6px 0" },
 		".cm-md-diagram-img": { maxWidth: "100%" },
 		".cm-md-diagram-error": { color: "var(--semantic-color-text-danger)", fontStyle: "italic" },
-		".cm-md-diagram-loading": { color: "var(--semantic-color-text-secondary)", fontStyle: "italic" },
 		".cm-md-footnote-def": {
 			color: "var(--semantic-color-text-link)",
 			fontWeight: "650",

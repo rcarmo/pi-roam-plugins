@@ -16,12 +16,28 @@ import {
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { FLINT_MAX_BYTES, FlintService, resolveRelativeMarkdownImagePath } from "../contract.ts";
 
-it("runs vault operations through the native machine, including missing targets, collisions and link rewrites", async () => {
+it("builds the web facet and runs vault operations through the native machine", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "flint-isolated-"));
 	try {
-		const pluginDir = await stagePlugin(isolated, "flint", ["@lezer/markdown", "@lezer/common", "@lezer/highlight"]);
+		const pluginDir = await stagePlugin(isolated, "flint", [
+			"@codemirror",
+			"@lezer",
+			"@marijn",
+			"@replit",
+			"crelt",
+			"katex",
+			"pele",
+			"style-mod",
+			"w3c-keyname",
+		]);
 		const server = await testServer({ plugins: [isolated, TEST_PLACES, TEST_MODEL_PROVIDER] }, ctx);
 		try {
+			// Requesting the page builds the web facet with Chord's production import and asset rules.
+			// A failed plugin can be omitted from an otherwise successful page.
+			const page = await fetch(`http://127.0.0.1:${server.port}/`);
+			await page.text();
+			assert.deepEqual(server.errors, []);
+			assert.equal(page.status, 200);
 			const admin = await server.client(await owner(server, ctx), ctx);
 			const root = join(server.home, "vault");
 			await mkdir(join(root, ".obsidian"), { recursive: true });

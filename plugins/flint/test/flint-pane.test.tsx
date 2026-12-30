@@ -10,7 +10,7 @@ import { fixturePage } from "../../../shared/test/component.ts";
 import { FlintService, FlintUpdateLinksPreference } from "../contract.ts";
 import flintWeb, { FlintFileViewer } from "../web.tsx";
 
-it("keeps the rename draft across themes and applies only a current preview", async () => {
+async function openNote(content: string) {
 	const machine = ids.thing("machine", Machine);
 	const session = ids.session("flint");
 	const root = "/vault";
@@ -38,8 +38,8 @@ it("keeps the rename draft across themes and applies only a current preview", as
 								readNote: async () => ({
 									machine,
 									path,
-									content: "# Old\n\n$$x^2$$\n\n```math\ny=3\n```\n\n```mermaid\nflowchart LR\nA --> B\n```\n",
-									size: 6,
+									content,
+									size: content.length,
 									mtimeMs: 123,
 									sha256: "a".repeat(64),
 									writable: true,
@@ -127,7 +127,14 @@ it("keeps the rename draft across themes and applies only a current preview", as
 			<FlintFileViewer
 				explicitMachine={machine}
 				explicitFolder={root}
-				file={{ path, name: "Old.md", size: 6, text: async () => "", url: async () => "", page: async () => "" }}
+				file={{
+					path,
+					name: "Old.md",
+					size: content.length,
+					text: async () => "",
+					url: async () => "",
+					page: async () => "",
+				}}
 				onStatus={() => {}}
 			/>
 		</div>,
@@ -135,17 +142,51 @@ it("keeps the rename draft across themes and applies only a current preview", as
 	await waitFor(() =>
 		assert.ok(Boolean(document.querySelector("[data-flint-cm]")?.shadowRoot?.querySelector(".cm-content"))),
 	);
+	return { page, root, requests, indexFolders };
+}
+
+it("renders local math and Mermaid in Live preview and Reading, leaving untrusted TeX as source", async () => {
+	const refused = "\\href{https://example.invalid}{link}";
+	const { page } = await openNote(
+		[
+			"# Old",
+			`Inline $a+b$ and $${refused}$`,
+			"$$x^2$$",
+			"```math\ny=3\n```",
+			"```mermaid\nflowchart LR\nA --> B\n```",
+		].join("\n\n"),
+	);
 	const shadow = document.querySelector("[data-flint-cm]")!.shadowRoot!;
+	await waitFor(() => assert.equal(shadow.querySelectorAll(".cm-md-math math").length, 3), { timeout: 8000 });
+	assert.equal(shadow.querySelectorAll(".cm-md-math-display math").length, 2);
+	assert.ok(shadow.querySelector(".cm-content")?.textContent?.includes(refused));
+	assert.equal(shadow.querySelectorAll(".cm-md-math a, .cm-md-diagram svg").length, 0);
+	const image = shadow.querySelector<HTMLImageElement>(".cm-md-diagram img")!;
+	assert.match(image.src, /^blob:/);
+	await image.decode();
+	await page.user.click(page.screen.getByText("Reading"));
+	const reading = document.querySelector("[data-flint-reading]")!;
 	await waitFor(
-		() =>
-			assert.equal(
-				shadow.querySelectorAll(".cm-md-math-display math").length,
-				2,
-				shadow.querySelector(".cm-content")?.textContent ?? "",
-			),
+		() => {
+			assert.equal(reading.querySelectorAll('[data-tex][data-state="drawn"] math').length, 3);
+			assert.equal(reading.querySelector('[data-tex][data-state="source"]')?.textContent, refused);
+			assert.ok(Boolean(reading.querySelector('figure[role="img"] svg')));
+		},
 		{ timeout: 8000 },
 	);
-	await waitFor(() => assert.ok(Boolean(shadow.querySelector(".cm-md-diagram img"))), { timeout: 8000 });
+	assert.equal(reading.querySelectorAll("[data-tex] a").length, 0);
+	for (const viewport of [PHONE, DESKTOP]) {
+		for (const scheme of ["dark", "light"] as const) {
+			await page.behavior.setViewport(viewport, scheme);
+			assert.equal(reading.querySelectorAll("math").length, 3);
+			assert.ok(Boolean(reading.querySelector('figure[role="img"] svg')));
+		}
+	}
+	await page.close(ctx);
+});
+
+it("keeps the rename draft across themes and applies only a current preview", async () => {
+	const { page, root, requests, indexFolders } = await openNote("# Old\n");
 	await page.user.click(page.screen.getByRole("button", { name: "Files" }));
 	await page.user.click(await page.screen.findByRole("button", { name: "Rename" }));
 	assert.equal(indexFolders.at(-1), root);
