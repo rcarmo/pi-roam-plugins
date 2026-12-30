@@ -318,8 +318,9 @@ def watch(ready):
 
 
 def watch_workers(lease, ready):
-    # Both processes hold the same flock. A worker can take over without an
-    # admission gap if its watchdog dies. The agent and pi-env never inherit it.
+    # Both processes hold the same flock. If the watchdog dies, the worker can
+    # take over without releasing the supervisor lock. The agent and pi-env
+    # never inherit it.
     while not os.path.lexists(STOP):
         verify(RELEASE)
         fds = (lease,) if ready is None else (lease, ready)

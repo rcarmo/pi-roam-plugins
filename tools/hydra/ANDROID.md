@@ -72,10 +72,15 @@ The helper discards installer output. Never send the block or record through cha
 
 ## Private owner installation
 
-Use this path if the owner chooses manual installation. Start a private `adb -s SERIAL shell`, switch to root and prepare a private directory:
+Use this path if the owner chooses manual installation. Start a private `adb -s SERIAL shell` and run this command on its own to switch to root:
 
 ```sh
 PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk exec su -c 'exec /system/bin/env -i PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk TMPDIR=/data/adb /system/bin/sh'
+```
+
+Wait for the root prompt before continuing. Then prepare a private directory:
+
+```sh
 unset HISTFILE
 set +x +v
 umask 077
