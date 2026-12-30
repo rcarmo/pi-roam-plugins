@@ -53,13 +53,12 @@ const STATUS_PREFIX: Readonly<Record<string, string>> = {
 	failed: "! ",
 };
 
-// Clockwise around the six-dot Braille cell. The leading dot and four-dot
-// trail leave one gap, which moves clockwise on each frame.
+// Clockwise around the six-dot Braille cell, with four lit dots per frame.
 const BRAILLE_RING = [1, 2, 4, 32, 16, 8] as const;
 export function workingTitleFrame(frame: number): string {
 	const head = ((Math.trunc(frame) % BRAILLE_RING.length) + BRAILLE_RING.length) % BRAILLE_RING.length;
 	let dots = 0;
-	for (let trail = 0; trail < 5; trail++) {
+	for (let trail = 0; trail < 4; trail++) {
 		dots |= BRAILLE_RING[(head - trail + BRAILLE_RING.length) % BRAILLE_RING.length]!;
 	}
 	return String.fromCodePoint(0x2800 + dots);
