@@ -162,6 +162,22 @@ while data := os.read(0, 100):
         self.assertEqual(result.returncode, code, result.stderr)
         return result.stdout
 
+    def test_mksh_installer_lock(self):
+        # Emulate mksh on /bin/sh: keep the shell's open description on fd 8.
+        # Only an explicit 9<&9 on the command makes fd 9 visible to flock.
+        installer = self.bundle / 'install-android.sh'
+        script = installer.read_text().replace('exec 9<"$hooks"', 'exec 8<"$hooks"')
+        script = script.replace('9<&9', '9<&8').replace('9<&-', '8<&-')
+        installer.write_text(script)
+        # A separate open must still conflict after the external flock exits.
+        su = self.system / 'su'
+        su.rename(self.system / 'switch-uid')
+        executable(su, f'''#!/bin/sh
+if flock -n 7 7<"{self.hook.parent}"; then exit 1; fi
+exec switch-uid "$@"
+''')
+        self.run_install()
+
     def test_preflight(self):
         self.run_install('--user', 'root', code=1)
         for route in ['public ', 'http://relay.test', 'auto,', 'https://user@relay.test',

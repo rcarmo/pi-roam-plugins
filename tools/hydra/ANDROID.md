@@ -2,7 +2,7 @@
 
 Use the separate Android installer on a rooted development device. It runs the Hydra link and `pi-env` as the **same Termux app user**. Anyone with Work on the machine can access that user’s files, including the link identity. Use a dedicated device and give Work only to people you trust with this identity. The root installer uses Android system tools. It switches to the app UID before running Termux programs. Do not grant the Termux app root access for Hydra.
 
-Use a matching Hydra release with `install-android.sh` (1.1.0 or later). Both Linux archives contain the Android files. The ordinary `install.sh` still requires systemd. The [parent setup](README.md#set-up-the-parent-once) is unchanged.
+Use matching Hydra packages from 1.1.1 or later. On Android, the 1.1.0 installer can report `Another installer is running` even when no other installer is active. Both Linux archives contain the Android files. The ordinary `install.sh` still requires systemd. The [parent setup](README.md#set-up-the-parent-once) is unchanged.
 
 ## Check the device
 
@@ -101,10 +101,14 @@ In machine settings, choose **Manual installation**, **Create pairing record**, 
 
 - **Link status** should show **Connected · Relay** or **Connected · Direct**. Open a native terminal in the Termux home. Run `id`, `pwd` and `python -c 'import socket; print(bool(socket.getaddrinfo("example.org", 443)))'`. Expect the Termux UID, its home and `True` on a network with public DNS.
 - The root hook `/data/adb/service.d/pi-hydra-boot.sh` waits for boot completion and access to the Termux home. Unlock the device after reboot if needed. The supervisor uses the glibc loader for Hydra and runs static `pi-env` directly. A link process restart leaves the socket and existing `pi-env` processes alone. If the socket supervisor crashes, its link process dies with it. The watchdog starts a new supervisor after three seconds. If the watchdog dies, the supervisor closes its sessions, takes over the watchdog role and starts a replacement after the same delay. A reboot ends running work. ADB and a foreground Termux session are not required after installation.
-- Inspect `boot.log` and `service.log` locally under `$HOME/.local/share/pi-hydra` in Termux. If pairing times out after 45 seconds, the link keeps retrying. Check the route and invitation before requesting a fresh one for the same parent and slot. The installer refuses unmanaged state, including a hand-installed adapter. Back it up privately and plan a migration. Never delete the key to fix a mismatch.
+- Inspect `boot.log` and `service.log` locally under `$HOME/.local/share/pi-hydra` in Termux. If pairing times out after 45 seconds, the link keeps retrying. Check the route and invitation before requesting a fresh one for the same parent and slot.
 - Drain sessions and kept terminals before maintenance or re-enrolment. In a verified private extraction as root, run `/system/bin/sh ./install-android.sh upgrade` to replace the release and restart the supervisor. It refuses older Hydra versions. Only the incoming bundle must match the new `pi-env` pin. A new process must keep its socket and agent alive for two seconds before the installer commits an upgrade. If activation fails, the installer tries to restore and start the previous release. Android has no `rollback` or `rebind` command. Run `/system/bin/sh ./install-android.sh uninstall` to stop the service and remove the hook and release. It retains `state/`, the installation receipt, logs and work. Revoke the pairing separately in Pi to remove access.
 
 If maintenance stops unexpectedly, repeat the same command from a verified extraction. The installer restores an uncommitted upgrade, completes pending enrolment writes and clears partially removed releases before retrying. During uninstall it reconciles the files without starting the agent or submitting a pending invitation. Do not edit the recovery files or the root-owned hook receipt at `/data/adb/.pi-hydra-hooks`. If the hook no longer matches a recorded digest, inspect the change before proceeding.
+
+## Migrating a hand-installed adapter
+
+The installer does not adopt an unmanaged adapter. Drain sessions, stop the old supervisor and disable its boot hook. Back up `state/` and the old hook privately, preserving ownership and permissions. If you need to keep the pairing, arrange a manual migration before running the installer. Never delete `state/key` to resolve a conflict or run two adapters with the same identity.
 
 ## Troubleshooting
 

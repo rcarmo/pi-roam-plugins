@@ -40,7 +40,8 @@ for file in $files pi-hydra-boot.sh; do
     [ ! -L "$file" ] && [ -f "$file" ] && [ "$(stat -c '%u:%h' "$file")" = 0:1 ] || fail 'Invalid bundle member.'
 done
 exec 9<"$hooks"
-flock -n 9 || fail 'Another installer is running.'
+# Android mksh marks exec-opened fds close-on-exec. Pass fd 9 explicitly to flock.
+flock -n 9 9<&9 || fail 'Another installer is running.'
 [ ! -L "$hook" ] || fail 'Unexpected boot hook.'
 # The receipt can name both sides of an interrupted hook replacement.
 metadata=$adb/.pi-hydra-hooks

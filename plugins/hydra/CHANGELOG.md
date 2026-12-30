@@ -1,3 +1,7 @@
+## [1.1.1] - 2026-12-30
+
+- Fix a false “Another installer is running” error that blocked installation, upgrades and removal on Android.
+
 ## [1.1.0] - 2026-12-30
 
 - Pair a rooted Android development device through ADB. The separate Termux installer runs the link and terminals as the app user and starts them at boot without systemd.
