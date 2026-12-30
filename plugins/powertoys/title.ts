@@ -54,7 +54,7 @@ const STATUS_PREFIX: Readonly<Record<string, string>> = {
 };
 
 // Clockwise around the six-dot Braille cell, with four lit dots per frame.
-const BRAILLE_RING = [1, 2, 4, 32, 16, 8] as const;
+const BRAILLE_RING = [1, 8, 16, 32, 4, 2] as const;
 export function workingTitleFrame(frame: number): string {
 	const head = ((Math.trunc(frame) % BRAILLE_RING.length) + BRAILLE_RING.length) % BRAILLE_RING.length;
 	let dots = 0;

@@ -462,7 +462,7 @@ function FocusTitleFollower() {
 				timerRef.current = undefined;
 				frameRef.current++;
 				syncNow();
-			}, 1000);
+			}, 500);
 		} else if (!working && timerRef.current !== undefined) {
 			window.clearTimeout(timerRef.current);
 			timerRef.current = undefined;
