@@ -199,7 +199,7 @@ def terminate(proc):
             proc.wait()
 
 
-def serve(listener, log, stop, ready):
+def serve(listener, log, stop, ready, watchdog):
     slots = threading.BoundedSemaphore(32)
     children = set()
     lock = threading.Lock()
@@ -230,6 +230,10 @@ def serve(listener, log, stop, ready):
     restart = 0
     try:
         while not stop.is_set():
+            if os.getppid() != watchdog:
+                # The worker kept the lease. Retire this agent and socket
+                # before taking over as watchdog. Never promote mid-activation.
+                return ready is None
             if agent and agent.poll() is not None:
                 require(ready is None, 'Agent exited before activation.')
                 agent = None
@@ -268,7 +272,7 @@ def serve(listener, log, stop, ready):
             terminate(child)
 
 
-def supervise(ready):
+def supervise(ready, watchdog):
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -293,7 +297,7 @@ def supervise(ready):
             listener.listen(32)
             listener.settimeout(0.5)
             write_pid(pid, os.getpid())
-            serve(listener, log, stop, ready)
+            return serve(listener, log, stop, ready, watchdog)
         finally:
             SOCKET.unlink(missing_ok=True)
             pid.unlink(missing_ok=True)
@@ -310,32 +314,35 @@ def watch(ready):
         require(not os.path.lexists(BASE / '.enrolling'))
         require(ready is not None or not os.path.lexists(BASE / '.previous'))
         STOP.unlink(missing_ok=True)  # request belonged to a previous holder
-        while True:
-            verify(RELEASE)
-            fds = () if ready is None else (ready,)
-            worker = subprocess.Popen([sys.executable, '-IB', __file__, 'serve', str(os.getpid()),
-                                       *map(str, fds)], env=ENV, pass_fds=fds)
-            if ready is not None:
-                os.close(ready)
-                ready = None
-            while worker.poll() is None:
-                if os.path.lexists(STOP):
-                    terminate(worker)
-                    return
-                time.sleep(0.2)
-            if worker.returncode == 0 or os.path.lexists(STOP):
-                return
-            time.sleep(3)
+        watch_workers(lease.fileno(), ready)
+
+
+def watch_workers(lease, ready):
+    # Both processes hold the same flock. A worker can take over without an
+    # admission gap if its watchdog dies. The agent and pi-env never inherit it.
+    while not os.path.lexists(STOP):
+        verify(RELEASE)
+        fds = (lease,) if ready is None else (lease, ready)
+        worker = subprocess.Popen([sys.executable, '-IB', __file__, 'serve', str(os.getpid()),
+                                   *map(str, fds)], env=ENV, pass_fds=fds)
+        if ready is not None:
+            os.close(ready)
+            ready = None
+        while worker.poll() is None:
             if os.path.lexists(STOP):
+                terminate(worker)
                 return
+            time.sleep(0.2)
+        if worker.returncode == 0 or os.path.lexists(STOP):
+            return
+        time.sleep(3)
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     op = sys.argv[1] if len(sys.argv) > 1 else 'watch'
-    if op in ('agent', 'serve'):
-        follow_parent()
     if op == 'agent':
+        follow_parent()
         os.execve(sys.argv[3], sys.argv[3:], ENV)
     account()
     for path in (BASE.parent.parent, BASE.parent):
@@ -343,7 +350,13 @@ if __name__ == '__main__':
     directory(BASE)
     try:
         if op == 'serve':
-            supervise(int(sys.argv[3]) if len(sys.argv) > 3 else None)
+            watchdog, lease = map(int, sys.argv[2:4])
+            ready = int(sys.argv[4]) if len(sys.argv) > 4 else None
+            if supervise(ready, watchdog):
+                for sig in (signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, signal.SIG_DFL)
+                time.sleep(3)
+                watch_workers(lease, None)
         else:
             watch(int(sys.argv[2]) if len(sys.argv) > 2 else None)
     except Exception:

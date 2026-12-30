@@ -70,10 +70,16 @@ def store(path, content):
     move(temp, path)
 
 
-def version(release):
-    manifest = verify(release)
+def version(manifest):
     value = manifest['version']
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value))
+    return tuple(map(int, value.split('.')))
+
+
+def probe_bundle(release):
+    manifest = verify(release)
+    offered = version(manifest)
+    value = manifest['version']
     require(manifest['piEnv']['version'] == '1.12.0', 'Unsupported pi-env version.')
     for name, checksum, expected in (
         ('pi-roam-hydra', manifest['sha256'], f'pi-roam-hydra {value}'),
@@ -84,7 +90,7 @@ def version(release):
                                              stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                              text=True, timeout=10)
         require(output == expected + '\n')
-    return tuple(map(int, value.split('.')))
+    return offered
 
 
 def stop(lease):
@@ -174,26 +180,52 @@ def restore_previous():
     clean_discard()
 
 
-def recover(receipt):
-    # The previous directory is the rollback journal until activation commits.
-    # An interrupted removal is always confined to .discard. Enrolment instead
-    # rolls forward from one private, durable record before any preflight.
+def reconcile(receipt):
+    # File-only, under the supervisor lease. Restore an uncommitted upgrade
+    # and finish enrolment writes, but never submit the invitation here.
     clean_discard()
-    if not (exists(PREVIOUS) or exists(PENDING)):
-        return
+    if exists(PREVIOUS):
+        restore_previous()
+    if exists(PENDING):
+        directory(STATE)
+        record = read(PENDING).decode('ascii')
+        same_machine(receipt, pairing(record)[0])
+        enrol(BASE, record)
+        PENDING.unlink()
+        sync(BASE)
+
+
+def retained_state():
+    receipt = json.loads(read(RECEIPT))
+    identity()
+    require(read(PARENT).decode('ascii') == receipt['parent'])
+    return receipt
+
+
+def check_release(*, partial=False):
+    directory(RELEASE)
+    with folder(RELEASE) as fd:
+        names = set(os.listdir(fd))
+    require(names <= set(FILES) if partial else names == set(FILES))
+    for name in names:
+        regular(RELEASE / name, mode(name))
+
+
+def uninstall(receipt):
+    # Keep admission closed from journal replay through release removal, even
+    # if a boot hook is racing this request. No probes or starts on this path.
     with private_file(BASE / 'supervisor.lock') as lease:
         stop(lease)
-        if exists(PREVIOUS):
-            restore_previous()
-        if exists(PENDING):
-            directory(STATE)
-            record = read(PENDING).decode('ascii')
-            same_machine(receipt, pairing(record)[0])
-            enrol(BASE, record)
-            PENDING.unlink()
-            sync(BASE)
-    if exists(RELEASE):
-        start()
+        reconcile(receipt)
+        retained_state()
+        if exists(INVITE):
+            require(regular(INVITE).st_size == 64)
+        if exists(RELEASE):
+            check_release(partial=True)
+            move(RELEASE, DISCARD)
+            clean_discard()
+    print('Hydra stopped. Identity and work retained.')
+    return 0
 
 
 def same_machine(receipt, parent):
@@ -216,10 +248,17 @@ def install(action):
         directory(BASE)
         receipt = json.loads(read(RECEIPT))
         require(receipt['termux-v1'] == UID and re.fullmatch('[0-9a-f]{64}', receipt['submitted']))
-        recover(receipt)
-        receipt = json.loads(read(RECEIPT))
-        identity()
-        require(read(PARENT).decode('ascii') == receipt['parent'])
+        if action == 'uninstall':
+            return uninstall(receipt)
+        if exists(PREVIOUS) or exists(PENDING):
+            with private_file(BASE / 'supervisor.lock') as lease:
+                stop(lease)
+                reconcile(receipt)
+            if exists(RELEASE):
+                start()
+        else:
+            clean_discard()
+        receipt = retained_state()
     installed = exists(RELEASE)
     if action == 'pair':
         record = sys.stdin.readline(1024)
@@ -228,23 +267,18 @@ def install(action):
         if not fresh:
             same_machine(receipt, parent)
             require(parent == receipt['parent'] or receipt['submitted'] != fingerprint)
-    if action != 'uninstall':
-        for name in FILES:
-            with opened(stage / name, mode(name), staged=True):
-                pass
-        offered = version(stage)
+    for name in FILES:
+        with opened(stage / name, mode(name), staged=True):
+            pass
+    offered = probe_bundle(stage)
     if installed:
-        directory(RELEASE)
-        with folder(RELEASE) as fd:
-            names = set(os.listdir(fd))
-        require(names <= set(FILES) if action == 'uninstall' else names == set(FILES))
-        for name in names:
-            regular(RELEASE / name, mode(name))
+        check_release()
         if action == 'pair':
             require(all(digest(stage / f, mode(f)) == digest(RELEASE / f, mode(f)) for f in FILES),
                     'Different release. Run upgrade first.')
         elif action == 'upgrade':
-            require(offered >= version(RELEASE), 'Refusing a downgrade.')
+            # The installed daemon may legitimately predate the incoming pin.
+            require(offered >= version(verify(RELEASE)), 'Refusing a downgrade.')
     else:
         require(action != 'upgrade', 'Pair from this bundle first.')
     if fresh:
@@ -266,12 +300,6 @@ def install(action):
             identity()
             if exists(INVITE):
                 require(regular(INVITE).st_size == 64)
-            if action == 'uninstall':
-                if installed:
-                    move(RELEASE, DISCARD)
-                    clean_discard()
-                print('Hydra stopped. Identity and work retained.')
-                return 0
             if action == 'pair':
                 submitted = exists(INVITE) or receipt['submitted'] != fingerprint
                 if submitted:

@@ -6,7 +6,7 @@ umask 077
 app=/data/data/com.termux
 prefix=$app/files/usr
 home=$app/files/home
-export PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb
+export PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk TMPDIR=/data/adb
 unset record ENV BASH_ENV
 unset LD_LIBRARY_PATH LD_PRELOAD
 if [ "$#" = 0 ]; then

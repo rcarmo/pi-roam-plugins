@@ -116,7 +116,7 @@ const args = process.argv.slice(2);
 if (args.slice(0,4).join(' ') !== '-s SERIAL shell -T') process.exit(1);
 if (args[4] === '/system/bin/uname -m') { console.log('aarch64'); process.exit(0) }
 if (args[4].includes('private fixture') || args[4].includes('com.termux')) process.exit(1);
-const command = args[4].replaceAll('/system/bin:/system_ext/bin:/system/xbin','${dir}:/usr/bin:/bin')
+const command = args[4].replaceAll('/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk','${dir}:/usr/bin:/bin')
  .replaceAll('/system/bin/', '/usr/bin/').replaceAll('/data/adb','${dir}')
  .replace('$(id -u)', '0');
 const fs = require('node:fs');

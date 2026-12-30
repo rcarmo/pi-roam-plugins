@@ -53,6 +53,10 @@ class Android(unittest.TestCase):
         self.bin = self.prefix / 'bin'
         self.system = self.root / 'system'
         self.system.mkdir()
+        self.vendor = self.root / 'vendor/bin'
+        self.product = self.root / 'product/bin'
+        for path in (self.vendor, self.product):
+            path.mkdir(parents=True)
         for path in (self.bundle, self.hook.parent, self.home, self.bin, self.prefix / 'glibc/lib'):
             path.mkdir(mode=0o700, parents=True)
         (self.bin / 'python').symlink_to(sys.executable)
@@ -78,7 +82,8 @@ os.execl('/bin/sh', 'sh', '-c', args[-1])
             for old, new in {
                 '/data/data/com.termux': str(self.app), '/data/adb': str(self.root / 'adb'),
                 '/system/bin/sh': '/bin/sh', '/system/bin/env': '/usr/bin/env',
-                'PATH=/system/bin:/system_ext/bin:/system/xbin': f'PATH={self.system}:/usr/bin:/bin',
+                'PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk':
+                    f'PATH={self.system}:{self.vendor}:{self.product}:/usr/bin:/bin',
                 'PATH=$prefix/bin:/system/bin': 'PATH=$prefix/bin:/usr/bin:/bin',
                 '[ "$(id -u)" = 0 ]': f'[ "$(id -u)" = {os.getuid()} ]',
                 '= 0:600:1': f'= {os.getuid()}:600:1',
@@ -94,7 +99,7 @@ os.execl('/bin/sh', 'sh', '-c', args[-1])
         self.release('1.0.0')
         self.addCleanup(self.halt)
 
-    def release(self, version, fail=False):
+    def release(self, version, fail=False, env_version='1.12.0'):
         executable(self.bundle / 'pi-roam-hydra', f'''#!{sys.executable}
 from pathlib import Path
 import os, sys, time
@@ -104,6 +109,8 @@ if sys.argv[1:] == ['--version']:
     sys.exit()
 if {fail}:
     sys.exit(1)
+with Path('launches').open('a') as log:
+    log.write('agent\\n')
 _, cmd, state, bind, sock = sys.argv
 assert cmd == 'agent' and bind == '0.0.0.0:0' and Path(sock).is_socket()
 state = Path(state)
@@ -116,7 +123,9 @@ time.sleep(90)
         executable(self.bundle / 'pi-env', f'''#!{sys.executable}
 import os, sys
 if sys.argv[1:] == ['--version']:
-    print('pi-env 1.12.0')
+    with open(os.path.join(os.environ['HOME'], 'env-probes'), 'a') as log:
+        log.write('{env_version}\\n')
+    print('pi-env {env_version}')
     sys.exit()
 assert sys.argv[1:] == ['serve', '--token', '{TOKEN.decode()}']
 assert 'record' not in os.environ and 'TEST_LEAK' not in os.environ
@@ -134,7 +143,7 @@ while data := os.read(0, 100):
             return hashlib.sha256((self.bundle / name).read_bytes()).hexdigest()
         (self.bundle / 'RELEASE.json').write_text(json.dumps({
             'version': version, 'sha256': digest('pi-roam-hydra'),
-            'piEnv': {'version': '1.12.0', 'sha256': digest('pi-env')},
+            'piEnv': {'version': env_version, 'sha256': digest('pi-env')},
         }))
 
     def halt(self):
@@ -244,6 +253,84 @@ while data := os.read(0, 100):
         self.assertFalse(self.socket.exists())
         self.assertNotEqual(boot.wait(timeout=5), 0)
         self.assertNotEqual(subprocess.run(['/bin/sh', self.hook], timeout=5).returncode, 0)
+
+    def test_uninstall_reconciles_without_launching(self):
+        self.run_install()
+        self.halt()
+        launches = (self.home / 'launches').read_bytes()
+        key = self.key.stat().st_ino
+        # Interrupt after staging a new offer but before publishing its files.
+        pending = self.base / '.enrolling'
+        pending.write_text(f"{'a' * 64} auto {'b' * 32} {'c' * 64}\n")
+        pending.chmod(0o600)
+        (self.base / 'release').rename(self.base / '.previous')
+        self.run_install('uninstall')
+        self.assertFalse(pending.exists())
+        self.assertFalse(self.socket.exists())
+        self.assertFalse(self.hook.exists())
+        self.assertEqual(self.key.stat().st_ino, key)
+        self.assertEqual((self.home / 'launches').read_bytes(), launches)
+        self.assertTrue((self.base / 'state/invite').read_bytes() == b'c' * 64)
+        self.assertEqual((self.base / 'state/parent').read_text().split()[1], 'auto')
+
+    def test_upgrade_with_new_env_pin(self):
+        self.run_install()
+        installer = self.bundle / 'install-android.py'
+        installer.write_text(installer.read_text().replace('1.12.0', '1.13.0'))
+        # Reject the old pin in an incoming bundle, not in the live deployment.
+        self.release('1.1.0')
+        self.run_install('upgrade', code=1)
+        self.release('1.1.0', env_version='1.13.0')
+        self.run_install('upgrade')
+        installed = json.loads((self.base / 'release/RELEASE.json').read_bytes())
+        self.assertEqual(installed['piEnv']['version'], '1.13.0')
+        self.assertEqual((self.home / 'env-probes').read_text().splitlines(), ['1.12.0', '1.13.0'])
+
+    def test_partition_su_lookup(self):
+        # No su in the system or app directory. Install via vendor, boot via product.
+        (self.system / 'su').rename(self.vendor / 'su')
+        self.run_install()
+        self.halt()
+        (self.vendor / 'su').rename(self.product / 'su')
+        boot = subprocess.Popen(['/bin/sh', self.hook])
+        self.addCleanup(boot.wait, timeout=6)
+        self.addCleanup(self.halt)
+        wait_for(self.agent.exists)
+        self.run_install('uninstall')
+        self.assertEqual(boot.wait(timeout=5), 0)
+
+    def test_watchdog_failover_and_maintenance(self):
+        self.run_install()
+        self.halt()
+        boot = subprocess.Popen(['/bin/sh', self.hook])
+        self.addCleanup(boot.wait, timeout=6)
+        self.addCleanup(self.halt)
+        wait_for(self.agent.exists)
+        worker = int(self.pid.read_text())
+        agent = self.agent.read_text()
+
+        def recovered():
+            try:
+                return (self.pid.read_text().strip() not in ('', str(worker)) and
+                        self.agent.read_text() not in ('', agent))
+            except FileNotFoundError:
+                return False  # retiring the first worker
+
+        # The fixture execs the watchdog directly. Its worker inherits the lock.
+        os.kill(boot.pid, signal.SIGKILL)
+        boot.wait(timeout=5)
+        wait_for(recovered)
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(4)
+            conn.connect(str(self.socket))
+            conn.sendall(TOKEN + b'\nrecovered')
+            self.assertEqual(conn.recv(9), b'recovered')
+        replacement = int(self.pid.read_text())
+        self.assertEqual(int(Path(f'/proc/{replacement}/stat').read_text().split()[3]), worker)
+        self.run_install('uninstall')
+        time.sleep(0.5)
+        self.assertFalse(self.socket.exists())
+        self.assertFalse(self.pid.exists())
 
     def test_interrupted_maintenance(self):
         self.run_install()

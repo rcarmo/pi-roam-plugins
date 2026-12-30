@@ -8,7 +8,7 @@ prefix=$app/files/usr
 adb=/data/adb
 hooks=$adb/service.d
 hook=$hooks/pi-hydra-boot.sh
-export PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb
+export PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk TMPDIR=/data/adb
 unset record ENV BASH_ENV
 unset LD_LIBRARY_PATH LD_PRELOAD
 fail() { printf 'Hydra: %s\n' "$1" >&2; exit 1; }

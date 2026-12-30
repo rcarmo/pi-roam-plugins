@@ -13,7 +13,7 @@ adb devices -l
 adb -s SERIAL features
 adb -s SERIAL shell getprop ro.product.cpu.abi
 adb -s SERIAL shell getprop sys.boot_completed
-adb -s SERIAL shell 'su -c id'
+adb -s SERIAL shell 'PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk exec su -c id'
 ```
 
 Require `shell_v2`, a 64-bit ARM or x86 device, completed boot (`1`) and root (`uid=0`). Use Magisk or a compatible KernelSU setup with `/data/adb/service.d` and `su -g` plus repeated `-G` options. Approve root for the authorised ADB shell before sending any installation input. ARM64 is the reference platform. The x86-64 loader and KernelSU have not been tested on hardware.
@@ -33,18 +33,19 @@ ls "$PREFIX"/glibc/lib/ld-linux-*.so.*
 Use Python 3.11 or later. Compare the Termux UID with the directory owner:
 
 ```sh
-adb -s SERIAL shell "su -c 'stat -c \"%u %U\" /data/data/com.termux'"
+adb -s SERIAL shell "PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk exec su -c 'stat -c \"%u %U\" /data/data/com.termux'"
 ```
 
 The account name (`%U`) is the only supported `--user` value. Leave the account blank to select it automatically, or specify the exact name so the Inbox review shows it. There is no separate `pi-hydra` account on Android.
 
 ## Deliver the installation through ADB
 
-The Pi server needs `/usr/bin/adb`, `/usr/bin/curl` and an already authorised ADB server. Android needs system `sha256sum`, `tar` with gzip support, `dd`, `mktemp`, `flock` and `su` on the system path. Check stdin and exit status from the Pi account before you create the profile:
+The Pi server needs `/usr/bin/adb`, `/usr/bin/curl` and an already authorised ADB server. Android needs system `sha256sum`, `tar` with gzip support, `dd`, `mktemp`, `flock` and `su` in one of the trusted directories below. Check stdin and exit status from the Pi account before you create the profile:
 
 ```sh
+android_path=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk
 printf 'echo stdin-ok; id -u; exit 37\n' | /usr/bin/adb -s SERIAL shell -T \
-  "PATH=/system/bin:/system_ext/bin:/system/xbin exec su -c 'exec /system/bin/env -i PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb /system/bin/sh -s'"
+  "PATH=$android_path exec su -c 'exec /system/bin/env -i PATH=$android_path TMPDIR=/data/adb /system/bin/sh -s'"
 echo "$?"
 ```
 
@@ -71,10 +72,10 @@ The helper discards installer output. Never send the block or record through cha
 
 ## Private owner installation
 
-Use this path if the owner chooses manual installation. Start a private `adb -s SERIAL shell`, run `su`, disable history and tracing and prepare a root-only directory:
+Use this path if the owner chooses manual installation. Start a private `adb -s SERIAL shell`, switch to root and prepare a private directory:
 
 ```sh
-exec /system/bin/env -i PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb /system/bin/sh
+PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk exec su -c 'exec /system/bin/env -i PATH=/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk TMPDIR=/data/adb /system/bin/sh'
 unset HISTFILE
 set +x +v
 umask 077
@@ -94,13 +95,21 @@ In machine settings, choose **Manual installation**, **Create pairing record**, 
 ## Check the link and maintain the device
 
 - **Link status** should show **Connected · Relay** or **Connected · Direct**. Open a native terminal in the Termux home. Run `id`, `pwd` and `python -c 'import socket; print(bool(socket.getaddrinfo("example.org", 443)))'`. Expect the Termux UID, its home and `True` on a network with public DNS.
-- The root hook `/data/adb/service.d/pi-hydra-boot.sh` waits for boot completion and access to the Termux home. Unlock the device after reboot if needed. The supervisor uses the glibc loader for Hydra and runs static `pi-env` directly. A link process restart leaves the socket and existing `pi-env` processes alone. If the socket supervisor crashes, its link process dies with it and a watchdog restarts the supervisor after three seconds. A reboot ends running work. ADB and a foreground Termux session are not required after installation.
+- The root hook `/data/adb/service.d/pi-hydra-boot.sh` waits for boot completion and access to the Termux home. Unlock the device after reboot if needed. The supervisor uses the glibc loader for Hydra and runs static `pi-env` directly. A link process restart leaves the socket and existing `pi-env` processes alone. If the socket supervisor crashes, its link process dies with it. The watchdog starts a new supervisor after three seconds. If the watchdog dies, the supervisor closes its sessions, takes over the watchdog role and starts a replacement after the same delay. A reboot ends running work. ADB and a foreground Termux session are not required after installation.
 - Inspect `boot.log` and `service.log` locally under `$HOME/.local/share/pi-hydra` in Termux. If pairing times out after 45 seconds, the link keeps retrying. Check the route and invitation before requesting a fresh one for the same parent and slot. The installer refuses unmanaged state, including a hand-installed adapter. Back it up privately and plan a migration. Never delete the key to fix a mismatch.
-- Drain sessions and kept terminals before maintenance or re-enrolment. In a verified private extraction as root, run `/system/bin/sh ./install-android.sh upgrade` to replace the release and restart the supervisor. It refuses older versions. A new process must keep its socket and agent alive for two seconds before the installer commits an upgrade. If activation fails, the installer tries to restore and start the previous release. Android has no `rollback` or `rebind` command. Run `/system/bin/sh ./install-android.sh uninstall` to stop the service and remove the hook and release. It retains `state/`, the installation receipt, logs and work. Revoke the pairing separately in Pi to remove access.
+- Drain sessions and kept terminals before maintenance or re-enrolment. In a verified private extraction as root, run `/system/bin/sh ./install-android.sh upgrade` to replace the release and restart the supervisor. It refuses older Hydra versions. Only the incoming bundle must match the new `pi-env` pin. A new process must keep its socket and agent alive for two seconds before the installer commits an upgrade. If activation fails, the installer tries to restore and start the previous release. Android has no `rollback` or `rebind` command. Run `/system/bin/sh ./install-android.sh uninstall` to stop the service and remove the hook and release. It retains `state/`, the installation receipt, logs and work. Revoke the pairing separately in Pi to remove access.
 
-If maintenance stops unexpectedly, repeat the same command from a verified extraction. The installer restores an uncommitted upgrade, completes pending enrolment writes and clears partially removed releases before retrying. Do not edit the recovery files or the root-owned hook receipt at `/data/adb/.pi-hydra-hooks`. If the hook no longer matches a recorded digest, inspect the change before proceeding.
+If maintenance stops unexpectedly, repeat the same command from a verified extraction. The installer restores an uncommitted upgrade, completes pending enrolment writes and clears partially removed releases before retrying. During uninstall it reconciles the files without starting the agent or submitting a pending invitation. Do not edit the recovery files or the root-owned hook receipt at `/data/adb/.pi-hydra-hooks`. If the hook no longer matches a recorded digest, inspect the change before proceeding.
 
 ## Troubleshooting
+
+If both processes have stopped, check the logs first. From a private Android root shell, restart the installed service without pairing again:
+
+```sh
+(trap '' HUP; exec /system/bin/sh /data/adb/service.d/pi-hydra-boot.sh) </dev/null >/dev/null 2>&1 &
+```
+
+Check **Link status**. The hook does not replace a running instance. If maintenance was interrupted, repeat the maintenance command instead.
 
 - If DNS fails, check `id -G` in the Hydra terminal. Bare `su UID` can drop the `inet` group (3003) needed for `/dev/socket/dnsproxyd`. The hook also sets `everybody`, cache and shared app groups. Check the root manager’s group support.
 - If a Termux update breaks startup, check Python and the glibc loader again. Repair the packages before running `upgrade` from a verified bundle. Check file ownership and SELinux contexts with `ls -lZ` and inspect denials locally. Do not disable SELinux.

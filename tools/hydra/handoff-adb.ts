@@ -6,7 +6,7 @@ import { installationBlock } from "../../plugins/hydra/invite.ts";
 import { parseReleaseBase } from "../../plugins/hydra/release-download.ts";
 import { readBootstrap } from "./handoff-ssh.ts";
 
-const systemPath = "/system/bin:/system_ext/bin:/system/xbin";
+const systemPath = "/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk";
 const limit = 128 * 1024 * 1024;
 const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`;
 
