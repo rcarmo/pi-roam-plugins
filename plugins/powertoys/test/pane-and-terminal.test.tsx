@@ -411,9 +411,9 @@ it("skips title and pane scans during meter and transcript updates but tracks st
 	assert.equal(document.title, "Phone - Code");
 	screen.querySelector("[data-coding-title-mark]")!.setAttribute("data-coding-title-mark", "working");
 	await frame();
-	assert.equal(document.title, "⟳ Phone - Code");
+	assert.match(document.title, /^[\u2800-\u283f] Phone - Code$/u);
 	document.title = "Navigating";
 	window.dispatchEvent(new Event("popstate"));
 	await frame();
-	assert.equal(document.title, "⟳ Phone - Code");
+	assert.match(document.title, /^[\u2800-\u283f] Phone - Code$/u);
 });
