@@ -21,7 +21,7 @@ Example for an existing, authorised Docker CLI:
 }
 ```
 
-The target must already run systemd and keep its units, binaries and pairing identity. The Docker CLI example requires the configured Pi user to already have access to that engine. Container root does not install on the Docker host. Never set up a profile with a general-purpose root shell on This device. A node shell profile should forward only to its reviewed guest.
+The target in this Docker example must already run systemd and keep its units, binaries and pairing identity. The Docker CLI example requires the configured Pi user to already have access to that engine. Container root does not install on the Docker host. Never set up a profile with a general-purpose root shell on This device. A node shell profile should forward only to its reviewed guest.
 
 ## Choose the delivery command
 

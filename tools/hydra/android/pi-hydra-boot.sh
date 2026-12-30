@@ -6,7 +6,8 @@ umask 077
 app=/data/data/com.termux
 prefix=$app/files/usr
 home=$app/files/home
-PATH=${PATH#"$prefix/bin:"}
+export PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb
+unset record ENV BASH_ENV
 unset LD_LIBRARY_PATH LD_PRELOAD
 if [ "$#" = 0 ]; then
     while [ "$(getprop sys.boot_completed)" != 1 ] || [ ! -d "$home" ]; do sleep 2; done
@@ -20,5 +21,5 @@ appid=$((uid % 100000 - 10000))
 [ "$appid" -ge 0 ] && [ "$appid" -lt 10000 ] || exit 1
 cd /
 # Bare su UID loses inet (required by dnsproxyd), everybody, cache and shared.
-exec su -g "$uid" -G 3003 -G 9997 -G $((20000 + appid)) -G $((50000 + appid)) "$uid" -c \
-    "[ \$(id -u) = $uid ] || exit 1; umask 077; unset LD_PRELOAD LD_LIBRARY_PATH; export HOME=$home PREFIX=$prefix PATH=$prefix/bin:/system/bin PYTHONDONTWRITEBYTECODE=1; cd $home || exit 1; $command"
+exec /system/bin/env -i PATH="$PATH" su -g "$uid" -G 3003 -G 9997 -G $((20000 + appid)) -G $((50000 + appid)) "$uid" -c \
+    "[ \$(id -u) = $uid ] || exit 1; umask 077; cd $home || exit 1; exec /system/bin/env -i HOME=$home PREFIX=$prefix PATH=$prefix/bin:/system/bin TMPDIR=$prefix/tmp PYTHONDONTWRITEBYTECODE=1 /system/bin/sh -c '$command'"

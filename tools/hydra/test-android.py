@@ -51,14 +51,21 @@ class Android(unittest.TestCase):
         self.agent = self.base / 'agent.pid'
         self.socket = self.base / 'env.sock'
         self.bin = self.prefix / 'bin'
+        self.system = self.root / 'system'
+        self.system.mkdir()
         for path in (self.bundle, self.hook.parent, self.home, self.bin, self.prefix / 'glibc/lib'):
             path.mkdir(mode=0o700, parents=True)
         (self.bin / 'python').symlink_to(sys.executable)
         for name in ('ld-linux-aarch64.so.1', 'ld-linux-x86-64.so.2'):
             executable(self.prefix / 'glibc/lib' / name, '#!/bin/sh\n[ "$1" = --library-path ] || exit 1\nshift 2\nexec "$@"\n')
-        executable(self.bin / 'getprop', '#!/bin/sh\necho 1\n')
-        executable(self.bin / 'su', f'''#!{sys.executable}
+        for name in ('getprop', 'id', 'sha256sum'):
+            executable(self.bin / name, '#!/bin/sh\nexit 99\n')  # root must not search Termux
+        executable(self.system / 'sync', '#!/bin/sh\nexit 0\n')
+        executable(self.system / 'getprop', '#!/bin/sh\necho 1\n')
+        executable(self.system / 'su', f'''#!{sys.executable}
 import os, sys
+assert 'record' not in os.environ and 'TEST_LEAK' not in os.environ
+assert '{self.prefix}' not in os.environ['PATH']
 args = sys.argv[1:]
 assert args[:-1] == ['-g', '10000', '-G', '3003', '-G', '9997', '-G', '20000', '-G', '50000', '10000', '-c']
 assert '{TICKET}' not in args[-1]
@@ -70,27 +77,33 @@ os.execl('/bin/sh', 'sh', '-c', args[-1])
             code = source.read_text()
             for old, new in {
                 '/data/data/com.termux': str(self.app), '/data/adb': str(self.root / 'adb'),
-                '/system/bin/sh': '/bin/sh', 'PATH=${PATH#"$prefix/bin:"}': f'PATH={self.bin}:/usr/bin:/bin',
+                '/system/bin/sh': '/bin/sh', '/system/bin/env': '/usr/bin/env',
+                'PATH=/system/bin:/system_ext/bin:/system/xbin': f'PATH={self.system}:/usr/bin:/bin',
                 'PATH=$prefix/bin:/system/bin': 'PATH=$prefix/bin:/usr/bin:/bin',
                 '[ "$(id -u)" = 0 ]': f'[ "$(id -u)" = {os.getuid()} ]',
+                '= 0:600:1': f'= {os.getuid()}:600:1',
                 '0:7': f'{os.getuid()}:7', "= 0:1": f"= {os.getuid()}:1",
                 r'\$(id -u) = $uid': r'\$(id -u) = ' + str(os.getuid()),
                 'uid=$(stat -c %u "$app")': 'uid=10000',
                 '3003 in os.getgroups()': 'True', 'range(45)': 'range(2)',
                 'time.monotonic() + 3': 'time.monotonic() + 0.1',
+                'time.monotonic() + 2': 'time.monotonic() + 0.75', 'time.sleep(3)': 'time.sleep(0.3)',
             }.items():
                 code = code.replace(old, new)
             (self.bundle / source.name).write_text(code)
         self.release('1.0.0')
         self.addCleanup(self.halt)
 
-    def release(self, version):
+    def release(self, version, fail=False):
         executable(self.bundle / 'pi-roam-hydra', f'''#!{sys.executable}
 from pathlib import Path
-import sys, time
+import os, sys, time
+assert 'record' not in os.environ and 'TEST_LEAK' not in os.environ
 if sys.argv[1:] == ['--version']:
     print('pi-roam-hydra {version}')
     sys.exit()
+if {fail}:
+    sys.exit(1)
 _, cmd, state, bind, sock = sys.argv
 assert cmd == 'agent' and bind == '0.0.0.0:0' and Path(sock).is_socket()
 state = Path(state)
@@ -106,6 +119,7 @@ if sys.argv[1:] == ['--version']:
     print('pi-env 1.12.0')
     sys.exit()
 assert sys.argv[1:] == ['serve', '--token', '{TOKEN.decode()}']
+assert 'record' not in os.environ and 'TEST_LEAK' not in os.environ
 assert os.getcwd() == os.environ['HOME'] == '{self.home}'
 assert os.environ['PATH'] == '{self.prefix}/bin:/system/bin'
 assert os.environ['SHELL'] == '{self.prefix}/bin/bash'
@@ -127,11 +141,14 @@ while data := os.read(0, 100):
         if self.pid.is_file():
             os.kill(int(self.pid.read_text()), signal.SIGTERM)
             wait_for(lambda: not self.pid.exists())
+            time.sleep(0.3)
 
     def run_install(self, *args, route='public', ticket=TICKET, peer='a' * 64, code=0):
         record = f"{peer} {route} {'b' * 32} {ticket}\n"
         result = subprocess.run(['/bin/sh', 'install-android.sh', *args], input=record,
-                                capture_output=True, text=True, timeout=20, cwd=self.bundle)
+                                capture_output=True, text=True, timeout=45, cwd=self.bundle,
+                                env=dict(os.environ, record='exported', TEST_LEAK='no',
+                                         PATH=f'{self.bin}:/usr/bin:/bin'))
         self.assertNotIn(ticket, result.stderr + result.stdout)
         self.assertEqual(result.returncode, code, result.stderr)
         return result.stdout
@@ -225,7 +242,106 @@ while data := os.read(0, 100):
         os.kill(int(self.agent.read_text()), signal.SIGTERM)
         wait_for(lambda: not self.pid.exists())
         self.assertFalse(self.socket.exists())
+        self.assertNotEqual(boot.wait(timeout=5), 0)
         self.assertNotEqual(subprocess.run(['/bin/sh', self.hook], timeout=5).returncode, 0)
+
+    def test_interrupted_maintenance(self):
+        self.run_install()
+        self.halt()
+        release = self.base / 'release'
+        previous = self.base / '.previous'
+        key = self.key.stat().st_ino
+        # Power loss after moving the live release, before activating the next.
+        release.rename(previous)
+        self.release('1.1.0')
+        self.run_install('upgrade')
+        self.assertFalse(previous.exists())
+        self.halt()
+        # A partial uninstall (including the old installer layout) is retryable.
+        (release / 'pi-env').unlink()
+        self.run_install('uninstall')
+        self.run_install('uninstall')
+        self.assertFalse(release.exists())
+        self.run_install()
+        self.halt()
+        release.rename(self.base / '.discard')
+        (self.base / '.discard/termux_hydra.py').unlink()
+        self.run_install('uninstall')
+        self.assertFalse((self.base / '.discard').exists())
+        self.assertEqual(self.key.stat().st_ino, key)
+
+    def test_enrolment_recovery(self):
+        installer = self.bundle / 'install-android.py'
+        original = installer.read_text()
+        installer.write_text(original.replace("    store(base / 'state/invite'",
+                                              "    os._exit(1)\n    store(base / 'state/invite'"))
+        self.run_install(code=1)
+        self.assertFalse(self.base.exists())
+        installer.write_text(original)
+        self.run_install()
+        key = self.key.stat().st_ino
+        self.halt()
+        installer.write_text(original.replace("    store(base / 'state/invite'",
+                                              "    os._exit(1)\n    store(base / 'state/invite'"))
+        self.run_install(route='auto', ticket='c' * 64, code=1)
+        self.assertTrue((self.base / '.enrolling').exists())
+        installer.write_text(original)
+        self.run_install(route='auto', ticket='c' * 64)
+        self.assertFalse((self.base / '.enrolling').exists())
+        self.assertEqual(self.key.stat().st_ino, key)
+
+    def test_activation_failure_and_hook_update(self):
+        self.run_install()
+        release = self.base / 'release'
+        old = (release / 'RELEASE.json').read_bytes()
+        self.release('1.1.0', fail=True)
+        self.run_install('upgrade', code=1)
+        self.assertEqual((release / 'RELEASE.json').read_bytes(), old)
+        self.assertTrue(self.socket.is_socket())
+        self.release('1.1.0')
+        template = self.bundle / self.hook.name
+        template.write_text(template.read_text() + '# new hook\n')
+        self.run_install('upgrade')
+        self.assertEqual(self.hook.read_bytes(), template.read_bytes())
+        self.hook.write_text('unknown')
+        self.run_install('uninstall', code=1)
+        self.assertTrue(self.pid.exists())
+
+    def test_crash_restarts_and_does_not_orphan_agent(self):
+        self.run_install()
+        self.halt()
+        (self.base / 'stop').touch(mode=0o600)
+        boot = subprocess.Popen(['/bin/sh', self.hook])
+        self.addCleanup(boot.wait, timeout=6)
+        self.addCleanup(self.halt)
+        wait_for(self.agent.exists)
+        old_worker = self.pid.read_text()
+        old_agent = self.agent.read_text()
+        os.kill(int(old_worker), signal.SIGKILL)
+        wait_for(lambda: self.agent.exists() and self.agent.read_text() not in ('', old_agent))
+        self.assertNotEqual(self.pid.read_text(), old_worker)
+        self.assertFalse((self.base / 'stop').exists())
+        proc = Path('/proc') / old_agent.strip() / 'stat'
+        wait_for(lambda: not proc.exists() or proc.read_text().split()[2] == 'Z')
+
+    def test_file_boundaries(self):
+        self.run_install()
+        self.halt()
+        sentinel = self.home / 'untouched'
+        sentinel.write_bytes(b'unchanged')
+        sentinel.chmod(0o600)
+        for path in (self.base / 'state/parent', self.base / 'supervisor.lock',
+                     self.base / 'release/RELEASE.json', self.base / 'release/pi-env'):
+            backup = path.with_suffix('.save')
+            path.rename(backup)
+            path.symlink_to(sentinel)
+            self.run_install('upgrade', code=1)
+            self.assertEqual(sentinel.read_bytes(), b'unchanged')
+            path.unlink()
+            backup.rename(path)
+        (self.base / 'state').rename(self.base / 'unsafe')
+        (self.base / 'state').symlink_to('unsafe')
+        self.run_install('upgrade', code=1)
 
     def test_peer_and_framing(self):
         with patch.dict(os.environ, HOME=str(self.home), PREFIX=str(self.prefix)):

@@ -1,25 +1,29 @@
 """Run as Termux, from the installer's private staging directory."""
 
-import filecmp
 import hashlib
 import ipaddress
 import json
 import os
 from pathlib import Path
 import re
+import secrets
+import select
 import subprocess
 import sys
-import tempfile
 import time
 
 from termux_hydra import (BASE, ENV, HOME, RELEASE, STATE, STOP, UID, HydraError, account,
-                          acquire, directory, identity, link, private_file,
+                          acquire, digest, directory, executable, folder, identity, opened, private_file, read,
                           regular, require, verify)
 
 FILES = ('pi-env', 'pi-roam-hydra', 'RELEASE.json', 'termux_hydra.py')
 RECEIPT = BASE / '.managed'
 INVITE = STATE / 'invite'
 PARENT = STATE / 'parent'
+PREVIOUS = BASE / '.previous'
+DISCARD = BASE / '.discard'
+PENDING = BASE / '.enrolling'
+exists = os.path.lexists
 
 
 def origin(value):
@@ -46,12 +50,24 @@ def pairing(record):
     return f'{peer} {route} {slot}\n', ticket.encode()
 
 
+def sync(path):
+    with folder(path) as fd:
+        os.fsync(fd)
+
+
+def move(source, target):
+    with folder(source.parent) as src, folder(target.parent) as dst:
+        os.replace(source.name, target.name, src_dir_fd=src, dst_dir_fd=dst)
+        os.fsync(dst)
+        os.fsync(src)
+
+
 def store(path, content):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
-        out.write(content)
-        out.flush()
-        os.fsync(out)
-    os.replace(out.name, path)
+    temp = path.with_name('.write-' + secrets.token_hex(8))
+    with opened(temp, exclusive=True) as out:
+        require(out.write(content) == len(content))
+        os.fsync(out.fileno())
+    move(temp, path)
 
 
 def version(release):
@@ -59,151 +75,230 @@ def version(release):
     value = manifest['version']
     require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value))
     require(manifest['piEnv']['version'] == '1.12.0', 'Unsupported pi-env version.')
-    for cmd, expected in ((link(release), f'pi-roam-hydra {value}'),
-                          ([release / 'pi-env'], 'pi-env 1.12.0')):
-        output = subprocess.check_output([*cmd, '--version'], env=ENV, stdin=subprocess.DEVNULL,
-                                         stderr=subprocess.DEVNULL, text=True, timeout=10)
+    for name, checksum, expected in (
+        ('pi-roam-hydra', manifest['sha256'], f'pi-roam-hydra {value}'),
+        ('pi-env', manifest['piEnv']['sha256'], 'pi-env 1.12.0'),
+    ):
+        with executable(release, name, checksum) as (cmd, fds):
+            output = subprocess.check_output([*cmd, '--version'], env=ENV, pass_fds=fds,
+                                             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                             text=True, timeout=10)
         require(output == expected + '\n')
     return tuple(map(int, value.split('.')))
 
 
 def stop(lease):
     # Never signal a PID from a file. Ask the holder to release its flock.
-    if not acquire(lease):
+    for _ in range(150):
+        if acquire(lease):
+            STOP.unlink(missing_ok=True)
+            return
         with private_file(STOP):
             pass
-        for _ in range(150):
-            if acquire(lease):
-                break
-            time.sleep(0.1)
-        else:
-            raise HydraError('Close active sessions and retry.')
-    STOP.unlink(missing_ok=True)
+        time.sleep(0.1)
+    raise HydraError('Close active sessions and retry.')
 
 
 def active():
     try:
-        pid = BASE / 'agent.pid'
-        regular(pid)
-        os.kill(int(pid.read_text()), 0)
+        pid = int(read(BASE / 'agent.pid'))
+        require(pid > 1)
+        os.kill(pid, 0)
         return True
     except (FileNotFoundError, ProcessLookupError, ValueError):
         return False
 
 
 def start():
-    with private_file(BASE / 'boot.log') as log:
-        proc = subprocess.Popen([sys.executable, '-IB', RELEASE / 'termux_hydra.py'], env=ENV,
-                                cwd=HOME, start_new_session=True, stdin=subprocess.DEVNULL,
-                                stdout=log, stderr=log)
-    for _ in range(100):
-        time.sleep(0.1)
-        require(proc.poll() is None, 'Cannot start Hydra. Check boot.log and service.log.')
-        if active():
-            return
-    raise HydraError('Hydra did not start.')
+    # Only the new worker can acknowledge this activation. A stale PID or a
+    # restart loop cannot satisfy the continuous two-second readiness check.
+    reader, writer = os.pipe()
+    try:
+        with private_file(BASE / 'boot.log') as log:
+            proc = subprocess.Popen([sys.executable, '-IB', RELEASE / 'termux_hydra.py', 'watch', str(writer)],
+                                    env=ENV, pass_fds=(writer,), cwd=HOME, start_new_session=True,
+                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        os.close(writer)
+        writer = None
+        require(select.select([reader], [], [], 15)[0] and os.read(reader, 1) == b'1' and proc.poll() is None,
+                'Cannot activate Hydra. Check boot.log and service.log.')
+    finally:
+        os.close(reader)
+        if writer is not None:
+            os.close(writer)
+
+
+def mode(name):
+    return 0o700 if name.startswith('pi-') else 0o600
+
+
+def clean_discard():
+    if not exists(DISCARD):
+        return
+    directory(DISCARD)
+    with folder(DISCARD) as fd:
+        names = set(os.listdir(fd))
+        require(names <= set(FILES))
+        for name in names:
+            regular(DISCARD / name, mode(name))
+            os.unlink(name, dir_fd=fd)
+    DISCARD.rmdir()
+    sync(BASE)
+
+
+def release_from(stage, target):
+    new = stage / 'new'
+    new.mkdir()
+    for name in FILES:
+        move(stage / name, new / name)
+    sync(new)
+    if exists(target):
+        require(target == RELEASE)
+        move(target, PREVIOUS)
+    move(new, target)
+
+
+def enrol(base, record):
+    parent, ticket = pairing(record)
+    receipt = {'termux-v1': UID, 'parent': parent, 'submitted': hashlib.sha256(ticket).hexdigest()}
+    store(base / 'state/parent', parent.encode())
+    store(base / 'state/invite', ticket)
+    store(base / '.managed', json.dumps(receipt).encode())
+
+
+def restore_previous():
+    verify(PREVIOUS)
+    if exists(RELEASE):
+        move(RELEASE, DISCARD)
+    move(PREVIOUS, RELEASE)
+    clean_discard()
+
+
+def recover(receipt):
+    # The previous directory is the rollback journal until activation commits.
+    # An interrupted removal is always confined to .discard. Enrolment instead
+    # rolls forward from one private, durable record before any preflight.
+    clean_discard()
+    if not (exists(PREVIOUS) or exists(PENDING)):
+        return
+    with private_file(BASE / 'supervisor.lock') as lease:
+        stop(lease)
+        if exists(PREVIOUS):
+            restore_previous()
+        if exists(PENDING):
+            directory(STATE)
+            record = read(PENDING).decode('ascii')
+            same_machine(receipt, pairing(record)[0])
+            enrol(BASE, record)
+            PENDING.unlink()
+            sync(BASE)
+    if exists(RELEASE):
+        start()
+
+
+def same_machine(receipt, parent):
+    peer, _, slot = receipt['parent'].split()
+    require(parent.startswith(peer + ' ') and parent.endswith(' ' + slot + '\n'), 'Different parent or slot.')
 
 
 def install(action):
     account()
     stage = Path.cwd()
     directory(stage)
-    if action == 'pair':
-        parent, ticket = pairing(sys.stdin.readline(1024))
-        fingerprint = hashlib.sha256(ticket).hexdigest()
-    if action != 'uninstall':
-        for name in FILES:
-            path = stage / name
-            require(not path.is_symlink() and path.is_file() and path.stat().st_nlink == 1)
-            path.chmod(0o700 if name.startswith('pi-') else 0o600)
-        offered = version(stage)
     for path in (BASE.parent.parent, BASE.parent):
         path.mkdir(exist_ok=True)
         directory(path, private=False)
+    fresh = not exists(BASE)
     receipt = {}
-    fresh = not os.path.lexists(BASE)
-    installed = False
     if fresh:
         require(action == 'pair', 'No Hydra installation.')
-        BASE.mkdir()
-        STATE.mkdir()
     else:
         directory(BASE)
-        regular(RECEIPT)
-        receipt = json.loads(RECEIPT.read_bytes())
+        receipt = json.loads(read(RECEIPT))
         require(receipt['termux-v1'] == UID and re.fullmatch('[0-9a-f]{64}', receipt['submitted']))
+        recover(receipt)
+        receipt = json.loads(read(RECEIPT))
         identity()
-        require(PARENT.read_text() == receipt['parent'])
-        if action == 'pair':
-            peer, _, slot = receipt['parent'].split()
-            require(parent.startswith(peer + ' ') and parent.endswith(' ' + slot + '\n'), 'Different parent or slot.')
-            require(parent == receipt['parent'] or receipt['submitted'] != fingerprint)
-        installed = os.path.lexists(RELEASE)
-        if installed:
-            directory(RELEASE)
-            require({p.name for p in RELEASE.iterdir()} == set(FILES))
-            for name in FILES:
-                regular(RELEASE / name, 0o700 if name.startswith('pi-') else 0o600)
-            if action == 'pair':
-                require(all(filecmp.cmp(stage / f, RELEASE / f, shallow=False) for f in FILES),
-                        'Different release. Run upgrade first.')
-            elif action == 'upgrade':
-                require(offered >= version(RELEASE), 'Refusing a downgrade.')
-        else:
-            require(action != 'upgrade', 'Pair from this bundle first.')
-    previous = stage / 'previous'
-    with private_file(BASE / 'supervisor.lock') as lease:
-        if (action == 'pair' and installed and receipt['submitted'] == fingerprint
-                and not os.path.lexists(INVITE) and not acquire(lease) and active()):
-            print('Hydra is installed. This command was already used. Check Link status in Pi.')
-            return 0
-        stop(lease)
+        require(read(PARENT).decode('ascii') == receipt['parent'])
+    installed = exists(RELEASE)
+    if action == 'pair':
+        record = sys.stdin.readline(1024)
+        parent, ticket = pairing(record)
+        fingerprint = hashlib.sha256(ticket).hexdigest()
         if not fresh:
-            identity()
-            if os.path.lexists(INVITE):
-                require(regular(INVITE).st_size == 64)
-        if action == 'uninstall':
-            if installed:
-                for name in FILES:
-                    (RELEASE / name).unlink()
-                RELEASE.rmdir()
-            print('Hydra stopped. Identity and work retained.')
-            return 0
+            same_machine(receipt, parent)
+            require(parent == receipt['parent'] or receipt['submitted'] != fingerprint)
+    if action != 'uninstall':
+        for name in FILES:
+            with opened(stage / name, mode(name), staged=True):
+                pass
+        offered = version(stage)
+    if installed:
+        directory(RELEASE)
+        with folder(RELEASE) as fd:
+            names = set(os.listdir(fd))
+        require(names <= set(FILES) if action == 'uninstall' else names == set(FILES))
+        for name in names:
+            regular(RELEASE / name, mode(name))
         if action == 'pair':
-            submitted = fresh or INVITE.exists() or receipt['submitted'] != fingerprint
-            if submitted:
-                store(PARENT, parent.encode())
-                store(INVITE, ticket)
-                store(RECEIPT, json.dumps({'termux-v1': UID, 'parent': parent,
-                                           'submitted': fingerprint}).encode())
-        if not installed or action == 'upgrade':
-            new = stage / 'release'
-            new.mkdir()
-            for name in FILES:
-                (stage / name).rename(new / name)
-            if installed:
-                RELEASE.rename(previous)
-            try:
-                new.rename(RELEASE)
-            except OSError:
+            require(all(digest(stage / f, mode(f)) == digest(RELEASE / f, mode(f)) for f in FILES),
+                    'Different release. Run upgrade first.')
+        elif action == 'upgrade':
+            require(offered >= version(RELEASE), 'Refusing a downgrade.')
+    else:
+        require(action != 'upgrade', 'Pair from this bundle first.')
+    if fresh:
+        # Publish state, receipt and release together, never a partial home.
+        initial = stage / 'initial'
+        initial.mkdir()
+        (initial / 'state').mkdir()
+        enrol(initial, record)
+        release_from(stage, initial / 'release')
+        move(initial, BASE)
+        submitted = True
+    else:
+        with private_file(BASE / 'supervisor.lock') as lease:
+            if (action == 'pair' and installed and receipt['submitted'] == fingerprint
+                    and not exists(INVITE) and not acquire(lease) and active()):
+                print('Hydra is installed. This command was already used. Check Link status in Pi.')
+                return 0
+            stop(lease)
+            identity()
+            if exists(INVITE):
+                require(regular(INVITE).st_size == 64)
+            if action == 'uninstall':
                 if installed:
-                    previous.rename(RELEASE)
-                raise
+                    move(RELEASE, DISCARD)
+                    clean_discard()
+                print('Hydra stopped. Identity and work retained.')
+                return 0
+            if action == 'pair':
+                submitted = exists(INVITE) or receipt['submitted'] != fingerprint
+                if submitted:
+                    store(PENDING, record.encode())
+                    enrol(BASE, record)
+                    PENDING.unlink()
+                    sync(BASE)
+            if not installed or action == 'upgrade':
+                release_from(stage, RELEASE)
     try:
         start()
     except Exception:
-        if previous.exists():
-            with private_file(BASE / 'supervisor.lock') as lease:
-                stop(lease)
-                RELEASE.rename(stage / 'failed')
-                previous.rename(RELEASE)
-            start()
+        with private_file(BASE / 'supervisor.lock') as lease:
+            stop(lease)
+            if exists(PREVIOUS):
+                restore_previous()
+            else:
+                raise
+        start()
         raise
     if action == 'upgrade':
+        move(PREVIOUS, DISCARD)
+        clean_discard()
         print('Hydra upgrade complete. Check Link status in Pi.')
         return 0
     for _ in range(45):
-        if not os.path.lexists(INVITE) and active():
+        if not exists(INVITE) and active():
             identity()
             print('Hydra is installed and the parent has accepted the pairing.' if submitted else
                   'Hydra is installed. This command was already used. Check Link status in Pi.')

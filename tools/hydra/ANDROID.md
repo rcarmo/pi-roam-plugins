@@ -1,6 +1,6 @@
 # Run Hydra on Android with Termux
 
-Use the separate Android installer on a rooted development device. It runs the Hydra link and `pi-env` as the **same Termux app user**. Anyone with Work on the machine can access that user’s files, including the link identity. Installation also runs Termux download tools as root. Use a dedicated device and trust everyone who can change Termux or its packages. Do not grant the Termux app root access for Hydra.
+Use the separate Android installer on a rooted development device. It runs the Hydra link and `pi-env` as the **same Termux app user**. Anyone with Work on the machine can access that user’s files, including the link identity. Use a dedicated device and give Work only to people you trust with this identity. The root installer uses Android system tools. It switches to the app UID before running Termux programs. Do not grant the Termux app root access for Hydra.
 
 Use a matching Hydra release with `install-android.sh` (1.1.0 or later). Both Linux archives contain the Android files. The ordinary `install.sh` still requires systemd. The [parent setup](README.md#set-up-the-parent-once) is unchanged.
 
@@ -22,11 +22,11 @@ Install Termux from F-Droid or the Termux GitHub releases, not Google Play. Use 
 
 ```sh
 pkg update
-pkg install bash python curl coreutils util-linux tar glibc-repo
+pkg install bash python coreutils tar glibc-repo
 pkg update
 pkg install glibc-runner
 id
-command -v python curl timeout prlimit sha256sum tar mktemp
+command -v python tar mktemp
 ls "$PREFIX"/glibc/lib/ld-linux-*.so.*
 ```
 
@@ -40,18 +40,18 @@ The account name (`%U`) is the only supported `--user` value. Leave the account 
 
 ## Deliver the installation through ADB
 
-Use the Pi server’s `/usr/bin/adb` and an already authorised ADB server. Check stdin and exit status from the Pi account before you create the profile:
+The Pi server needs `/usr/bin/adb`, `/usr/bin/curl` and an already authorised ADB server. Android needs system `sha256sum`, `tar` with gzip support, `dd`, `mktemp`, `flock` and `su` on the system path. Check stdin and exit status from the Pi account before you create the profile:
 
 ```sh
 printf 'echo stdin-ok; id -u; exit 37\n' | /usr/bin/adb -s SERIAL shell -T \
-  "su -c 'export PATH=/data/data/com.termux/files/usr/bin:\$PATH TMPDIR=/data/adb; exec /system/bin/sh -s'"
+  "PATH=/system/bin:/system_ext/bin:/system/xbin exec su -c 'exec /system/bin/env -i PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb /system/bin/sh -s'"
 echo "$?"
 ```
 
-Expect `stdin-ok`, `0` and `37`. Stop if any differ. `shell -T` disables the terminal and preserves the remote exit status with shell v2. Do not use `-x` or `exec-in`. The root shell needs Termux tools first on `PATH` and a private extraction directory directly under `/data/adb`.
+Expect `stdin-ok`, `0` and `37`. Stop if any differ. `shell -T` disables the terminal and preserves the remote exit status with shell v2. Do not use `-x` or `exec-in`. Never put Termux programs or libraries on the root search path.
 
 1. Create a named **Hydra machine** in the intended Pi Roam session or project. Check who inherits Use and Work. Leave the default connection settings unless the parent needs another route.
-2. Follow [Configure Hydra delivery profiles](../../plugins/hydra/docs/hydra-handoffs.md). Put the following profile in the Pi’s private `handoffs` directory as `android.json` (mode 0600). Replace the session ID, both occurrences of `SERIAL` and the absolute paths. Use the matching tagged checkout for `handoff-adb.ts` and its sibling `handoff-ssh.ts`. Keep the script and target fixed.
+2. Follow [Configure Hydra delivery profiles](../../plugins/hydra/docs/hydra-handoffs.md). Put the following profile in the Pi’s private `handoffs` directory as `android.json` (mode 0600). Replace the session ID, both occurrences of `SERIAL` and the absolute paths. Keep the matching tagged checkout intact: `handoff-adb.ts` imports the bootstrap generator and delivery utilities. Keep the script and target fixed.
 
 ```json
 {
@@ -65,30 +65,40 @@ Expect `stdin-ok`, `0` and `37`. Stop if any differ. `shell -T` disables the ter
 
 3. Ask the agent to use the `android` handoff with [Hydra provisioning](../../plugins/hydra/docs/hydra-provision.md). Check the destination and account in **Inbox**, then approve once. Check **Link status** before retrying any failed or interrupted delivery.
 
-The helper changes only `sh ./install.sh` to `sh ./install-android.sh` in the generated block. It forwards the block once over the tested stdin route. The device downloads and verifies the pinned archive before the installer reads the record. The helper discards output. Never send the block or record through chat, shell arguments, tracing or a recorded console. Disable the profile when you no longer need it.
+The helper checks the generated block against its template without executing it. It probes the device architecture, then downloads the archive on the Pi over HTTPS (128 MiB, 120 seconds, up to five redirects). It checks the pinned SHA-256 digest and sends the record and archive once on private stdin. Android reads the record separately, verifies the archive again with system `sha256sum`, then extracts it in a private root directory and runs `install-android.sh`. The ADB transfer and installation have six minutes within the nine-minute profile deadline.
+
+The helper discards installer output. Never send the block or record through chat, shell arguments, tracing or a recorded console. Disable the profile when you no longer need it.
 
 ## Private owner installation
 
 Use this path if the owner chooses manual installation. Start a private `adb -s SERIAL shell`, run `su`, disable history and tracing and prepare a root-only directory:
 
 ```sh
+exec /system/bin/env -i PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb /system/bin/sh
 unset HISTFILE
 set +x +v
 umask 077
-export PATH=/data/data/com.termux/files/usr/bin:$PATH TMPDIR=/data/adb
-work=$(mktemp -d) && cd "$work"
+work=$(mktemp -d /data/adb/.hydra.XXXXXXXXXX) && cd "$work"
 ```
 
-Confirm the directory is under `/data/adb`. Put the matching archive and `SHA256SUMS` there. Follow [manual verification and extraction](installation.md#manual-installation) for the device architecture. Do not use a shared or app-writable extraction directory.
+Confirm the directory is under `/data/adb`. Obtain the archive for the device architecture from the matching release and the expected SHA-256 digest from the Pi operator. Copy the archive into this directory as `bundle` before checking it. Do not verify or extract from a shared or app-writable location.
 
-In machine settings, choose **Manual installation**, **Create pairing record**, then **Copy pairing record**. Run `sh ./install-android.sh` from the extracted directory instead of the Linux command. Paste the record only at `Enter pairing record:` with echo off. It expires after ten minutes. Remove the private extraction directory after checking the result.
+```sh
+/system/bin/sha256sum bundle
+```
+
+Compare all 64 hexadecimal digits with the pinned value. Only if they match, run `/system/bin/tar -xzf bundle`. Use the same procedure for maintenance.
+
+In machine settings, choose **Manual installation**, **Create pairing record**, then **Copy pairing record**. Run `/system/bin/sh ./install-android.sh` from the extracted directory instead of the Linux command. Paste the record only at `Enter pairing record:` with echo off. It expires after ten minutes. Remove the private extraction directory after checking the result.
 
 ## Check the link and maintain the device
 
 - **Link status** should show **Connected · Relay** or **Connected · Direct**. Open a native terminal in the Termux home. Run `id`, `pwd` and `python -c 'import socket; print(bool(socket.getaddrinfo("example.org", 443)))'`. Expect the Termux UID, its home and `True` on a network with public DNS.
-- The root hook `/data/adb/service.d/pi-hydra-boot.sh` waits for boot completion and access to the Termux home. Unlock the device after reboot if needed. The supervisor uses the glibc loader for Hydra and runs static `pi-env` directly. A link process restart leaves the socket and existing `pi-env` processes alone. A reboot ends running work. ADB and a foreground Termux session are not required after installation.
+- The root hook `/data/adb/service.d/pi-hydra-boot.sh` waits for boot completion and access to the Termux home. Unlock the device after reboot if needed. The supervisor uses the glibc loader for Hydra and runs static `pi-env` directly. A link process restart leaves the socket and existing `pi-env` processes alone. If the socket supervisor crashes, its link process dies with it and a watchdog restarts the supervisor after three seconds. A reboot ends running work. ADB and a foreground Termux session are not required after installation.
 - Inspect `boot.log` and `service.log` locally under `$HOME/.local/share/pi-hydra` in Termux. If pairing times out after 45 seconds, the link keeps retrying. Check the route and invitation before requesting a fresh one for the same parent and slot. The installer refuses unmanaged state, including a hand-installed adapter. Back it up privately and plan a migration. Never delete the key to fix a mismatch.
-- Drain sessions and kept terminals before maintenance or re-enrolment. In a verified private extraction as root, run `sh ./install-android.sh upgrade` to replace the release and restart the supervisor. It refuses older versions. Android has no `rollback` or `rebind` command. Run `sh ./install-android.sh uninstall` to stop the service and remove the hook and release. It retains `state/`, the installation receipt, logs and work. Revoke the pairing separately in Pi to remove access.
+- Drain sessions and kept terminals before maintenance or re-enrolment. In a verified private extraction as root, run `/system/bin/sh ./install-android.sh upgrade` to replace the release and restart the supervisor. It refuses older versions. A new process must keep its socket and agent alive for two seconds before the installer commits an upgrade. If activation fails, the installer tries to restore and start the previous release. Android has no `rollback` or `rebind` command. Run `/system/bin/sh ./install-android.sh uninstall` to stop the service and remove the hook and release. It retains `state/`, the installation receipt, logs and work. Revoke the pairing separately in Pi to remove access.
+
+If maintenance stops unexpectedly, repeat the same command from a verified extraction. The installer restores an uncommitted upgrade, completes pending enrolment writes and clears partially removed releases before retrying. Do not edit the recovery files or the root-owned hook receipt at `/data/adb/.pi-hydra-hooks`. If the hook no longer matches a recorded digest, inspect the change before proceeding.
 
 ## Troubleshooting
 

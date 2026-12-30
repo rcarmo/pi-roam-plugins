@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Run explicitly from a verified flat archive. Only the installed hook is root-owned.
-set +x +v
+set +x +v +a
 set -eu
 umask 077
 app=/data/data/com.termux
@@ -8,7 +8,8 @@ prefix=$app/files/usr
 adb=/data/adb
 hooks=$adb/service.d
 hook=$hooks/pi-hydra-boot.sh
-PATH=${PATH#"$prefix/bin:"}
+export PATH=/system/bin:/system_ext/bin:/system/xbin TMPDIR=/data/adb
+unset record ENV BASH_ENV
 unset LD_LIBRARY_PATH LD_PRELOAD
 fail() { printf 'Hydra: %s\n' "$1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail 'Run as root.'
@@ -41,8 +42,21 @@ done
 exec 9<"$hooks"
 flock -n 9 || fail 'Another installer is running.'
 [ ! -L "$hook" ] || fail 'Unexpected boot hook.'
+# The receipt can name both sides of an interrupted hook replacement.
+metadata=$adb/.pi-hydra-hooks
+if [ -L "$metadata" ]; then fail 'Unsafe hook receipt.'; fi
+if [ -e "$metadata" ]; then
+    [ -f "$metadata" ] && [ "$(stat -c '%u:%a:%h' "$metadata")" = 0:600:1 ] || fail 'Unsafe hook receipt.'
+fi
+old=
 if [ -e "$hook" ]; then
-    [ -f "$hook" ] && [ "$(stat -c '%u:%a:%h' "$hook")" = 0:700:1 ] && cmp -s pi-hydra-boot.sh "$hook" || fail 'Unmanaged boot hook.'
+    [ -f "$hook" ] && [ "$(stat -c '%u:%a:%h' "$hook")" = 0:700:1 ] || fail 'Unsafe boot hook.'
+    old=$(sha256sum "$hook"); old=${old%% *}
+    if [ -f "$metadata" ]; then
+        grep -Fxq "$old" "$metadata" || fail 'Modified boot hook.'
+    else
+        cmp -s pi-hydra-boot.sh "$hook" || fail 'Unmanaged boot hook.'
+    fi
 fi
 as_app() { /system/bin/sh ./pi-hydra-boot.sh "$1" 9<&-; }
 # The private root extraction is not traversable by the app. Transfer only
@@ -67,6 +81,7 @@ if [ "$action" = pair ]; then
         stty -echo
         printf 'Enter pairing record:\n' >&2
     fi
+    unset record
     IFS= read -r record || fail 'Provide one complete pairing record on stdin.'
     if [ -n "$terminal" ]; then stty "$terminal"; terminal=; printf '\n' >&2; fi
     status=0
@@ -83,11 +98,22 @@ else
 fi
 if [ "$action" = uninstall ]; then
     rm -f "$hook"
+    sync
+    rm -f "$metadata"
 else
+    new=$(sha256sum pi-hydra-boot.sh); new=${new%% *}
+    pending=$(mktemp "$adb/.hydra-hooks.XXXXXXXXXX")
+    printf '%s\n%s\n' "$old" "$new" > "$pending"
+    chmod 600 "$pending"
+    sync
+    mv -f "$pending" "$metadata"
+    sync
     pending=$(mktemp "$adb/.hydra-boot.XXXXXXXXXX")
     cat pi-hydra-boot.sh > "$pending"
     chmod 700 "$pending"
+    sync
     mv -f "$pending" "$hook"
+    sync
     pending=
 fi
 [ "${status:-0}" = 0 ]

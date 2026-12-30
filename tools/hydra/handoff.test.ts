@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { promisify } from "node:util";
 import { installationBlock } from "../../plugins/hydra/invite.ts";
-import { adbArgs, androidBlock } from "./handoff-adb.ts";
+import { androidBlock, transferAdb } from "./handoff-adb.ts";
 import { baseUrl, run } from "./handoff-portainer.ts";
 import { sshArgs, transfer, withAskpass } from "./handoff-ssh.ts";
 
@@ -83,18 +84,77 @@ it("starts Portainer once, waits for a running exec, and refuses oversize or amb
 	assert.throws(() => baseUrl("https://user:token@portainer.test"));
 });
 
-it("selects only the Android installer and keeps stdin out of ADB arguments", () => {
+it("accepts only the generated Android delivery inputs", () => {
 	const dist = { base: "https://fixture.invalid", x64: "a".repeat(64), arm64: "b".repeat(64) };
 	for (const user of ["", "app_user"]) {
 		const input = installationBlock(dist, user, "fixture input");
-		const changed = androidBlock(Buffer.from(input));
-		assert.equal(changed, `${input.replace("sh ./install.sh", "sh ./install-android.sh")}\n`);
-		assert.throws(() => androidBlock(Buffer.from(changed)));
+		assert.deepEqual(androidBlock(Buffer.from(`${input}\n`)), { ...dist, user, record: "fixture input" });
+		assert.throws(() => androidBlock(Buffer.from(input.replace("curl", "something-else"))));
 		assert.throws(() => androidBlock(Buffer.from(`${input}\n${input}`)));
+		assert.throws(() => transferAdb("-d", Buffer.from(input)));
 	}
-	const args = adbArgs("SERIAL");
-	assert.deepEqual(args.slice(0, 4), ["-s", "SERIAL", "shell", "-T"]);
-	assert.match(args[4]!, /TMPDIR=\/data\/adb; exec \/system\/bin\/sh -s'/);
-	assert.throws(() => adbArgs("-d"));
-	assert.throws(() => adbArgs(""));
+});
+
+it("runs the actual ADB stdin framing, verifies before extraction and propagates remote failures", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "test-hydra-adb-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const adb = join(dir, "adb");
+	const exec = promisify(execFile);
+	await writeFile(
+		join(dir, "su"),
+		`#!/bin/sh
+[ "$1" = -c ] || exit 1
+exec /bin/sh -c "$2"
+`,
+		{ mode: 0o700 },
+	);
+	await writeFile(
+		adb,
+		`#!${process.execPath}
+const {spawnSync} = require('node:child_process');
+const args = process.argv.slice(2);
+if (args.slice(0,4).join(' ') !== '-s SERIAL shell -T') process.exit(1);
+if (args[4] === '/system/bin/uname -m') { console.log('aarch64'); process.exit(0) }
+if (args[4].includes('private fixture') || args[4].includes('com.termux')) process.exit(1);
+const command = args[4].replaceAll('/system/bin:/system_ext/bin:/system/xbin','${dir}:/usr/bin:/bin')
+ .replaceAll('/system/bin/', '/usr/bin/').replaceAll('/data/adb','${dir}')
+ .replace('$(id -u)', '0');
+const fs = require('node:fs');
+const input = fs.readFileSync(0);
+if (fs.existsSync('${dir}/corrupt')) input[input.length - 1] ^= 1;
+process.exit(spawnSync('/bin/sh',['-c',command],{input}).status ?? 1);
+`,
+		{ mode: 0o700 },
+	);
+	await writeFile(
+		join(dir, "install-android.sh"),
+		`set -eu
+[ "$1 $2" = '--user app_user' ]
+[ -z "\${record+x}" ]
+IFS= read -r line
+[ "$line" = 'private fixture' ]
+echo called >> '${dir}/calls'
+[ ! -f '${dir}/fail' ] || exit 37
+`,
+	);
+	await exec("tar", ["-czf", join(dir, "archive"), "-C", dir, "install-android.sh"]);
+	const archive = await readFile(join(dir, "archive"));
+	const arm64 = createHash("sha256").update(archive).digest("hex");
+	const dist = { base: "https://fixture.invalid", x64: "a".repeat(64), arm64 };
+	const input = Buffer.from(installationBlock(dist, "app_user", "private fixture"));
+	const fetchArchive = (url: string) => {
+		assert.equal(url, `${dist.base}/pi-roam-hydra-linux-arm64.tar.gz`);
+		return archive;
+	};
+	assert.equal(
+		transferAdb("SERIAL", input, adb, () => Buffer.from("corrupt")),
+		false,
+	);
+	await writeFile(join(dir, "corrupt"), "");
+	assert.equal(transferAdb("SERIAL", input, adb, fetchArchive), false);
+	await rm(join(dir, "corrupt"));
+	assert.equal(transferAdb("SERIAL", input, adb, fetchArchive), true);
+	await writeFile(join(dir, "fail"), "");
+	assert.equal(transferAdb("SERIAL", input, adb, fetchArchive), false);
+	assert.equal(await readFile(join(dir, "calls"), "utf8"), "called\ncalled\n");
 });

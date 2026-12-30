@@ -1,5 +1,7 @@
 """Private pi-env socket and link supervisor for the Termux app account."""
 
+from contextlib import contextmanager
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -25,12 +27,9 @@ STOP = BASE / 'stop'
 UID = os.getuid()
 LIB = PREFIX / 'glibc/lib'
 LOADER = LIB / ('ld-linux-x86-64.so.2' if os.uname().machine == 'x86_64' else 'ld-linux-aarch64.so.1')
-ENV = os.environ.copy()
-ENV.update(PATH=f'{PREFIX}/bin:/system/bin', SHELL=f'{PREFIX}/bin/bash',
-           TMPDIR=str(PREFIX / 'tmp'), TERM='xterm-256color', PYTHONDONTWRITEBYTECODE='1',
-           SSL_CERT_FILE=str(PREFIX / 'etc/tls/cert.pem'))
-ENV.pop('LD_PRELOAD', None)
-ENV.pop('LD_LIBRARY_PATH', None)
+ENV = dict(HOME=str(HOME), PREFIX=str(PREFIX), PATH=f'{PREFIX}/bin:/system/bin',
+           SHELL=f'{PREFIX}/bin/bash', TMPDIR=str(PREFIX / 'tmp'), TERM='xterm-256color',
+           PYTHONDONTWRITEBYTECODE='1', SSL_CERT_FILE=str(PREFIX / 'etc/tls/cert.pem'))
 
 
 class HydraError(Exception):
@@ -50,27 +49,72 @@ def account():
         require(stat.S_ISDIR(info.st_mode) and info.st_uid == UID)
 
 
-def directory(path, private=True):
-    info = path.lstat()
-    require(stat.S_ISDIR(info.st_mode) and info.st_uid == UID and
-            (stat.S_IMODE(info.st_mode) == 0o700 if private else not info.st_mode & 0o022))
-
-
-def regular(path, mode=0o600):
-    info = path.lstat()
-    require(stat.S_ISREG(info.st_mode) and info.st_uid == UID and info.st_nlink == 1
-            and stat.S_IMODE(info.st_mode) == mode)
-    return info
-
-
-def private_file(path):
-    fd = os.open(path, os.O_APPEND | os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+@contextmanager
+def folder(path):
+    # Walk without following links, including intermediate components. Keep
+    # the parent descriptor pinned while opening or replacing a child.
+    flags = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW
+    # /data and /data/data permit traversal but not listing by the app.
+    fd = os.open('/', flags | os.O_PATH)
     try:
-        regular(path)
-        return os.fdopen(fd, 'ab', buffering=0)
+        parts = path.absolute().parts[1:]
+        for index, part in enumerate(parts):
+            child = os.open(part, flags if index == len(parts) - 1 else flags | os.O_PATH, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def directory(path, private=True):
+    with folder(path) as fd:
+        info = os.fstat(fd)
+        require(info.st_uid == UID and
+                (stat.S_IMODE(info.st_mode) == 0o700 if private else not info.st_mode & 0o022))
+
+
+def opened(path, mode=0o600, *, append=False, exclusive=False, staged=False):
+    flags = os.O_NOFOLLOW | os.O_NONBLOCK
+    flags |= os.O_WRONLY | os.O_APPEND if append or exclusive else os.O_RDONLY
+    with folder(path.parent) as parent:
+        if append or exclusive:
+            try:
+                fd = os.open(path.name, flags | os.O_CREAT | os.O_EXCL, mode, dir_fd=parent)
+            except FileExistsError:
+                if exclusive:
+                    raise
+                fd = os.open(path.name, flags, dir_fd=parent)
+        else:
+            fd = os.open(path.name, flags, dir_fd=parent)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == UID and info.st_nlink == 1)
+        if staged:
+            os.fchmod(fd, mode)
+            os.fsync(fd)
+        else:
+            require(stat.S_IMODE(info.st_mode) == mode)
+        return os.fdopen(fd, 'ab' if append or exclusive else 'rb', buffering=0)
     except Exception:
         os.close(fd)
         raise
+
+
+def regular(path, mode=0o600):
+    with opened(path, mode) as file:
+        return os.fstat(file.fileno())
+
+
+def read(path):
+    with opened(path) as file:
+        data = file.read(4097)
+        require(len(data) <= 4096)
+        return data
+
+
+def private_file(path):
+    return opened(path, append=True)
 
 
 def acquire(lease):
@@ -82,8 +126,8 @@ def acquire(lease):
 
 
 def write_pid(path, pid):
-    with path.open('x') as out:
-        out.write(f'{pid}\n')
+    with opened(path, exclusive=True) as out:
+        out.write(f'{pid}\n'.encode())
 
 
 def identity():
@@ -97,23 +141,34 @@ def identity():
         require(key.st_size == 32)
 
 
-def digest(path):
-    regular(path, 0o700)
-    with path.open('rb') as binary:
+def digest(path, mode=0o700):
+    with opened(path, mode) as binary:
         return hashlib.file_digest(binary, 'sha256').hexdigest()
 
 
 def verify(release):
     directory(release)
-    regular(release / 'RELEASE.json')
-    manifest = json.loads((release / 'RELEASE.json').read_bytes())
+    manifest = json.loads(read(release / 'RELEASE.json'))
     require(digest(release / 'pi-roam-hydra') == manifest['sha256'] and
             digest(release / 'pi-env') == manifest['piEnv']['sha256'], 'Release checksum mismatch.')
     return manifest
 
 
-def link(release):
-    return [LOADER, '--library-path', LIB, release / 'pi-roam-hydra']
+@contextmanager
+def executable(release, name, checksum):
+    # The loader/exec must use the inode we hashed, not a second path lookup.
+    with opened(release / name, 0o700) as file:
+        require(hashlib.file_digest(file, 'sha256').hexdigest() == checksum)
+        fd = file.fileno()
+        loader = [LOADER, '--library-path', LIB] if name == 'pi-roam-hydra' else []
+        yield [*loader, f'/proc/self/fd/{fd}'], (fd,)
+
+
+def follow_parent():
+    # Set this in a fresh interpreter, never in preexec_fn in a threaded process.
+    # Recheck the parent in case it died between fork and prctl.
+    require(ctypes.CDLL(None).prctl(1, signal.SIGKILL, 0, 0, 0) == 0)  # PR_SET_PDEATHSIG
+    require(os.getppid() == int(sys.argv[2]))
 
 
 def read_token(conn):
@@ -144,22 +199,22 @@ def terminate(proc):
             proc.wait()
 
 
-def serve(listener, log, stop):
+def serve(listener, log, stop, ready):
     slots = threading.BoundedSemaphore(32)
     children = set()
     lock = threading.Lock()
-    checksum = verify(RELEASE)['piEnv']['sha256']
+    manifest = verify(RELEASE)
 
     def session(conn):
         proc = None
         try:
             token = read_token(conn)
-            if not token or digest(RELEASE / 'pi-env') != checksum:
+            if not token:
                 return
-            with lock:
+            with executable(RELEASE, 'pi-env', manifest['piEnv']['sha256']) as (cmd, fds), lock:
                 if stop.is_set():
                     return
-                proc = subprocess.Popen([RELEASE / 'pi-env', 'serve', '--token', token],
+                proc = subprocess.Popen([*cmd, 'serve', '--token', token], pass_fds=fds,
                                         stdin=conn, stdout=conn, stderr=log, cwd=HOME, env=ENV)
                 children.add(proc)
             proc.wait()
@@ -174,18 +229,27 @@ def serve(listener, log, stop):
     agent = None
     restart = 0
     try:
-        while not stop.is_set() and not os.path.lexists(STOP):
+        while not stop.is_set():
             if agent and agent.poll() is not None:
+                require(ready is None, 'Agent exited before activation.')
                 agent = None
                 (BASE / 'agent.pid').unlink()
                 restart = time.monotonic() + 3
             if not agent and time.monotonic() >= restart:
                 identity()
-                verify(RELEASE)
-                agent = subprocess.Popen([*link(RELEASE), 'agent', STATE, '0.0.0.0:0', SOCKET],
-                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                         stderr=log, cwd=HOME, env=ENV)
+                require(digest(RELEASE / 'pi-env') == manifest['piEnv']['sha256'])
+                with executable(RELEASE, 'pi-roam-hydra', manifest['sha256']) as (cmd, fds):
+                    agent = subprocess.Popen([sys.executable, '-IB', __file__, 'agent', str(os.getpid()),
+                                              *cmd, 'agent', STATE, '0.0.0.0:0', SOCKET],
+                                             pass_fds=fds, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                             stderr=log, cwd=HOME, env=ENV)
                 write_pid(BASE / 'agent.pid', agent.pid)
+                stable = time.monotonic() + 2
+            if ready is not None and time.monotonic() >= stable:
+                require(agent.poll() is None and stat.S_ISSOCK(SOCKET.lstat().st_mode))
+                os.write(ready, b'1')
+                os.close(ready)
+                ready = None
             try:
                 conn, _ = listener.accept()
             except socket.timeout:
@@ -204,44 +268,84 @@ def serve(listener, log, stop):
             terminate(child)
 
 
-def supervise():
+def supervise(ready):
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    pid = BASE / 'supervisor.pid'
+    agent_pid = BASE / 'agent.pid'
+    for stale in (pid, agent_pid):
+        if os.path.lexists(stale):
+            regular(stale)
+            stale.unlink()
+    if os.path.lexists(SOCKET):
+        require(stat.S_ISSOCK(SOCKET.lstat().st_mode))
+        SOCKET.unlink()
+    with socket.socket(socket.AF_UNIX) as listener, private_file(BASE / 'service.log') as log:
+        # No worker threads exist yet. Set the socket mode at bind, without
+        # a second path lookup for chmod.
+        previous = os.umask(0o177)
+        try:
+            listener.bind(str(SOCKET))
+        finally:
+            os.umask(previous)
+        try:
+            listener.listen(32)
+            listener.settimeout(0.5)
+            write_pid(pid, os.getpid())
+            serve(listener, log, stop, ready)
+        finally:
+            SOCKET.unlink(missing_ok=True)
+            pid.unlink(missing_ok=True)
+            agent_pid.unlink(missing_ok=True)
+
+
+def watch(ready):
+    # Hold the single-instance lock through crash backoff and maintenance.
     with private_file(BASE / 'supervisor.lock') as lease:
         if not acquire(lease):
             return
-        pid = BASE / 'supervisor.pid'
-        agent_pid = BASE / 'agent.pid'
-        for stale in (pid, agent_pid):
-            if os.path.lexists(stale):
-                regular(stale)
-                stale.unlink()
-        if os.path.lexists(SOCKET):
-            require(stat.S_ISSOCK(SOCKET.lstat().st_mode))
-            SOCKET.unlink()
-        with socket.socket(socket.AF_UNIX) as listener, private_file(BASE / 'service.log') as log:
-            listener.bind(str(SOCKET))
-            try:
-                SOCKET.chmod(0o600)
-                listener.listen(32)
-                listener.settimeout(0.5)
-                write_pid(pid, os.getpid())
-                serve(listener, log, stop)
-            finally:
-                SOCKET.unlink(missing_ok=True)
-                pid.unlink(missing_ok=True)
-                agent_pid.unlink(missing_ok=True)
+        # A boot during recovery must not consume a half-written offer or
+        # activate an upgrade that has not passed the installer's checks.
+        require(not os.path.lexists(BASE / '.enrolling'))
+        require(ready is not None or not os.path.lexists(BASE / '.previous'))
+        STOP.unlink(missing_ok=True)  # request belonged to a previous holder
+        while True:
+            verify(RELEASE)
+            fds = () if ready is None else (ready,)
+            worker = subprocess.Popen([sys.executable, '-IB', __file__, 'serve', str(os.getpid()),
+                                       *map(str, fds)], env=ENV, pass_fds=fds)
+            if ready is not None:
+                os.close(ready)
+                ready = None
+            while worker.poll() is None:
+                if os.path.lexists(STOP):
+                    terminate(worker)
+                    return
+                time.sleep(0.2)
+            if worker.returncode == 0 or os.path.lexists(STOP):
+                return
+            time.sleep(3)
+            if os.path.lexists(STOP):
+                return
 
 
 if __name__ == '__main__':
     os.umask(0o077)
+    op = sys.argv[1] if len(sys.argv) > 1 else 'watch'
+    if op in ('agent', 'serve'):
+        follow_parent()
+    if op == 'agent':
+        os.execve(sys.argv[3], sys.argv[3:], ENV)
     account()
     for path in (BASE.parent.parent, BASE.parent):
         directory(path, private=False)
     directory(BASE)
     try:
-        supervise()
+        if op == 'serve':
+            supervise(int(sys.argv[3]) if len(sys.argv) > 3 else None)
+        else:
+            watch(int(sys.argv[2]) if len(sys.argv) > 2 else None)
     except Exception:
         with private_file(BASE / 'boot.log') as log:
             log.write(b'Hydra start failed. Check state, release checksums and Termux dependencies.\n')
