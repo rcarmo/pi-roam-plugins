@@ -4,9 +4,10 @@
 // Editing is a draft until Save (revision-fenced); import replaces the draft
 // and never activates; preview never persists.
 
-import { Button, Field, Input, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, Input, SearchableDropdown, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
 import {
 	CheckRow,
+	ConfirmPopover,
 	ErrorLine,
 	RowList,
 	type ThingViewProps,
@@ -19,8 +20,7 @@ import {
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ThemeMode } from "./catalogue.ts";
-import { resolveThemePreset } from "./catalogue.ts";
+import { resolveThemePreset, type ThemeMode, type ThemePreset, WEB_THEME_PRESETS } from "./catalogue.ts";
 import { ThemeEditorView, ThemeKind } from "./contract.ts";
 import { deriveSemanticVariables } from "./derive.ts";
 import styles from "./editor.module.css";
@@ -43,10 +43,13 @@ import {
 	type ThemeThingState,
 	TOKEN_GROUPS,
 	TOKEN_LABELS,
+	themeStateFromPreset,
 	withPaletteColour,
 } from "./theme-state.ts";
 
 type Variant = ThemeMode;
+
+const MODE_LABELS = { auto: "modeAuto", light: "modeLight", dark: "modeDark" } as const;
 
 export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof ThemeKind, ["theme"]>) {
 	const { t } = useMessages(messages);
@@ -71,7 +74,11 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 	const [draft, setDraft] = useState(saved);
 	const [variant, setVariant] = useState<Variant>(saved.mode === "light" ? "light" : "dark");
 	const [notice, setNotice] = useState("");
+	const [templateApplications, setTemplateApplications] = useState(0);
 	const [importText, setImportText] = useState("");
+	const [template, setTemplate] = useState<ThemePreset | null>(null);
+	const templateLabelId = useId();
+	const templateValueId = useId();
 	// Compare with the snapshot we started editing, not a second viewer's latest save.
 	const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(base), [draft, base]);
 	const conflict = saved.revision > base.revision && dirty;
@@ -177,6 +184,18 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 
 	const readOnly = configure === undefined;
 	const locked = readOnly || action.pending;
+	const templateLocked = locked || conflict;
+	const templateLabel = (preset: ThemePreset) => t("templateOption", preset.label, t(MODE_LABELS[preset.mode]));
+	const applyTemplate = () => {
+		// ConfirmPopover can still be open when a hold or action changes.
+		if (templateLocked || !template) return;
+		const { base, mode, light, dark, glow } = themeStateFromPreset(template);
+		setDraft({ ...draft, base, mode, light, dark, glow });
+		if (mode !== "auto") setVariant(mode);
+		setNotice(t("templateApplied", template.label));
+		// Announce a repeat application even when the status text is identical.
+		setTemplateApplications((count) => count + 1);
+	};
 
 	return (
 		<div className={styles.editor} data-theme-editor="">
@@ -189,7 +208,7 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 			</p>
 			<p className={styles.status} data-theme-active={saved.active ? "true" : "false"}>
 				{saved.active ? t("editorActive") : t("editorInactive")}
-				{draft.base !== "" ? ` · ${resolveThemePreset(draft.base).label}` : ""}
+				{saved.base !== "" ? ` · ${resolveThemePreset(saved.base).label}` : ""}
 			</p>
 			{readOnly ? <p className={styles.lead}>{t("editorReadOnly")}</p> : null}
 			{conflict ? (
@@ -200,9 +219,97 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 					</Button>
 				</div>
 			) : null}
+			<div className={styles.actions}>
+				<Button
+					data-theme-activate=""
+					density="compact"
+					disabled={!home || locked || conflict}
+					hierarchy="secondary"
+					onClick={toggleActive}
+					type="button"
+				>
+					{!home
+						? t("activation")
+						: saved.active
+							? t(inherited ? "deactivateInherited" : "deactivate")
+							: t(inherited ? "activateInherited" : "activate")}
+				</Button>
+			</div>
 			<ErrorLine text={action.error} />
 			<div aria-live="polite" className={styles.notice}>
-				{notice}
+				<span key={templateApplications}>{notice}</span>
+			</div>
+
+			<div className={styles.toolbar}>
+				<span className={styles.groupLabel} id={templateLabelId}>
+					{t("templateLabel")}
+				</span>
+				<SearchableDropdown.Root<ThemePreset>
+					autoHighlight
+					disabled={templateLocked}
+					items={WEB_THEME_PRESETS}
+					itemToStringLabel={templateLabel}
+					itemToStringValue={(preset) => preset.id}
+					onValueChange={setTemplate}
+					value={template}
+				>
+					<SearchableDropdown.Trigger
+						aria-labelledby={`${templateLabelId} ${templateValueId}`}
+						className={styles.templateTrigger}
+						data-theme-template=""
+						density="compact"
+					>
+						<span id={templateValueId}>{template ? templateLabel(template) : t("templateChoose")}</span>
+						<SearchableDropdown.Icon />
+					</SearchableDropdown.Trigger>
+					<SearchableDropdown.Portal>
+						<SearchableDropdown.Positioner>
+							<SearchableDropdown.Popup aria-label={t("templateLabel")}>
+								<SearchableDropdown.InputGroup>
+									<SearchableDropdown.Input
+										aria-label={t("templateSearch")}
+										data-theme-template-search=""
+										placeholder={t("templateSearch")}
+									/>
+								</SearchableDropdown.InputGroup>
+								<SearchableDropdown.Empty>{t("templateEmpty")}</SearchableDropdown.Empty>
+								<SearchableDropdown.List aria-label={t("templateLabel")}>
+									<SearchableDropdown.Collection>
+										{(preset: ThemePreset) => (
+											<SearchableDropdown.Item key={preset.id} value={preset}>
+												{templateLabel(preset)}
+												<SearchableDropdown.ItemIndicator />
+											</SearchableDropdown.Item>
+										)}
+									</SearchableDropdown.Collection>
+								</SearchableDropdown.List>
+							</SearchableDropdown.Popup>
+						</SearchableDropdown.Positioner>
+					</SearchableDropdown.Portal>
+				</SearchableDropdown.Root>
+				<ConfirmPopover
+					act={t("templateReplace")}
+					onConfirm={async () => applyTemplate()}
+					text={t("templateConfirmText", template?.label ?? "")}
+					title={t("templateConfirmTitle")}
+					trigger={
+						<Button
+							data-theme-template-apply=""
+							density="compact"
+							disabled={templateLocked || !template}
+							hierarchy="secondary"
+							onClick={(event) => {
+								if (dirty) return;
+								// Use the same trigger for clean and dirty drafts so focus survives applying.
+								event.preventBaseUIHandler();
+								applyTemplate();
+							}}
+							type="button"
+						>
+							{t("templateApply")}
+						</Button>
+					}
+				/>
 			</div>
 
 			<div className={styles.toolbar}>
@@ -330,7 +437,7 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 				{draft.base === ""
 					? t("fromScratch")
 					: diffs.length === 0
-						? t("noDiffFromBase")
+						? t("noDiffFromBase", resolveThemePreset(draft.base).label)
 						: t("diffFromBase", diffs.length, resolveThemePreset(draft.base).label)}
 			</p>
 
@@ -438,20 +545,6 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 					type="button"
 				>
 					{t("save")}
-				</Button>
-				<Button
-					data-theme-activate=""
-					density="compact"
-					disabled={!home || locked || conflict}
-					hierarchy="secondary"
-					onClick={toggleActive}
-					type="button"
-				>
-					{!home
-						? t("activation")
-						: saved.active
-							? t(inherited ? "deactivateInherited" : "deactivate")
-							: t(inherited ? "activateInherited" : "activate")}
 				</Button>
 				<Button density="compact" disabled={locked} hierarchy="secondary" onClick={duplicate} type="button">
 					{t("duplicate")}

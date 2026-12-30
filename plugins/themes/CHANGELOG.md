@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] - 2026-12-30
+
+- Apply any of the 56 starting templates to an existing theme draft. Applying a template leaves activation unchanged and requires confirmation if the draft has unsaved edits.
+- Move the folder activation controls to the top of the theme editor.
+
 ## [0.2.0] - 2026-12-30
 
 - Add editable theme Things (`rcarmo.themes.theme`): duplicate any built-in palette into a folder, edit its tokens (surfaces, text, accent, status, code, syntax, terminal) in a pane with colour pickers, light/dark/auto variants, live and in-folder preview, WCAG/APCA contrast readouts, reset/diff against the base, and plain-JSON export/import. The nearest active theme applies to its folder and below. Switch themes in one step with **Use in this folder**. The choice stays with the folder when a theme moves. Choose **Disable here** to skip an inherited theme in a subtree.

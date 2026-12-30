@@ -186,3 +186,105 @@ it(
 		}
 	},
 );
+
+it(
+	"keeps activation at the top and the template keyboard flow usable at both widths and schemes",
+	{ skip: BROWSER_SKIP, timeout: 120000 },
+	async () => {
+		const opened = await openPage(
+			{
+				plugins: [fileURLToPath(new URL("../", import.meta.url)), TEST_MODEL_PROVIDER, TEST_PLACES],
+				as: owner,
+				viewport: DESKTOP,
+			},
+			context,
+		);
+		try {
+			const { browser } = opened;
+			const element = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+			const editor = element("[data-theme-editor]");
+			const activate = element("[data-theme-activate]");
+			const picker = element("[data-theme-template]");
+			const search = element("[data-theme-template-search]");
+			const apply = element("[data-theme-template-apply]");
+			const cancel = element("[data-things-confirm-cancel]");
+			const field = element('[data-theme-token="accent"] input[aria-label$="hex"]');
+			const active = (target: string) => `document.activeElement === ${target}`;
+			const tab = async () => {
+				for (const type of ["rawKeyDown", "keyUp"])
+					await browser.call("Input.dispatchKeyEvent", {
+						type,
+						key: "Tab",
+						code: "Tab",
+						windowsVirtualKeyCode: 9,
+					});
+			};
+			await opened.open("/?modal=pi.chrome.me/themes");
+			await browser.click('[data-theme-duplicate="github"]');
+			await browser.wait(`${editor} && ${activate}?.disabled === false`);
+			const path = await browser.evaluate<string>("location.pathname");
+
+			for (const viewport of [DESKTOP, { ...PHONE, width: 320 }]) {
+				await browser.size(viewport);
+				for (const first of ["light", "dark"] as const) {
+					await browser.colorScheme(first);
+					await opened.open(path);
+					await browser.wait(`${editor} && ${activate}?.disabled === false`);
+					assert.equal(await browser.evaluate(`matchMedia('(prefers-color-scheme: ${first})').matches`), true);
+					assert.equal(
+						await browser.evaluate(`(() => {
+						const e = ${editor}, a = ${activate}, p = ${picker}, apply = ${apply};
+						const frame = e.getBoundingClientRect();
+						return e.querySelectorAll('[data-theme-activate]').length === 1 &&
+							a.getBoundingClientRect().bottom <= p.getBoundingClientRect().top &&
+							[a, p, apply].every(control => {
+								const r = control.getBoundingClientRect();
+								return r.width > 0 && r.left >= frame.left && r.right <= Math.min(frame.right, innerWidth);
+							});
+					})()`),
+						true,
+						`${first} at ${viewport.width}px`,
+					);
+					await browser.evaluate(`(${activate}).focus()`);
+					await tab();
+					await browser.wait(active(picker));
+					assert.equal(await browser.evaluate(`${picker}.matches(':focus-visible')`), true);
+					await browser.enter();
+					await browser.wait(active(search));
+					await browser.call("Input.insertText", { text: "nord" });
+					const before = await browser.evaluate<string>(`getComputedStyle(${search}).color`);
+					const live = first === "light" ? "dark" : "light";
+					await browser.colorScheme(live);
+					await browser.wait(
+						`matchMedia('(prefers-color-scheme: ${live})').matches && ${active(search)} && getComputedStyle(${search}).color !== ${JSON.stringify(before)}`,
+					);
+					assert.equal(await browser.evaluate(`${search}.value`), "nord");
+					assert.notEqual(await browser.evaluate(`getComputedStyle(${search}).color`), before);
+					await browser.enter();
+					await browser.wait(`${active(picker)} && ${picker}.textContent.includes('Nord (Dark)')`);
+					assert.equal(await browser.evaluate(`${element("[data-theme-save]")}.disabled`), true);
+					await tab();
+					await browser.wait(active(apply));
+					await browser.enter();
+					await browser.wait(`${active(apply)} && ${field}.value === '#88c0d0'`);
+					assert.match(await browser.text("[data-theme-active]"), /Inactive \(stored palette\) · GitHub/);
+					await browser.enter();
+					await browser.wait(active(cancel));
+					const confirmationFits = await browser.evaluate<boolean>(`(() => {
+						const { left, right, top, bottom } = ${cancel}.closest('[role="dialog"]').getBoundingClientRect();
+						return left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight;
+					})()`);
+					assert.ok(confirmationFits);
+					await browser.escape();
+					await browser.wait(active(apply));
+					assert.equal(await browser.evaluate(`${field}.value`), "#88c0d0");
+					assert.equal(await browser.evaluate(`${element("[data-theme-save]")}.disabled`), false);
+				}
+			}
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(opened.server.errors, []);
+		} finally {
+			await opened.close(context);
+		}
+	},
+);

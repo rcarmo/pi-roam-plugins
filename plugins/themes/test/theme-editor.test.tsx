@@ -6,10 +6,12 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { WEB_THEME_PRESETS } from "../catalogue.ts";
 import { IgnoreFolderThemesPreference, PalettePreference, ThemeEditorView, ThemeKind } from "../contract.ts";
 import { ThemeEditor } from "../editor.tsx";
+import { previewTheme } from "../preview.ts";
 import { REMEMBERED_KEY } from "../remembered.ts";
-import { themeStateFromBase } from "../theme-state.ts";
+import { exportTheme, themeStateFromBase } from "../theme-state.ts";
 import themesWeb from "../web.tsx";
 
 async function openEditor() {
@@ -79,6 +81,8 @@ it("viewer reads the editor without configure controls enabled", async () => {
 	await waitFor(() => {
 		const save = document.querySelector<HTMLButtonElement>("[data-theme-save]");
 		assert.ok(save === null || save.disabled, "viewer cannot save");
+		assert.ok(page.screen.getByRole<HTMLButtonElement>("combobox", { name: /^Starting template/ }).disabled);
+		assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" }).disabled);
 	});
 	assert.deepEqual(page.errors, []);
 });
@@ -248,5 +252,162 @@ it("unmounting an inactive editor cancels its preview without saving colours or 
 	assert.equal(root.dataset.piTheme, undefined);
 	assert.equal(root.style.getPropertyValue("--semantic-color-background-fill-primary"), "");
 	assert.ok(!page.calls.log.some(({ method }) => ["save", "setActive", "set"].includes(method)));
+	assert.deepEqual(page.errors, []);
+});
+
+it("lists all starting templates and applies them only to the draft until Save", async () => {
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "chrome", "commands", "preferences"],
+		facets: [{ name: "rcarmo.themes", facet: themesWeb }],
+	});
+	const name = "Team colours";
+	const thing = await page.make(ThemeKind, {
+		name,
+		input: { theme: { ...themeStateFromBase("github"), stripedTables: true, glow: true } },
+	});
+	const held = withTicks(
+		await page.host.get(ThemeKind.contract, { workspace: page.team, thing }, context),
+		"configure",
+	)!;
+	const original = await held.setActive({ active: true, expectedRevision: 0 }, context);
+	page.show(thing, ThemeEditorView);
+	const picker = await page.screen.findByRole<HTMLButtonElement>("combobox", { name: /^Starting template/ });
+	const apply = page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" });
+	const exported = page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
+	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+	const canvas = () => document.documentElement.style.getPropertyValue("--semantic-color-background-canvas");
+	await waitFor(() => assert.ok(canvas() !== "", "active theme applies"));
+	const savedCanvas = canvas();
+	const setupCalls = page.calls.log.length;
+	assert.ok(apply.disabled && save.disabled);
+	await page.user.click(picker);
+	const search = await page.screen.findByRole<HTMLInputElement>("combobox", { name: "Search templates" });
+	const options = page.screen.getAllByRole("option");
+	assert.equal(options.length, 56);
+	assert.deepEqual(
+		options.map((option) => option.textContent),
+		WEB_THEME_PRESETS.map(({ label, mode }) => `${label} (${mode[0]!.toUpperCase()}${mode.slice(1)})`),
+	);
+	await page.user.type(search, "(light)");
+	await waitFor(() =>
+		assert.equal(
+			page.screen.getAllByRole("option").length,
+			WEB_THEME_PRESETS.filter(({ mode }) => mode === "light").length,
+		),
+	);
+	await page.user.click(page.screen.getByRole("option", { name: "Solarized Light (Light)" }));
+	assert.equal(exported.value, exportTheme(original, name));
+	assert.ok(save.disabled);
+	assert.equal(canvas(), savedCanvas);
+	assert.equal(previewTheme(), null);
+	await page.user.click(apply);
+	const expected = {
+		...themeStateFromBase("solarized-light"),
+		stripedTables: true,
+		active: original.active,
+		revision: original.revision,
+		updatedAt: original.updatedAt,
+	};
+	assert.equal(exported.value, exportTheme(expected, name));
+	assert.equal(page.screen.queryByText("Replace unsaved changes?") === null, true);
+	const notice = document.querySelector('[data-theme-editor] [aria-live="polite"]')!;
+	assert.match(notice.textContent ?? "", /Solarized Light applied to the draft/);
+	const firstAnnouncement = notice.firstElementChild;
+	assert.equal(document.activeElement === apply, true);
+	assert.equal(canvas(), savedCanvas, "only the editor sample changes when folder preview is off");
+	assert.equal(previewTheme(), null);
+	assert.deepEqual(held.theme.value, original);
+	assert.ok(page.screen.getAllByRole<HTMLButtonElement>("button", { name: /^Dark$/ }).every((item) => item.disabled));
+	assert.ok(page.screen.getByRole("button", { name: "Derive dark from light" }));
+
+	await page.user.click(page.screen.getByRole("checkbox", { name: "Preview in this folder" }));
+	assert.deepEqual(previewTheme()?.state, expected);
+	const accent = page.screen.getByRole<HTMLInputElement>("textbox", { name: "Accent hex" });
+	fireEvent.change(accent, { target: { value: "#123456" } });
+	const edited = exported.value;
+	const editedPreview = previewTheme();
+	await page.user.click(apply); // Reapply the same selection; no preset selection is needed.
+	const cancel = await page.screen.findByRole("button", { name: "Cancel" });
+	await waitFor(() => assert.equal(document.activeElement === cancel, true));
+	await page.user.click(cancel);
+	await waitFor(() => assert.equal(document.activeElement === apply, true));
+	assert.equal(exported.value, edited);
+	assert.equal(previewTheme() === editedPreview, true);
+
+	await page.user.click(apply);
+	await page.user.click(await page.screen.findByRole("button", { name: "Replace draft" }));
+	await waitFor(() => assert.equal(document.activeElement === apply, true));
+	assert.equal(exported.value, exportTheme(expected, name));
+	assert.deepEqual(previewTheme()?.state, expected);
+	assert.equal(notice.firstElementChild !== firstAnnouncement, true, "reapplying announces the result again");
+	assert.deepEqual(held.theme.value, original);
+	assert.ok(!page.calls.log.slice(setupCalls).some(({ method }) => ["save", "setActive", "set"].includes(method)));
+
+	const pending = page.calls.hold(ThemeKind.contract, "save");
+	try {
+		await page.user.click(save);
+		assert.deepEqual((await pending.made).args, [{ theme: expected, expectedRevision: original.revision }]);
+		assert.ok(picker.disabled && apply.disabled);
+	} finally {
+		pending.release();
+	}
+	await page.loaded();
+	assert.equal(held.theme.value.revision, original.revision + 1);
+	assert.equal(held.theme.value.active, original.active);
+	assert.deepEqual(page.errors, []);
+});
+
+it("rechecks pending work, conflicts and Edit theme permission at confirmation", async () => {
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "chrome", "commands", "preferences"],
+		facets: [{ name: "rcarmo.themes", facet: themesWeb }],
+	});
+	const thing = await page.make(ThemeKind, { input: { base: "dracula" } });
+	page.show(thing, ThemeEditorView);
+	const picker = await page.screen.findByRole<HTMLButtonElement>("combobox", { name: /^Starting template/ });
+	const apply = page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" });
+	const field = page.screen.getByRole<HTMLInputElement>("textbox", { name: "Accent hex" });
+	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+	const confirm = () => page.screen.findByRole("button", { name: "Replace draft" });
+	await page.user.click(picker);
+	await page.user.click(await page.screen.findByRole("option", { name: "Nord (Dark)" }));
+	fireEvent.change(field, { target: { value: "#123456" } });
+	await page.user.click(apply);
+	const pending = page.calls.hold(ThemeKind.contract, "save");
+	try {
+		// Simulate an action starting while the confirmation remains open.
+		fireEvent.click(save);
+		await pending.made;
+		assert.ok(picker.disabled && apply.disabled);
+		fireEvent.click(await confirm());
+		assert.equal(field.value, "#123456");
+	} finally {
+		pending.release();
+	}
+	await page.loaded();
+	fireEvent.change(field, { target: { value: "#654321" } });
+	await page.user.click(apply);
+	const editor = withTicks(
+		await page.host.get(ThemeKind.contract, { workspace: page.team, thing }, context),
+		"configure",
+	)!;
+	await editor.save({ theme: themeStateFromBase("github"), expectedRevision: 1 }, context);
+	await page.screen.findByRole("button", { name: "Reload saved theme" });
+	assert.ok(picker.disabled && apply.disabled);
+	fireEvent.click(await confirm());
+	assert.equal(field.value, "#654321");
+	await page.user.click(page.screen.getByRole("button", { name: "Reload saved theme" }));
+
+	fireEvent.change(field, { target: { value: "#abcdef" } });
+	await page.user.click(apply);
+	await confirm();
+	await page.setRole("viewer");
+	await page.loaded();
+	assert.ok(picker.disabled && apply.disabled);
+	const replace = page.screen.queryByRole("button", { name: "Replace draft" });
+	if (replace) fireEvent.click(replace);
+	assert.equal(field.value, "#abcdef");
 	assert.deepEqual(page.errors, []);
 });

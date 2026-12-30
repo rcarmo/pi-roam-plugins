@@ -52,6 +52,10 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.templateTrigger {
+	max-inline-size: 100%;
+}
+
 .groupLabel,
 .heading {
 	font: var(--semantic-typography-ui-primary);
