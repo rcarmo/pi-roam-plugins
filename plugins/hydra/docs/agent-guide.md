@@ -8,7 +8,9 @@ Inspect `api("pi__things__workspace")` in Code Mode. Use `pi__things__workspace_
 
 Check the selected machine and working folder in the tool you intend to use. Commands run as `pi-hydra` by default, or as the selected existing Linux account bound at installation or by an explicit host migration. Confirm the host and scope before making changes. If Hydra reports too many targets or channels, let existing work finish before retrying.
 
-Changing the account on a paired machine is root maintenance on that host. It is not a provisioning request. Check who inherits Work and Use, let active sessions finish, and follow [the execution account migration](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/installation.md#change-a-paired-hosts-execution-account) from a verified bundle. Do not revoke the existing pairing or change account metadata by hand.
+On [rooted Android with Termux](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md), use the fixed ADB handoff. The link and all work share the Termux app account. There is no account migration on Android.
+
+Changing the account on a paired Linux machine is root maintenance on that host. It is not a provisioning request. Check who inherits Work and Use, let active sessions finish, and follow [the execution account migration](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/installation.md#change-a-paired-hosts-execution-account) from a verified bundle. Do not revoke the existing pairing or change account metadata by hand.
 
 ## Inspect the link in this session
 

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.hydra",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"title": "Hydra",
 	"description": "Connect Linux machines to Pi Roam over Iroh with a single-use installation command.",
 	"icon": "settings_ethernet",

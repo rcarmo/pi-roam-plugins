@@ -5,7 +5,7 @@ The parent accepts outbound Iroh connections from machines. Run one parent besid
 ## What you install
 
 - On the Pi server, install the plugin and one matching parent. Either Pi or an external service manager can supervise the parent. Pi does not download the executable for you.
-- On each remote host, run the private command from machine settings as root. The command installs the Hydra link and upstream `pi-env` under separate unprivileged accounts. Only the remote host needs systemd.
+- On each systemd host, run the private command from machine settings as root. The command installs the Hydra link and upstream `pi-env` under separate unprivileged accounts. For rooted Android, use the separate [Termux installer and ADB handoff](ANDROID.md).
 - In Pi Roam, use the native machine, project and terminal controls. The Hydra pane reports link health without starting a shell. Agents can read the provisioning skill through `rcarmo.hydra:hydra-provision` in Pi Docs.
 
 ## Choose how the machine finds the parent

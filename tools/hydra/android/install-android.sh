@@ -1,0 +1,93 @@
+#!/system/bin/sh
+# Run explicitly from a verified flat archive. Only the installed hook is root-owned.
+set +x +v
+set -eu
+umask 077
+app=/data/data/com.termux
+prefix=$app/files/usr
+adb=/data/adb
+hooks=$adb/service.d
+hook=$hooks/pi-hydra-boot.sh
+PATH=${PATH#"$prefix/bin:"}
+unset LD_LIBRARY_PATH LD_PRELOAD
+fail() { printf 'Hydra: %s\n' "$1" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail 'Run as root.'
+[ -n "$(getprop ro.build.version.sdk)" ] && [ -d "$app" ] && [ ! -L "$app" ] || fail 'Requires Android and Termux.'
+case $(uname -m) in
+    aarch64|arm64) loader=ld-linux-aarch64.so.1;;
+    x86_64) loader=ld-linux-x86-64.so.2;;
+    *) fail 'Requires ARM64 or x86-64 Android.';;
+esac
+case $#:${1:-} in
+    0:) action=pair;;
+    2:--user) [ "$2" = "$(stat -c %U "$app")" ] || fail 'Select the Termux app account.'; action=pair;;
+    1:upgrade|1:uninstall) action=$1;;
+    *) fail 'Use [--user NAME], upgrade or uninstall.';;
+esac
+[ -x "$prefix/bin/python" ] || fail 'Install Termux Python.'
+[ "$action" = uninstall ] || [ -x "$prefix/glibc/lib/$loader" ] || fail 'Install Termux glibc-runner.'
+# /data itself is Android-managed. Everything below /data/adb must be
+# root-owned, and the extraction directory must be private.
+for dir in "$adb" "$hooks"; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || fail 'Missing or unsafe service directory.'
+    case $(stat -c '%u:%a' "$dir") in 0:7[0145][0145]) :;; *) fail 'Unsafe service directory.';; esac
+done
+bundle=$(pwd -P)
+[ "${bundle%/*}" = "$adb" ] && [ "$(stat -c '%u:%a' .)" = 0:700 ] || fail 'Extract in a private root directory directly under /data/adb.'
+files='pi-env pi-roam-hydra RELEASE.json termux_hydra.py install-android.py'
+for file in $files pi-hydra-boot.sh; do
+    [ ! -L "$file" ] && [ -f "$file" ] && [ "$(stat -c '%u:%h' "$file")" = 0:1 ] || fail 'Invalid bundle member.'
+done
+exec 9<"$hooks"
+flock -n 9 || fail 'Another installer is running.'
+[ ! -L "$hook" ] || fail 'Unexpected boot hook.'
+if [ -e "$hook" ]; then
+    [ -f "$hook" ] && [ "$(stat -c '%u:%a:%h' "$hook")" = 0:700:1 ] && cmp -s pi-hydra-boot.sh "$hook" || fail 'Unmanaged boot hook.'
+fi
+as_app() { /system/bin/sh ./pi-hydra-boot.sh "$1" 9<&-; }
+# The private root extraction is not traversable by the app. Transfer only
+# release files through this pipe. The pairing record uses a separate stdin.
+stage=$(as_app 'mktemp -d .hydra.XXXXXXXXXX' </dev/null) || fail 'Cannot switch to the Termux UID.'
+case $stage in .hydra.??????????) :;; *) fail 'Invalid staging directory.';; esac
+case ${stage#.hydra.} in *[!a-zA-Z0-9]*) fail 'Invalid staging directory.';; esac
+pending=
+terminal=
+cleanup() {
+    if [ -n "$terminal" ]; then stty "$terminal"; fi
+    if [ -n "$pending" ]; then rm -f "$pending"; fi
+    as_app "rm -rf -- $stage" </dev/null
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+tar -cf - $files | as_app "cd $stage && tar -xf -" || fail 'Cannot stage the release.'
+run="cd $stage && exec python -EsB install-android.py $action"
+if [ "$action" = pair ]; then
+    if [ -t 0 ]; then
+        terminal=$(stty -g)
+        stty -echo
+        printf 'Enter pairing record:\n' >&2
+    fi
+    IFS= read -r record || fail 'Provide one complete pairing record on stdin.'
+    if [ -n "$terminal" ]; then stty "$terminal"; terminal=; printf '\n' >&2; fi
+    status=0
+    # Android mksh can use an external printf. Keep the record out of argv.
+    as_app "$run" <<INPUT || status=$?
+$record
+INPUT
+    unset record
+    # 3 means local activation succeeded but admission timed out. Keep boot
+    # enabled so the link can continue to retry, and report failure to Pi.
+    case $status in 0|3) :;; *) exit 1;; esac
+else
+    as_app "$run" </dev/null
+fi
+if [ "$action" = uninstall ]; then
+    rm -f "$hook"
+else
+    pending=$(mktemp "$adb/.hydra-boot.XXXXXXXXXX")
+    cat pi-hydra-boot.sh > "$pending"
+    chmod 700 "$pending"
+    mv -f "$pending" "$hook"
+    pending=
+fi
+[ "${status:-0}" = 0 ]

@@ -16,7 +16,7 @@ Installing the plugin adds the machine type and dashboard. **The Pi operator set
 
 1. Find the [release](https://github.com/rcarmo/pi-roam-plugins/releases) matching this plugin. In the source at its `pi-roam-hydra-v<VERSION>` tag, follow **Set up the parent** in `tools/hydra/README.md` on the Linux server that runs Pi. If the matching release is not available, wait for it or use your own verified build, instructions and distribution mirror.
 2. Choose who runs the parent. Pi can supervise a locally installed, checksum-pinned executable, including in a container without systemd. Alternatively, run it under your service manager. Use one supervisor, not both. Keep the parent’s private state on persistent storage.
-3. Enable Hydra. On the remote host, check for x86-64 or ARM64 Linux, systemd 250 or later and the installer prerequisites in `tools/hydra/installation.md` at that tag. You need root for installation, not for daily use.
+3. Enable Hydra. For rooted Android, use the separate [Termux and ADB instructions](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md). On a Linux host, check for x86-64 or ARM64 Linux, systemd 250 or later and the installer prerequisites in `tools/hydra/installation.md` at that tag. You need root for installation, not for daily use.
 
 ## Choose how the machines connect
 

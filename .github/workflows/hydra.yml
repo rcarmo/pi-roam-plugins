@@ -96,6 +96,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Exercise the Termux installer and socket without root or a device
+        run: python3 tools/hydra/test-android.py
       - name: Exercise upgrades, rollback and identity recovery without root
         run: python3 tools/hydra/test-install.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -151,6 +153,9 @@ jobs:
           archive="pi-roam-hydra-linux-$ARCH.tar.gz"
           tools/hydra/pack.sh packages "$ARCH" tools/hydra/target/release/pi-roam-hydra
           tar -xOzf "packages/$archive" SKILL.md | cmp - plugins/hydra/skills/hydra-provision/SKILL.md
+          for member in install-android.sh install-android.py pi-hydra-boot.sh termux_hydra.py; do
+            tar -xOzf "packages/$archive" "$member" | cmp - "tools/hydra/android/$member"
+          done
           (cd packages && sha256sum "$archive" > smoke.sha256)
           node tools/hydra/smoke.mjs "packages/$archive"
           node tools/hydra/smoke.mjs "packages/$archive" tools/hydra/target/release/examples/fixture-relay

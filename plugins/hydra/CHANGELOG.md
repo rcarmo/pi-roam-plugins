@@ -1,3 +1,7 @@
+## [1.1.0] - 2026-12-30
+
+- Pair a rooted Android development device through ADB. The separate Termux installer runs the link and terminals as the app user and starts them at boot without systemd.
+
 ## [1.0.0] - 2026-12-29
 
 - Release the plugin and matching Linux x64 and arm64 packages as 1.0. The pairing protocol and upgrade procedure are unchanged.

@@ -27,6 +27,7 @@ The target must already run systemd and keep its units, binaries and pairing ide
 
 | Route | Profile command and checks |
 | --- | --- |
+| Rooted Android | Use the [Termux ADB handoff](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md) with an authorised, fixed serial. This route selects `install-android.sh` and runs work as the Termux app user. |
 | SSH, including existing sudo | Use the reviewed `tools/hydra/handoff-ssh.ts` helper from this repository. Fix `--host`, `--user` and `--known-hosts` to the verified destination. It checks SSH’s host key before authentication, starts a fixed root shell and waits for readiness before feeding the block. Use `--sudo` for existing sudo, plus `--password-file` and/or `--sudo-password-file` only if needed. These are separate private mode-0600 files, never passed to Hydra as tool arguments. Retire a throwaway credential after the attempt. |
 | Shell or console bridge | Use an authorised fixed, non-interactive command that forwards stdin to `/bin/sh -s` on the confirmed target. Test stdin and exit status with harmless input. Do not use a console that records input as `private-stdin`. |
 | Proxmox QEMU | From an authorised node runner, `qm guest exec VMID --pass-stdin 1 -- /bin/sh -s` forwards stdin to the running guest agent. Pin the node and VM ID and check the returned guest exit status, not just the client exit. A client using the guest-agent API must send stdin in `input-data` and poll the returned PID. Use `retained-payload` if the management plane may retain the request. |

@@ -168,10 +168,12 @@ export function cargoNotice(pkg) {
 		.map((f) => relative(dir, join(f.parentPath, f.name)));
 	if (pkg.license_file) files.push(pkg.license_file);
 	const id = `${pkg.name}@${pkg.version}`;
-	const paths = new Map(files.map((file) => {
-		const { name, found } = noticePath(dir, file);
-		return [name, found];
-	}));
+	const paths = new Map(
+		files.map((file) => {
+			const { name, found } = noticePath(dir, file);
+			return [name, found];
+		}),
+	);
 	let notices = [...paths.keys()].sort().map((name) => `${name}:\n\n${text(paths.get(name)).trimEnd()}`);
 	// An ancillary notice in a subdirectory does not replace the crate's license.
 	if (!pkg.license_file && !files.some((file) => /^(licen[cs]e|copying|unlicense)[^/]*$/i.test(file))) {
@@ -209,6 +211,11 @@ function stage(arch, binary, dest) {
 		["pi-env", join(envDir, `bin/pi-env-linux-${arch}/pi-env`), 0o755],
 		["LICENSE", join(root, "LICENSE"), 0o644],
 		["SKILL.md", join(root, "plugins/hydra/skills/hydra-provision/SKILL.md"), 0o644],
+		...["install-android.sh", "install-android.py", "pi-hydra-boot.sh", "termux_hydra.py"].map((file) => [
+			file,
+			join(src, "android", file),
+			0o644,
+		]),
 		...["install.sh", "run-env"].map((file) => [file, join(src, file), 0o755]),
 		...["LICENSE.pi-env", "pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service"].map((file) => [
 			file,

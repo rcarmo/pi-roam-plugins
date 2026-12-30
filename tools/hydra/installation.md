@@ -1,5 +1,7 @@
 # Install and maintain a Hydra machine
 
+For rooted Android, follow [Run Hydra on Android with Termux](ANDROID.md). Its ADB handoff selects `install-android.sh` from the verified archive. The systemd instructions below apply to `install.sh`.
+
 Use the native archive for the plugin version and the remote architecture. Wait for the matching release or use a verified build mirrored by your Pi operator. For automatic installation, use **Create installation command** and **Copy installation command** in the machine’s settings. Run it as root on the remote Linux host. Before pasting in a terminal, turn off shell history, verbose input and tracing. Keep the command out of chat and logs.
 
 The command follows up to five HTTPS redirects, including those used by GitHub release assets. It allows up to 128 MiB of archive data and times out after 120 seconds across the entire download, with two seconds for forced termination. It checks the archive against the hash pinned by your Pi operator before extracting into a private temporary directory. Only `install.sh` receives the pairing record, on stdin. Use manual installation if the host lacks the download tools or exceeds a download limit.

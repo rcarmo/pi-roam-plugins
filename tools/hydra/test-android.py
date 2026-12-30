@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Run the Android bundle in a disposable Termux tree without root, ADB or a network."""
+
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+SOURCE = Path(__file__).resolve().parent / 'android'
+TICKET = 'd' * 64
+TOKEN = b'ab' * 16
+
+
+def executable(file, source):
+    file.write_text(source)
+    file.chmod(0o700)
+
+
+def wait_for(test):
+    for _ in range(150):
+        if test():
+            return
+        time.sleep(0.05)
+    raise AssertionError('Timed out waiting for fixture')
+
+
+class Android(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.bundle = self.root / 'adb/bundle'
+        self.hook = self.root / 'adb/service.d/pi-hydra-boot.sh'
+        self.app = self.root / 'app'
+        self.home = self.app / 'files/home'
+        self.prefix = self.app / 'files/usr'
+        self.base = self.home / '.local/share/pi-hydra'
+        self.key = self.base / 'state/key'
+        self.pid = self.base / 'supervisor.pid'
+        self.agent = self.base / 'agent.pid'
+        self.socket = self.base / 'env.sock'
+        self.bin = self.prefix / 'bin'
+        for path in (self.bundle, self.hook.parent, self.home, self.bin, self.prefix / 'glibc/lib'):
+            path.mkdir(mode=0o700, parents=True)
+        (self.bin / 'python').symlink_to(sys.executable)
+        for name in ('ld-linux-aarch64.so.1', 'ld-linux-x86-64.so.2'):
+            executable(self.prefix / 'glibc/lib' / name, '#!/bin/sh\n[ "$1" = --library-path ] || exit 1\nshift 2\nexec "$@"\n')
+        executable(self.bin / 'getprop', '#!/bin/sh\necho 1\n')
+        executable(self.bin / 'su', f'''#!{sys.executable}
+import os, sys
+args = sys.argv[1:]
+assert args[:-1] == ['-g', '10000', '-G', '3003', '-G', '9997', '-G', '20000', '-G', '50000', '10000', '-c']
+assert '{TICKET}' not in args[-1]
+os.execl('/bin/sh', 'sh', '-c', args[-1])
+''')
+        for source in SOURCE.iterdir():
+            if not source.is_file():
+                continue
+            code = source.read_text()
+            for old, new in {
+                '/data/data/com.termux': str(self.app), '/data/adb': str(self.root / 'adb'),
+                '/system/bin/sh': '/bin/sh', 'PATH=${PATH#"$prefix/bin:"}': f'PATH={self.bin}:/usr/bin:/bin',
+                'PATH=$prefix/bin:/system/bin': 'PATH=$prefix/bin:/usr/bin:/bin',
+                '[ "$(id -u)" = 0 ]': f'[ "$(id -u)" = {os.getuid()} ]',
+                '0:7': f'{os.getuid()}:7', "= 0:1": f"= {os.getuid()}:1",
+                r'\$(id -u) = $uid': r'\$(id -u) = ' + str(os.getuid()),
+                'uid=$(stat -c %u "$app")': 'uid=10000',
+                '3003 in os.getgroups()': 'True', 'range(45)': 'range(2)',
+                'time.monotonic() + 3': 'time.monotonic() + 0.1',
+            }.items():
+                code = code.replace(old, new)
+            (self.bundle / source.name).write_text(code)
+        self.release('1.0.0')
+        self.addCleanup(self.halt)
+
+    def release(self, version):
+        executable(self.bundle / 'pi-roam-hydra', f'''#!{sys.executable}
+from pathlib import Path
+import sys, time
+if sys.argv[1:] == ['--version']:
+    print('pi-roam-hydra {version}')
+    sys.exit()
+_, cmd, state, bind, sock = sys.argv
+assert cmd == 'agent' and bind == '0.0.0.0:0' and Path(sock).is_socket()
+state = Path(state)
+if not (state / 'key').exists():
+    (state / 'key').write_bytes(b'k' * 32)
+if not Path('offline').exists():
+    (state / 'invite').unlink(missing_ok=True)
+time.sleep(90)
+''')
+        executable(self.bundle / 'pi-env', f'''#!{sys.executable}
+import os, sys
+if sys.argv[1:] == ['--version']:
+    print('pi-env 1.12.0')
+    sys.exit()
+assert sys.argv[1:] == ['serve', '--token', '{TOKEN.decode()}']
+assert os.getcwd() == os.environ['HOME'] == '{self.home}'
+assert os.environ['PATH'] == '{self.prefix}/bin:/system/bin'
+assert os.environ['SHELL'] == '{self.prefix}/bin/bash'
+assert os.environ['TMPDIR'] == '{self.prefix}/tmp'
+assert os.environ['SSL_CERT_FILE'] == '{self.prefix}/etc/tls/cert.pem'
+assert os.environ['PYTHONDONTWRITEBYTECODE'] == '1'
+assert 'LD_PRELOAD' not in os.environ and 'LD_LIBRARY_PATH' not in os.environ
+while data := os.read(0, 100):
+    os.write(1, data)
+''')
+        def digest(name):
+            return hashlib.sha256((self.bundle / name).read_bytes()).hexdigest()
+        (self.bundle / 'RELEASE.json').write_text(json.dumps({
+            'version': version, 'sha256': digest('pi-roam-hydra'),
+            'piEnv': {'version': '1.12.0', 'sha256': digest('pi-env')},
+        }))
+
+    def halt(self):
+        if self.pid.is_file():
+            os.kill(int(self.pid.read_text()), signal.SIGTERM)
+            wait_for(lambda: not self.pid.exists())
+
+    def run_install(self, *args, route='public', ticket=TICKET, peer='a' * 64, code=0):
+        record = f"{peer} {route} {'b' * 32} {ticket}\n"
+        result = subprocess.run(['/bin/sh', 'install-android.sh', *args], input=record,
+                                capture_output=True, text=True, timeout=20, cwd=self.bundle)
+        self.assertNotIn(ticket, result.stderr + result.stdout)
+        self.assertEqual(result.returncode, code, result.stderr)
+        return result.stdout
+
+    def test_preflight(self):
+        self.run_install('--user', 'root', code=1)
+        for route in ['public ', 'http://relay.test', 'auto,', 'https://user@relay.test',
+                      'https://relay.test/path', 'https://relay.test:65536', '00.1.1.1:1', '0.0.0.0:1']:
+            self.run_install(route=route, code=1)
+        self.run_install(ticket='F' * 64, code=1)
+        self.assertFalse(self.base.exists())
+        self.base.mkdir(parents=True, mode=0o700)
+        self.run_install(code=1)
+        self.assertFalse(self.hook.exists())
+        self.base.rmdir()
+        self.hook.symlink_to(self.home / 'unknown')
+        self.run_install(code=1)
+        self.hook.unlink()
+        (self.bundle / 'pi-env').write_text('tampered')
+        self.run_install(code=1)
+        self.assertFalse(self.base.exists())
+
+    def test_install_upgrade_uninstall(self):
+        result = self.run_install('--user', self.app.owner(), route='auto+https://relay.test,https://other.test')
+        self.assertIn('accepted the pairing', result)
+        self.assertEqual(stat.S_IMODE(self.hook.stat().st_mode), 0o700)
+        for path in (self.key, self.base / 'state/parent', self.base / 'boot.log',
+                     self.base / 'service.log', self.pid, self.socket):
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        key = self.key.stat().st_ino
+        self.run_install(peer='e' * 64, code=1)
+        self.run_install(route='public', code=1)
+        self.run_install(route='public', ticket='c' * 64)
+        pid = self.pid.read_text()
+        self.assertIn('already used', self.run_install(ticket='c' * 64))
+        self.assertEqual(self.pid.read_text(), pid)
+        self.release('1.1.0')
+        self.run_install(code=1)
+        self.run_install('upgrade')
+        self.release('1.0.0')
+        self.run_install('upgrade', code=1)
+        self.run_install('uninstall')
+        for path in (self.hook, self.pid, self.base / 'release', self.socket):
+            self.assertFalse(path.exists())
+        self.assertEqual(self.key.stat().st_ino, key)
+        self.run_install()
+        self.halt()
+        self.key.unlink()
+        self.run_install(code=1)
+        self.assertFalse(self.key.exists())
+
+    def test_not_confirmed(self):
+        (self.home / 'offline').touch()
+        self.run_install(code=1)
+        self.assertTrue(self.hook.exists())
+        self.assertEqual((self.base / 'state/invite').stat().st_size, 64)
+        (self.home / 'offline').unlink()
+        self.run_install()
+
+    def test_private_socket_and_restart(self):
+        self.run_install()
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(4)
+            conn.connect(str(self.socket))
+            conn.sendall(TOKEN + b'\nfirst')
+            self.assertEqual(conn.recv(5), b'first')
+            pid = int(self.agent.read_text())
+            os.kill(pid, signal.SIGTERM)
+            wait_for(lambda: self.agent.exists() and self.agent.read_text().strip() not in ('', str(pid)))
+            conn.sendall(b'second')
+            self.assertEqual(conn.recv(6), b'second')
+        # A concurrent boot must not unlink the running socket.
+        previous = self.socket.stat().st_ino
+        subprocess.run(['/bin/sh', self.hook], check=True, timeout=5)
+        self.assertEqual(self.socket.stat().st_ino, previous)
+        self.halt()
+        boot = subprocess.Popen(['/bin/sh', self.hook])
+        self.addCleanup(boot.wait, timeout=5)
+        self.addCleanup(self.halt)
+        wait_for(self.agent.exists)
+        # Leave 32 peers mid-token. The next connection must close immediately.
+        with ExitStack() as stack:
+            for _ in range(32):
+                peer = stack.enter_context(socket.socket(socket.AF_UNIX))
+                peer.connect(str(self.socket))
+            with socket.socket(socket.AF_UNIX) as excess:
+                excess.settimeout(3)
+                excess.connect(str(self.socket))
+                self.assertEqual(excess.recv(1), b'')
+        (self.base / 'release/pi-env').write_bytes(b'changed')
+        os.kill(int(self.agent.read_text()), signal.SIGTERM)
+        wait_for(lambda: not self.pid.exists())
+        self.assertFalse(self.socket.exists())
+        self.assertNotEqual(subprocess.run(['/bin/sh', self.hook], timeout=5).returncode, 0)
+
+    def test_peer_and_framing(self):
+        with patch.dict(os.environ, HOME=str(self.home), PREFIX=str(self.prefix)):
+            sys.path.insert(0, str(self.bundle))
+            try:
+                import termux_hydra as adapter
+            finally:
+                sys.path.pop(0)
+        peer = Mock()
+        peer.getsockopt.return_value = struct.pack('3i', 1, os.getuid() + 1, 0)
+        self.assertIsNone(adapter.read_token(peer))
+        peer.recv.assert_not_called()
+        for invalid in [TOKEN, b'\n', TOKEN + b'x\n', b'G' * 32 + b'\n']:
+            a, b = socket.socketpair()
+            with a, b:
+                a.sendall(invalid)
+                a.shutdown(socket.SHUT_WR)
+                self.assertIsNone(adapter.read_token(b))
+
+
+if __name__ == '__main__':
+    unittest.main()

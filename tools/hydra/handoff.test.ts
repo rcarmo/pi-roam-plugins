@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { promisify } from "node:util";
+import { installationBlock } from "../../plugins/hydra/invite.ts";
+import { adbArgs, androidBlock } from "./handoff-adb.ts";
 import { baseUrl, run } from "./handoff-portainer.ts";
 import { sshArgs, transfer, withAskpass } from "./handoff-ssh.ts";
 
@@ -79,4 +81,20 @@ it("starts Portainer once, waits for a running exec, and refuses oversize or amb
 	assert.equal(calls.length, 4);
 	assert.throws(() => baseUrl("http://portainer.test"));
 	assert.throws(() => baseUrl("https://user:token@portainer.test"));
+});
+
+it("selects only the Android installer and keeps stdin out of ADB arguments", () => {
+	const dist = { base: "https://fixture.invalid", x64: "a".repeat(64), arm64: "b".repeat(64) };
+	for (const user of ["", "app_user"]) {
+		const input = installationBlock(dist, user, "fixture input");
+		const changed = androidBlock(Buffer.from(input));
+		assert.equal(changed, `${input.replace("sh ./install.sh", "sh ./install-android.sh")}\n`);
+		assert.throws(() => androidBlock(Buffer.from(changed)));
+		assert.throws(() => androidBlock(Buffer.from(`${input}\n${input}`)));
+	}
+	const args = adbArgs("SERIAL");
+	assert.deepEqual(args.slice(0, 4), ["-s", "SERIAL", "shell", "-T"]);
+	assert.match(args[4]!, /TMPDIR=\/data\/adb; exec \/system\/bin\/sh -s'/);
+	assert.throws(() => adbArgs("-d"));
+	assert.throws(() => adbArgs(""));
 });

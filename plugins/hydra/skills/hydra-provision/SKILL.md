@@ -13,7 +13,7 @@ For a new Proxmox guest, read the `hydra-sandbox` skill or `rcarmo.hydra:hydra-s
 
 1. On the Pi, check that `rcarmo.hydra` is enabled and that its matching parent is running as the same unprivileged user. The private directory is `PI_HYDRA_DIR` or `hydra` under that Pi’s data directory. It must be local, mode 0700, and shared with the parent. Check for the `connect` socket without dumping the directory or its contents.
 2. If the parent is missing, follow `tools/hydra/README.md` in the matching tagged source. Verify both archives against `SHA256SUMS` from the official release before configuring the parent. Stop if no verified release is available. Do not substitute a development build. Choose either external supervision or the local `supervise.sha256` opt-in file for Pi supervision, never both. The latter requires a verified executable and an ephemeral bind address.
-3. On the authorised remote host, run the following read-only checks. Expect Linux `x86_64`, `aarch64` or `arm64`, systemd 250 or later and standard GNU utilities. Installation needs a private root shell. An existing `pi-hydra` or `pi-hydra-link` account is not proof of a managed installation. Never take over an unrelated or legacy account.
+3. For rooted Android, use the [Termux prerequisites and ADB handoff](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md) instead of the systemd checks and maintenance commands. On other authorised remote hosts, run the following read-only checks. Expect Linux `x86_64`, `aarch64` or `arm64`, systemd 250 or later and standard GNU utilities. Installation needs a private root shell. An existing `pi-hydra` or `pi-hydra-link` account is not proof of a managed installation. Never take over an unrelated or legacy account.
 
 ```sh
 uname -sm
@@ -53,6 +53,10 @@ Ask the Pi owner to create a named **Hydra machine** in the agreed workspace. A 
 The same channel rules apply to a handoff profile and to the private owner fallback. Create the Hydra Machine Thing before generating the command: it provides the pairing slot. Confirm the exact target and the owner’s approval for the connection and the session or user-data store that will carry the full block. Keep its original line breaks. The block supplies the pairing record to the installer itself. Do not ask the owner to send it in chat or echo it in results. If the owner has not approved the channel or how it handles payloads, stop before dispatch.
 
 An unused invitation expires ten minutes after generation. Generate it only when the target is about to boot or ready to execute. Creating another in settings replaces the earlier private invitation. An Inbox-approved install cannot replace a live private invitation. If Pi stops during installation, that attempt can hold the slot until its invitation expires. On timeout, check **Link status** and the guest before trying again. A successful connection pairs the existing Thing; no separate registration is needed.
+
+### ADB to rooted Android
+
+Use the [fixed ADB handoff](https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md) for the authorised serial. Specify the Termux account name for review or omit `execution_user` to use the app UID. The link identity and all work share that account. The profile selects `install-android.sh`; do not run the Linux installer on Android.
 
 ### Cloud-init on Proxmox or a cloud provider
 
