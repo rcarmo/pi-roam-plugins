@@ -8,6 +8,7 @@ export function EditorTools({
 	vimMode,
 	toggleWrap,
 	toggleVim,
+	findLabel,
 	onFind,
 }: {
 	readonly owner: "editor" | "flint";
@@ -18,6 +19,7 @@ export function EditorTools({
 	readonly vimMode: boolean;
 	readonly toggleWrap: () => void;
 	readonly toggleVim: () => void;
+	readonly findLabel?: string | undefined;
 	readonly onFind: () => void;
 }) {
 	return (
@@ -49,8 +51,8 @@ export function EditorTools({
 				{...{ [`data-${owner}-find`]: "" }}
 				density="compact"
 				hierarchy="tertiary"
-				aria-label={t("searchButton")}
-				title={t("searchButton")}
+				aria-label={findLabel ?? t("searchButton")}
+				title={findLabel ?? t("searchButton")}
 				onClick={onFind}
 			>
 				<SearchIcon />

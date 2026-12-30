@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { markdownSource } from "../../../shared/markdown-source/markdown-source.ts";
+import { frontmatterMarkdownExtension } from "../../../shared/markdown-source/shiki-decorations.ts";
 import {
 	collectTags,
 	flintCompletionSource,
@@ -139,4 +142,25 @@ it("limits suggestions to the active Markdown context", () => {
 	assert.ok(options("/he").includes("/heading 1"));
 	assert.ok(options("> [!no").includes("note"));
 	assert.deepEqual(collectTags("# Heading\n#review `[x] #code` [ref](#anchor)\n~~~\n#example\n~~~"), ["review"]);
+});
+
+it("does not offer inline tags in frontmatter or Markdown comments", () => {
+	const source = flintCompletionSource({ tags: () => ["review"] });
+	for (const [type, text] of [
+		["FrontMatter", "---\ntitle: #rev\n---"],
+		["CommentBlock", "<!--\n #rev\n-->"],
+		["Comment", "Text <!-- #rev -->"],
+	]) {
+		const doc = `${text}\n\nBody #rev`;
+		const state = EditorState.create({
+			doc,
+			extensions: markdownSource({ extensions: [frontmatterMarkdownExtension] }),
+		});
+		const pos = doc.indexOf("#rev") + 4;
+		// These are real Lezer nodes from Flint's parser, not stand-ins.
+		assert.equal(syntaxTree(state).resolve(pos, -1).name, type);
+		assert.equal(source(new CompletionContext(state, pos, false)), null);
+		assert.equal(source(new CompletionContext(state, pos, true)), null);
+		assert.equal(source(new CompletionContext(state, doc.length, false))?.options[0]?.label, "review");
+	}
 });

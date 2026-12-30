@@ -81,6 +81,10 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+.noteContents {
+	display: contents;
+}
+
 .cmHost {
 	position: relative;
 	flex: 1 1 0;
@@ -88,11 +92,26 @@
 	min-inline-size: 0;
 }
 
-.buffer {
-	display: flex;
+.noteBody {
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	flex: 1 1 0;
 	min-block-size: 0;
 	min-inline-size: 0;
+}
+
+.noteBody > * {
+	grid-area: 1 / 1;
+}
+
+.buffer {
+	display: flex;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+.buffer[inert] {
+	/* Leave the editor laid out so its scroll position and viewport survive Reading. */
+	visibility: hidden;
 }
 .footer {
 	min-inline-size: 0;
@@ -164,7 +183,6 @@
 }
 
 .reading {
-	flex: 1;
 	overflow: auto;
 	padding: 16px 24px 48px;
 	max-width: 72ch;

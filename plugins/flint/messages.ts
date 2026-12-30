@@ -14,6 +14,7 @@ export const messages = flintPlugin.messages({
 		shareDraft: "This selection may include unsaved edits.",
 		missingFile: "Note not found.",
 		discardBeforeOpen: "Save or revert your changes before opening another note in this view.",
+		finishImageBeforeOpen: "Wait for the image write to finish before opening another note.",
 		finishSaveBeforeOpen: "Wait for the save to finish before opening the linked note.",
 		sectionTitle: "Flint",
 		sectionLead:
@@ -78,6 +79,7 @@ export const messages = flintPlugin.messages({
 		saveButton: "Save",
 		revertButton: "Revert",
 		searchButton: "Find",
+		findInSource: "Find in source",
 		outlineButton: "Outline",
 		backlinksButton: "Backlinks",
 		newNoteButton: "New note",

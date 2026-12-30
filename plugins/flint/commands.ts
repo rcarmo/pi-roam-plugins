@@ -307,7 +307,9 @@ export function flintCompletionSource(sources: FlintCompletionSources) {
 			node;
 			node = node.parent
 		) {
-			if (/^(?:FencedCode|CodeBlock|InlineCode|CodeText|Comment|HTMLBlock|Frontmatter)$/.test(node.name))
+			if (
+				/^(?:FencedCode|CodeBlock|InlineCode|CodeText|Comment|CommentBlock|HTMLBlock|FrontMatter)$/.test(node.name)
+			)
 				return null;
 		}
 		const line = state.doc.lineAt(pos);

@@ -276,7 +276,18 @@ export function FlintFileViewer({
 	const [dirtyImmediate, setDirtyImmediate] = useState(false);
 	const [loadedTarget, setLoadedTarget] = useState<string>();
 	const target = JSON.stringify([file.path, explicitMachine, requestedFolder]);
-	const indexFolder = indexFolderFor(loaded?.path, requestedFolder);
+	const vaultHold = useHeld(MyPreferences, { key: FlintVaultPreference.name }, CURRENT);
+	const preference =
+		vaultHold.kind === "ready" ? readPreferenceValue(FlintVaultPreference, vaultHold.held.data.current) : undefined;
+	const configured =
+		preference &&
+		loaded &&
+		preference.machine === loaded.machine &&
+		pathBelow(preference.folder, loaded.path) !== undefined
+			? preference
+			: undefined;
+	const exactFolder = configured !== undefined;
+	const indexFolder = configured?.folder ?? indexFolderFor(loaded?.path, requestedFolder);
 	const [pending, setPending] = useState<PendingProperty | null>(null);
 	const [propertyError, setPropertyError] = useState<string>();
 	const [propertyBoundary, setPropertyBoundary] = useState<string>();
@@ -287,20 +298,34 @@ export function FlintFileViewer({
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [justSaved, setJustSaved] = useState(false);
-	const [chosenMode, setChosenMode] = useState<FlintMode>();
-	const mode: FlintMode = chosenMode ?? (line ? "source" : prefs.defaultMode);
+	const [chosenMode, setChosenMode] = useState<{ active: FlintMode; editing: Exclude<FlintMode, "reading"> }>();
+	const mode = chosenMode?.active ?? (line ? "source" : prefs.defaultMode);
+	const editingMode = mode === "reading" ? (chosenMode?.editing ?? "live") : mode;
+	const readerRef = useRef<HTMLDivElement>(null);
+	const modeFocus = useRef<"reading" | "editor" | "find" | null>(null);
 	const [panel, setPanel] = useState<Panel>("none");
 	const [backlinks, setBacklinks] = useState<{ path: string; line: number; snippet: string }[] | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [searchHits, setSearchHits] = useState<{ path: string; line: number; snippet: string }[] | null>(null);
 	const [missingLink, setMissingLink] = useState<Wikilink | null>(null);
-	const [cropRequest, setCropRequest] = useState<FlintImageEditRequest | null>(null);
+	// An acknowledged write cannot be undone by closing its dialog or moving to a different note.
+	const assetTarget = useMemo(
+		() => ({ target, docEpoch, indexFolder, exactFolder }),
+		[target, docEpoch, indexFolder, exactFolder],
+	);
+	const assetTargetRef = useRef<typeof assetTarget | null>(null);
+	const assetTransfer = useRef<object | null>(null);
+	const [assetBusy, setAssetBusy] = useState(false);
+	const [crop, setCrop] = useState<{ request: FlintImageEditRequest; target: typeof assetTarget } | null>(null);
+	const cropRequest = crop?.target === assetTarget ? crop.request : undefined;
 	const cmHandleRef = useRef<FlintHandle>(null);
 	const imageInputRef = useRef<HTMLInputElement>(null);
 	const [manage, setManage] = useState(false);
 	const [imageRevision, setImageRevision] = useState(0);
 	const [indexRevision, setIndexRevision] = useState(0);
-	const [vault, setVault] = useState<Awaited<ReturnType<NonNullable<typeof client>["vaultIndex"]>> | null>(null);
+	const vaultKey = JSON.stringify([loaded?.machine, loaded?.path, indexFolder, exactFolder]);
+	const [vaultResult, setVault] = useState<{ key: string; info: VaultInfo } | null>(null);
+	const vault = vaultResult?.key === vaultKey ? vaultResult.info : null;
 	const explicitFolder = vault?.root ?? indexFolder;
 	const [backlinksTruncated, setBacklinksTruncated] = useState(false);
 	const draftRef = useRef("");
@@ -310,6 +335,36 @@ export function FlintFileViewer({
 	const workspace = useCallback(
 		() => sendTarget?.session ?? fileWorkspace ?? PI_WORKSPACE,
 		[fileWorkspace, sendTarget?.session],
+	);
+
+	useLayoutEffect(() => {
+		assetTargetRef.current = assetTarget;
+		return () => {
+			assetTargetRef.current = null;
+		};
+	}, [assetTarget]);
+
+	const runAssetTransfer = useCallback(
+		async (action: (isCurrent: () => boolean) => Promise<void>) => {
+			if (
+				assetTransfer.current ||
+				assetTargetRef.current !== assetTarget ||
+				loadedTarget !== target ||
+				draftProtection.current === "property"
+			)
+				return;
+			const transfer = {};
+			assetTransfer.current = transfer;
+			setAssetBusy(true);
+			const isCurrent = () => assetTransfer.current === transfer && assetTargetRef.current === assetTarget;
+			try {
+				await action(isCurrent);
+			} finally {
+				assetTransfer.current = null;
+				setAssetBusy(false);
+			}
+		},
+		[assetTarget, loadedTarget, target],
 	);
 
 	const loadAssetByPath = useCallback(
@@ -351,6 +406,7 @@ export function FlintFileViewer({
 					const resolved = await client
 						.resolveWikilink(
 							{
+								exactFolder,
 								workspace: workspace(),
 								machine: loaded.machine,
 								...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -371,7 +427,16 @@ export function FlintFileViewer({
 			}
 			return request;
 		};
-	}, [client, effectiveFilePath, loaded?.machine, explicitFolder, loadAssetByPath, workspace, imageRevision]);
+	}, [
+		client,
+		effectiveFilePath,
+		loaded?.machine,
+		explicitFolder,
+		loadAssetByPath,
+		workspace,
+		imageRevision,
+		exactFolder,
+	]);
 
 	const warnPending = useCallback(() => {
 		setPropertyBoundary(t("frontmatterFinishFirst"));
@@ -386,6 +451,10 @@ export function FlintFileViewer({
 	}, [t]);
 
 	const refuseReplacingFile = useCallback(() => {
+		if (assetTransfer.current) {
+			setError(t("finishImageBeforeOpen"));
+			return true;
+		}
 		switch (draftProtection.current) {
 			case "property":
 				warnPending();
@@ -403,13 +472,14 @@ export function FlintFileViewer({
 
 	const openResolved = useCallback(
 		(path: string, machine: MachineId, targetLine: number | undefined, modKey: boolean) => {
+			if (!modKey && assetTransfer.current && refuseReplacingFile()) return;
 			if (onNavigateWorkspaceFile && !modKey) {
 				onNavigateWorkspaceFile(path, machine, targetLine);
 				return;
 			}
 			side?.open(FlintPane, { machine, path, line: targetLine }, modKey ? { focus: false } : { pending: true });
 		},
-		[onNavigateWorkspaceFile, side],
+		[onNavigateWorkspaceFile, refuseReplacingFile, side],
 	);
 
 	const navigateWikilink = useCallback(
@@ -424,6 +494,7 @@ export function FlintFileViewer({
 				try {
 					const resolved = await client.resolveWikilink(
 						{
+							exactFolder,
 							workspace: workspace(),
 							machine: loaded.machine,
 							...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -468,6 +539,7 @@ export function FlintFileViewer({
 			client,
 			loaded?.machine,
 			explicitFolder,
+			exactFolder,
 			workspace,
 			refuseReplacingFile,
 			onNavigateWorkspaceFile,
@@ -551,7 +623,14 @@ export function FlintFileViewer({
 				setPanel("search");
 				setSearchQuery(`#${tag}`);
 			},
-			onImageEdit: (request) => setCropRequest(request),
+			onImageEdit: (request) => {
+				if (
+					!assetTransfer.current &&
+					draftProtection.current !== "saving" &&
+					draftProtection.current !== "property"
+				)
+					setCrop({ request, target: assetTarget });
+			},
 			customCallouts: prefs.customCallouts,
 			footnoteText: (id) => footnoteDefinitions(draftRef.current).get(id)?.text ?? null,
 			onFootnote: (id, fromDefinition) => {
@@ -574,6 +653,7 @@ export function FlintFileViewer({
 				}
 				const resolved = await client.resolveWikilink(
 					{
+						exactFolder,
 						workspace: workspace(),
 						machine: loaded.machine,
 						...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -604,7 +684,17 @@ export function FlintFileViewer({
 				};
 			},
 		}),
-		[navigateWikilink, client, loaded?.machine, explicitFolder, workspace, prefs.customCallouts, effectiveFilePath],
+		[
+			navigateWikilink,
+			client,
+			loaded?.machine,
+			explicitFolder,
+			exactFolder,
+			workspace,
+			prefs.customCallouts,
+			effectiveFilePath,
+			assetTarget,
+		],
 	);
 
 	const snapshotRef = useRef(loaded);
@@ -612,14 +702,14 @@ export function FlintFileViewer({
 	const blockedTarget =
 		loadedTarget !== undefined &&
 		loadedTarget !== target &&
-		(pending !== null || busy || dirtyImmediate || draft !== loaded?.content);
+		(pending !== null || busy || assetBusy || dirtyImmediate || draft !== loaded?.content);
 	useEffect(() => {
-		if (blockedTarget || svcHold.kind === "loading" || draftProtection.current) return;
+		if (blockedTarget || svcHold.kind === "loading" || draftProtection.current || assetTransfer.current) return;
 		let cancelled = false;
 		if (!snapshotRef.current) onStatus({ kind: "loading" });
 		const canLoad = () => {
 			if (cancelled) return false;
-			if (!draftProtection.current) return true;
+			if (!draftProtection.current && !assetTransfer.current) return true;
 			onStatus({ kind: "shown" });
 			return false;
 		};
@@ -735,23 +825,34 @@ export function FlintFileViewer({
 					machine: loaded.machine,
 					...(indexFolder !== undefined ? { folder: indexFolder } : {}),
 					notePath: effectiveFilePath,
+					exactFolder,
 				},
 				BACKGROUND_CONTEXT,
 			)
 			.then((index) => {
 				if (cancelled || index.machine !== loaded.machine) return;
-				setVault(index);
+				setVault({ key: vaultKey, info: index });
 			})
 			.catch(() => {});
 		return () => {
 			cancelled = true;
 		};
-	}, [client, loaded?.machine, indexFolder, workspace, effectiveFilePath, indexRevision, fileWorkspace]);
+	}, [
+		client,
+		loaded?.machine,
+		indexFolder,
+		workspace,
+		effectiveFilePath,
+		indexRevision,
+		fileWorkspace,
+		exactFolder,
+		vaultKey,
+	]);
 
 	const dirty = loaded !== null && (draft !== loaded.content || dirtyImmediate);
 	const shown = usePaneShown();
 	const protection = pending ? "property" : busy ? "saving" : dirty ? "dirty" : null;
-	const blocked = protection !== null;
+	const blocked = protection !== null || assetBusy;
 	usePaneCloseProtection(FlintPane.part, closeKey, blocked);
 	useLayoutEffect(() => {
 		draftProtection.current = protection;
@@ -764,6 +865,28 @@ export function FlintFileViewer({
 		warnPending();
 		return true;
 	}, [pending, warnPending]);
+
+	const chooseMode = (next: FlintMode) => {
+		if (next === "reading") setDraft(cmHandleRef.current?.documentText() ?? draftRef.current);
+		setChosenMode({ active: next, editing: next === "reading" ? editingMode : next });
+	};
+
+	const openFind = () => {
+		if (mode !== "reading") {
+			cmHandleRef.current?.openFind();
+		} else if (!refusePending() && !assetTransfer.current) {
+			modeFocus.current = "find";
+			chooseMode("source");
+		}
+	};
+
+	useLayoutEffect(() => {
+		if (mode === "reading") {
+			if (modeFocus.current === "reading") readerRef.current?.focus({ preventScroll: true });
+		} else if (modeFocus.current === "find") cmHandleRef.current?.openFind();
+		else if (modeFocus.current === "editor") cmHandleRef.current?.focus();
+		modeFocus.current = null;
+	}, [mode]);
 
 	const cancelProperty = () => {
 		setPending(null);
@@ -824,7 +947,7 @@ export function FlintFileViewer({
 	const saveBuffer = useCallback(
 		async (force = false) => {
 			if (refusePending()) return;
-			if (!client || !loaded || !loaded.writable || busy) return;
+			if (!client || !loaded || !loaded.writable || busy || assetTransfer.current) return;
 			const content = cmHandleRef.current?.documentText() ?? draft;
 			if (content === loaded.content && !force) {
 				setDirtyImmediate(false);
@@ -877,13 +1000,13 @@ export function FlintFileViewer({
 	// still refuses to overwrite a changed file.
 	useEffect(() => {
 		void draft;
-		if (!prefs.autosave || !dirty || !loaded?.writable || pending || conflict || busy) return;
+		if (!prefs.autosave || !dirty || !loaded?.writable || pending || conflict || busy || assetBusy) return;
 		const timer = setTimeout(() => void saveBuffer(false), 1500);
 		return () => clearTimeout(timer);
-	}, [prefs.autosave, dirty, draft, loaded?.writable, pending, conflict, busy, saveBuffer]);
+	}, [prefs.autosave, dirty, draft, loaded?.writable, pending, conflict, busy, assetBusy, saveBuffer]);
 
 	const handleReloadRemote = () => {
-		if (refusePending() || !loaded || !conflict || busy) return;
+		if (refusePending() || !loaded || !conflict || busy || assetTransfer.current) return;
 		setEnding(conflict.ending);
 		setLoaded({
 			...loaded,
@@ -899,7 +1022,7 @@ export function FlintFileViewer({
 	};
 
 	const handleRevert = () => {
-		if (refusePending() || !loaded || busy) return;
+		if (refusePending() || !loaded || busy || assetTransfer.current) return;
 		setDraft(loaded.content);
 		setDirtyImmediate(false);
 		setConflict(null);
@@ -909,55 +1032,65 @@ export function FlintFileViewer({
 	const insertImageFiles = useCallback(
 		async (files: readonly File[]) => {
 			if (!client || !loaded?.writable || !loaded.machine || mode === "reading" || pending) return;
-			if (!cmHandleRef.current) return;
-			let inserted = 0;
-			try {
-				const noteFolder = folderOf(effectiveFilePath);
-				const sub = prefs.attachmentFolder.trim().replace(/^\/+|\/+$/g, "");
-				const destFolder = sub ? `${noteFolder}/${sub}` : noteFolder;
-				const existing = await client
-					.listFolder(
-						{ workspace: workspace(), machine: loaded.machine, path: destFolder || "." },
-						BACKGROUND_CONTEXT,
-					)
-					.catch(() => null);
-				const taken = new Set(existing?.entries.map((e) => e.name) ?? []);
-				for (const file of files) {
-					const name = uniqueFileName(attachmentFileName(file.name, new Date()), taken);
-					taken.add(name);
-					const path = destFolder ? `${destFolder}/${name}` : name;
-					await client.writeAsset(
-						{
-							workspace: workspace(),
-							machine: loaded.machine,
-							path,
-							folder: explicitFolder ?? noteFolder,
-							base64: await fileToBase64(file),
-						},
-						BACKGROUND_CONTEXT,
-					);
-					const insert = prefs.wikilinks
-						? `![[${sub ? `${sub}/` : ""}${name}]]\n`
-						: `![${name.replace(/\.[^.]+$/, "")}](${encodeURI(sub ? `${sub}/${name}` : name)})\n`;
-					cmHandleRef.current?.insertAtCursor(insert);
-					inserted++;
-					setIndexRevision((n) => n + 1);
+			if (!cmHandleRef.current || cropRequest) return;
+			await runAssetTransfer(async (isCurrent) => {
+				let inserted = 0;
+				try {
+					const noteFolder = folderOf(effectiveFilePath);
+					const sub = prefs.attachmentFolder.trim().replace(/^\/+|\/+$/g, "");
+					const destFolder = sub ? `${noteFolder}/${sub}` : noteFolder;
+					const existing = await client
+						.listFolder(
+							{ workspace: workspace(), machine: loaded.machine, path: destFolder || "." },
+							BACKGROUND_CONTEXT,
+						)
+						.catch(() => null);
+					const taken = new Set(existing?.entries.map((e) => e.name) ?? []);
+					for (const file of files) {
+						const base64 = await fileToBase64(file);
+						if (!isCurrent()) return;
+						const name = uniqueFileName(attachmentFileName(file.name, new Date()), taken);
+						taken.add(name);
+						const path = destFolder ? `${destFolder}/${name}` : name;
+						await client.writeAsset(
+							{
+								workspace: workspace(),
+								machine: loaded.machine,
+								path,
+								folder: explicitFolder ?? noteFolder,
+								exactFolder,
+								base64,
+							},
+							BACKGROUND_CONTEXT,
+						);
+						if (!isCurrent()) return;
+						const insert = prefs.wikilinks
+							? `![[${sub ? `${sub}/` : ""}${name}]]\n`
+							: `![${name.replace(/\.[^.]+$/, "")}](${encodeURI(sub ? `${sub}/${name}` : name)})\n`;
+						cmHandleRef.current?.insertAtCursor(insert);
+						inserted++;
+						setIndexRevision((n) => n + 1);
+					}
+				} catch (err) {
+					if (!isCurrent()) return;
+					const message = err instanceof Error ? err.message : String(err);
+					setError(inserted > 0 ? `${inserted} image(s) inserted; then: ${message}` : message);
 				}
-			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				setError(inserted > 0 ? `${inserted} image(s) inserted; then: ${message}` : message);
-			}
+			});
 		},
 		[
 			client,
 			loaded,
 			effectiveFilePath,
 			explicitFolder,
+			exactFolder,
 			prefs.attachmentFolder,
 			prefs.wikilinks,
 			workspace,
 			mode,
 			pending,
+			cropRequest,
+			runAssetTransfer,
 		],
 	);
 
@@ -967,6 +1100,7 @@ export function FlintFileViewer({
 			const name = /\.[A-Za-z0-9]{1,8}$/.test(missingLink.note) ? missingLink.note : `${missingLink.note}.md`;
 			const snap = await client.createNote(
 				{
+					exactFolder,
 					workspace: workspace(),
 					machine: loaded.machine,
 					...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -980,7 +1114,7 @@ export function FlintFileViewer({
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
-	}, [client, loaded?.machine, missingLink, explicitFolder, workspace, openResolved]);
+	}, [client, loaded?.machine, missingLink, explicitFolder, exactFolder, workspace, openResolved]);
 
 	useEffect(() => {
 		if (panel !== "backlinks" || !client || !loaded?.machine) return;
@@ -989,6 +1123,7 @@ export function FlintFileViewer({
 		void client
 			.backlinks(
 				{
+					exactFolder,
 					workspace: workspace(),
 					machine: loaded.machine,
 					...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -1009,7 +1144,7 @@ export function FlintFileViewer({
 		return () => {
 			cancelled = true;
 		};
-	}, [panel, client, loaded?.machine, explicitFolder, workspace, effectiveFilePath]);
+	}, [panel, client, loaded?.machine, explicitFolder, exactFolder, workspace, effectiveFilePath]);
 
 	useEffect(() => {
 		if (panel !== "search" || !client || !loaded?.machine || searchQuery.trim().length < 2) return;
@@ -1018,6 +1153,7 @@ export function FlintFileViewer({
 			void client
 				.searchNotes(
 					{
+						exactFolder,
 						workspace: workspace(),
 						machine: loaded.machine,
 						...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -1037,9 +1173,9 @@ export function FlintFileViewer({
 			cancelled = true;
 			clearTimeout(timer);
 		};
-	}, [panel, searchQuery, client, loaded?.machine, explicitFolder, workspace]);
+	}, [panel, searchQuery, client, loaded?.machine, explicitFolder, exactFolder, workspace]);
 
-	const live = mode === "live";
+	const live = editingMode === "live";
 	const hasFence = /^\s*(?:---|\+\+\+|%(?:YAML|TAG))/.test(draft);
 	const parsedFrontmatter = useMemo(
 		() => (hasFence && mode !== "source" ? parseMarkdownFrontmatter(draft) : null),
@@ -1082,8 +1218,15 @@ export function FlintFileViewer({
 				markdown={hasFence ? (parsedFrontmatter?.rawBlock ?? draft) : ""}
 				onApply={applyProperty}
 				onBegin={(input) => {
-					if (!pending && client && loaded.writable && !busy && loadedTarget === target) {
-						setChosenMode(mode);
+					if (
+						!pending &&
+						client &&
+						loaded.writable &&
+						!busy &&
+						!assetTransfer.current &&
+						loadedTarget === target
+					) {
+						chooseMode(mode);
 						setPending({
 							input,
 							target,
@@ -1124,7 +1267,7 @@ export function FlintFileViewer({
 										<Menu.Item
 											key={direction}
 											onClick={() => {
-												if (!pending && !busy)
+												if (!pending && !busy && !assetTransfer.current)
 													applyPropertyEdit({ type: "move", key: entry.key, direction });
 											}}
 										>
@@ -1165,6 +1308,7 @@ export function FlintFileViewer({
 													void client
 														.setPropertyType(
 															{
+																exactFolder,
 																workspace: workspace(),
 																machine: loaded.machine,
 																...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -1232,7 +1376,8 @@ export function FlintFileViewer({
 				vimMode={prefs.vimMode}
 				toggleWrap={prefs.toggleWrap}
 				toggleVim={prefs.toggleVim}
-				onFind={() => cmHandleRef.current?.openFind()}
+				findLabel={mode === "reading" ? t("findInSource") : undefined}
+				onFind={openFind}
 			/>
 		</Stack>
 	);
@@ -1256,6 +1401,7 @@ export function FlintFileViewer({
 				try {
 					const resolved = await client.resolveWikilink(
 						{
+							exactFolder,
 							workspace: workspace(),
 							machine: loaded.machine,
 							...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
@@ -1292,7 +1438,7 @@ export function FlintFileViewer({
 		return () => {
 			cancelled = true;
 		};
-	}, [mode, draft, client, loaded?.machine, explicitFolder, workspace, effectiveFilePath]);
+	}, [mode, draft, client, loaded?.machine, explicitFolder, exactFolder, workspace, effectiveFilePath]);
 
 	const currentHeading = outline.findLast((heading) => heading.line <= cursor.line);
 	const sidePanel =
@@ -1330,7 +1476,7 @@ export function FlintFileViewer({
 								hierarchy={heading === currentHeading ? "secondary" : "tertiary"}
 								onClick={() => {
 									if (refusePending()) return;
-									setChosenMode(mode === "reading" ? "live" : mode);
+									if (mode === "reading") chooseMode(editingMode);
 									requestAnimationFrame(() => cmHandleRef.current?.jumpToLine(heading.line));
 								}}
 								type="button"
@@ -1524,16 +1670,30 @@ export function FlintFileViewer({
 					event.stopPropagation();
 					void saveBuffer(false);
 				}
-				if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "e") {
+				if (!event.ctrlKey && !event.metaKey) return;
+				if (mode === "reading" && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
 					event.preventDefault();
-					if (refusePending()) return;
-					setChosenMode(mode === "reading" ? "live" : "reading");
+					event.stopPropagation();
+					openFind();
+				}
+				if (event.shiftKey && event.key.toLowerCase() === "e") {
+					event.preventDefault();
+					if (refusePending() || assetTransfer.current) return;
+					const path = event.nativeEvent.composedPath();
+					if (mode === "reading" && readerRef.current && path.includes(readerRef.current))
+						modeFocus.current = "editor";
+					if (
+						mode !== "reading" &&
+						path.some((el) => el instanceof HTMLElement && el.hasAttribute("data-flint-cm"))
+					)
+						modeFocus.current = "reading";
+					chooseMode(mode === "reading" ? editingMode : "reading");
 				}
 			}}
 			ref={rootRef}
 		>
 			{loaded ? (
-				<>
+				<div className={styles.noteContents} inert={Boolean(cropRequest)}>
 					<header className={styles.bar} data-flint-bar="">
 						{vaultTools}
 						{!vaultTools && fileWorkspace && side && (
@@ -1603,7 +1763,7 @@ export function FlintFileViewer({
 											aria-checked={next === mode}
 											icon={next === mode ? <CheckIcon /> : <span />}
 											onClick={() => {
-												if (!refusePending()) setChosenMode(next);
+												if (!refusePending() && !assetTransfer.current) chooseMode(next);
 											}}
 										>
 											{t(next === "live" ? "liveMode" : next === "source" ? "sourceMode" : "readingMode")}
@@ -1615,7 +1775,7 @@ export function FlintFileViewer({
 									<Menu.Item
 										disabled={busy || !!pending}
 										onClick={() => {
-											if (mode === "source") setChosenMode("live");
+											if (mode === "source") chooseMode("live");
 											// Let the menu return focus and the Live preview mount first.
 											requestAnimationFrame(() => {
 												const panel = propertiesRef.current;
@@ -1651,7 +1811,11 @@ export function FlintFileViewer({
 									{t("searchVault")}
 								</Menu.Item>
 								{loaded.writable && mode !== "reading" && (
-									<Menu.Item icon={<ImageIcon />} onClick={() => imageInputRef.current?.click()}>
+									<Menu.Item
+										disabled={assetBusy}
+										icon={<ImageIcon />}
+										onClick={() => imageInputRef.current?.click()}
+									>
 										{t("insertImageButton")}
 									</Menu.Item>
 								)}
@@ -1665,12 +1829,12 @@ export function FlintFileViewer({
 									<>
 										<Menu.Separator />
 										<Menu.Item
-											disabled={busy || (!dirty && !pending && !conflict)}
+											disabled={busy || assetBusy || (!dirty && !pending && !conflict)}
 											onClick={() => void saveBuffer(false)}
 										>
 											{t("saveButton")}
 										</Menu.Item>
-										<Menu.Item disabled={busy || (!dirty && !pending)} onClick={handleRevert}>
+										<Menu.Item disabled={busy || assetBusy || (!dirty && !pending)} onClick={handleRevert}>
 											{t("revertButton")}
 										</Menu.Item>
 									</>
@@ -1686,6 +1850,7 @@ export function FlintFileViewer({
 							refuseMutation={refuseReplacingFile}
 							machine={loaded.machine}
 							root={vault.root}
+							exactFolder={exactFolder}
 							onChanged={(from, to) => {
 								setIndexRevision((n) => n + 1);
 								if (to && (effectiveFilePath === from || effectiveFilePath.startsWith(`${from}/`)))
@@ -1730,7 +1895,7 @@ export function FlintFileViewer({
 								<Button
 									className={styles.action}
 									density="compact"
-									disabled={busy}
+									disabled={busy || assetBusy}
 									onClick={() => void saveBuffer(true)}
 								>
 									{t("overwriteButton")}
@@ -1751,19 +1916,22 @@ export function FlintFileViewer({
 						</div>
 					)}
 					<div className={styles.workspace}>
-						{mode === "reading" ? (
-							<div
-								className={`${prefs.readableLine ? styles.reading : `${styles.reading} ${styles.readingWide}`} ${cssClasses.join(" ")}`}
-								data-flint-reading=""
-							>
-								<Markdown
-									components={readingComponents}
-									text={toReadingMarkdown(readingText ?? draft)}
-									urlTransform={flintUrlTransform}
-								/>
-							</div>
-						) : (
-							<div className={`${styles.buffer} ${cssClasses.join(" ")}`}>
+						<div className={styles.noteBody}>
+							{mode === "reading" && (
+								<div
+									className={`${prefs.readableLine ? styles.reading : `${styles.reading} ${styles.readingWide}`} ${cssClasses.join(" ")}`}
+									data-flint-reading=""
+									ref={readerRef}
+									tabIndex={-1}
+								>
+									<Markdown
+										components={readingComponents}
+										text={toReadingMarkdown(readingText ?? draft)}
+										urlTransform={flintUrlTransform}
+									/>
+								</div>
+							)}
+							<div className={`${styles.buffer} ${cssClasses.join(" ")}`} inert={mode === "reading"}>
 								<FlintSurface
 									askedLine={line}
 									className={styles.cmHost}
@@ -1796,40 +1964,57 @@ export function FlintFileViewer({
 									writable={loaded.writable && !pending}
 								/>
 							</div>
-						)}
+						</div>
 						{sidePanel}
 					</div>
 					{statusBar}
-				</>
+				</div>
 			) : null}
 			{cropRequest && loaded && client && (
 				<CropDialog
+					busy={assetBusy}
 					loadImage={loadImage}
-					onCancel={() => setCropRequest(null)}
+					onCancel={() => {
+						if (!assetTransfer.current) setCrop(null);
+					}}
 					onError={setError}
 					onSaved={(nextSource) => {
-						const current = cmHandleRef.current?.documentText() ?? draft;
-						if (current.slice(cropRequest.from, cropRequest.to) !== cropRequest.source) return false;
+						const current = cmHandleRef.current?.documentText();
+						const matches = current?.slice(cropRequest.from, cropRequest.to) === cropRequest.source;
+						setCrop(null);
+						if (!matches || current === undefined) return false;
 						const next = current.slice(0, cropRequest.from) + nextSource + current.slice(cropRequest.to);
 						cmHandleRef.current?.replaceDocument(next);
 						setDraft(next);
 						if (next !== current) setDirtyImmediate(true);
-						setCropRequest(null);
 						return true;
 					}}
 					request={cropRequest}
-					writeAsset={async (path, base64, overwrite) => {
+					runTransfer={(action) =>
+						runAssetTransfer(async (isCurrent) => {
+							const source = cmHandleRef.current?.documentText()?.slice(cropRequest.from, cropRequest.to);
+							if (source !== cropRequest.source) {
+								setCrop(null);
+								setError(t("cropSourceChanged"));
+								return;
+							}
+							await action(isCurrent);
+						})
+					}
+					writeAsset={async (path, base64, overwrite, isCurrent) => {
 						await client.writeAsset(
 							{
 								workspace: workspace(),
 								machine: loaded.machine,
 								folder: explicitFolder ?? folderOf(effectiveFilePath),
+								exactFolder,
 								path,
 								base64,
 								overwrite,
 							},
 							BACKGROUND_CONTEXT,
 						);
+						if (!isCurrent()) return;
 						setImageRevision((n) => n + 1);
 						if (!overwrite) setIndexRevision((n) => n + 1);
 					}}
@@ -1879,7 +2064,9 @@ function ReadingImage({
 }
 
 function CropDialog({
+	busy,
 	request,
+	runTransfer,
 	loadImage,
 	writeAsset,
 	noteFolder,
@@ -1887,9 +2074,11 @@ function CropDialog({
 	onSaved,
 	onError,
 }: {
+	readonly busy: boolean;
 	readonly request: FlintImageEditRequest;
+	readonly runTransfer: (action: (isCurrent: () => boolean) => Promise<void>) => Promise<void>;
 	readonly loadImage: (url: string) => Promise<FlintAsset | null>;
-	readonly writeAsset: (path: string, base64: string, overwrite: boolean) => Promise<void>;
+	readonly writeAsset: (path: string, base64: string, overwrite: boolean, isCurrent: () => boolean) => Promise<void>;
 	readonly noteFolder: string;
 	readonly onCancel: () => void;
 	readonly onSaved: (nextSource: string) => boolean;
@@ -1902,7 +2091,7 @@ function CropDialog({
 	const [replace, setReplace] = useState(false);
 	const [alt, setAlt] = useState(parseImageAltSize(request.alt).alt);
 	const [width, setWidth] = useState(String(parseImageAltSize(request.alt).width ?? ""));
-	const [busy, setBusy] = useState(false);
+	const cardRef = useRef<HTMLDivElement>(null);
 	const imgRef = useRef<HTMLImageElement>(null);
 	const dragRef = useRef<{ mode: "move" | "resize"; startX: number; startY: number; box: typeof box } | null>(null);
 
@@ -1926,92 +2115,98 @@ function CropDialog({
 		};
 	}, [loadImage, request.url]);
 
-	const apply = async () => {
-		const img = imgRef.current;
-		if (!img || !assetPath) return;
-		setBusy(true);
-		try {
-			const ext = assetPath.split(".").at(-1)?.toLowerCase() ?? "";
-			const mime =
-				ext === "png"
-					? "image/png"
-					: ext === "jpg" || ext === "jpeg"
-						? "image/jpeg"
-						: ext === "webp"
-							? "image/webp"
-							: null;
-			if (!mime) throw new Error(t("cropUnsupported"));
-			const rect = clampCrop(
-				{
-					x: box.x * img.naturalWidth,
-					y: box.y * img.naturalHeight,
-					width: box.width * img.naturalWidth,
-					height: box.height * img.naturalHeight,
-				},
-				img.naturalWidth,
-				img.naturalHeight,
-			);
-			const canvas = document.createElement("canvas");
-			canvas.width = rect.width;
-			canvas.height = rect.height;
-			const ctx = canvas.getContext("2d");
-			if (!ctx) throw new Error("Canvas is unavailable in this browser.");
-			ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
-			const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.92));
-			if (!blob || blob.type !== mime) throw new Error(t("cropUnsupported"));
-			const base64 = await fileToBase64(blob);
-			const parsedWidth = Number(width);
-			const hasWidth = Number.isFinite(parsedWidth) && parsedWidth > 0;
-			let nextSource: string;
-			if (replace) {
-				await writeAsset(assetPath, base64, true);
-				nextSource = request.source;
-				if (!nextSource.startsWith("![[")) {
-					const urlMatch = /\]\(([^)]+)\)$/.exec(nextSource);
-					if (urlMatch) nextSource = `![${alt}](${urlMatch[1]})`;
-				} else if (alt.trim() && !hasWidth) {
-					nextSource = nextSource.replace(/\|[^\]]*\]\]$/, `|${alt}]]`);
-					if (!nextSource.includes("|")) nextSource = nextSource.replace(/\]\]$/, `|${alt}]]`);
-				}
-			} else {
-				const name = assetPath.split("/").at(-1) ?? "image.png";
-				const dot = name.lastIndexOf(".");
-				const stem = dot > 0 ? name.slice(0, dot) : name;
-				const suffix = dot > 0 ? name.slice(dot) : ".png";
-				const folder = folderOf(assetPath) || noteFolder;
-				let croppedPath = "";
-				for (let attempt = 0; attempt < 100; attempt++) {
-					const croppedName = attempt === 0 ? `${stem}-cropped${suffix}` : `${stem}-cropped ${attempt}${suffix}`;
-					croppedPath = folder ? `${folder}/${croppedName}` : croppedName;
-					try {
-						await writeAsset(croppedPath, base64, false);
-						break;
-					} catch (err) {
-						if (!/already exists/i.test(err instanceof Error ? err.message : String(err)) || attempt === 99)
-							throw err;
+	useLayoutEffect(() => {
+		cardRef.current?.focus();
+	}, []);
+
+	const apply = () =>
+		runTransfer(async (isCurrent) => {
+			const img = imgRef.current;
+			if (!img || !assetPath) return;
+			try {
+				const ext = assetPath.split(".").at(-1)?.toLowerCase() ?? "";
+				const mime =
+					ext === "png"
+						? "image/png"
+						: ext === "jpg" || ext === "jpeg"
+							? "image/jpeg"
+							: ext === "webp"
+								? "image/webp"
+								: null;
+				if (!mime) throw new Error(t("cropUnsupported"));
+				const rect = clampCrop(
+					{
+						x: box.x * img.naturalWidth,
+						y: box.y * img.naturalHeight,
+						width: box.width * img.naturalWidth,
+						height: box.height * img.naturalHeight,
+					},
+					img.naturalWidth,
+					img.naturalHeight,
+				);
+				const canvas = document.createElement("canvas");
+				canvas.width = rect.width;
+				canvas.height = rect.height;
+				const ctx = canvas.getContext("2d");
+				if (!ctx) throw new Error("Canvas is unavailable in this browser.");
+				ctx.drawImage(img, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+				const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, 0.92));
+				if (!blob || blob.type !== mime) throw new Error(t("cropUnsupported"));
+				const base64 = await fileToBase64(blob);
+				if (!isCurrent()) return;
+				const parsedWidth = Number(width);
+				const hasWidth = Number.isFinite(parsedWidth) && parsedWidth > 0;
+				let nextSource: string;
+				if (replace) {
+					await writeAsset(assetPath, base64, true, isCurrent);
+					nextSource = request.source;
+					if (!nextSource.startsWith("![[")) {
+						const urlMatch = /\]\(([^)]+)\)$/.exec(nextSource);
+						if (urlMatch) nextSource = `![${alt}](${urlMatch[1]})`;
+					} else if (alt.trim() && !hasWidth) {
+						nextSource = nextSource.replace(/\|[^\]]*\]\]$/, `|${alt}]]`);
+						if (!nextSource.includes("|")) nextSource = nextSource.replace(/\]\]$/, `|${alt}]]`);
+					}
+				} else {
+					const name = assetPath.split("/").at(-1) ?? "image.png";
+					const dot = name.lastIndexOf(".");
+					const stem = dot > 0 ? name.slice(0, dot) : name;
+					const suffix = dot > 0 ? name.slice(dot) : ".png";
+					const folder = folderOf(assetPath) || noteFolder;
+					let croppedPath = "";
+					for (let attempt = 0; attempt < 100; attempt++) {
+						const croppedName =
+							attempt === 0 ? `${stem}-cropped${suffix}` : `${stem}-cropped ${attempt}${suffix}`;
+						croppedPath = folder ? `${folder}/${croppedName}` : croppedName;
+						if (!isCurrent()) return;
+						try {
+							await writeAsset(croppedPath, base64, false, isCurrent);
+							break;
+						} catch (err) {
+							if (!/already exists/i.test(err instanceof Error ? err.message : String(err)) || attempt === 99)
+								throw err;
+						}
+					}
+					const rel = relativePathFrom(noteFolder, croppedPath);
+					if (request.source.startsWith("![[")) {
+						const target = rel.startsWith("../") ? (croppedPath.split("/").at(-1) ?? croppedPath) : rel;
+						nextSource = alt.trim() && !hasWidth ? `![[${target}|${alt}]]` : `![[${target}]]`;
+					} else {
+						nextSource = `![${alt}](${encodeURI(rel)})`;
 					}
 				}
-				const rel = relativePathFrom(noteFolder, croppedPath);
-				if (request.source.startsWith("![[")) {
-					const target = rel.startsWith("../") ? (croppedPath.split("/").at(-1) ?? croppedPath) : rel;
-					nextSource = alt.trim() && !hasWidth ? `![[${target}|${alt}]]` : `![[${target}]]`;
-				} else {
-					nextSource = `![${alt}](${encodeURI(rel)})`;
-				}
+				if (hasWidth) nextSource = withImageSize(nextSource, parsedWidth);
+				else if (width.trim() === "") nextSource = withImageSize(nextSource, undefined);
+				if (isCurrent() && !onSaved(nextSource)) onError(t("cropSourceChanged"));
+			} catch (err) {
+				if (isCurrent()) onError(err instanceof Error ? err.message : String(err));
 			}
-			if (hasWidth) nextSource = withImageSize(nextSource, parsedWidth);
-			else if (width.trim() === "") nextSource = withImageSize(nextSource, undefined);
-			if (!onSaved(nextSource)) onError(t("cropSourceChanged"));
-		} catch (err) {
-			onError(err instanceof Error ? err.message : String(err));
-		} finally {
-			setBusy(false);
-		}
-	};
+		});
 
 	const onPointer = (mode: "move" | "resize") => (event: React.PointerEvent) => {
 		event.preventDefault();
 		event.stopPropagation();
+		if (busy) return;
 		dragRef.current = { mode, startX: event.clientX, startY: event.clientY, box };
 		const move = (e: PointerEvent) => {
 			const drag = dragRef.current;
@@ -2044,7 +2239,14 @@ function CropDialog({
 
 	return (
 		<div className={styles.cropBackdrop} data-flint-crop-dialog="">
-			<div className={styles.cropCard} role="dialog" aria-label={t("cropTitle")}>
+			<div
+				className={styles.cropCard}
+				role="dialog"
+				aria-label={t("cropTitle")}
+				aria-busy={busy}
+				ref={cardRef}
+				tabIndex={-1}
+			>
 				<strong>{t("cropTitle")}</strong>
 				{blobUrl ? (
 					<div className={styles.cropStage}>
@@ -2080,23 +2282,30 @@ function CropDialog({
 				<Stack direction="row" gap="small" align="center" wrap="wrap">
 					<Input
 						aria-label={t("imageAltLabel")}
+						disabled={busy}
 						onValueChange={setAlt}
 						placeholder={t("imageAltLabel")}
 						value={alt}
 					/>
 					<Input
 						aria-label={t("imageWidthLabel")}
+						disabled={busy}
 						onValueChange={setWidth}
 						placeholder={t("imageWidthLabel")}
 						value={width}
 					/>
 					<label>
-						<input checked={replace} onChange={(e) => setReplace(e.target.checked)} type="checkbox" />{" "}
+						<input
+							checked={replace}
+							disabled={busy}
+							onChange={(e) => setReplace(e.target.checked)}
+							type="checkbox"
+						/>{" "}
 						{t("cropReplaceLabel")}
 					</label>
 				</Stack>
 				<Stack direction="row" gap="small" align="center">
-					<Button density="compact" hierarchy="tertiary" onClick={onCancel} type="button">
+					<Button density="compact" hierarchy="tertiary" disabled={busy} onClick={onCancel} type="button">
 						{t("cropCancel")}
 					</Button>
 					<Button
@@ -2196,6 +2405,7 @@ function VaultActions({
 	machine,
 	onClose,
 	root,
+	exactFolder,
 	trashMode,
 	updateLinks,
 	currentPath,
@@ -2208,6 +2418,7 @@ function VaultActions({
 	readonly machine: MachineId;
 	readonly onClose: () => void;
 	readonly root: string;
+	readonly exactFolder: boolean;
 	readonly trashMode: "trash" | "permanent";
 	readonly updateLinks: boolean;
 	readonly currentPath: string | undefined;
@@ -2266,6 +2477,7 @@ function VaultActions({
 					workspace,
 					machine,
 					folder: root,
+					exactFolder,
 					from: rename.from,
 					to: rename.input,
 					updateLinks,
@@ -2292,6 +2504,7 @@ function VaultActions({
 					workspace,
 					machine,
 					folder: root,
+					exactFolder,
 					from: rename.from,
 					to: rename.input,
 					updateLinks: withLinks,
@@ -2324,6 +2537,7 @@ function VaultActions({
 						workspace,
 						machine,
 						folder: root,
+						exactFolder,
 						path: entry.path,
 						limit: 500,
 					},
@@ -2349,6 +2563,7 @@ function VaultActions({
 					workspace,
 					machine,
 					folder: root,
+					exactFolder,
 					path: deleting.path,
 					mode: trashMode,
 					recursive: deleting.kind === "directory",
@@ -2379,6 +2594,7 @@ function VaultActions({
 						workspace,
 						machine,
 						folder: root,
+						exactFolder,
 						path: relFolder ? `${relFolder}/${name}` : name,
 					},
 					BACKGROUND_CONTEXT,
@@ -2390,6 +2606,7 @@ function VaultActions({
 						workspace,
 						machine,
 						folder: root,
+						exactFolder,
 						path: relFolder ? `${relFolder}/${noteName}` : noteName,
 						content: `# ${noteTitleFromPath(noteName)}\n`,
 					},
@@ -2585,6 +2802,7 @@ function FlintTemplates({
 	workspace,
 	machine,
 	folder,
+	exactFolder,
 	templateFolder,
 	onCreate,
 }: {
@@ -2592,6 +2810,7 @@ function FlintTemplates({
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId | undefined;
 	readonly folder: string | undefined;
+	readonly exactFolder: boolean;
 	readonly templateFolder: string;
 	readonly onCreate: (path: string) => void;
 }) {
@@ -2607,6 +2826,7 @@ function FlintTemplates({
 					...(machine !== undefined ? { machine } : {}),
 					...(folder !== undefined ? { folder } : {}),
 					path: templateFolder,
+					exactFolder,
 				},
 				BACKGROUND_CONTEXT,
 			)
@@ -2622,7 +2842,7 @@ function FlintTemplates({
 		return () => {
 			cancelled = true;
 		};
-	}, [client, workspace, machine, folder, templateFolder]);
+	}, [client, workspace, machine, folder, templateFolder, exactFolder]);
 
 	const createFrom = async (template: VaultEntry) => {
 		setError(undefined);
@@ -2633,6 +2853,7 @@ function FlintTemplates({
 					...(machine !== undefined ? { machine } : {}),
 					...(folder !== undefined ? { folder } : {}),
 					path: template.path,
+					vaultOnly: exactFolder,
 				},
 				BACKGROUND_CONTEXT,
 			);
@@ -2644,6 +2865,7 @@ function FlintTemplates({
 					...(machine !== undefined ? { machine } : {}),
 					...(folder !== undefined ? { folder } : {}),
 					path: `${title}.md`,
+					exactFolder,
 					content,
 				},
 				BACKGROUND_CONTEXT,
@@ -2682,9 +2904,10 @@ function useVaultInfo(
 	workspace: WorkspaceId,
 	machine: MachineId | undefined,
 	folder: string | undefined,
+	exactFolder: boolean,
 	notePath?: string,
 ) {
-	const key = JSON.stringify([workspace, machine, folder, notePath]);
+	const key = JSON.stringify([workspace, machine, folder, exactFolder, notePath]);
 	const [result, setResult] = useState<{ key: string; info?: VaultInfo; error?: string }>();
 	useEffect(() => {
 		if (!client || !machine) {
@@ -2695,7 +2918,7 @@ function useVaultInfo(
 		setResult(undefined);
 		void client
 			.vaultIndex(
-				{ workspace, machine, ...(folder ? { folder } : {}), ...(notePath ? { notePath } : {}) },
+				{ workspace, machine, exactFolder, ...(folder ? { folder } : {}), ...(notePath ? { notePath } : {}) },
 				withAbortSignal(controller.signal, BACKGROUND_CONTEXT),
 			)
 			.then((info) => {
@@ -2705,7 +2928,7 @@ function useVaultInfo(
 				if (!controller.signal.aborted) setResult({ key, error: err instanceof Error ? err.message : String(err) });
 			});
 		return () => controller.abort();
-	}, [key, client, workspace, machine, folder, notePath]);
+	}, [key, client, workspace, machine, folder, exactFolder, notePath]);
 	return result?.key === key ? result : undefined;
 }
 
@@ -2765,10 +2988,17 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		session,
 		effectiveMachine,
 		effectiveFolder,
+		Boolean(inPreferred),
 		active?.path,
 	);
 	const vaultInfo = vault?.info;
-	const daily = useVaultInfo(preferred && active ? client : undefined, session, preferred?.machine, preferred?.folder);
+	const daily = useVaultInfo(
+		preferred && active ? client : undefined,
+		session,
+		preferred?.machine,
+		preferred?.folder,
+		true,
+	);
 	const dailyInfo = preferred && active ? daily?.info : vaultInfo;
 	useEffect(() => {
 		void routeMachine;
@@ -2870,7 +3100,12 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 
 	const vaultFolder = vaultInfo?.root ?? effectiveFolder;
 	const [creating, setCreating] = useState(false);
-	const createNote = async (info: VaultInfo, name: string, day?: { title: string; date: Date }) => {
+	const createNote = async (
+		info: VaultInfo,
+		name: string,
+		exactFolder: boolean,
+		day?: { title: string; date: Date },
+	) => {
 		if (!client || creating || guard.current?.()) return;
 		const scope = { workspace: session, machine: info.machine, folder: info.root };
 		setCreating(true);
@@ -2893,7 +3128,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				const template = await client.readNote({ ...scope, path, vaultOnly: true }, BACKGROUND_CONTEXT);
 				content = renderTemplate(toBufferText(template.content), day);
 			}
-			const snap = await client.createNote({ ...scope, path: name, content }, BACKGROUND_CONTEXT);
+			const snap = await client.createNote({ ...scope, exactFolder, path: name, content }, BACKGROUND_CONTEXT);
 			replaceFile(snap.path, snap.machine);
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
@@ -2954,7 +3189,11 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				disabled={!vaultInfo || creating}
 				onClick={() =>
 					vaultInfo &&
-					void createNote(vaultInfo, `Untitled ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`)
+					void createNote(
+						vaultInfo,
+						`Untitled ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`,
+						Boolean(inPreferred),
+					)
 				}
 			>
 				<AddIcon />
@@ -2968,7 +3207,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				onClick={() => {
 					if (dailyInfo) {
 						const day = dailyPath(dailyInfo, new Date());
-						void createNote(dailyInfo, day.path, day);
+						void createNote(dailyInfo, day.path, Boolean(preferred), day);
 					}
 				}}
 			>
@@ -3037,6 +3276,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 					refuseMutation={() => guard.current?.() ?? false}
 					machine={vaultInfo.machine}
 					root={vaultInfo.root}
+					exactFolder={Boolean(inPreferred)}
 					onChanged={(from, to) => {
 						if (activePath && (activePath === from || activePath.startsWith(`${from}/`))) {
 							if (to) replaceFile(to + activePath.slice(from.length), vaultInfo.machine);
@@ -3060,6 +3300,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 					folder={vaultFolder}
 					machine={effectiveMachine}
 					onCreate={(path) => replaceFile(path)}
+					exactFolder={Boolean(inPreferred)}
 					templateFolder={prefs.templateFolder || vaultInfo?.templateFolder || "Templates"}
 					workspace={session}
 				/>

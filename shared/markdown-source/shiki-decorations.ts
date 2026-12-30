@@ -279,8 +279,9 @@ export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
 		backgroundColor: "var(--semantic-color-background-fill-ghost-neutral-hover)",
 	},
 	"& .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected=true]": {
-		backgroundColor: "var(--semantic-color-background-fill-selected)",
-		color: "var(--semantic-color-text-primary)",
+		// Use a foreground paired with its fill for contrast in both schemes.
+		backgroundColor: "var(--semantic-color-background-fill-primary)",
+		color: "var(--semantic-color-text-on-primary-fill)",
 		outline: "1px solid var(--semantic-color-focus-ring)",
 		outlineOffset: "-1px",
 	},

@@ -6,15 +6,15 @@ Write Markdown vault notes in an Obsidian-style editor. Open a note from **Files
 
 Flint edits the Markdown source directly. Live preview conceals syntax away from the cursor, Source shows every character, and Reading renders the note. Opening and saving an untouched note does not rewrite its frontmatter, comments, quoting, wikilinks, callouts, footnotes, math, HTML or line endings.
 
-Choose the gear (**Flint preferences**) or **Your preferences → Flint**. Under **Default vault**, select a machine and choose the vault folder. This sets the starting location of new Flint panes and the destination of daily notes, even when you are editing a file in a different repository. Without a default, Flint uses the open note’s vault or the conversation folder. The setting does not move files or grant access.
+Choose the gear (**Flint preferences**) or **Your preferences → Flint**. Under **Default vault**, select a machine and choose the vault folder. Flint uses that exact folder on the selected machine. It is the starting location of new Flint panes and the destination of daily notes, even when you are editing a file in a different repository. Without a default, Flint uses the open note’s vault or the conversation folder. The setting does not move files or grant access.
 
 ## Write in three modes
 
-Open **Note actions** (**…**) to switch modes, search the vault, view backlinks, insert an image, save or revert. **Find** in the status bar searches the open note.
+Open **Note actions** (**…**) to switch modes, search the vault, view backlinks, insert an image, save or revert. **Find** in the status bar searches the open note. In Reading, **Find in source** (`Mod+F`) switches to Source and opens Find.
 
 - **Live preview** formats headings, emphasis, highlights, links, wikilinks, tags, tasks, quotes, callouts, tables, code and images around the cursor. Move onto a line to reveal and edit its Markdown.
 - **Source** shows line numbers and the complete YAML or TOML header.
-- **Reading** renders the note, including clickable wikilinks and tags. Press `Mod+Shift+E` to switch between Reading and Live preview. `Mod` means `Cmd` on macOS and `Ctrl` elsewhere.
+- **Reading** renders the note, including clickable wikilinks and tags. Press `Mod+Shift+E` to switch between Reading and your last editing mode. The draft, selection, scroll position and undo history stay in the editor. `Mod` means `Cmd` on macOS and `Ctrl` elsewhere.
 
 Autosave is on by default and waits until you stop typing. Before each write, Flint checks the file hash. If another program changed the note, Flint keeps your draft and offers **Reload disk** or **Overwrite remote** instead of silently replacing the newer file. A deleted note is not recreated. Turn autosave off in **Your preferences → Flint** if you prefer **Save** (`Mod+S`) and **Revert**.
 
@@ -34,7 +34,7 @@ Choose **… → Properties** to reach the metadata editor from any mode. In Liv
 
 Property edits change only the affected YAML lines, preserving comments, quoting, order and line endings elsewhere. Nested maps, multiline values, anchors, duplicate keys and TOML remain available in Source rather than being rewritten by the property editor.
 
-Property types are vault-wide: switching a property's type writes `.obsidian/types.json` (the same registry Obsidian uses), and every note then shows that property with the registered type. `aliases` make a note linkable and completable by its alias names, and `cssclasses` are applied to the note in Live preview and Reading for your own styling hooks.
+Property types are vault-wide when the vault contains an `.obsidian` directory: switching a property's type writes `.obsidian/types.json` (the same registry Obsidian uses), and every note then shows that property with the registered type. `aliases` make a note linkable and completable by its alias names, and `cssclasses` are applied to the note in Live preview and Reading for your own styling hooks.
 
 ## Edit tables and code
 
@@ -48,7 +48,7 @@ Fenced code keeps its language and info string. Live preview shows the language 
 
 Choose **Insert image**, paste an image, or drag one into the note. By default the file is written beside the note; set an attachment folder in preferences to use a subfolder instead. Existing files are not overwritten.
 
-Obsidian sizes are supported in both forms: `![[image.png|300]]`, `![[image.png|300x200]]` and `![alt|300](image.png)`. Drag the image corner in Live preview to update the size in the source. Use the crop control to adjust the crop rectangle, alt text and display width, then save a cropped copy or replace the original file. Cropping writes real image bytes through the same checked file service; if the write fails, Flint reports the error and leaves the source unchanged.
+Obsidian sizes are supported in both forms: `![[image.png|300]]`, `![[image.png|300x200]]` and `![alt|300](image.png)`. Drag the image corner in Live preview to update the size in the source. Use the crop control to adjust the crop rectangle, alt text and display width, then save a cropped copy or replace the original file. After you select **Save cropped image**, wait for the write to finish; it cannot be cancelled. After a successful write, Flint updates the embed if the note and embed are still current.
 
 Remote image URLs are not fetched directly. Local and vault images up to 16 MiB are loaded through checked file access and shown with temporary browser URLs.
 

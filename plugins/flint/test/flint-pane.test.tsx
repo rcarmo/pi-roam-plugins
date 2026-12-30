@@ -12,7 +12,7 @@ import { fixturePage } from "../../../shared/test/component.ts";
 import { FlintService, FlintUpdateLinksPreference } from "../contract.ts";
 import flintWeb, { FlintFileViewer } from "../web.tsx";
 
-async function openNote(content: string) {
+async function openNote(content: string, initialAssets: Record<string, string> = {}) {
 	const machine = ids.thing("machine", Machine);
 	const session = ids.session("flint");
 	const root = "/vault";
@@ -20,7 +20,12 @@ async function openNote(content: string) {
 	const requests: boolean[] = [];
 	const saves: { content: string; expectedSha256: string }[] = [];
 	const disk = { content, hash: "a".repeat(64), pause: Promise.resolve() };
-	const assets = new Map<string, string>();
+	const assets = new Map(Object.entries(initialAssets));
+	const assetDisk = { pause: Promise.resolve() };
+	let guard: (() => boolean) | undefined;
+	const onGuardChange = (next: typeof guard) => {
+		guard = next;
+	};
 	const writes: string[] = [];
 	const indexFolders: (string | undefined)[] = [];
 	const unused = async (): Promise<never> => {
@@ -41,7 +46,7 @@ async function openNote(content: string) {
 						host.serve(
 							FlintService,
 							() => ({
-								readNote: async () => ({
+								readNote: async ({ path }) => ({
 									machine,
 									path,
 									content: disk.content,
@@ -51,7 +56,7 @@ async function openNote(content: string) {
 									writable: true,
 								}),
 								vaultIndex: async ({ folder, notePath }) => {
-									assert.equal(notePath, path);
+									assert.ok(notePath?.startsWith(`${root}/sub/`));
 									indexFolders.push(folder);
 									return {
 										machine,
@@ -125,6 +130,7 @@ async function openNote(content: string) {
 								},
 								writeAsset: async ({ path, base64 }) => {
 									writes.push(path);
+									await assetDisk.pause;
 									assets.set(path, base64);
 									return { path, size: atob(base64).length, sha256: "c".repeat(64) };
 								},
@@ -161,29 +167,32 @@ async function openNote(content: string) {
 		},
 		ctx,
 	);
-	page.render(
-		<div data-coding-session={session} style={{ display: "flex", height: "90vh", width: "95vw" }}>
-			<FlintFileViewer
-				explicitMachine={machine}
-				explicitFolder={root}
-				file={{
-					path,
-					name: "Old.md",
-					size: content.length,
-					text: async () => "",
-					url: async () => "",
-					page: async () => "",
-				}}
-				onStatus={() => {}}
-			/>
-		</div>,
-	);
+	const render = (filePath = path) =>
+		page.render(
+			<div data-coding-session={session} style={{ display: "flex", height: "90vh", width: "95vw" }}>
+				<FlintFileViewer
+					explicitMachine={machine}
+					explicitFolder={root}
+					onGuardChange={onGuardChange}
+					file={{
+						path: filePath,
+						name: filePath.split("/").at(-1)!,
+						size: content.length,
+						text: async () => "",
+						url: async () => "",
+						page: async () => "",
+					}}
+					onStatus={() => {}}
+				/>
+			</div>,
+		);
+	render();
 	await waitFor(() =>
 		assert.ok(Boolean(document.querySelector("[data-flint-cm]")?.shadowRoot?.querySelector(".cm-content"))),
 	);
 	await page.loaded();
 	await waitFor(() => assert.ok(indexFolders.length > 0 && !!document.querySelector("[data-flint-status=clean]")));
-	return { page, root, requests, indexFolders, saves, disk, assets, writes };
+	return { page, root, requests, indexFolders, saves, disk, assets, writes, assetDisk, render, guard: () => guard };
 }
 
 it("renders local math and Mermaid in Live preview and Reading, leaving untrusted TeX as source", async () => {
@@ -427,5 +436,133 @@ it("inserts, resizes and repaints a replaced crop immediately without changing t
 	assert.match(view.state.doc.toString(), /example-cropped\.png\|140/);
 	assert.notEqual(writes[1], writes[2]);
 	assert.ok(editor().view === view);
+	await page.close(ctx);
+});
+
+it("keeps the editor, selection, scroll and undo through Reading and opens Source Find", async () => {
+	const content = "---\ntitle: Draft\n---\n" + "Paragraph\n\n".repeat(180);
+	const { page } = await openNote(content);
+	const { screen, user } = page;
+	const choose = async (label: string) => {
+		await user.click(screen.getByRole("button", { name: "Note actions" }));
+		await user.click(await screen.findByRole("menuitemradio", { name: label }));
+	};
+	await choose("Source");
+	const { view, node, root } = editor();
+	const position = view.state.doc.line(240).from;
+	view.focus();
+	view.dispatch({
+		changes: { from: position, insert: "needle " },
+		selection: { anchor: position, head: position + 6 },
+		scrollIntoView: true,
+		userEvent: "input.type",
+	});
+	await waitFor(() => assert.ok(view.scrollDOM.scrollTop > 100));
+	const top = view.scrollDOM.scrollTop;
+	const toggle = (target: HTMLElement) => fireEvent.keyDown(target, { key: "E", ctrlKey: true, shiftKey: true });
+	toggle(node);
+	const reading = () => document.querySelector<HTMLElement>("[data-flint-reading]");
+	await waitFor(() => {
+		assert.ok(reading()?.textContent?.includes("needle"));
+		assert.equal(document.activeElement === reading(), true);
+		assert.equal(node.getBoundingClientRect().width > 0, true);
+		assert.equal(getComputedStyle(node).visibility, "hidden");
+	});
+	toggle(reading()!);
+	await waitFor(() => {
+		assert.equal(Boolean(reading()), false);
+		assert.equal(view.hasFocus, true);
+		assert.equal(view.scrollDOM.scrollTop, top);
+	});
+	assert.equal(editor().view === view, true);
+	assert.equal(view.state.selection.main.anchor, position);
+	assert.equal(view.state.selection.main.head, position + 6);
+	assert.equal(root.host.getAttribute("data-flint-live-preview"), "false");
+	assert.equal(undo(view), true);
+	assert.equal(view.state.doc.toString(), content);
+
+	await choose("Live preview");
+	await choose("Reading");
+	await user.click(screen.getByRole("button", { name: "Find in source" }));
+	const search = () => root.querySelector<HTMLInputElement>(".cm-search input[name=search]");
+	await waitFor(() => {
+		assert.equal(Boolean(reading()), false);
+		assert.equal(Boolean(search() && root.activeElement === search()), true);
+	});
+	assert.equal(editor().view === view, true);
+	assert.equal(root.host.getAttribute("data-flint-live-preview"), "false");
+	fireEvent.change(search()!, { target: { value: "Paragraph" } });
+	await waitFor(() => assert.ok(root.querySelectorAll(".cm-searchMatch").length > 0));
+	await page.close(ctx);
+});
+
+it("does not cancel a pending crop write or apply its reply to a different target", async () => {
+	const canvas = document.createElement("canvas");
+	canvas.width = 100;
+	canvas.height = 80;
+	const content = "# Note\n\n![sample](example.png)\n";
+	const cropped = content.replace("example.png", "example-cropped.png");
+	const { page, root, assetDisk, assets, writes, render, guard } = await openNote(content, {
+		"/vault/sub/example.png": canvas.toDataURL("image/png").split(",")[1]!,
+	});
+	const { view, root: shadow } = editor();
+	const { screen, user } = page;
+	const dialog = () => document.querySelector("[data-flint-crop-dialog]");
+	const imageWidth = () => shadow.querySelector<HTMLImageElement>(".cm-md-image img")?.naturalWidth;
+	const cropWidth = () => dialog()?.querySelector("img")?.naturalWidth;
+	const isClean = () => Boolean(document.querySelector("[data-flint-status=clean]"));
+	const openCrop = async (width: number) => {
+		await waitFor(() => assert.equal(imageWidth(), width));
+		shadow.querySelector<HTMLButtonElement>(".cm-md-image-crop")!.click();
+		await waitFor(() => assert.equal(cropWidth(), width));
+	};
+	const cancel = () => screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+	const save = () => screen.getByRole("button", { name: "Save cropped image" });
+	await openCrop(100);
+	await user.click(cancel());
+	assert.equal(Boolean(dialog()), false);
+	assert.deepEqual(writes, []);
+	assert.equal(view.state.doc.toString(), content);
+
+	await openCrop(100);
+	const writing = Promise.withResolvers<void>();
+	assetDisk.pause = writing.promise;
+	try {
+		await user.click(save());
+		await waitFor(() => assert.equal(writes.length, 1));
+		assert.equal(cancel().disabled, true);
+		fireEvent.click(cancel());
+		assert.equal(dialog()?.querySelector("[role=dialog]")?.getAttribute("aria-busy"), "true");
+		assert.equal(guard()?.(), true);
+		assert.equal(view.state.doc.toString(), content);
+	} finally {
+		writing.resolve();
+	}
+	await waitFor(() => assert.equal(Boolean(dialog()), false));
+	assert.equal(view.state.doc.toString(), cropped);
+	await waitFor(() => assert.equal(imageWidth(), 80));
+
+	// Clean the draft, then force a host target change despite the local navigation guard.
+	// The second note contains the same embed, so checking just the source slice is not enough.
+	await waitFor(() => assert.equal(isClean(), true), {
+		timeout: 4000,
+	});
+	await openCrop(80);
+	const delayed = Promise.withResolvers<void>();
+	assetDisk.pause = delayed.promise;
+	try {
+		await user.click(save());
+		await waitFor(() => assert.equal(writes.length, 2));
+		const next = `${root}/sub/New.md`;
+		render(next);
+		await waitFor(() => assert.equal(Boolean(dialog()), false));
+		assert.equal(editor().view === view, true);
+	} finally {
+		delayed.resolve();
+	}
+	await waitFor(() => assert.equal(editor().node.getAttribute("aria-label"), "New.md"));
+	assert.equal(assets.has(writes[1]!), true);
+	assert.equal(editor().view.state.doc.toString(), cropped);
+	assert.equal(view.state.doc.toString(), cropped);
 	await page.close(ctx);
 });

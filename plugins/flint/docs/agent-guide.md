@@ -12,10 +12,10 @@ Each viewer needs Read access to the machine and access to that path. Editing re
 
 Flint drafts are local to each tab. Autosave and manual saves check the on-disk SHA-256 hash; an external change produces a conflict instead of a silent overwrite. Ask the person before suggesting **Reload disk**, which discards the local draft, or **Overwrite remote**, which replaces the conflicting version after another check.
 
-Use `rcarmo__flint__close({ path })` to request closing tabs for an exact note, or omit `path` to request closing Flint tabs in the session. The result is `{ requested: true }`: it does not promise that a tab was present or closed. Open property forms, unsaved drafts and saves in progress stay open.
+Use `rcarmo__flint__close({ path })` to request closing tabs for an exact note, or omit `path` to request closing Flint tabs in the session. The result is `{ requested: true }`: it does not promise that a tab was present or closed. Open property forms, unsaved drafts and note or image writes in progress stay open.
 
 ## UI-only steps
 
-The gear opens **Your preferences → Flint**. A person chooses the machine and folder for their default vault. New Flint panes and daily notes use that vault. Agent paths still resolve in the conversation, independent of anyone’s preferences. For file operations, use **… → Manage notes and folders**. Properties use the same editor as Editor above the note in Live preview and Reading.
+The gear opens **Your preferences → Flint**. A person chooses the machine and folder for their default vault. New Flint panes and daily notes use that exact folder on the selected machine. Agent paths still resolve in the conversation, independent of anyone’s preferences. For file operations, use **… → Manage notes and folders**. Properties use the same editor as Editor above the note in Live preview and Reading.
 
 Property edits, table edits, image insert, resize and crop, conflict choices, creating a note from an unresolved wikilink, renaming or deleting files (including vault-wide link updates), creating notes from templates, and **Send to Agent** are person-controlled UI actions. Ask the person to preview link updates before renaming and check any skipped notes afterwards. If the vault index is incomplete, the person can rename without updating links. Deletions go to the vault `.trash` unless the person chose permanent deletion. To discuss note text, ask the person to select a short excerpt in Source mode and review **Send to Agent** for sensitive details. Flint never sends the whole buffer automatically.

@@ -291,6 +291,14 @@ const TargetInput = {
 	path: str({ min: 1, max: 4096 }),
 };
 
+const VaultScope = {
+	workspace: WorkspaceId,
+	machine: opt(MachineId),
+	folder: opt(str({ max: 4096 })),
+	// A user-selected folder is the root, even if a parent has .obsidian.
+	exactFolder: opt(bool()),
+};
+
 /**
  * Server remote for vault files across local and remote `pi-env` machines.
  * Every method re-checks `placeReachNow` RBAC and confines paths with
@@ -310,9 +318,7 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Resolve an Obsidian wikilink target (`Note`, `Folder/Note`, `Note.md`) by vault search. */
 		resolveWikilink: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				note: str({ min: 1, max: 1024 }),
 			}),
 			FlintResolvedTargetSchema,
@@ -331,9 +337,8 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Write a binary attachment (paste/drop/crop). Refuses to overwrite unless `overwrite` is set. */
 		writeAsset: method(
 			obj({
-				workspace: WorkspaceId,
+				...VaultScope,
 				machine: MachineId,
-				folder: opt(str({ max: 4096 })),
 				path: str({ min: 1, max: 4096 }),
 				base64: str({ max: Math.ceil(FLINT_MAX_IMAGE_BYTES * 1.4) }),
 				overwrite: opt(bool()),
@@ -342,9 +347,7 @@ export const FlintService = flintPlugin.remote("service", {
 		),
 		createNote: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				path: str({ min: 1, max: 4096 }),
 				content: opt(str({ max: FLINT_MAX_BYTES })),
 			}),
@@ -352,9 +355,7 @@ export const FlintService = flintPlugin.remote("service", {
 		),
 		listFolder: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				path: str({ max: 4096 }),
 			}),
 			obj({ machine: MachineId, path: str(), entries: arr(FlintFolderEntrySchema) }),
@@ -362,9 +363,7 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Bounded full-text search over Markdown files under `folder` (vault search / backlinks). */
 		searchNotes: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				query: str({ min: 1, max: 512 }),
 				limit: opt(int({ min: 1, max: 200 })),
 			}),
@@ -377,9 +376,7 @@ export const FlintService = flintPlugin.remote("service", {
 		 */
 		vaultIndex: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				// Check for a nested Obsidian vault before falling back to the conversation folder.
 				notePath: opt(str({ min: 1, max: 4096 })),
 			}),
@@ -404,9 +401,7 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Backlinks from the vault index (wikilinks, embeds, aliases, Markdown links). */
 		backlinks: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				path: str({ min: 1, max: 4096 }),
 				limit: opt(int({ min: 1, max: 500 })),
 			}),
@@ -415,9 +410,7 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Persist one property type into `.obsidian/types.json` (SHA-checked). */
 		setPropertyType: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				key: str({ min: 1, max: 200 }),
 				type: FlintPropertyTypeSchema,
 			}),
@@ -430,9 +423,7 @@ export const FlintService = flintPlugin.remote("service", {
 		 */
 		renameEntry: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				from: str({ min: 1, max: 4096 }),
 				to: str({ min: 1, max: 4096 }),
 				updateLinks: bool(),
@@ -455,9 +446,7 @@ export const FlintService = flintPlugin.remote("service", {
 		/** Delete a note/folder to the vault `.trash` or permanently. */
 		deleteEntry: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				path: str({ min: 1, max: 4096 }),
 				mode: oneOf("trash", "permanent"),
 				recursive: bool(),
@@ -466,9 +455,7 @@ export const FlintService = flintPlugin.remote("service", {
 		),
 		createFolder: method(
 			obj({
-				workspace: WorkspaceId,
-				machine: opt(MachineId),
-				folder: opt(str({ max: 4096 })),
+				...VaultScope,
 				path: str({ min: 1, max: 4096 }),
 			}),
 			obj({ machine: MachineId, path: str() }),
