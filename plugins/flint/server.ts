@@ -54,6 +54,7 @@ import {
 	FlintTemplateFolderPreference,
 	FlintTrashPreference,
 	FlintUpdateLinksPreference,
+	FlintVaultPreference,
 	FlintVimPreference,
 	FlintWikilinksPreference,
 	inferMarkdownImageMime,
@@ -158,6 +159,7 @@ export default defineFacet((host, self) => {
 		FlintTemplateFolderPreference,
 		FlintTrashPreference,
 		FlintUpdateLinksPreference,
+		FlintVaultPreference,
 		FlintCalloutsPreference,
 	]);
 
@@ -533,7 +535,7 @@ export default defineFacet((host, self) => {
 					return { machine, ...found };
 				},
 
-				readNote: async ({ workspace, machine: explicitMachine, folder, path }, callCtx) => {
+				readNote: async ({ workspace, machine: explicitMachine, folder, path, vaultOnly }, callCtx) => {
 					if (!callCtx.principal) throw forbidden("rcarmo.flint: authentication required");
 					const caller = callerOfPrincipal(callCtx.principal);
 					const { machine, reach, machineHost } = await resolveMachineAndReach(
@@ -550,6 +552,12 @@ export default defineFacet((host, self) => {
 					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
 					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
 
+					if (vaultOnly) {
+						if (!folder) throw invalid("args", "A vault folder is required for templates.");
+						const root = await reachablePath(machineHost, reach, workspace, folder, callCtx);
+						const entry = await inspectVaultEntry(machineHost.env, root, path, callCtx);
+						if (entry.path !== resolvedPath) throw invalid("args", "The template must be inside the vault.");
+					}
 					const snapshot = await readFlintSnapshot(machineHost.env, resolvedPath, callCtx);
 					if (!snapshot) throw invalid("args", `File not found: "${resolvedPath}".`);
 					let content: string;
@@ -952,6 +960,7 @@ export default defineFacet((host, self) => {
 							cssclasses: [...entry.cssclasses],
 						})),
 						tags: pooled.index.tags(),
+						attachments: pooled.attachments,
 						propertyTypes: Object.entries(registry).map(([key, type]) => ({ key, type })),
 						inferredTypes: Object.entries(pooled.index.inferredPropertyTypes()).map(([key, kind]) => ({
 							key,

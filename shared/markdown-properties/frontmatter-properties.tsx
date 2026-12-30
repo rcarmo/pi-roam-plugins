@@ -1,15 +1,9 @@
-// Live preview property controls. EditorFileViewer owns the pending transaction and document.
+// Live preview property controls. The viewer owns the pending transaction and document.
 import { Button, Checkbox, Dropdown, Field, IconButton, Input } from "@earendil-works/elanor-react";
-import {
-	AddIcon,
-	CheckIcon,
-	CloseSmallIcon,
-	ExpandLessIcon,
-	ExpandMoreIcon,
-	useMessages,
-} from "@earendil-works/pi-roam/v1/web";
+import { AddIcon, CheckIcon, CloseSmallIcon, ExpandLessIcon, ExpandMoreIcon } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import styles from "./flint.module.css";
+import "./properties.css";
+import type { Translator } from "@earendil-works/pi-roam/v1";
 import type { FrontmatterFieldKind, ParsedFrontmatter } from "./frontmatter.ts";
 import { FrontmatterFieldIcon, FrontmatterProperties, renderFrontmatterEntryValue } from "./frontmatter-dom.tsx";
 import {
@@ -20,7 +14,8 @@ import {
 	mergeFrontmatterDatetimeInput,
 	parseEditableFrontmatter,
 } from "./frontmatter-edit.ts";
-import { messages } from "./messages.ts";
+import type { propertyLabels } from "./messages.ts";
+import styles from "./properties.module.css";
 
 const KINDS = ["text", "number", "checkbox", "date", "datetime", "tags", "list"] as const;
 type AddableKind = (typeof KINDS)[number];
@@ -66,21 +61,21 @@ function itemsFromInput(value: string, tags: boolean): string[] {
 }
 
 const FORM_FOCUS =
-	"[data-flint-frontmatter-input], [data-flint-frontmatter-native], [data-flint-frontmatter-check], [data-flint-frontmatter-cancel]";
+	"[data-editor-frontmatter-input], [data-editor-frontmatter-native], [data-editor-frontmatter-check], [data-editor-frontmatter-cancel]";
 
 interface PropertyActions {
+	readonly t: Translator<string, typeof propertyLabels>;
 	readonly pending: PropertyInput | null;
 	readonly onBegin: (input: PropertyInput) => void;
 	readonly onInput: (input: PropertyInput) => void;
 	readonly onCancel: () => void;
 	readonly onApply: (edit: FrontmatterEdit | null) => boolean;
-	/** Immediate edits that need no pending form (reorder, type switch). */
-	readonly onDirectEdit?: (edit: FrontmatterEdit) => void;
 	readonly onInvalid: () => void;
 	readonly errors: readonly string[];
 }
 
 function PendingForm({
+	t,
 	input,
 	entry,
 	onInput,
@@ -92,7 +87,6 @@ function PendingForm({
 	readonly input: PropertyInput;
 	readonly entry?: EditableFrontmatterEntry;
 }) {
-	const { t } = useMessages(messages);
 	const formRef = useRef<HTMLFormElement>(null);
 	const controlRef = useRef<HTMLInputElement>(null);
 	const [invalidNative, setInvalidNative] = useState(false);
@@ -192,21 +186,21 @@ function PendingForm({
 			: t("frontmatterApply");
 	return (
 		<form
-			data-flint-frontmatter-pending=""
-			data-flint-frontmatter-add-form={isAdd ? "" : undefined}
-			data-flint-frontmatter-row={isAdd ? "" : undefined}
+			data-editor-frontmatter-pending=""
+			data-editor-frontmatter-add-form={isAdd ? "" : undefined}
+			data-editor-frontmatter-row={isAdd ? "" : undefined}
 			noValidate
 			onKeyDown={(event) => {
 				if (
 					isAdd &&
 					event.key === "Enter" &&
 					!event.nativeEvent.isComposing &&
-					(event.target as HTMLElement).hasAttribute("data-flint-frontmatter-add-name")
+					(event.target as HTMLElement).hasAttribute("data-editor-frontmatter-add-name")
 				) {
 					event.preventDefault();
 					formRef.current
 						?.querySelector<HTMLElement>(
-							"[data-flint-frontmatter-controls] :is([data-flint-frontmatter-input], [data-flint-frontmatter-native], [data-flint-frontmatter-check])",
+							"[data-editor-frontmatter-controls] :is([data-editor-frontmatter-input], [data-editor-frontmatter-native], [data-editor-frontmatter-check])",
 						)
 						?.focus();
 					return;
@@ -230,7 +224,7 @@ function PendingForm({
 			ref={formRef}
 		>
 			{isAdd ? (
-				<div data-flint-frontmatter-key="">
+				<div data-editor-frontmatter-key="">
 					<Dropdown.Root<AddableKind>
 						items={KINDS.map((value) => ({ value, label: t(LABELS[value]) }))}
 						onOpenChange={(open, details) => {
@@ -263,20 +257,20 @@ function PendingForm({
 						aria-label={t("frontmatterPropertyName")}
 						autoComplete="off"
 						className={styles.frontmatterInput}
-						data-flint-frontmatter-add-name=""
-						data-flint-frontmatter-input=""
+						data-editor-frontmatter-add-name=""
+						data-editor-frontmatter-input=""
 						onValueChange={(name) => onInput({ ...input, name })}
 						placeholder={t("frontmatterPropertyName")}
 						value={input.name}
 					/>
 				</div>
 			) : null}
-			<div data-flint-frontmatter-controls="">
+			<div data-editor-frontmatter-controls="">
 				{kind === "checkbox" ? (
 					<Checkbox.Root
 						aria-label={label}
 						checked={value === "true"}
-						data-flint-frontmatter-check=""
+						data-editor-frontmatter-check=""
 						onCheckedChange={(checked) => setValue(String(checked))}
 					>
 						<Checkbox.Indicator />
@@ -286,7 +280,7 @@ function PendingForm({
 						<Field.Control
 							aria-label={label}
 							className={styles.frontmatterNative}
-							data-flint-frontmatter-native={type}
+							data-editor-frontmatter-native={type}
 							defaultValue={value}
 							key={type}
 							onInput={(event) => {
@@ -303,7 +297,7 @@ function PendingForm({
 						aria-label={label}
 						autoComplete="off"
 						className={styles.frontmatterInput}
-						data-flint-frontmatter-input={input.mode}
+						data-editor-frontmatter-input={input.mode}
 						onValueChange={setValue}
 						placeholder={
 							isAdd
@@ -326,7 +320,7 @@ function PendingForm({
 					<CheckIcon />
 				</IconButton>
 				<IconButton
-					data-flint-frontmatter-cancel=""
+					data-editor-frontmatter-cancel=""
 					aria-label={t("frontmatterCancel")}
 					title={t("frontmatterCancel")}
 					density="compact"
@@ -338,7 +332,7 @@ function PendingForm({
 				</IconButton>
 			</div>
 			{errors.map((error) => (
-				<p data-flint-frontmatter-error="" key={error} role="alert">
+				<p data-editor-frontmatter-error="" key={error} role="alert">
 					{error}
 				</p>
 			))}
@@ -350,24 +344,23 @@ export function EditableFrontmatterProperties({
 	markdown,
 	parsed,
 	writable,
+	disabled,
 	registryKinds,
-	onTypeChange,
+	renderActions,
 	...actions
 }: PropertyActions & {
 	readonly markdown: string;
 	readonly parsed: ParsedFrontmatter | null;
 	readonly writable: boolean;
-	/** Vault-wide property types from `.obsidian/types.json` (#350). */
+	readonly disabled?: boolean;
 	readonly registryKinds?: Readonly<Record<string, FrontmatterFieldKind>>;
-	/** Persist a type switch vault-wide. */
-	readonly onTypeChange?: (key: string, kind: FrontmatterFieldKind) => void;
+	readonly renderActions?: (entry: EditableFrontmatterEntry) => React.ReactNode;
 }) {
-	const { t } = useMessages(messages);
-	const { pending, onBegin, onDirectEdit } = actions;
+	const { t, pending, onBegin } = actions;
 	const model = useMemo(() => parseEditableFrontmatter(markdown, registryKinds), [markdown, registryKinds]);
 	const rootRef = useRef<HTMLElement>(null);
 	const returnTo = useRef<HTMLElement | null>(null);
-	const blocked = pending !== null;
+	const blocked = pending !== null || disabled === true;
 	const [collapsed, setCollapsed] = useState(false);
 
 	useLayoutEffect(() => {
@@ -375,15 +368,15 @@ export function EditableFrontmatterProperties({
 		const trigger = returnTo.current;
 		returnTo.current = null;
 		if (trigger.isConnected) trigger.focus();
-		else rootRef.current?.querySelector<HTMLElement>("[data-flint-frontmatter-add]")?.focus();
+		else rootRef.current?.querySelector<HTMLElement>("[data-editor-frontmatter-add]")?.focus();
 	}, [blocked]);
 
-	if (!writable && !blocked) return parsed ? <FrontmatterProperties frontmatter={parsed} /> : null;
+	if (!writable && !pending) return parsed ? <FrontmatterProperties frontmatter={parsed} /> : null;
 	if (model.complex) {
 		return (
 			<section aria-label={t("frontmatterLabel")}>
 				{parsed ? <FrontmatterProperties frontmatter={parsed} /> : null}
-				<p data-flint-frontmatter-notice="" role="note">
+				<p data-editor-frontmatter-notice="" role="note">
 					{model.reason === "toml" ? t("frontmatterTomlNotice") : t("frontmatterComplexNotice")}
 				</p>
 			</section>
@@ -397,15 +390,17 @@ export function EditableFrontmatterProperties({
 	return (
 		<section
 			aria-label={t("frontmatterLabel")}
-			data-flint-frontmatter={model.format}
-			data-flint-frontmatter-structured=""
+			data-editor-frontmatter={model.format}
+			data-editor-frontmatter-structured=""
 			ref={rootRef}
 		>
 			<div className={styles.propertyHeader}>
-				{model.entries.length > 0 && (
+				{model.entries.length === 0 ? (
+					<span>{t("frontmatterLabel")}</span>
+				) : (
 					<Button
 						aria-expanded={!collapsed}
-						data-flint-property-toggle=""
+						data-editor-property-toggle=""
 						density="compact"
 						hierarchy="tertiary"
 						disabled={blocked}
@@ -416,7 +411,7 @@ export function EditableFrontmatterProperties({
 					</Button>
 				)}
 				<IconButton
-					data-flint-frontmatter-add=""
+					data-editor-frontmatter-add=""
 					aria-label={t("frontmatterAddProperty")}
 					title={t("frontmatterAddProperty")}
 					density="compact"
@@ -434,7 +429,7 @@ export function EditableFrontmatterProperties({
 			{(!collapsed || model.entries.length === 0) && (
 				<>
 					{model.entries.length ? (
-						<dl data-flint-frontmatter-fields="">
+						<dl data-editor-frontmatter-fields="">
 							{model.entries.map((entry) => {
 								const editLabel = Array.isArray(entry.value)
 									? t("frontmatterAddItem", entry.key)
@@ -449,9 +444,9 @@ export function EditableFrontmatterProperties({
 								const rowPending =
 									pending && pending.mode !== "add" && pending.key === entry.key ? pending : null;
 								return (
-									<div data-flint-frontmatter-row="" key={entry.key}>
+									<div data-editor-frontmatter-row="" key={entry.key}>
 										<dt
-											data-flint-frontmatter-key=""
+											data-editor-frontmatter-key=""
 											data-editing-key={rowPending?.mode === "rename" ? "" : undefined}
 										>
 											{entry.valueEditable ? (
@@ -462,7 +457,7 @@ export function EditableFrontmatterProperties({
 														entry.key,
 														entry.kind === "link" ? t("frontmatterTypeLink") : t(LABELS[entry.kind]),
 													)}
-													data-flint-frontmatter-icon={entry.key}
+													data-editor-frontmatter-icon={entry.key}
 													density="compact"
 													hierarchy="tertiary"
 													disabled={blocked}
@@ -471,7 +466,7 @@ export function EditableFrontmatterProperties({
 													<FrontmatterFieldIcon kind={entry.kind} />
 												</IconButton>
 											) : (
-												<span data-flint-frontmatter-icon="">
+												<span data-editor-frontmatter-icon="">
 													<FrontmatterFieldIcon kind={entry.kind} />
 												</span>
 											)}
@@ -479,8 +474,8 @@ export function EditableFrontmatterProperties({
 												title={t("frontmatterRenameProperty", entry.key)}
 												aria-label={t("frontmatterRenameProperty", entry.key)}
 												className={styles.frontmatterKey}
-												data-flint-frontmatter-label=""
-												data-flint-frontmatter-rename={entry.key}
+												data-editor-frontmatter-label=""
+												data-editor-frontmatter-rename={entry.key}
 												density="compact"
 												disabled={blocked}
 												hierarchy="tertiary"
@@ -491,85 +486,28 @@ export function EditableFrontmatterProperties({
 											>
 												{entry.key}
 											</Button>
-											{onDirectEdit && !blocked ? (
-												<span data-flint-property-actions="">
-													<IconButton
-														aria-label={`Move ${entry.key} up`}
-														title={`Move ${entry.key} up`}
-														density="compact"
-														hierarchy="tertiary"
-														onClick={() => onDirectEdit({ type: "move", key: entry.key, direction: -1 })}
-														type="button"
-													>
-														<ExpandLessIcon />
-													</IconButton>
-													<IconButton
-														aria-label={`Move ${entry.key} down`}
-														title={`Move ${entry.key} down`}
-														density="compact"
-														hierarchy="tertiary"
-														onClick={() => onDirectEdit({ type: "move", key: entry.key, direction: 1 })}
-														type="button"
-													>
-														<ExpandMoreIcon />
-													</IconButton>
-													<Dropdown.Root<AddableKind>
-														items={KINDS.map((value) => ({ value, label: t(LABELS[value]) }))}
-														onValueChange={(next) => {
-															if (next !== null && next !== entry.kind) {
-																onDirectEdit({ type: "convert", key: entry.key, kind: next });
-																onTypeChange?.(entry.key, next);
-															}
-														}}
-														value={entry.kind === "link" ? "text" : entry.kind}
-													>
-														<Dropdown.Trigger
-															aria-label={t("frontmatterPropertyType")}
-															title={t("frontmatterPropertyType")}
-															density="compact"
-														>
-															<FrontmatterFieldIcon kind={entry.kind} />
-														</Dropdown.Trigger>
-														<Dropdown.Portal>
-															<Dropdown.Positioner>
-																<Dropdown.Popup>
-																	<Dropdown.List>
-																		{KINDS.map((option) => (
-																			<Dropdown.Item key={option} value={option}>
-																				<FrontmatterFieldIcon kind={option} />
-																				<Dropdown.ItemText>{t(LABELS[option])}</Dropdown.ItemText>
-																				<Dropdown.ItemIndicator />
-																			</Dropdown.Item>
-																		))}
-																	</Dropdown.List>
-																</Dropdown.Popup>
-															</Dropdown.Positioner>
-														</Dropdown.Portal>
-													</Dropdown.Root>
-												</span>
-											) : null}
 											{rowPending?.mode === "rename" && (
 												<PendingForm {...actions} entry={entry} input={rowPending} />
 											)}
 										</dt>
 										<dd
-											data-flint-frontmatter-value=""
+											data-editor-frontmatter-value=""
 											data-editing-value={rowPending?.mode === "scalar" ? "" : undefined}
 										>
 											{Array.isArray(entry.value) && entry.valueEditable && entry.value.length ? (
-												<div data-flint-frontmatter-pills="">
+												<div data-editor-frontmatter-pills="">
 													{entry.value.map((item, index) => {
 														const editing = rowPending?.mode === "item" && rowPending.index === index;
 														return (
 															<div
 																key={`${index}-${item}`}
-																data-flint-frontmatter-item=""
+																data-editor-frontmatter-item=""
 																data-editing-item={editing ? "" : undefined}
 															>
 																<Button
 																	aria-label={t("frontmatterEditItem", index + 1, entry.key)}
-																	data-flint-frontmatter-item-text=""
-																	data-flint-frontmatter-item-index={index}
+																	data-editor-frontmatter-item-text=""
+																	data-editor-frontmatter-item-index={index}
 																	className={styles.propertyValue}
 																	density="compact"
 																	disabled={blocked || /[\r\n]/.test(item)}
@@ -584,7 +522,7 @@ export function EditableFrontmatterProperties({
 																	}
 																	type="button"
 																>
-																	<span data-flint-frontmatter-pill="">
+																	<span data-editor-frontmatter-pill="">
 																		{item || t("frontmatterEmptyItem")}
 																	</span>
 																</Button>
@@ -600,7 +538,7 @@ export function EditableFrontmatterProperties({
 												<IconButton
 													aria-label={editLabel}
 													title={editLabel}
-													data-flint-frontmatter-edit={entry.key}
+													data-editor-frontmatter-edit={entry.key}
 													density="compact"
 													hierarchy="tertiary"
 													disabled={blocked}
@@ -611,12 +549,12 @@ export function EditableFrontmatterProperties({
 											) : !entry.valueEditable ? (
 												<>
 													{renderFrontmatterEntryValue(entry)}
-													<span data-flint-frontmatter-notice="">{t("frontmatterRawValue")}</span>
+													<span data-editor-frontmatter-notice="">{t("frontmatterRawValue")}</span>
 												</>
 											) : entry.kind === "link" ? (
 												<a
-													data-flint-frontmatter-edit={entry.key}
-													data-flint-frontmatter-link=""
+													data-editor-frontmatter-edit={entry.key}
+													data-editor-frontmatter-link=""
 													href={String(entry.value)}
 													rel="noopener noreferrer"
 													target="_blank"
@@ -639,7 +577,7 @@ export function EditableFrontmatterProperties({
 													aria-label={editLabel}
 													title={editLabel}
 													className={styles.propertyValue}
-													data-flint-frontmatter-edit={entry.key}
+													data-editor-frontmatter-edit={entry.key}
 													density="compact"
 													hierarchy="tertiary"
 													disabled={blocked}
@@ -655,6 +593,7 @@ export function EditableFrontmatterProperties({
 											{rowPending && (rowPending.mode === "append" || rowPending.mode === "scalar") ? (
 												<PendingForm {...actions} entry={entry} input={rowPending} />
 											) : null}
+											{!pending && renderActions?.(entry)}
 										</dd>
 									</div>
 								);

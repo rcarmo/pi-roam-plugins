@@ -38,8 +38,7 @@
 }
 
 /* The status switches share the position readout's metrics even when pressed. */
-.cursorPos,
-.preference {
+.cursorPos {
 	font: var(--semantic-typography-code-secondary);
 	font-size: var(--semantic-typography-ui-tertiary-font-size);
 	font-variant-numeric: tabular-nums;
@@ -73,22 +72,6 @@
 .bar [data-editor-mode] {
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
-.preference {
-	min-block-size: var(--semantic-dimension-size-small);
-}
-
-.liveProperties {
-	flex: none;
-	max-block-size: 45%;
-	overflow: auto;
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	font: var(--semantic-typography-ui-primary);
-	font-size: var(--editor-font-size, 0.875rem);
-}
-.liveProperties [data-editor-frontmatter] {
-	margin: 0;
-	border-block-start: none;
-}
 
 .conflictBanner {
 	display: flex;
@@ -117,90 +100,6 @@
 	min-inline-size: 0;
 }
 
-/* Frontmatter property editing: Elanor Input fills the value cell; date/datetime/number
- * use the native picker below (Elanor has no date picker and Input is text-only), styled
- * with the same semantic tokens as telemetry's Field.Control number pattern. */
-.frontmatterField {
-	flex: 1 1 auto;
-	min-inline-size: 0;
-}
-
-.frontmatterInput {
-	flex: 1 1 0;
-	min-inline-size: 0;
-}
-
-.frontmatterKey {
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.frontmatterNative {
-	box-sizing: border-box;
-	inline-size: 100%;
-	min-inline-size: 0;
-	padding-block: calc(
-		var(--semantic-dimension-space-control-padding-block-small) -
-		var(--semantic-dimension-border-width-default)
-	);
-	padding-inline: calc(
-		var(--semantic-dimension-space-control-padding-inline-small) -
-		var(--semantic-dimension-border-width-default)
-	);
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
-	border-radius: var(--semantic-dimension-radius-small);
-	background: var(--semantic-color-background-fill-secondary);
-	color: var(--semantic-color-text-primary);
-	color-scheme: inherit;
-	font: var(--semantic-typography-ui-primary);
-	font-variant-numeric: tabular-nums;
-}
-
-@media (hover: hover) {
-	.frontmatterNative:enabled:hover {
-		background: var(--semantic-color-background-fill-secondary-hover);
-	}
-}
-
-.frontmatterNative:focus {
-	border-color: var(--semantic-color-focus-ring);
-}
-
-.frontmatterNative:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
-	outline-offset: 0;
-}
-
-.frontmatterNative:user-invalid {
-	border-color: var(--semantic-color-focus-ring-negative);
-	outline-color: var(--semantic-color-focus-halo-negative);
-}
-
-@media (forced-colors: active) {
-	.frontmatterNative {
-		border-color: ButtonBorder;
-	}
-
-	.frontmatterNative:focus-visible {
-		outline-color: Highlight;
-	}
-}
-
-.propertyHeader {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-}
-.propertyValue {
-	min-inline-size: 0;
-	max-inline-size: 100%;
-	height: auto;
-	white-space: normal;
-	text-align: start;
-	overflow-wrap: anywhere;
-}
-
 .buffer {
 	display: flex;
 	flex: 1 1 0;
@@ -217,11 +116,4 @@
 .footer {
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-}
-.propertyHeader button {
-	color: var(--semantic-color-text-secondary);
-}
-.propertyValue[data-editor-frontmatter-edit] {
-	color: var(--semantic-color-text-primary);
-	font-weight: 400;
 }

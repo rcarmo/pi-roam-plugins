@@ -6,7 +6,6 @@
 import {
 	arr,
 	bool,
-	checkValue,
 	int,
 	lit,
 	method,
@@ -14,12 +13,10 @@ import {
 	obj,
 	oneOf,
 	opt,
-	pathSegments,
 	Server,
 	Session,
 	SessionId,
 	type Static,
-	segmentsPath,
 	str,
 	union,
 	WorkspaceId,
@@ -33,6 +30,19 @@ import {
 import { flintPlugin } from "./plugin.ts";
 
 export {
+	type FrontmatterEntry,
+	type FrontmatterFieldKind,
+	type FrontmatterTokenRole,
+	type FrontmatterTokenSpan,
+	formatFrontmatterDate,
+	inferFrontmatterFieldKind,
+	isMarkdownLanguage,
+	normalizeEditorLanguage,
+	type ParsedFrontmatter,
+	parseMarkdownFrontmatter,
+	tokenizeFrontmatterSpans,
+} from "../../shared/markdown-properties/frontmatter.ts";
+export {
 	type FuzzyMatchResult,
 	type HighlightSegment,
 	LruQueryCache,
@@ -45,19 +55,6 @@ export {
 	TYPEAHEAD_LIMIT_DEFAULT,
 	type TypeaheadCandidate,
 } from "../../shared/workspace-finder/typeahead.ts";
-export {
-	type FrontmatterEntry,
-	type FrontmatterFieldKind,
-	type FrontmatterTokenRole,
-	type FrontmatterTokenSpan,
-	formatFrontmatterDate,
-	inferFrontmatterFieldKind,
-	isMarkdownLanguage,
-	normalizeEditorLanguage,
-	type ParsedFrontmatter,
-	parseMarkdownFrontmatter,
-	tokenizeFrontmatterSpans,
-} from "./frontmatter.ts";
 export {
 	classifyLivePreviewLinkHref,
 	decodeSentinelImagePath,
@@ -84,9 +81,9 @@ export const FLINT_FILE_EXTENSIONS: readonly string[] = ["md", "markdown", "mdx"
 export const FlintModeSchema = oneOf("live", "source", "reading");
 export type FlintMode = Static<typeof FlintModeSchema>;
 
-export const FlintFontSizeSchema = oneOf(13, 14, 15, 16, 17, 18, 20);
+export const FlintFontSizeSchema = oneOf(12, 13, 14, 15, 16, 17, 18, 20);
 export type FlintFontSize = Static<typeof FlintFontSizeSchema>;
-export const FLINT_FONT_SIZES: readonly FlintFontSize[] = [13, 14, 15, 16, 17, 18, 20];
+export const FLINT_FONT_SIZES: readonly FlintFontSize[] = [12, 13, 14, 15, 16, 17, 18, 20];
 
 export const FlintProseFontSchema = oneOf("sans", "serif");
 export type FlintProseFont = Static<typeof FlintProseFontSchema>;
@@ -95,6 +92,13 @@ export const FlintPanePreference = flintPlugin.preference<boolean>("pane", {
 	version: 1,
 	schema: bool(),
 	default: true,
+});
+
+const VaultLocation = union([lit(false), obj({ machine: MachineId, folder: str({ min: 1, max: 4096 }) })]);
+export const FlintVaultPreference = flintPlugin.preference<Static<typeof VaultLocation>>("vault", {
+	version: 1,
+	schema: VaultLocation,
+	default: false,
 });
 
 export const FlintDefaultModePreference = flintPlugin.preference<FlintMode>("default-mode", {
@@ -119,7 +123,7 @@ export const FlintVimPreference = flintPlugin.preference<boolean>("vim-mode", {
 export const FlintFontSizePreference = flintPlugin.preference<FlintFontSize>("font-size", {
 	version: 1,
 	schema: FlintFontSizeSchema,
-	default: 16,
+	default: 14,
 });
 
 export const FlintProseFontPreference = flintPlugin.preference<FlintProseFont>("prose-font", {
@@ -301,7 +305,7 @@ export const FlintService = flintPlugin.remote("service", {
 	state: {},
 	methods: {
 		findFiles: method(FindFilesInputSchema, FindFilesResultSchema),
-		readNote: method(obj(TargetInput), FlintNoteSnapshotSchema),
+		readNote: method(obj({ ...TargetInput, vaultOnly: opt(bool()) }), FlintNoteSnapshotSchema),
 		resolveTarget: method(obj(TargetInput), FlintResolvedTargetSchema),
 		/** Resolve an Obsidian wikilink target (`Note`, `Folder/Note`, `Note.md`) by vault search. */
 		resolveWikilink: method(
@@ -384,6 +388,7 @@ export const FlintService = flintPlugin.remote("service", {
 				root: str(),
 				hasObsidian: bool(),
 				entries: arr(FlintIndexEntrySchema),
+				attachments: arr(str()),
 				tags: arr(str()),
 				propertyTypes: arr(obj({ key: str(), type: FlintPropertyTypeSchema })),
 				inferredTypes: arr(obj({ key: str(), kind: str() })),
@@ -492,28 +497,4 @@ export interface FlintSpot {
 
 export function encodeFlintSpot(spot: FlintSpot): string {
 	return `${spot.machine}:${spot.line ?? 0}:${spot.path}`;
-}
-
-export function extractMachineFromAddress(address: string, targetPath?: string): MachineId | undefined {
-	const decodedParts = address.split(/[/?#&~]+/).filter((s) => s.length > 0);
-	for (let i = 0; i < decodedParts.length - 1; i += 1) {
-		const token = decodedParts[i];
-		if (token !== "pi.files.file" && token !== "rcarmo.flint.pane") continue;
-		const candidateMachine = decodedParts[i + 1];
-		if (!candidateMachine || checkValue(MachineId, candidateMachine) !== undefined) continue;
-		if (!targetPath) return candidateMachine as MachineId;
-		const targetSegs = pathSegments(targetPath);
-		if (targetSegs.length > 0) {
-			const slice = decodedParts.slice(i + 2, i + 2 + targetSegs.length).map((s) => {
-				try {
-					return decodeURIComponent(s);
-				} catch {
-					return s;
-				}
-			});
-			if (segmentsPath(slice) === targetPath) return candidateMachine as MachineId;
-		}
-		return candidateMachine as MachineId;
-	}
-	return undefined;
 }

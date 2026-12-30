@@ -29,6 +29,19 @@ import {
 import { editorPlugin } from "./plugin.ts";
 
 export {
+	type FrontmatterEntry,
+	type FrontmatterFieldKind,
+	type FrontmatterTokenRole,
+	type FrontmatterTokenSpan,
+	formatFrontmatterDate,
+	inferFrontmatterFieldKind,
+	isMarkdownLanguage,
+	normalizeEditorLanguage,
+	type ParsedFrontmatter,
+	parseMarkdownFrontmatter,
+	tokenizeFrontmatterSpans,
+} from "../../shared/markdown-properties/frontmatter.ts";
+export {
 	type FuzzyMatchResult,
 	type HighlightSegment,
 	LruQueryCache,
@@ -41,19 +54,6 @@ export {
 	TYPEAHEAD_LIMIT_DEFAULT,
 	type TypeaheadCandidate,
 } from "../../shared/workspace-finder/typeahead.ts";
-export {
-	type FrontmatterEntry,
-	type FrontmatterFieldKind,
-	type FrontmatterTokenRole,
-	type FrontmatterTokenSpan,
-	formatFrontmatterDate,
-	inferFrontmatterFieldKind,
-	isMarkdownLanguage,
-	normalizeEditorLanguage,
-	type ParsedFrontmatter,
-	parseMarkdownFrontmatter,
-	tokenizeFrontmatterSpans,
-} from "./frontmatter.ts";
 export {
 	classifyLivePreviewLinkHref,
 	decodeSentinelImagePath,

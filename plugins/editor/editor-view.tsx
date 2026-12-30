@@ -2,7 +2,7 @@
 // with debounced workspace file typeahead, PiClaw-style cursor-aware Live Preview, YAML syntax-highlighted
 // frontmatter in Source and typed properties in Live preview.
 
-import { Button, Chip, EmptyState, IconButton, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { Button, Chip, EmptyState, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
@@ -20,7 +20,6 @@ import {
 	ErrorLine,
 	NotAvailable,
 	RowNote,
-	SearchIcon,
 	useAction,
 	useHeld,
 	useMessages,
@@ -33,6 +32,14 @@ import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
+import { applyFrontmatterEdit, type FrontmatterEdit } from "../../shared/markdown-properties/frontmatter-edit.ts";
+import {
+	EditableFrontmatterProperties,
+	type PropertyInput,
+} from "../../shared/markdown-properties/frontmatter-properties.tsx";
+import propertyStyles from "../../shared/markdown-properties/properties.module.css";
+import { EditorTools } from "../../shared/markdown-source/editor-tools.tsx";
+import { mayShareExcerpt } from "../../shared/markdown-source/share-context.ts";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
@@ -60,13 +67,9 @@ import {
 import { EditorPane, editorPaneKey, editorPaneRoute, filePaneTarget } from "./contract.web.ts";
 import { useCopilot } from "./copilot.web.tsx";
 import styles from "./editor.module.css";
-import { applyFrontmatterEdit, type FrontmatterEdit } from "./frontmatter-edit.ts";
-import { EditableFrontmatterProperties, type PropertyInput } from "./frontmatter-properties.tsx";
 import { messages } from "./messages.ts";
 
-import { mayShareExcerpt } from "./share-context.ts";
-
-export { FrontmatterProperties } from "./frontmatter-dom.tsx";
+export { FrontmatterProperties } from "../../shared/markdown-properties/frontmatter-dom.tsx";
 
 const CURRENT = ["current"] as const;
 const EMPTY_READ = [] as const;
@@ -623,6 +626,7 @@ export function EditorFileViewer({
 	const properties =
 		loaded && live ? (
 			<EditableFrontmatterProperties
+				t={t}
 				errors={[propertyError, propertyBoundary].filter((text): text is string => text !== undefined)}
 				markdown={hasFence ? (parsedFrontmatter?.rawBlock ?? draft) : ""}
 				onApply={applyProperty}
@@ -677,41 +681,15 @@ export function EditorFileViewer({
 								: ""}
 				</output>
 			</Stack>
-			<Stack direction="row" gap="xSmall" align="center" wrap="wrap" className={styles.headTools}>
-				<Button
-					density="compact"
-					hierarchy={prefs.lineWrap ? "secondary" : "tertiary"}
-					className={styles.preference}
-					aria-pressed={prefs.lineWrap}
-					data-editor-toggle-wrap=""
-					onClick={prefs.toggleWrap}
-					title={t("wrapToggleTitle")}
-				>
-					{t("wrapToggleLabel")}
-				</Button>
-				<Button
-					density="compact"
-					hierarchy={prefs.vimMode ? "secondary" : "tertiary"}
-					className={styles.preference}
-					aria-pressed={prefs.vimMode}
-					data-editor-toggle-vim=""
-					data-editor-vim-badge={prefs.vimMode ? "" : undefined}
-					onClick={prefs.toggleVim}
-					title={t("vimToggleTitle")}
-				>
-					{t("vimToggleLabel")}
-				</Button>
-				<IconButton
-					data-editor-find=""
-					density="compact"
-					hierarchy="tertiary"
-					aria-label={t("searchButton")}
-					title={t("searchButton")}
-					onClick={() => cmHandleRef.current?.openFind()}
-				>
-					<SearchIcon />
-				</IconButton>
-			</Stack>
+			<EditorTools
+				owner="editor"
+				t={t}
+				lineWrap={prefs.lineWrap}
+				vimMode={prefs.vimMode}
+				toggleWrap={prefs.toggleWrap}
+				toggleVim={prefs.toggleVim}
+				onFind={() => cmHandleRef.current?.openFind()}
+			/>
 		</Stack>
 	);
 
@@ -853,7 +831,7 @@ export function EditorFileViewer({
 					) : null}
 
 					{live && (
-						<div className={styles.liveProperties} data-editor-live-properties="">
+						<div className={propertyStyles.liveProperties} data-editor-live-properties="">
 							{properties}
 						</div>
 					)}

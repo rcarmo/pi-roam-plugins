@@ -50,7 +50,8 @@ Mark the visible content with `data-selectable` and enable both `user-select: te
 - [DOM change filter](dom-observer/README.md): check added and removed subtrees before rescanning the page in PowerToys and Subscriptions.
 - [File revision guard](file-revision/README.md): bounded `noFollow` UTF-8 snapshots, path-bound SHA-256 revisions and per-target save serialisation.
 - [`folder-terminal.web.ts`](folder-terminal.web.ts) is the optional browser action that Webterm provides to Daisy. Pass the session, machine and full folder. A missing provider renders no action. The Webterm service checks the caller’s machine access and opens a shell without a command; the consumer never falls back to another machine.
-- [Markdown source](markdown-source/README.md): edit a local draft with undo, save shortcuts and Markdown colours in Plan and Editor.
+- [Markdown properties](markdown-properties/README.md): edit YAML in place with Editor and Flint.
+- [Markdown source](markdown-source/README.md): edit a local draft with undo, save shortcuts and Markdown colours in Plan, Editor and Flint.
 - [Metric grid](metric-grid/README.md): show labelled dashboard readings in Proxmox and Portainer.
 - [Outbound HTTP](outbound-http/README.md): pin draft addresses, bound HTTP reads and run raw request batches on the Proxmox and Portainer servers.
 - [Pane close matching](pane-close/README.md): match closable side tabs or a local Thing, with optional draft protection.

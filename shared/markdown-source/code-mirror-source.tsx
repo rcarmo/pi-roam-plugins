@@ -10,7 +10,8 @@ interface SourceProps {
 	readonly writable: boolean;
 	readonly lineWrap?: boolean;
 	readonly saveOnModEnter?: boolean;
-	readonly onChange: (text: string) => void;
+	/** Omit when an extension owns incremental draft sync (for example Flint). */
+	readonly onChange?: (text: string) => void;
 	readonly onSave: (text: string) => void;
 	/** Built once per buffer. Reconfigure plugin-specific settings with compartments. */
 	readonly extensions: () => Extension;
@@ -110,7 +111,7 @@ export function CodeMirrorSource({
 						}),
 					),
 					EditorView.updateListener.of(({ docChanged, state }) => {
-						if (docChanged) callbacks.current.onChange(state.doc.toString());
+						if (docChanged) callbacks.current.onChange?.(state.doc.toString());
 					}),
 				],
 			}),

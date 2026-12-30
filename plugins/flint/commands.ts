@@ -4,18 +4,22 @@
 // raw Markdown source; nothing is reserialised.
 
 import {
+	acceptCompletion,
 	autocompletion,
 	type Completion,
 	type CompletionContext,
 	type CompletionResult,
 	closeBrackets,
 	closeBracketsKeymap,
+	completionKeymap,
+	pickedCompletion,
 	snippetCompletion,
 } from "@codemirror/autocomplete";
 import { deleteMarkupBackward, markdownKeymap, pasteURLAsLink } from "@codemirror/lang-markdown";
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState, type Extension, Prec } from "@codemirror/state";
 import { type EditorView, keymap } from "@codemirror/view";
-import { CALLOUT_TYPES } from "./obsidian-syntax.ts";
+import { CALLOUT_TYPES, parseTags } from "./obsidian-syntax.ts";
 
 type Command = (view: EditorView) => boolean;
 
@@ -238,7 +242,9 @@ export function insertFootnote(view: EditorView): boolean {
 
 export interface FlintCompletionSources {
 	/** Note names/paths for `[[…]]` completion. */
-	readonly notes?: () => readonly string[];
+	readonly notes?: (embed: boolean) => readonly string[];
+	readonly headings?: (note: string) => readonly string[];
+	readonly files?: (image: boolean) => readonly string[];
 	/** Tag names (without #) for `#…` completion. */
 	readonly tags?: () => readonly string[];
 }
@@ -270,57 +276,96 @@ const SLASH_ITEMS: Completion[] = [
 	snippetCompletion("> " + TAB_STOP, { label: "/quote", detail: "Blockquote", type: "keyword" }),
 ];
 
-function flintCompletionSource(sources: FlintCompletionSources) {
+/** Keep a paired closer exactly once, including a partially typed `]]`. */
+function completeTarget(label: string, closer: string, insert = label): Completion {
+	return {
+		label,
+		type: "file",
+		apply(view, completion, from, to) {
+			const after = view.state.sliceDoc(to, to + closer.length);
+			const count = after === closer ? closer.length : after.startsWith(closer[0]!) ? 1 : 0;
+			view.dispatch({
+				changes: { from, to: to + count, insert: insert + closer },
+				selection: { anchor: from + insert.length + closer.length },
+				annotations: pickedCompletion.of(completion),
+				userEvent: "input.complete",
+				scrollIntoView: true,
+			});
+		},
+	};
+}
+
+export function flintCompletionSource(sources: FlintCompletionSources) {
 	return (context: CompletionContext): CompletionResult | null => {
-		const line = context.state.doc.lineAt(context.pos);
-		const before = line.text.slice(0, context.pos - line.from);
-
-		const wiki = /\[\[([^\][|]*)$/.exec(before);
-		if (wiki && sources.notes) {
-			const from = context.pos - wiki[1]!.length;
-			return {
-				from,
-				options: sources.notes().map((note) => ({
-					label: note,
-					type: "file",
-					apply: (view: EditorView, _completion: Completion, applyFrom: number, applyTo: number) => {
-						const after = view.state.doc.sliceString(applyTo, applyTo + 2);
-						view.dispatch({
-							changes: { from: applyFrom, to: applyTo, insert: after === "]]" ? note : `${note}]]` },
-							selection: { anchor: applyFrom + note.length + 2 },
-						});
-					},
-				})),
-				validFor: /^[^\][|]*$/,
-			};
+		const { state, pos } = context;
+		if (state.readOnly) return null;
+		for (
+			let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(
+				pos,
+				-1,
+			);
+			node;
+			node = node.parent
+		) {
+			if (/^(?:FencedCode|CodeBlock|InlineCode|CodeText|Comment|HTMLBlock|Frontmatter)$/.test(node.name))
+				return null;
 		}
-
+		const line = state.doc.lineAt(pos);
+		const before = line.text.slice(0, pos - line.from);
+		const wiki = /(!?)\[\[([^\][|#]*)(?:#([^\][|#]*))?$/.exec(before);
+		if (wiki) {
+			const [, embed, note, fragment] = wiki;
+			const options = fragment !== undefined ? sources.headings?.(note!) : sources.notes?.(!!embed);
+			return options?.length
+				? {
+						from: pos - (fragment ?? note!).length,
+						options: options.map((name) => completeTarget(name, "]]")),
+						validFor: /^[^\][|#]*$/,
+					}
+				: null;
+		}
+		const destination = /(!?)\[[^\]]*\]\(([^()#]*)$/.exec(before);
+		if (destination && !/^(?:[a-z]+:|\/)/i.test(destination[2]!)) {
+			const files = sources.files?.(!!destination[1]);
+			return files?.length
+				? {
+						from: pos - destination[2]!.length,
+						options: files.map((path) =>
+							completeTarget(
+								path,
+								")",
+								path
+									.split("/")
+									.map((part) => encodeURIComponent(part).replaceAll("(", "%28").replaceAll(")", "%29"))
+									.join("/"),
+							),
+						),
+						validFor: /^[^()#]*$/,
+					}
+				: null;
+		}
 		const callout = />\s*\[!([A-Za-z]*)$/.exec(before);
-		if (callout) {
+		if (callout)
 			return {
-				from: context.pos - callout[1]!.length,
-				options: CALLOUT_TYPES.map((type) => ({ label: type, type: "keyword" })),
+				from: pos - callout[1]!.length,
+				options: CALLOUT_TYPES.map((type) => completeTarget(type, "]")),
 				validFor: /^[A-Za-z]*$/,
 			};
+		// At the start of a line a bare # normally starts a heading, not a tag.
+		const tag = /(?:^|\s|(?<!\])\()#([A-Za-z_][\w/-]*)?$/.exec(before);
+		if (tag && sources.tags && (tag[1] || context.explicit || before.trim() !== "#")) {
+			const names = sources.tags();
+			return names.length
+				? {
+						from: pos - (tag[1]?.length ?? 0),
+						options: names.map((label) => ({ label, type: "keyword" })),
+						validFor: /^[\w/-]*$/,
+					}
+				: null;
 		}
-
-		const tag = /(?:^|\s)#([A-Za-z_][\w/-]*)?$/.exec(before);
-		if (tag && sources.tags && !/^\s{0,3}#+\s/.test(before)) {
-			return {
-				from: context.pos - (tag[1]?.length ?? 0),
-				options: sources.tags().map((name) => ({ label: name, type: "keyword" })),
-				validFor: /^[\w/-]*$/,
-			};
-		}
-
 		const slash = /(?:^|\s)(\/[\w ]*)$/.exec(before);
-		if (slash && (context.explicit || slash[1]!.length > 1 || before.trim() === "/")) {
-			return {
-				from: context.pos - slash[1]!.length,
-				options: SLASH_ITEMS,
-				validFor: /^\/[\w ]*$/,
-			};
-		}
+		if (slash && (context.explicit || slash[1]!.length > 1 || before.trim() === "/"))
+			return { from: pos - slash[1]!.length, options: SLASH_ITEMS, validFor: /^\/[\w ]*$/ };
 		return null;
 	};
 }
@@ -336,9 +381,12 @@ export function flintWritingExtension(options: FlintCommandOptions): Extension {
 	return [
 		closeBrackets(),
 		keymap.of(closeBracketsKeymap),
+		Prec.highest(keymap.of([...completionKeymap, { key: "Tab", run: acceptCompletion }])),
 		autocompletion({
 			override: [flintCompletionSource(options.sources)],
 			activateOnTyping: true,
+			defaultKeymap: false,
+			interactionDelay: 0,
 			icons: false,
 		}),
 		Prec.high(
@@ -379,8 +427,15 @@ export function flintWritingExtension(options: FlintCommandOptions): Extension {
 export function collectTags(state: EditorState | string): string[] {
 	const text = typeof state === "string" ? state : state.doc.toString();
 	const tags = new Set<string>();
-	for (const match of text.matchAll(/(?:^|\s)#([A-Za-z_][\w/-]*)/gm)) {
-		if (match[1]) tags.add(match[1].replace(/\/+$/, ""));
+	let fence: string | undefined;
+	for (const line of text.split("\n")) {
+		const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		if (marker) {
+			if (!fence) fence = marker;
+			else if (marker.startsWith(fence)) fence = undefined;
+			continue;
+		}
+		if (!fence) for (const { tag } of parseTags(line.replace(/`[^`]*`/g, " "))) tags.add(tag);
 	}
 	return [...tags].sort();
 }

@@ -46,6 +46,7 @@ import {
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { buildFrontmatterDomElement } from "../../shared/markdown-properties/frontmatter-dom.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import {
@@ -73,7 +74,6 @@ import {
 } from "./contract.ts";
 import { EditorPane, editorPaneKey, editorPaneRoute, filePaneTarget } from "./contract.web.ts";
 import { EditorFileViewer, EditorSidePane } from "./editor-view.tsx";
-import { buildFrontmatterDomElement } from "./frontmatter-dom.tsx";
 import { EditorIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { editorPlugin } from "./plugin.ts";

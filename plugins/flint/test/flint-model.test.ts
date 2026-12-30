@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { applyFrontmatterEdit, parseEditableFrontmatter } from "../frontmatter-edit.ts";
+import {
+	applyFrontmatterEdit,
+	parseEditableFrontmatter,
+} from "../../../shared/markdown-properties/frontmatter-edit.ts";
 import {
 	attachmentFileName,
 	clampCrop,

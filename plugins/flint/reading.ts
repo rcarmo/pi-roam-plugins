@@ -2,7 +2,7 @@
 // host Markdown renderer understands, for Flint's Reading mode. The note on
 // disk is never changed; this only feeds the renderer.
 
-import { parseMarkdownFrontmatter } from "./frontmatter.ts";
+import { parseMarkdownFrontmatter } from "../../shared/markdown-properties/frontmatter.ts";
 import { isImageTarget } from "./obsidian-syntax.ts";
 
 export function toReadingMarkdown(markdown: string): string {

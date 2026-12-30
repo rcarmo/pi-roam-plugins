@@ -106,6 +106,8 @@ export function parseTags(line: string, offset = 0): TagSpan[] {
 	if (/^\s{0,3}#{1,6}\s/.test(line)) return [];
 	const out: TagSpan[] = [];
 	for (const match of line.matchAll(TAG_RE)) {
+		// Markdown link destinations such as [Contents](#heading) are anchors, not tags.
+		if (match[1] === "(" && line[match.index - 1] === "]") continue;
 		const tag = match[2]!.replace(/\/+$/, "");
 		if (!tag || !/[A-Za-z_]/.test(tag)) continue;
 		const from = offset + match.index + match[1]!.length;

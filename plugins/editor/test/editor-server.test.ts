@@ -25,6 +25,11 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { mayShareExcerpt, selectedExcerpt } from "../../../shared/markdown-source/share-context.ts";
+import {
+	buildFrontmatterDecorations,
+	buildShikiDecorations,
+} from "../../../shared/markdown-source/shiki-decorations.ts";
 import {
 	classifyLivePreviewLinkHref,
 	decodeSentinelImagePath,
@@ -49,8 +54,6 @@ import {
 } from "../contract.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../contract.web.ts";
 import { computeContentSha256, decodeEditableUtf8, readEditorSnapshot } from "../file-ops.ts";
-import { mayShareExcerpt, selectedExcerpt } from "../share-context.ts";
-import { buildFrontmatterDecorations, buildShikiDecorations } from "../shiki-decorations.ts";
 
 it("bounds excerpts to an explicit primary range and omits common credential text", () => {
 	const doc = Text.of(["hidden", "selected", "tail"]);

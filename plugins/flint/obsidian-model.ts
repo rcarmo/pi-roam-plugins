@@ -5,7 +5,7 @@
 // template variables. Everything here is source-text based and side-effect
 // free so it can be unit-tested without a machine or a DOM.
 
-import { type FrontmatterFieldKind, parseMarkdownFrontmatter } from "./frontmatter.ts";
+import { type FrontmatterFieldKind, parseMarkdownFrontmatter } from "../../shared/markdown-properties/frontmatter.ts";
 import { extractOutline, noteTitleFromPath, stripInline, toBufferText } from "./note-model.ts";
 import { parseTags, parseWikilinks } from "./obsidian-syntax.ts";
 

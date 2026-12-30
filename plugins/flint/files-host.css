@@ -1,0 +1,14 @@
+/* Files uses a scrolling document by default. Give the editor its own scroll region. */
+[data-files-shown="rcarmo.flint.flint"][data-files-shown="rcarmo.flint.flint"] {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+[data-files-shown="rcarmo.flint.flint"] > div:not([hidden]) {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}

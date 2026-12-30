@@ -6,7 +6,11 @@ import { type Range, StateEffect, StateField, type Text } from "@codemirror/stat
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import type { CodeColors } from "@earendil-works/pi-roam/v1/web";
 import type { MarkdownConfig } from "@lezer/markdown";
-import { type FrontmatterTokenRole, parseMarkdownFrontmatter, tokenizeFrontmatterSpans } from "./frontmatter.ts";
+import {
+	type FrontmatterTokenRole,
+	parseMarkdownFrontmatter,
+	tokenizeFrontmatterSpans,
+} from "../markdown-properties/frontmatter.ts";
 
 /**
  * Lezer `@codemirror/lang-markdown` block parser extension for YAML (`---`) and TOML (`+++`)
@@ -250,6 +254,38 @@ export const askedLineField = StateField.define<DecorationSet>({
  * Shadow-DOM CodeMirror 6 theme derived 100% from Elanor / `rcarmo.themes` CSS custom properties.
  */
 export const ELANOR_SHADOW_EDITOR_THEME = EditorView.theme({
+	// CodeMirror themes are scoped to this shadow root. Its light fallback otherwise
+	// paints dark-scheme text on a white popup, regardless of the host palette.
+	"& .cm-tooltip.cm-tooltip-autocomplete": {
+		backgroundColor: "var(--semantic-color-background-surface)",
+		color: "var(--semantic-color-text-primary)",
+		border: "1px solid var(--semantic-color-border-secondary)",
+		borderRadius: "var(--semantic-dimension-radius-medium)",
+		overflow: "hidden",
+	},
+	"& .cm-tooltip.cm-tooltip-autocomplete > ul": {
+		font: "var(--semantic-typography-ui-secondary)",
+		padding: "var(--semantic-dimension-space-padding-xx-small)",
+		minWidth: "min(12rem,70vw)",
+		maxWidth: "min(28rem,80vw)",
+		maxHeight: "min(16rem,40vh)",
+	},
+	"& .cm-tooltip.cm-tooltip-autocomplete > ul > li": {
+		padding: "var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small)",
+		lineHeight: "1.5",
+		borderRadius: "var(--semantic-dimension-radius-small)",
+	},
+	"& .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover": {
+		backgroundColor: "var(--semantic-color-background-fill-ghost-neutral-hover)",
+	},
+	"& .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected=true]": {
+		backgroundColor: "var(--semantic-color-background-fill-selected)",
+		color: "var(--semantic-color-text-primary)",
+		outline: "1px solid var(--semantic-color-focus-ring)",
+		outlineOffset: "-1px",
+	},
+	"& .cm-completionMatchedText": { color: "inherit", fontWeight: "600" },
+
 	"&": { backgroundColor: "transparent" },
 	".cm-scroller": { lineHeight: "1.55", WebkitUserSelect: "text", userSelect: "text" },
 	".cm-content": { paddingBlock: "8px 28px" },

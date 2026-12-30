@@ -1,25 +1,26 @@
-// Flint's CodeMirror 6 surface. Unlike the shared markdown source (which
-// stringifies the whole document and re-renders React on every keystroke),
-// Flint keeps the document in CodeMirror, reports dirtiness immediately and
-// syncs text to React debounced — the writing path stays incremental, which
-// is what makes large notes feel like Obsidian rather than a form.
+// Editor and Flint share the buffer, history and shortcuts. Flint signals
+// changes immediately but defers full text sync for large vault notes.
 
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { indentWithTab } from "@codemirror/commands";
 import { bracketMatching, ensureSyntaxTree, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState, type Extension, Prec, type Text } from "@codemirror/state";
-import {
-	Decoration,
-	EditorView,
-	highlightActiveLine,
-	highlightActiveLineGutter,
-	keymap,
-	lineNumbers,
-} from "@codemirror/view";
+import { Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
+import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { useCodeColors, useMessages, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import { bodyStart, propertyPrefix, replaceDocument } from "../../shared/markdown-properties/property-prefix.ts";
+import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
 import { markdownSource } from "../../shared/markdown-source/markdown-source.ts";
+import { selectedExcerpt } from "../../shared/markdown-source/share-context.ts";
+import {
+	askedLineField,
+	ELANOR_SHADOW_EDITOR_THEME,
+	frontmatterMarkdownExtension,
+	markdownFrontmatterField,
+	setAskedLineEffect,
+	setFrontmatterYamlColors,
+} from "../../shared/markdown-source/shiki-decorations.ts";
 import { type FlintCommandOptions, flintWritingExtension } from "./commands.ts";
 import {
 	type FlintFontSize,
@@ -29,15 +30,6 @@ import {
 } from "./contract.ts";
 import { createMarkdownLivePreviewExtension, type FlintLivePreviewHandlers, type LoadImage } from "./live-preview.ts";
 import { messages } from "./messages.ts";
-import { selectedExcerpt } from "./share-context.ts";
-import {
-	askedLineField,
-	ELANOR_SHADOW_EDITOR_THEME,
-	frontmatterMarkdownExtension,
-	markdownFrontmatterField,
-	setAskedLineEffect,
-	setFrontmatterYamlColors,
-} from "./shiki-decorations.ts";
 import { editableTables } from "./table-editor.ts";
 
 export interface FlintHandle {
@@ -93,64 +85,6 @@ function ensureVimWriteEx(): void {
 	}
 }
 
-function bodyStart(doc: Text, lines: number) {
-	return lines === 0 ? 0 : lines < doc.lines ? doc.line(lines + 1).from : doc.length;
-}
-
-// Live preview edits the body; only the property form may change the hidden prefix.
-function propertyPrefix(lines: number): Extension {
-	if (!lines) return [];
-	return [
-		EditorView.decorations.compute(["doc"], (state) => {
-			const end = bodyStart(state.doc, lines);
-			return end
-				? Decoration.set([Decoration.replace({ block: true, inclusive: false }).range(0, end)])
-				: Decoration.none;
-		}),
-		EditorState.transactionFilter.of((tr) => {
-			const start = bodyStart(tr.startState.doc, lines);
-			let protectedEdit = false;
-			tr.changes.iterChangedRanges((from) => {
-				if (from < start) protectedEdit = true;
-			});
-			if (protectedEdit) return [];
-			if (tr.docChanged && tr.startState.doc.lines === lines && tr.newDoc.line(lines).to > start) {
-				return [tr, { changes: { from: start, insert: "\n" }, sequential: true }];
-			}
-			if (!tr.selection?.ranges.some((r) => r.from < start)) return tr;
-			return [
-				tr,
-				{
-					selection: EditorSelection.create(
-						tr.selection.ranges.map((r) =>
-							EditorSelection.range(Math.max(start, r.anchor), Math.max(start, r.head)),
-						),
-						tr.selection.mainIndex,
-					),
-					sequential: true,
-				},
-			];
-		}),
-	];
-}
-
-const baseTheme = EditorView.theme({
-	"&": {
-		height: "100%",
-		color: "var(--semantic-color-text-primary)",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
-	"&.cm-focused": { outline: "none" },
-	".cm-scroller": { overflow: "auto" },
-	".cm-content": { minHeight: "100%" },
-	".cm-content, .cm-line": {
-		caretColor: "var(--semantic-color-text-primary)",
-		WebkitUserSelect: "text",
-		userSelect: "text",
-	},
-});
-
 export function FlintSurface(props: FlintSurfaceProps) {
 	const {
 		initialValue,
@@ -179,7 +113,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	useWarmCodeColors();
 	const { t } = useMessages(messages);
 	const tables = useMemo(() => editableTables(t), [t]);
-	const hostRef = useRef<HTMLDivElement>(null);
+
 	const viewRef = useRef<EditorView | null>(null);
 	const callbacks = useRef({ onChange, onDirty, onCursorChange, onSaveShortcut, onImageFiles });
 	callbacks.current = { onChange, onDirty, onCursorChange, onSaveShortcut, onImageFiles };
@@ -191,7 +125,6 @@ export function FlintSurface(props: FlintSurfaceProps) {
 		livePreview: new Compartment(),
 		properties: new Compartment(),
 		writing: new Compartment(),
-		options: new Compartment(),
 	});
 
 	const parsedFm = parseMarkdownFrontmatter(initialValue.slice(0, 4096));
@@ -246,24 +179,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 				const { from, to } = state.selection.main;
 				return selectedExcerpt(state.doc, from, to);
 			},
-			replaceDocument: (nextText) => {
-				const v = viewRef.current;
-				if (!v) return;
-				const current = v.state.doc.toString();
-				if (current === nextText) return;
-				let from = 0;
-				while (from < current.length && current[from] === nextText[from]) from++;
-				let tail = 0;
-				while (
-					tail < Math.min(current.length, nextText.length) - from &&
-					current.at(-tail - 1) === nextText.at(-tail - 1)
-				)
-					tail++;
-				v.dispatch({
-					changes: { from, to: current.length - tail, insert: nextText.slice(from, nextText.length - tail) },
-					filter: false,
-				});
-			},
+			replaceDocument: (text) => replaceDocument(viewRef.current, text),
 			insertAtCursor: (text) => {
 				const v = viewRef.current;
 				if (!v || v.state.readOnly) return;
@@ -283,107 +199,70 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	const liveExtension = (): Extension =>
 		livePreview ? [createMarkdownLivePreviewExtension(proseFont, loadImage, handlers, readableLine), tables] : [];
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: valueRevision reseeds the buffer
-	useLayoutEffect(() => {
+	function extensions(): Extension {
 		ensureVimWriteEx();
-		const host = hostRef.current;
-		if (!host) return;
-		const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
-		const holder = host.ownerDocument.createElement("div");
-		holder.style.position = "absolute";
-		holder.style.inset = "0";
-		shadow.append(holder);
 		const c = compartments.current;
-		const view = new EditorView({
-			parent: holder,
-			root: shadow,
-			state: EditorState.create({
-				doc: initialValue,
-				extensions: [
-					EditorState.lineSeparator.of("\n"),
-					c.options.of([
-						EditorState.readOnly.of(!writable),
-						EditorView.editable.of(writable),
-						EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true" }),
-						lineWrap ? EditorView.lineWrapping : [],
-					]),
-					c.vim.of(vimMode ? vim() : []),
-					c.fontSize.of(EditorView.theme({ ".cm-scroller": { fontSize: `${fontSize}px` } })),
-					EditorState.tabSize.of(4),
-					indentUnit.of("    "),
-					markdownSource({ extensions: [frontmatterMarkdownExtension] }),
-					markdownFrontmatterField,
-					c.livePreview.of(liveExtension()),
-					c.properties.of(propertyPrefix(propertyLines)),
-					c.writing.of(flintWritingExtension(commandOptions)),
-					lineNumbers(),
-					highlightActiveLineGutter(),
-					highlightActiveLine(),
-					indentOnInput(),
-					bracketMatching(),
-					search({ top: true }),
-					highlightSelectionMatches(),
-					askedLineField,
-					ELANOR_SHADOW_EDITOR_THEME,
-					baseTheme,
-					history(),
-					keymap.of([indentWithTab, ...searchKeymap, ...defaultKeymap, ...historyKeymap]),
-					Prec.highest(
-						EditorView.domEventHandlers({
-							keydown(event, view) {
-								if (
-									event.isComposing ||
-									view.composing ||
-									event.altKey ||
-									event.shiftKey ||
-									!(event.ctrlKey || event.metaKey) ||
-									event.key.toLowerCase() !== "s"
-								)
-									return false;
-								event.preventDefault();
-								if (!view.state.readOnly) callbacks.current.onSaveShortcut();
-								return true;
-							},
-							paste(event, view) {
-								const files = [...(event.clipboardData?.files ?? [])].filter((f) =>
-									f.type.startsWith("image/"),
-								);
-								if (files.length && !view.state.readOnly) {
-									event.preventDefault();
-									callbacks.current.onImageFiles?.(files);
-									return true;
-								}
-								return false;
-							},
-							drop(event, view) {
-								const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-								if (files.length && !view.state.readOnly) {
-									event.preventDefault();
-									callbacks.current.onImageFiles?.(files);
-									return true;
-								}
-								return false;
-							},
-						}),
-					),
-					EditorView.updateListener.of((update) => {
-						if (update.docChanged) {
-							callbacks.current.onDirty?.();
-							if (syncTimer.current) clearTimeout(syncTimer.current);
-							syncTimer.current = setTimeout(() => {
-								syncTimer.current = null;
-								callbacks.current.onChange(update.state.doc.toString());
-							}, 250);
+		return [
+			EditorView.contentAttributes.of({ spellcheck: "true" }),
+			c.vim.of(vimMode ? vim() : []),
+			c.fontSize.of(EditorView.theme({ ".cm-scroller": { fontSize: `${fontSize}px` } })),
+			EditorState.tabSize.of(2),
+			indentUnit.of("  "),
+			markdownSource({ extensions: [frontmatterMarkdownExtension] }),
+			markdownFrontmatterField,
+			c.livePreview.of(liveExtension()),
+			c.properties.of(propertyPrefix(propertyLines)),
+			c.writing.of(flintWritingExtension(commandOptions)),
+			lineNumbers(),
+			highlightActiveLineGutter(),
+			highlightActiveLine(),
+			indentOnInput(),
+			bracketMatching(),
+			search({ top: true }),
+			highlightSelectionMatches(),
+			askedLineField,
+			ELANOR_SHADOW_EDITOR_THEME,
+			keymap.of([indentWithTab, ...searchKeymap]),
+			Prec.highest(
+				EditorView.domEventHandlers({
+					paste(event, view) {
+						const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+						if (files.length && !view.state.readOnly) {
+							event.preventDefault();
+							callbacks.current.onImageFiles?.(files);
+							return true;
 						}
-						if (update.selectionSet || update.docChanged) {
-							const head = update.state.selection.main.head;
-							const lineObj = update.state.doc.lineAt(head);
-							callbacks.current.onCursorChange?.({ line: lineObj.number, col: head - lineObj.from + 1 });
+						return false;
+					},
+					drop(event, view) {
+						const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+						if (files.length && !view.state.readOnly) {
+							event.preventDefault();
+							callbacks.current.onImageFiles?.(files);
+							return true;
 						}
-					}),
-				],
+						return false;
+					},
+				}),
+			),
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged) {
+					callbacks.current.onDirty?.();
+					if (syncTimer.current) clearTimeout(syncTimer.current);
+					syncTimer.current = setTimeout(() => {
+						syncTimer.current = null;
+						callbacks.current.onChange(update.state.doc.toString());
+					}, 250);
+				}
+				if (update.selectionSet || update.docChanged) {
+					const head = update.state.selection.main.head;
+					const lineObj = update.state.doc.lineAt(head);
+					callbacks.current.onCursorChange?.({ line: lineObj.number, col: head - lineObj.from + 1 });
+				}
 			}),
-		});
+		];
+	}
+	function mount(view: EditorView) {
 		viewRef.current = view;
 		saveByView.set(view, () => callbacks.current.onSaveShortcut());
 		if (shikiRef.current.lines.length > 0) {
@@ -397,22 +276,8 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			}
 			if (viewRef.current === view) viewRef.current = null;
 			saveByView.delete(view);
-			view.destroy();
-			holder.remove();
 		};
-	}, [valueRevision]);
-
-	useLayoutEffect(() => {
-		viewRef.current?.dispatch({
-			effects: compartments.current.options.reconfigure([
-				EditorState.readOnly.of(!writable),
-				EditorView.editable.of(writable),
-				EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true" }),
-				lineWrap ? EditorView.lineWrapping : [],
-			]),
-		});
-	}, [writable, label, lineWrap]);
-
+	}
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({ effects: compartments.current.vim.reconfigure(vimMode ? vim() : []) });
 	}, [vimMode]);
@@ -437,6 +302,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	}, [commandOptions]);
 
 	useLayoutEffect(() => {
+		void valueRevision;
 		const v = viewRef.current;
 		if (!v) return;
 		const start = bodyStart(v.state.doc, propertyLines);
@@ -445,7 +311,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			...(v.state.selection.main.from < start ? { selection: { anchor: start } } : {}),
 			filter: false,
 		});
-	}, [propertyLines]);
+	}, [propertyLines, valueRevision]);
 
 	useLayoutEffect(() => {
 		const v = viewRef.current;
@@ -470,11 +336,18 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	}, [askedLine, valueRevision]);
 
 	return (
-		<div
+		<CodeMirrorSource
+			key={valueRevision}
+			extensions={extensions}
+			onMount={mount}
+			onSave={onSaveShortcut}
+			writable={writable}
+			initialValue={initialValue}
+			label={label}
+			lineWrap={lineWrap}
 			className={className}
 			data-flint-cm=""
 			data-flint-live-preview={livePreview ? "true" : "false"}
-			ref={hostRef}
 		/>
 	);
 }

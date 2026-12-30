@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Open Flint preferences from the gear. Choose a machine and vault for new panes and daily notes.
+- Browse the vault in Files. Open **…** for modes, properties and vault operations. The outline shows heading levels and the current section.
+- Use Editor’s property controls, source theme and status bar tools. Keep Flint’s vault types and property ordering.
+- Complete links, headings, attachments and tags in context. Keep the cursor and scroll position during autosave and show cropped images immediately.
+
 ## [0.1.0] - 2026-12-29
 
 - Add Flint, an Obsidian-style Markdown vault editor with Live preview, Source and Reading modes over one raw-source buffer.

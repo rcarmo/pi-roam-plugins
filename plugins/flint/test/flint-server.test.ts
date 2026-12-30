@@ -71,6 +71,12 @@ it("builds the web facet and runs vault operations through the native machine", 
 					const notePath = join(sub, "Page.md");
 					await writeFile(notePath, "[[Sibling]]");
 					await writeFile(join(plain, "Sibling.md"), "sibling");
+					assert.equal(
+						(await flint.readNote({ ...at, folder: plain, path: "Sibling.md", vaultOnly: true }, call)).content,
+						"sibling",
+					);
+					await assert.rejects(flint.readNote({ ...at, path: "../plain/Sibling.md", vaultOnly: true }, call));
+					await assert.rejects(flint.readNote({ ...at, path: notePath, vaultOnly: true }, call));
 					const scope = { ...at, folder: plain, notePath };
 					const plainIndex = await flint.vaultIndex(scope, call);
 					assert.equal(plainIndex.root, plain);

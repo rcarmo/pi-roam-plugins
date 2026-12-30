@@ -3,7 +3,7 @@
 // backlinks, vault search, image insert/crop and hash-checked autosave.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { Button, Chip, EmptyState, IconButton, Input, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import { Button, EmptyState, IconButton, Input, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
@@ -17,33 +17,59 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
-	CodeIcon,
-	EditIcon,
+	AddIcon,
+	CalendarMonthIcon,
+	CheckIcon,
+	CloseSmallIcon,
 	ErrorLine,
+	FolderOpenIcon,
 	type Held,
+	ImageIcon,
+	LinkIcon,
+	Menu,
+	MoreHorizIcon,
 	NotAvailable,
 	RowNote,
 	SearchIcon,
+	SettingsIcon,
+	StepsIcon,
 	useAction,
 	useHeld,
 	useMessages,
+	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
+import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { type SessionTabs, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
-import { FilePane, FilesPane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
+import {
+	FilePane,
+	FilePicker,
+	FilesPane,
+	type FileViewerProps,
+	FolderPicker,
+} from "@earendil-works/pi-roam/v1/web/files";
+import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { type PaneId, usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
+import { applyFrontmatterEdit, type FrontmatterEdit } from "../../shared/markdown-properties/frontmatter-edit.ts";
+import {
+	EditableFrontmatterProperties,
+	type PropertyInput,
+} from "../../shared/markdown-properties/frontmatter-properties.tsx";
+import propertyStyles from "../../shared/markdown-properties/properties.module.css";
+import { EditorTools } from "../../shared/markdown-source/editor-tools.tsx";
+import { mayShareExcerpt } from "../../shared/markdown-source/share-context.ts";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { filePaneTarget } from "../../shared/workspace-finder/file-pane-target.web.ts";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { type FlintHandle, FlintSurface } from "./cm-surface.tsx";
 import { collectTags } from "./commands.ts";
 import {
-	extractMachineFromAddress,
 	type FlintAsset,
 	FlintAttachmentFolderPreference,
 	FlintAutosavePreference,
@@ -60,6 +86,7 @@ import {
 	FlintTemplateFolderPreference,
 	FlintTrashPreference,
 	FlintUpdateLinksPreference,
+	FlintVaultPreference,
 	FlintVimPreference,
 	FlintWikilinksPreference,
 	LruQueryCache,
@@ -70,8 +97,6 @@ import {
 } from "./contract.ts";
 import { FlintPane, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
 import styles from "./flint.module.css";
-import { applyFrontmatterEdit, type FrontmatterEdit } from "./frontmatter-edit.ts";
-import { EditableFrontmatterProperties, type PropertyInput } from "./frontmatter-properties.tsx";
 import type { FlintImageEditRequest, FlintLivePreviewHandlers } from "./live-preview.ts";
 import { messages } from "./messages.ts";
 import {
@@ -106,7 +131,6 @@ import {
 	withImageSize,
 } from "./obsidian-syntax.ts";
 import { toReadingMarkdown } from "./reading.ts";
-import { mayShareExcerpt } from "./share-context.ts";
 
 const CURRENT = ["current"] as const;
 // Vault images/links are not web URLs: route them through a same-site path the
@@ -182,13 +206,6 @@ export function useFlintPreferences(): ResolvedFlintPrefs {
 	};
 }
 
-function resolveAmbientSessionWorkspace(el: HTMLElement | null): WorkspaceId {
-	const sessionStr =
-		el?.closest<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim() ??
-		document.querySelector<HTMLElement>("[data-coding-session]")?.dataset.codingSession?.trim();
-	return (sessionStr as WorkspaceId | undefined) ?? PI_WORKSPACE;
-}
-
 interface RemoteConflictState {
 	readonly remoteContent: string;
 	readonly remoteSha256: string;
@@ -204,7 +221,7 @@ interface PendingProperty {
 	readonly epoch: number;
 }
 
-type Panel = "none" | "outline" | "backlinks" | "search" | "files";
+type Panel = "none" | "outline" | "backlinks" | "search";
 
 function fileToBase64(file: Blob): Promise<string> {
 	return file.arrayBuffer().then((buffer) => {
@@ -233,15 +250,20 @@ export function FlintFileViewer({
 	onGuardChange,
 	sendTarget,
 	closeKey,
+	vaultTools,
+	vaultMenu,
 }: FileViewerProps & {
 	readonly explicitMachine?: MachineId | undefined;
 	readonly explicitFolder?: string | undefined;
+	readonly vaultMenu?: React.ReactNode;
+	readonly vaultTools?: React.ReactNode;
 	readonly closeKey?: string | undefined;
 	readonly sendTarget?: SendTarget | undefined;
 	readonly onGuardChange?: (guard: (() => boolean) | undefined) => void;
 	readonly onNavigateWorkspaceFile?: (targetPath: string, resolvedMachine?: MachineId, targetLine?: number) => void;
 }) {
 	const rootRef = useRef<HTMLDivElement>(null);
+	const propertiesRef = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
 	const prefs = useFlintPreferences();
 	const side = useSessionSide();
@@ -275,15 +297,20 @@ export function FlintFileViewer({
 	const [cropRequest, setCropRequest] = useState<FlintImageEditRequest | null>(null);
 	const cmHandleRef = useRef<FlintHandle>(null);
 	const imageInputRef = useRef<HTMLInputElement>(null);
-	const notesRef = useRef<string[]>([]);
-	const tagsRef = useRef<string[]>([]);
+	const [manage, setManage] = useState(false);
+	const [imageRevision, setImageRevision] = useState(0);
+	const [indexRevision, setIndexRevision] = useState(0);
 	const [vault, setVault] = useState<Awaited<ReturnType<NonNullable<typeof client>["vaultIndex"]>> | null>(null);
 	const explicitFolder = vault?.root ?? indexFolder;
 	const [backlinksTruncated, setBacklinksTruncated] = useState(false);
 	const draftRef = useRef("");
 	draftRef.current = draft;
 	const effectiveFilePath = loaded?.path ?? file.path;
-	const workspace = useCallback(() => resolveAmbientSessionWorkspace(rootRef.current), []);
+	const [fileWorkspace, setFileWorkspace] = useState<WorkspaceId>();
+	const workspace = useCallback(
+		() => sendTarget?.session ?? fileWorkspace ?? PI_WORKSPACE,
+		[fileWorkspace, sendTarget?.session],
+	);
 
 	const loadAssetByPath = useCallback(
 		async (path: string): Promise<FlintAsset | null> => {
@@ -302,6 +329,9 @@ export function FlintFileViewer({
 	);
 
 	const loadImage = useMemo(() => {
+		// Advancing this generation also changes ImageWidget equality. Late reads from
+		// the previous generation can only fill its retired cache.
+		void imageRevision;
 		const cache = new LruQueryCache<FlintAsset>(32, 30_000);
 		const requests = new Map<string, Promise<FlintAsset | null>>();
 		return async (url: string) => {
@@ -341,15 +371,15 @@ export function FlintFileViewer({
 			}
 			return request;
 		};
-	}, [client, effectiveFilePath, loaded?.machine, explicitFolder, loadAssetByPath, workspace]);
+	}, [client, effectiveFilePath, loaded?.machine, explicitFolder, loadAssetByPath, workspace, imageRevision]);
 
 	const warnPending = useCallback(() => {
 		setPropertyBoundary(t("frontmatterFinishFirst"));
-		const form = rootRef.current?.querySelector("[data-flint-frontmatter-pending]");
+		const form = rootRef.current?.querySelector("[data-editor-frontmatter-pending]");
 		if (!form?.contains(document.activeElement)) {
 			form
 				?.querySelector<HTMLElement>(
-					"input:not([type=hidden]), [data-flint-frontmatter-check], [data-flint-frontmatter-cancel]",
+					"input:not([type=hidden]), [data-editor-frontmatter-check], [data-editor-frontmatter-cancel]",
 				)
 				?.focus();
 		}
@@ -577,12 +607,16 @@ export function FlintFileViewer({
 		[navigateWikilink, client, loaded?.machine, explicitFolder, workspace, prefs.customCallouts, effectiveFilePath],
 	);
 
+	const snapshotRef = useRef(loaded);
+	snapshotRef.current = loaded;
 	const blockedTarget =
-		loadedTarget !== undefined && loadedTarget !== target && (pending !== null || busy || draft !== loaded?.content);
+		loadedTarget !== undefined &&
+		loadedTarget !== target &&
+		(pending !== null || busy || dirtyImmediate || draft !== loaded?.content);
 	useEffect(() => {
 		if (blockedTarget || svcHold.kind === "loading" || draftProtection.current) return;
 		let cancelled = false;
-		onStatus({ kind: "loading" });
+		if (!snapshotRef.current) onStatus({ kind: "loading" });
 		const canLoad = () => {
 			if (cancelled) return false;
 			if (!draftProtection.current) return true;
@@ -590,19 +624,43 @@ export function FlintFileViewer({
 			return false;
 		};
 		const load = async () => {
-			const targetMachine = explicitMachine ?? extractMachineFromAddress(window.location.href, file.path);
-			if (client) {
+			const binding = explicitMachine
+				? {
+						machine: explicitMachine,
+						workspace:
+							sendTarget?.session ??
+							(rootRef.current?.closest<HTMLElement>("[data-coding-session]")?.dataset.codingSession as
+								| WorkspaceId
+								| undefined),
+					}
+				: filePaneTarget(rootRef.current, file.path);
+			if (client && binding?.workspace) {
 				try {
 					const snap = await client.readNote(
 						{
-							workspace: workspace(),
-							...(targetMachine !== undefined ? { machine: targetMachine } : {}),
+							workspace: binding.workspace,
+							machine: binding.machine,
 							...(requestedFolder !== undefined ? { folder: requestedFolder } : {}),
 							path: file.path,
 						},
 						BACKGROUND_CONTEXT,
 					);
 					if (!canLoad()) return;
+					if (snap.machine !== binding.machine) throw new Error(t("vaultUnavailable"));
+					setFileWorkspace(binding.workspace);
+					// Files can publish another handle after our own write. Never reseed a
+					// mounted editor for the same revision: it owns selection, scroll and undo.
+					const previous = snapshotRef.current;
+					if (
+						previous?.machine === snap.machine &&
+						previous.path === snap.path &&
+						previous.sha256 === snap.sha256
+					) {
+						if (previous.writable !== snap.writable) setLoaded({ ...previous, writable: snap.writable });
+						setLoadedTarget(target);
+						onStatus({ kind: "shown" });
+						return;
+					}
 					setEnding(dominantLineEnding(snap.content));
 					const buffer = toBufferText(snap.content);
 					setLoadedTarget(target);
@@ -651,12 +709,24 @@ export function FlintFileViewer({
 		return () => {
 			cancelled = true;
 		};
-	}, [client, requestedFolder, explicitMachine, file, onStatus, svcHold.kind, target, blockedTarget, workspace]);
+	}, [
+		client,
+		requestedFolder,
+		explicitMachine,
+		file,
+		onStatus,
+		svcHold.kind,
+		target,
+		blockedTarget,
+		sendTarget?.session,
+		t,
+	]);
 
 	// Vault index (#353): completion notes/aliases, tags, property registry.
 	useEffect(() => {
+		void indexRevision;
 		setVault(null);
-		if (!client || !loaded?.machine) return;
+		if (!client || !loaded?.machine || !fileWorkspace) return;
 		let cancelled = false;
 		void client
 			.vaultIndex(
@@ -669,24 +739,14 @@ export function FlintFileViewer({
 				BACKGROUND_CONTEXT,
 			)
 			.then((index) => {
-				if (cancelled) return;
+				if (cancelled || index.machine !== loaded.machine) return;
 				setVault(index);
-				const rootPrefix = `${index.root}/`;
-				const candidates = new Set<string>();
-				for (const entry of index.entries) {
-					const rel = entry.path.startsWith(rootPrefix) ? entry.path.slice(rootPrefix.length) : entry.path;
-					candidates.add(rel.replace(/\.(?:md|markdown|mdx|mdown|mkd)$/i, ""));
-					for (const alias of entry.aliases) candidates.add(alias);
-					for (const heading of entry.headings) candidates.add(`${entry.title}#${heading}`);
-				}
-				notesRef.current = [...candidates];
-				tagsRef.current = index.tags;
 			})
 			.catch(() => {});
 		return () => {
 			cancelled = true;
 		};
-	}, [client, loaded?.machine, indexFolder, workspace, effectiveFilePath]);
+	}, [client, loaded?.machine, indexFolder, workspace, effectiveFilePath, indexRevision, fileWorkspace]);
 
 	const dirty = loaded !== null && (draft !== loaded.content || dirtyImmediate);
 	const shown = usePaneShown();
@@ -749,6 +809,10 @@ export function FlintFileViewer({
 			pending.snapshot !== loaded ||
 			pending.epoch !== docEpoch
 		) {
+			setPropertyError(t("frontmatterStale"));
+			return false;
+		}
+		if ((cmHandleRef.current?.documentText() ?? draft) !== pending.source) {
 			setPropertyError(t("frontmatterStale"));
 			return false;
 		}
@@ -877,6 +941,7 @@ export function FlintFileViewer({
 						: `![${name.replace(/\.[^.]+$/, "")}](${encodeURI(sub ? `${sub}/${name}` : name)})\n`;
 					cmHandleRef.current?.insertAtCursor(insert);
 					inserted++;
+					setIndexRevision((n) => n + 1);
 				}
 			} catch (err) {
 				const message = err instanceof Error ? err.message : String(err);
@@ -1012,19 +1077,23 @@ export function FlintFileViewer({
 	const properties =
 		loaded && mode !== "source" ? (
 			<EditableFrontmatterProperties
+				t={t}
 				errors={[propertyError, propertyBoundary].filter((text): text is string => text !== undefined)}
 				markdown={hasFence ? (parsedFrontmatter?.rawBlock ?? draft) : ""}
 				onApply={applyProperty}
 				onBegin={(input) => {
 					if (!pending && client && loaded.writable && !busy && loadedTarget === target) {
 						setChosenMode(mode);
-						setPending({ input, target, snapshot: loaded, source: draft, epoch: docEpoch });
+						setPending({
+							input,
+							target,
+							snapshot: loaded,
+							source: cmHandleRef.current?.documentText() ?? draft,
+							epoch: docEpoch,
+						});
 					}
 				}}
 				onCancel={cancelProperty}
-				onDirectEdit={(edit) => {
-					if (!pending && loaded.writable && !busy) applyPropertyEdit(edit);
-				}}
 				onInput={(input) => {
 					setPending((current) => current && { ...current, input });
 					setPropertyError(undefined);
@@ -1033,28 +1102,96 @@ export function FlintFileViewer({
 				onInvalid={() => setPropertyError(t("frontmatterInvalidNative"))}
 				parsed={parsedFrontmatter}
 				registryKinds={registryKinds}
-				onTypeChange={(key, kind) => {
-					if (!client || !loaded?.machine) return;
-					const type = kindToObsidianType(key, kind);
-					if (!type) return;
-					void client
-						.setPropertyType(
-							{
-								workspace: workspace(),
-								machine: loaded.machine,
-								...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
-								key,
-								type,
-							},
-							BACKGROUND_CONTEXT,
-						)
-						.then((res) => {
-							if (!res.ok) setError(t("propertyTypeNotPersisted", res.error ?? ""));
-						})
-						.catch((err) => setError(err instanceof Error ? err.message : String(err)));
-				}}
+				renderActions={(entry) => (
+					<Menu.Root>
+						<Menu.Trigger
+							render={
+								<IconButton
+									density="compact"
+									hierarchy="tertiary"
+									disabled={busy}
+									aria-label={t("propertyActions", entry.key)}
+									className={styles.propertyActions}
+								/>
+							}
+						>
+							<MoreHorizIcon />
+						</Menu.Trigger>
+						<Menu.Portal>
+							<Menu.Positioner align="end">
+								<Menu.Popup>
+									{([-1, 1] as const).map((direction) => (
+										<Menu.Item
+											key={direction}
+											onClick={() => {
+												if (!pending && !busy)
+													applyPropertyEdit({ type: "move", key: entry.key, direction });
+											}}
+										>
+											{direction === -1 ? t("moveUp") : t("moveDown")}
+										</Menu.Item>
+									))}
+									<Menu.Group>
+										<Menu.GroupLabel>{t("frontmatterPropertyType")}</Menu.GroupLabel>
+										{(
+											[
+												["text", "frontmatterTypeText"],
+												["number", "frontmatterTypeNumber"],
+												["checkbox", "frontmatterTypeCheckbox"],
+												["date", "frontmatterTypeDate"],
+												["datetime", "frontmatterTypeDatetime"],
+												["tags", "frontmatterTypeTags"],
+												["list", "frontmatterTypeList"],
+											] as const
+										).map(([kind, label]) => (
+											<Menu.Item
+												key={kind}
+												role="menuitemradio"
+												aria-checked={entry.kind === kind}
+												icon={entry.kind === kind ? <CheckIcon /> : <span />}
+												onClick={() => {
+													const key = entry.key;
+													if (
+														!client ||
+														!loaded.writable ||
+														busy ||
+														pending ||
+														kind === entry.kind ||
+														!applyPropertyEdit({ type: "convert", key, kind })
+													)
+														return;
+													const type = kindToObsidianType(key, kind);
+													if (!type) return;
+													void client
+														.setPropertyType(
+															{
+																workspace: workspace(),
+																machine: loaded.machine,
+																...(explicitFolder !== undefined ? { folder: explicitFolder } : {}),
+																key,
+																type,
+															},
+															BACKGROUND_CONTEXT,
+														)
+														.then((res) => {
+															if (!res.ok) setError(t("propertyTypeNotPersisted", res.error ?? ""));
+															else setIndexRevision((n) => n + 1);
+														})
+														.catch((err) => setError(err instanceof Error ? err.message : String(err)));
+												}}
+											>
+												{t(label)}
+											</Menu.Item>
+										))}
+									</Menu.Group>
+								</Menu.Popup>
+							</Menu.Positioner>
+						</Menu.Portal>
+					</Menu.Root>
+				)}
+				disabled={busy}
 				pending={pending?.input ?? null}
-				writable={Boolean(client) && loaded.writable && !busy && loadedTarget === target}
+				writable={Boolean(client) && loaded.writable && loadedTarget === target}
 			/>
 		) : null;
 
@@ -1088,40 +1225,15 @@ export function FlintFileViewer({
 								: ""}
 				</output>
 			</Stack>
-			<Stack direction="row" gap="xSmall" align="center" wrap="wrap" className={styles.headTools}>
-				<Button
-					density="compact"
-					hierarchy={prefs.lineWrap ? "secondary" : "tertiary"}
-					className={styles.preference}
-					aria-pressed={prefs.lineWrap}
-					data-flint-toggle-wrap=""
-					onClick={prefs.toggleWrap}
-					title={t("wrapToggleTitle")}
-				>
-					{t("wrapToggleLabel")}
-				</Button>
-				<Button
-					density="compact"
-					hierarchy={prefs.vimMode ? "secondary" : "tertiary"}
-					className={styles.preference}
-					aria-pressed={prefs.vimMode}
-					data-flint-toggle-vim=""
-					onClick={prefs.toggleVim}
-					title={t("vimToggleTitle")}
-				>
-					{t("vimToggleLabel")}
-				</Button>
-				<IconButton
-					data-flint-find=""
-					density="compact"
-					hierarchy="tertiary"
-					aria-label={t("searchButton")}
-					title={t("searchButton")}
-					onClick={() => cmHandleRef.current?.openFind()}
-				>
-					<SearchIcon />
-				</IconButton>
-			</Stack>
+			<EditorTools
+				owner="flint"
+				t={t}
+				lineWrap={prefs.lineWrap}
+				vimMode={prefs.vimMode}
+				toggleWrap={prefs.toggleWrap}
+				toggleVim={prefs.toggleVim}
+				onFind={() => cmHandleRef.current?.openFind()}
+			/>
 		</Stack>
 	);
 
@@ -1182,30 +1294,26 @@ export function FlintFileViewer({
 		};
 	}, [mode, draft, client, loaded?.machine, explicitFolder, workspace, effectiveFilePath]);
 
+	const currentHeading = outline.findLast((heading) => heading.line <= cursor.line);
 	const sidePanel =
 		panel === "none" ? null : (
 			<aside className={styles.sidePanel} data-flint-panel={panel}>
-				{panel === "files" &&
-					(client && loaded && vault ? (
-						<FlintExplorer
-							client={client}
-							currentPath={effectiveFilePath}
-							refuseMutation={refuseReplacingFile}
-							folder={explicitFolder}
-							machine={loaded.machine}
-							onChanged={(from, to) => {
-								if (to && (effectiveFilePath === from || effectiveFilePath.startsWith(`${from}/`)))
-									openResolved(to + effectiveFilePath.slice(from.length), loaded.machine, undefined, false);
-							}}
-							onOpen={(path) => openResolved(path, loaded.machine, undefined, false)}
-							root={vault.root}
-							trashMode={prefs.trashMode}
-							updateLinks={prefs.updateLinks}
-							workspace={workspace()}
-						/>
-					) : (
-						<RowNote>{t("explorerLoading")}</RowNote>
-					))}
+				<Stack direction="row" align="center" style={{ justifyContent: "space-between" }}>
+					<strong>
+						{t(panel === "outline" ? "outlineButton" : panel === "search" ? "searchVault" : "backlinksButton")}
+					</strong>
+					<IconButton
+						aria-label={t("closePanel")}
+						density="compact"
+						hierarchy="tertiary"
+						onClick={() => {
+							setPanel("none");
+							cmHandleRef.current?.focus();
+						}}
+					>
+						<CloseSmallIcon />
+					</IconButton>
+				</Stack>
 				{vault?.truncated && <RowNote>{t("indexTruncated")}</RowNote>}
 				{panel === "outline" &&
 					(outline.length === 0 ? (
@@ -1215,15 +1323,20 @@ export function FlintFileViewer({
 							<Button
 								key={`${heading.line}-${heading.text}`}
 								className={styles.outlineItem}
+								aria-label={t("outlineLevel", heading.level, heading.text)}
+								aria-current={heading === currentHeading ? "location" : undefined}
+								style={{ paddingInlineStart: `${heading.level * 0.55}em` }}
 								density="compact"
-								hierarchy="tertiary"
+								hierarchy={heading === currentHeading ? "secondary" : "tertiary"}
 								onClick={() => {
+									if (refusePending()) return;
 									setChosenMode(mode === "reading" ? "live" : mode);
 									requestAnimationFrame(() => cmHandleRef.current?.jumpToLine(heading.line));
 								}}
 								type="button"
 							>
-								<span style={{ paddingLeft: `${(heading.level - 1) * 14}px` }}>{heading.text}</span>
+								<span className={styles.headingLevel}>H{heading.level}</span>
+								<span>{heading.text}</span>
 							</Button>
 						))
 					))}
@@ -1272,17 +1385,39 @@ export function FlintFileViewer({
 			</aside>
 		);
 
-	const commandOptions = useMemo(
-		() => ({
+	const commandOptions = useMemo(() => {
+		const notes = new Set<string>();
+		const headings = new Map<string, readonly string[]>();
+		const paths: string[] = [];
+		for (const entry of vault?.entries ?? []) {
+			const path = relativePathFrom(vault!.root, entry.path).replace(/\.(?:md|markdown|mdx|mdown|mkd)$/i, "");
+			paths.push(relativePathFrom(folderOf(effectiveFilePath), entry.path));
+			for (const name of [path, ...entry.aliases]) notes.add(name);
+			for (const name of [path, entry.title, ...entry.aliases]) headings.set(name.toLowerCase(), entry.headings);
+		}
+		const attachments = vault?.attachments ?? [];
+		const images = attachments
+			.filter(isImageTarget)
+			.map((path) => relativePathFrom(folderOf(effectiveFilePath), path));
+		const links = [...notes];
+		const embeds = [...links, ...attachments.map((path) => relativePathFrom(vault!.root, path))];
+		return {
 			wikilinks: prefs.wikilinks,
 			sources: {
-				notes: () => notesRef.current,
-				tags: () => [...new Set([...tagsRef.current, ...collectTags(draftRef.current)])],
+				notes: (embed: boolean) => (embed ? embeds : links),
+				headings: (note: string) =>
+					note
+						? (headings.get(note.toLowerCase()) ?? [])
+						: extractOutline(cmHandleRef.current?.documentText() ?? draftRef.current).map((h) => h.text),
+				files: (image: boolean) =>
+					image
+						? images
+						: [...paths, ...attachments.map((path) => relativePathFrom(folderOf(effectiveFilePath), path))],
+				tags: () => [...new Set([...(vault?.tags ?? []), ...collectTags(draftRef.current)])],
 			},
 			onInsertImage: () => imageInputRef.current?.click(),
-		}),
-		[prefs.wikilinks],
-	);
+		};
+	}, [prefs.wikilinks, vault, effectiveFilePath]);
 	const readingComponents = useMemo(
 		() => ({
 			link: ({ children, target }: { children?: React.ReactNode; target?: unknown }) => {
@@ -1391,6 +1526,7 @@ export function FlintFileViewer({
 				}
 				if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "e") {
 					event.preventDefault();
+					if (refusePending()) return;
 					setChosenMode(mode === "reading" ? "live" : "reading");
 				}
 			}}
@@ -1399,68 +1535,21 @@ export function FlintFileViewer({
 			{loaded ? (
 				<>
 					<header className={styles.bar} data-flint-bar="">
-						<SegmentedControl.Root<FlintMode>
-							aria-label={t("markdownMode")}
-							data-flint-modes=""
+						{vaultTools}
+						{!vaultTools && fileWorkspace && side && (
+							<FilesButton machine={loaded.machine} path={explicitFolder ?? folderOf(loaded.path)} />
+						)}
+						<IconButton
+							title={t("outlineButton")}
+							aria-label={t("outlineButton")}
+							aria-pressed={panel === "outline"}
+							hierarchy="tertiary"
 							density="compact"
-							value={[mode]}
-							onValueChange={([next]) => {
-								if (next && next !== mode && !refusePending()) setChosenMode(next);
-							}}
+							onClick={() => setPanel(panel === "outline" ? "none" : "outline")}
 						>
-							<SegmentedControl.Item value="live" data-flint-mode="live">
-								<EditIcon size={14} /> {t("liveMode")}
-							</SegmentedControl.Item>
-							<SegmentedControl.Item value="source" data-flint-mode="source">
-								<CodeIcon size={14} /> {t("sourceMode")}
-							</SegmentedControl.Item>
-							<SegmentedControl.Item value="reading" data-flint-mode="reading">
-								{t("readingMode")}
-							</SegmentedControl.Item>
-						</SegmentedControl.Root>
-						<Stack direction="row" gap="xSmall" align="center" wrap="wrap" className={styles.headTools}>
-							<Button
-								density="compact"
-								hierarchy={panel === "files" ? "secondary" : "tertiary"}
-								onClick={() => setPanel(panel === "files" ? "none" : "files")}
-								type="button"
-							>
-								{t("filesButton")}
-							</Button>
-							<Button
-								density="compact"
-								hierarchy={panel === "outline" ? "secondary" : "tertiary"}
-								onClick={() => setPanel(panel === "outline" ? "none" : "outline")}
-								type="button"
-							>
-								{t("outlineButton")}
-							</Button>
-							<Button
-								density="compact"
-								hierarchy={panel === "backlinks" ? "secondary" : "tertiary"}
-								onClick={() => setPanel(panel === "backlinks" ? "none" : "backlinks")}
-								type="button"
-							>
-								{t("backlinksButton")}
-							</Button>
-							<Button
-								density="compact"
-								hierarchy={panel === "search" ? "secondary" : "tertiary"}
-								onClick={() => setPanel(panel === "search" ? "none" : "search")}
-								type="button"
-							>
-								{t("searchButton")}
-							</Button>
-							{loaded.writable && mode !== "reading" && (
-								<Button
-									density="compact"
-									hierarchy="tertiary"
-									onClick={() => imageInputRef.current?.click()}
-									type="button"
-								>
-									{t("insertImageButton")}
-								</Button>
-							)}
+							<StepsIcon />
+						</IconButton>
+						<Stack direction="row" gap="xSmall" align="center" className={styles.headTools}>
 							<input
 								accept="image/*"
 								hidden
@@ -1502,32 +1591,113 @@ export function FlintFileViewer({
 									}}
 								/>
 							)}
-							{loaded.writable && (dirty || pending) ? (
-								<Button
-									className={styles.action}
-									density="compact"
-									disabled={busy}
-									hierarchy="tertiary"
-									onClick={handleRevert}
+							<PreferencesButton />
+							<ActionsMenu>
+								<Menu.Group>
+									<Menu.GroupLabel>{t("markdownMode")}</Menu.GroupLabel>
+									{(["live", "source", "reading"] as const).map((next) => (
+										<Menu.Item
+											key={next}
+											data-flint-mode={next}
+											role="menuitemradio"
+											aria-checked={next === mode}
+											icon={next === mode ? <CheckIcon /> : <span />}
+											onClick={() => {
+												if (!refusePending()) setChosenMode(next);
+											}}
+										>
+											{t(next === "live" ? "liveMode" : next === "source" ? "sourceMode" : "readingMode")}
+										</Menu.Item>
+									))}
+								</Menu.Group>
+								<Menu.Separator />
+								{(loaded.writable || hasFence) && (
+									<Menu.Item
+										disabled={busy || !!pending}
+										onClick={() => {
+											if (mode === "source") setChosenMode("live");
+											// Let the menu return focus and the Live preview mount first.
+											requestAnimationFrame(() => {
+												const panel = propertiesRef.current;
+												if (!panel) return;
+												panel.scrollTop = 0;
+												(
+													panel.querySelector<HTMLElement>(
+														"[data-editor-property-toggle], [data-editor-frontmatter-add]",
+													) ?? panel
+												).focus();
+											});
+										}}
+									>
+										{t("frontmatterLabel")}
+									</Menu.Item>
+								)}
+								<Menu.Item
+									icon={<StepsIcon />}
+									onClick={() => setPanel(panel === "outline" ? "none" : "outline")}
 								>
-									{t("revertButton")}
-								</Button>
-							) : null}
-							{loaded.writable ? (
-								<Button
-									className={styles.action}
-									density="compact"
-									pending={busy}
-									disabled={!dirty && !pending && conflict === null}
-									hierarchy={dirty ? "primary" : "secondary"}
-									onClick={() => void saveBuffer(false)}
+									{t("outlineButton")}
+								</Menu.Item>
+								<Menu.Item
+									icon={<LinkIcon />}
+									onClick={() => setPanel(panel === "backlinks" ? "none" : "backlinks")}
 								>
-									{t("saveButton")}
-								</Button>
-							) : null}
+									{t("backlinksButton")}
+								</Menu.Item>
+								<Menu.Item
+									icon={<SearchIcon />}
+									onClick={() => setPanel(panel === "search" ? "none" : "search")}
+								>
+									{t("searchVault")}
+								</Menu.Item>
+								{loaded.writable && mode !== "reading" && (
+									<Menu.Item icon={<ImageIcon />} onClick={() => imageInputRef.current?.click()}>
+										{t("insertImageButton")}
+									</Menu.Item>
+								)}
+								{vaultMenu}
+								{!vaultTools && loaded.writable && (
+									<Menu.Item disabled={!vault} onClick={() => setManage(!manage)}>
+										{t("manageFiles")}
+									</Menu.Item>
+								)}
+								{loaded.writable && (
+									<>
+										<Menu.Separator />
+										<Menu.Item
+											disabled={busy || (!dirty && !pending && !conflict)}
+											onClick={() => void saveBuffer(false)}
+										>
+											{t("saveButton")}
+										</Menu.Item>
+										<Menu.Item disabled={busy || (!dirty && !pending)} onClick={handleRevert}>
+											{t("revertButton")}
+										</Menu.Item>
+									</>
+								)}
+							</ActionsMenu>
 						</Stack>
 					</header>
-
+					{manage && client && vault && (
+						<VaultActions
+							key={vault.root}
+							client={client}
+							currentPath={effectiveFilePath}
+							refuseMutation={refuseReplacingFile}
+							machine={loaded.machine}
+							root={vault.root}
+							onChanged={(from, to) => {
+								setIndexRevision((n) => n + 1);
+								if (to && (effectiveFilePath === from || effectiveFilePath.startsWith(`${from}/`)))
+									openResolved(to + effectiveFilePath.slice(from.length), loaded.machine, undefined, false);
+							}}
+							onOpen={(path) => openResolved(path, loaded.machine, undefined, false)}
+							trashMode={prefs.trashMode}
+							updateLinks={prefs.updateLinks}
+							workspace={workspace()}
+							onClose={() => setManage(false)}
+						/>
+					)}
 					<ErrorLine text={error ?? (blockedTarget ? t("discardBeforeOpen") : undefined)} />
 
 					{missingLink && (
@@ -1570,7 +1740,13 @@ export function FlintFileViewer({
 					) : null}
 
 					{mode !== "source" && (
-						<div className={styles.liveProperties} data-flint-live-properties="">
+						<div
+							className={propertyStyles.liveProperties}
+							style={{ "--editor-font-size": `${prefs.fontSize}px` } as React.CSSProperties}
+							ref={propertiesRef}
+							tabIndex={-1}
+							data-flint-live-properties=""
+						>
 							{properties}
 						</div>
 					)}
@@ -1603,7 +1779,7 @@ export function FlintFileViewer({
 									onChange={(next) => {
 										setDraft(next);
 										if (loaded && next === loaded.content) setDirtyImmediate(false);
-										if (justSaved) setJustSaved(false);
+										if (justSaved && next !== loaded.content) setJustSaved(false);
 									}}
 									onCursorChange={setCursor}
 									onDirty={() => {
@@ -1637,7 +1813,7 @@ export function FlintFileViewer({
 						const next = current.slice(0, cropRequest.from) + nextSource + current.slice(cropRequest.to);
 						cmHandleRef.current?.replaceDocument(next);
 						setDraft(next);
-						setDirtyImmediate(true);
+						if (next !== current) setDirtyImmediate(true);
 						setCropRequest(null);
 						return true;
 					}}
@@ -1654,6 +1830,8 @@ export function FlintFileViewer({
 							},
 							BACKGROUND_CONTEXT,
 						);
+						setImageRevision((n) => n + 1);
+						if (!overwrite) setIndexRevision((n) => n + 1);
 					}}
 					noteFolder={folderOf(effectiveFilePath)}
 				/>
@@ -1948,21 +2126,75 @@ function flintTabs(tabs: SessionTabs, spot: FlintSpot | undefined) {
 	});
 }
 
-// File explorer (#351): lazy tree over `listFolder`, with create, rename/move
-// (drag or dialog, link-updating with preview) and delete (trash/permanent).
+function PreferencesButton() {
+	const { t } = useMessages(messages);
+	return (
+		<IconButton
+			title={t("preferences")}
+			aria-label={t("preferences")}
+			density="compact"
+			hierarchy="tertiary"
+			onClick={() => openModalRoute(MeModalRoute, ["flint"])}
+		>
+			<SettingsIcon />
+		</IconButton>
+	);
+}
+function FilesButton({ machine, path }: { readonly machine: MachineId; readonly path: string }) {
+	const { t } = useMessages(messages);
+	const side = useSessionSide();
+	return (
+		<IconButton
+			title={t("openInFiles")}
+			aria-label={t("openInFiles")}
+			density="compact"
+			hierarchy="tertiary"
+			disabled={!side}
+			onClick={() => side?.open(FilesPane, { spot: { machine, path } })}
+		>
+			<FolderOpenIcon />
+		</IconButton>
+	);
+}
+function ActionsMenu({ children }: { readonly children: React.ReactNode }) {
+	const { t } = useMessages(messages);
+	return (
+		<Menu.Root>
+			<Menu.Trigger
+				render={
+					<IconButton
+						density="compact"
+						hierarchy="tertiary"
+						aria-label={t("noteActions")}
+						title={t("noteActions")}
+					/>
+				}
+			>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup>{children}</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
 type FlintClient = Held<typeof FlintService, typeof EMPTY_READ>["plain"];
 
-interface ExplorerEntry {
+interface VaultEntry {
 	readonly name: string;
 	readonly path: string;
 	readonly kind: "file" | "directory";
 }
 
-function FlintExplorer({
+// Files owns navigation. These are vault operations, not a second file tree.
+function VaultActions({
 	client,
 	workspace,
 	machine,
-	folder,
+	onClose,
 	root,
 	trashMode,
 	updateLinks,
@@ -1973,8 +2205,8 @@ function FlintExplorer({
 }: {
 	readonly client: FlintClient;
 	readonly workspace: WorkspaceId;
-	readonly machine: MachineId | undefined;
-	readonly folder: string | undefined;
+	readonly machine: MachineId;
+	readonly onClose: () => void;
 	readonly root: string;
 	readonly trashMode: "trash" | "permanent";
 	readonly updateLinks: boolean;
@@ -1984,8 +2216,21 @@ function FlintExplorer({
 	readonly onChanged: (from: string, to: string | null) => void;
 }) {
 	const { t } = useMessages(messages);
-	const [children, setChildren] = useState<Record<string, ExplorerEntry[]>>({});
-	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set([root]));
+	const sheet = useSheet();
+	const [entry, setEntry] = useState<VaultEntry>({
+		name: lastName(currentPath ?? root) ?? "",
+		path: currentPath ?? root,
+		kind: currentPath ? "file" : "directory",
+	});
+	const choose = (path: string, kind: VaultEntry["kind"]) => {
+		sheet.close();
+		if (pathBelow(root, path) === undefined) {
+			setError(t("vaultPath"));
+			return;
+		}
+		setEntry({ name: lastName(path) ?? path, path, kind });
+		setError(undefined);
+	};
 	const [error, setError] = useState<string>();
 	const [rename, setRename] = useState<{
 		from: string;
@@ -2004,43 +2249,8 @@ function FlintExplorer({
 	const [creating, setCreating] = useState<{ folder: string; input: string; kind: "note" | "folder" } | null>(null);
 	const [busy, setBusy] = useState(false);
 
-	const load = useCallback(
-		async (path: string) => {
-			try {
-				const listed = await client.listFolder(
-					{
-						workspace,
-						...(machine !== undefined ? { machine } : {}),
-						...(folder !== undefined ? { folder } : {}),
-						path,
-					},
-					BACKGROUND_CONTEXT,
-				);
-				setChildren((current) => ({ ...current, [path]: listed.entries }));
-			} catch (err) {
-				setError(err instanceof Error ? err.message : String(err));
-			}
-		},
-		[client, workspace, machine, folder],
-	);
-	useEffect(() => {
-		void load(root);
-	}, [load, root]);
-
-	const toggle = (path: string) => {
-		setExpanded((current) => {
-			const next = new Set(current);
-			if (next.has(path)) next.delete(path);
-			else {
-				next.add(path);
-				if (!children[path]) void load(path);
-			}
-			return next;
-		});
-	};
-
 	const blocked = (path: string) => (currentPath === path || currentPath?.startsWith(`${path}/`)) && refuseMutation();
-	const beginRename = (entry: ExplorerEntry) => {
+	const beginRename = (entry: VaultEntry) => {
 		const rel = entry.path.startsWith(`${root}/`) ? entry.path.slice(root.length + 1) : entry.path;
 		setRename({ from: entry.path, kind: entry.kind, input: rel, preview: null });
 		setDeleting(null);
@@ -2054,8 +2264,8 @@ function FlintExplorer({
 			const preview = await client.renameEntry(
 				{
 					workspace,
-					...(machine !== undefined ? { machine } : {}),
-					...(folder !== undefined ? { folder } : {}),
+					machine,
+					folder: root,
 					from: rename.from,
 					to: rename.input,
 					updateLinks,
@@ -2080,8 +2290,8 @@ function FlintExplorer({
 			const result = await client.renameEntry(
 				{
 					workspace,
-					...(machine !== undefined ? { machine } : {}),
-					...(folder !== undefined ? { folder } : {}),
+					machine,
+					folder: root,
 					from: rename.from,
 					to: rename.input,
 					updateLinks: withLinks,
@@ -2094,9 +2304,7 @@ function FlintExplorer({
 				setError(result.skipped.map((skip) => `${skip.path}: ${skip.reason}`).join("; "));
 			}
 			setRename(null);
-			setChildren({});
-			setExpanded(new Set([root]));
-			await load(root);
+			setEntry({ name: lastName(root) ?? root, path: root, kind: "directory" });
 			onChanged(result.from, result.to);
 		} catch (err) {
 			setRename((current) => (current === rename ? { ...rename, preview: null } : current));
@@ -2106,7 +2314,7 @@ function FlintExplorer({
 		}
 	};
 
-	const beginDelete = async (entry: ExplorerEntry) => {
+	const beginDelete = async (entry: VaultEntry) => {
 		setDeleting({ path: entry.path, kind: entry.kind, backlinks: 0 });
 		setRename(null);
 		if (entry.kind === "file") {
@@ -2114,8 +2322,8 @@ function FlintExplorer({
 				.backlinks(
 					{
 						workspace,
-						...(machine !== undefined ? { machine } : {}),
-						...(folder !== undefined ? { folder } : {}),
+						machine,
+						folder: root,
 						path: entry.path,
 						limit: 500,
 					},
@@ -2139,8 +2347,8 @@ function FlintExplorer({
 			await client.deleteEntry(
 				{
 					workspace,
-					...(machine !== undefined ? { machine } : {}),
-					...(folder !== undefined ? { folder } : {}),
+					machine,
+					folder: root,
 					path: deleting.path,
 					mode: trashMode,
 					recursive: deleting.kind === "directory",
@@ -2149,9 +2357,7 @@ function FlintExplorer({
 			);
 			const gone = deleting.path;
 			setDeleting(null);
-			setChildren({});
-			setExpanded(new Set([root]));
-			await load(root);
+			setEntry({ name: lastName(root) ?? root, path: root, kind: "directory" });
 			onChanged(gone, null);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
@@ -2161,7 +2367,7 @@ function FlintExplorer({
 	};
 
 	const applyCreate = async () => {
-		if (!creating || !creating.input.trim()) return;
+		if (!creating || busy || !creating.input.trim() || (creating.kind === "note" && refuseMutation())) return;
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -2171,8 +2377,8 @@ function FlintExplorer({
 				await client.createFolder(
 					{
 						workspace,
-						...(machine !== undefined ? { machine } : {}),
-						...(folder !== undefined ? { folder } : {}),
+						machine,
+						folder: root,
 						path: relFolder ? `${relFolder}/${name}` : name,
 					},
 					BACKGROUND_CONTEXT,
@@ -2182,8 +2388,8 @@ function FlintExplorer({
 				const snap = await client.createNote(
 					{
 						workspace,
-						...(machine !== undefined ? { machine } : {}),
-						...(folder !== undefined ? { folder } : {}),
+						machine,
+						folder: root,
 						path: relFolder ? `${relFolder}/${noteName}` : noteName,
 						content: `# ${noteTitleFromPath(noteName)}\n`,
 					},
@@ -2192,9 +2398,7 @@ function FlintExplorer({
 				onOpen(snap.path);
 			}
 			setCreating(null);
-			setChildren({});
-			setExpanded(new Set([root]));
-			await load(root);
+			setEntry({ name: lastName(root) ?? root, path: root, kind: "directory" });
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -2202,120 +2406,111 @@ function FlintExplorer({
 		}
 	};
 
-	const renderEntries = (path: string, depth: number): React.ReactNode => {
-		const entries = children[path];
-		if (!entries) return <RowNote>{t("explorerLoading")}</RowNote>;
-		if (entries.length === 0 && depth === 0) return <RowNote>{t("explorerEmpty")}</RowNote>;
-		return entries.map((entry) => (
-			<div key={entry.path}>
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: drag-to-move is an enhancement; the rename dialog is the keyboard path */}
-				<div
-					className={styles.explorerRow}
-					draggable
-					onDragStart={(event) => event.dataTransfer.setData("text/flint-path", entry.path)}
-					onDragOver={(event) => {
-						if (entry.kind === "directory") event.preventDefault();
-					}}
-					onDrop={(event) => {
-						if (entry.kind !== "directory") return;
-						event.preventDefault();
-						const from = event.dataTransfer.getData("text/flint-path");
-						if (!from || from === entry.path) return;
-						const name = from.split("/").at(-1) ?? from;
-						setRename({
-							from,
-							kind: "file",
-							input: `${entry.path.startsWith(`${root}/`) ? entry.path.slice(root.length + 1) : entry.path}/${name}`,
-							preview: null,
-						});
-					}}
-					style={{ paddingLeft: `${depth * 14}px` }}
-				>
-					<button
-						className={
-							entry.path === currentPath
-								? `${styles.explorerName} ${styles.explorerCurrent}`
-								: styles.explorerName
-						}
-						onClick={() => (entry.kind === "directory" ? toggle(entry.path) : onOpen(entry.path))}
-						type="button"
-					>
-						{entry.kind === "directory" ? (expanded.has(entry.path) ? "▾ " : "▸ ") : ""}
-						{entry.name}
-					</button>
-					{entry.kind === "directory" && (
-						<>
-							<Button
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => setCreating({ folder: entry.path, input: "", kind: "note" })}
-								type="button"
-							>
-								{t("newNoteButton")}
-							</Button>
-							<Button
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => setCreating({ folder: entry.path, input: "", kind: "folder" })}
-								type="button"
-							>
-								{t("newFolderButton")}
-							</Button>
-						</>
-					)}
-					<Button density="compact" hierarchy="tertiary" onClick={() => beginRename(entry)} type="button">
-						{t("renameButton")}
-					</Button>
-					<Button density="compact" hierarchy="tertiary" onClick={() => void beginDelete(entry)} type="button">
-						{t("deleteButton")}
-					</Button>
-				</div>
-				{entry.kind === "directory" && expanded.has(entry.path) && renderEntries(entry.path, depth + 1)}
-			</div>
-		));
-	};
-
+	const targetFolder = entry.kind === "directory" ? entry.path : folderOf(entry.path);
 	return (
-		<div className={styles.explorer} data-flint-explorer="">
-			<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
-				<Button
+		<section className={styles.vaultActions} aria-label={t("vaultActions")}>
+			<Stack direction="row" align="center" style={{ justifyContent: "space-between" }}>
+				<strong>{t("vaultActions")}</strong>
+				<IconButton
+					disabled={busy}
 					density="compact"
 					hierarchy="tertiary"
-					onClick={() => setCreating({ folder: root, input: "", kind: "note" })}
-					type="button"
+					aria-label={t("closePanel")}
+					onClick={onClose}
 				>
-					{t("newNoteButton")}
-				</Button>
-				<Button
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() => setCreating({ folder: root, input: "", kind: "folder" })}
-					type="button"
-				>
-					{t("newFolderButton")}
-				</Button>
+					<CloseSmallIcon />
+				</IconButton>
 			</Stack>
+			{!creating && !rename && !deleting && (
+				<>
+					<RowNote>{entry.path}</RowNote>
+					<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
+						<Button density="compact" hierarchy="secondary" onClick={() => sheet.open("file")}>
+							{t("chooseFile")}
+						</Button>
+						<Button density="compact" hierarchy="secondary" onClick={() => sheet.open("folder")}>
+							{t("chooseFolder")}
+						</Button>
+						{entry.kind === "file" && (
+							<Button density="compact" hierarchy="tertiary" onClick={() => onOpen(entry.path)}>
+								{t("openFileButton")}
+							</Button>
+						)}
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setCreating({ folder: targetFolder, input: "", kind: "note" })}
+						>
+							{t("namedNote")}
+						</Button>
+						<Button
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setCreating({ folder: targetFolder, input: "", kind: "folder" })}
+						>
+							{t("newFolderButton")}
+						</Button>
+						{entry.path !== root && (
+							<>
+								<Button density="compact" hierarchy="tertiary" onClick={() => beginRename(entry)}>
+									{t("moveRename")}
+								</Button>
+								<Button density="compact" hierarchy="tertiary" onClick={() => void beginDelete(entry)}>
+									{t("deleteButton")}
+								</Button>
+							</>
+						)}
+					</Stack>
+					{sheet.isOpen("file") && (
+						<FilePicker
+							machine={machine}
+							workspace={workspace}
+							start={targetFolder}
+							onPick={(path) => choose(path, "file")}
+							onClose={sheet.close}
+						/>
+					)}
+					{sheet.isOpen("folder") && (
+						<FolderPicker
+							machine={machine}
+							workspace={workspace}
+							start={targetFolder}
+							onPick={(path) => choose(path, "directory")}
+							onClose={sheet.close}
+						/>
+					)}
+				</>
+			)}
 			<ErrorLine text={error} />
 			{creating && (
 				<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
 					<Input
+						disabled={busy}
 						aria-label={creating.kind === "folder" ? t("newFolderButton") : t("newNoteButton")}
 						autoComplete="off"
 						onValueChange={(input) => setCreating({ ...creating, input })}
 						value={creating.input}
 					/>
 					<Button density="compact" disabled={busy} onClick={() => void applyCreate()} type="button">
-						{t("createNoteButton")}
+						{t(creating.kind === "folder" ? "createFolder" : "createNoteButton")}
 					</Button>
-					<Button density="compact" hierarchy="secondary" onClick={() => setCreating(null)} type="button">
+					<Button
+						density="compact"
+						disabled={busy}
+						hierarchy="secondary"
+						onClick={() => setCreating(null)}
+						type="button"
+					>
 						{t("frontmatterCancel")}
 					</Button>
 				</Stack>
 			)}
 			{rename && (
 				<div className={styles.conflictBanner} data-flint-rename="" role="alert">
-					<span>{t("renameTitle", rename.from.split("/").at(-1) ?? rename.from)}</span>
+					<span>{t("renameTitle", rename.from)}</span>
+					<RowNote>{t("vaultPath")}</RowNote>
 					<Input
+						disabled={busy}
 						aria-label={t("renameButton")}
 						autoComplete="off"
 						onValueChange={(input) => setRename({ ...rename, input, preview: null })}
@@ -2332,7 +2527,7 @@ function FlintExplorer({
 						</span>
 					)}
 					<div className={styles.conflictActions}>
-						<Button density="compact" hierarchy="secondary" onClick={() => setRename(null)}>
+						<Button density="compact" disabled={busy} hierarchy="secondary" onClick={() => setRename(null)}>
 							{t("frontmatterCancel")}
 						</Button>
 						{updateLinks && !rename.preview && (
@@ -2367,12 +2562,12 @@ function FlintExplorer({
 			)}
 			{deleting && (
 				<div className={styles.conflictBanner} data-flint-delete="" role="alert">
-					<span>{t("deleteTitle", deleting.path.split("/").at(-1) ?? deleting.path)}</span>
+					<span>{t("deleteTitle", deleting.path)}</span>
 					<span>{trashMode === "trash" ? t("deleteTrashNote") : t("deletePermanentNote")}</span>
 					{deleting.kind === "directory" && <span>{t("deleteFolderNote")}</span>}
 					{deleting.backlinks > 0 && <span>{t("deleteBacklinks", deleting.backlinks)}</span>}
 					<div className={styles.conflictActions}>
-						<Button density="compact" hierarchy="secondary" onClick={() => setDeleting(null)}>
+						<Button density="compact" disabled={busy} hierarchy="secondary" onClick={() => setDeleting(null)}>
 							{t("frontmatterCancel")}
 						</Button>
 						<Button density="compact" disabled={busy} onClick={() => void applyDelete()}>
@@ -2381,8 +2576,7 @@ function FlintExplorer({
 					</div>
 				</div>
 			)}
-			{renderEntries(root, 0)}
-		</div>
+		</section>
 	);
 }
 
@@ -2402,7 +2596,7 @@ function FlintTemplates({
 	readonly onCreate: (path: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const [templates, setTemplates] = useState<ExplorerEntry[] | null>(null);
+	const [templates, setTemplates] = useState<VaultEntry[] | null>(null);
 	const [error, setError] = useState<string>();
 	useEffect(() => {
 		let cancelled = false;
@@ -2430,7 +2624,7 @@ function FlintTemplates({
 		};
 	}, [client, workspace, machine, folder, templateFolder]);
 
-	const createFrom = async (template: ExplorerEntry) => {
+	const createFrom = async (template: VaultEntry) => {
 		setError(undefined);
 		try {
 			const snap = await client.readNote(
@@ -2460,7 +2654,7 @@ function FlintTemplates({
 		}
 	};
 
-	if (templates === null) return <RowNote>{t("explorerLoading")}</RowNote>;
+	if (templates === null) return <LoadingStatus label={t("templatesLoading")} />;
 	return (
 		<div data-flint-templates="">
 			<ErrorLine text={error} />
@@ -2480,12 +2674,49 @@ function FlintTemplates({
 	);
 }
 
+type VaultInfo = Awaited<ReturnType<FlintClient["vaultIndex"]>>;
+// Scope replies by all inputs, including the machine. Never reuse the previous
+// vault's settings while the new location is loading or has been refused.
+function useVaultInfo(
+	client: FlintClient | undefined,
+	workspace: WorkspaceId,
+	machine: MachineId | undefined,
+	folder: string | undefined,
+	notePath?: string,
+) {
+	const key = JSON.stringify([workspace, machine, folder, notePath]);
+	const [result, setResult] = useState<{ key: string; info?: VaultInfo; error?: string }>();
+	useEffect(() => {
+		if (!client || !machine) {
+			setResult(undefined);
+			return;
+		}
+		const controller = new AbortController();
+		setResult(undefined);
+		void client
+			.vaultIndex(
+				{ workspace, machine, ...(folder ? { folder } : {}), ...(notePath ? { notePath } : {}) },
+				withAbortSignal(controller.signal, BACKGROUND_CONTEXT),
+			)
+			.then((info) => {
+				if (!controller.signal.aborted && info.machine === machine) setResult({ key, info });
+			})
+			.catch((err) => {
+				if (!controller.signal.aborted) setResult({ key, error: err instanceof Error ? err.message : String(err) });
+			});
+		return () => controller.abort();
+	}, [key, client, workspace, machine, folder, notePath]);
+	return result?.key === key ? result : undefined;
+}
+
 export function FlintSidePane({ session, conversation, route }: SidePartProps<FlintSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const prefs = useFlintPreferences();
-	const [showFiles, setShowFiles] = useState(false);
+	const [manage, setManage] = useState(false);
 	const [showTemplates, setShowTemplates] = useState(false);
-	const [vaultInfo, setVaultInfo] = useState<Awaited<ReturnType<FlintClient["vaultIndex"]>> | null>(null);
+	const vaultHold = useHeld(MyPreferences, { key: FlintVaultPreference.name }, CURRENT);
+	const preference =
+		vaultHold.kind === "ready" ? readPreferenceValue(FlintVaultPreference, vaultHold.held.data.current) : undefined;
 	const hold = useHeld(FlintService, {}, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
 	const tabs = useSessionTabs();
@@ -2517,17 +2748,34 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		setLoadErr(status.kind === "failed" ? status.text : undefined);
 	}, []);
 	const active = localSpot ?? route.value;
-	const effectiveMachine = active?.machine ?? sessionMachine;
+	const preferred = preference || undefined;
+	const effectiveMachine = active?.machine ?? preferred?.machine ?? sessionMachine;
+	// A note opened explicitly keeps its own location. A preferred plain vault
+	// also retains its siblings when opening one of its nested daily notes.
+	const inPreferred =
+		preferred &&
+		effectiveMachine === preferred.machine &&
+		(!active || pathBelow(preferred.folder, active.path) !== undefined);
 	const effectiveFolder = indexFolderFor(
 		active?.path,
-		effectiveMachine === sessionMachine ? sessionFolder : undefined,
+		inPreferred ? preferred.folder : effectiveMachine === sessionMachine ? sessionFolder : undefined,
 	);
-
+	const vault = useVaultInfo(
+		preference === undefined ? undefined : client,
+		session,
+		effectiveMachine,
+		effectiveFolder,
+		active?.path,
+	);
+	const vaultInfo = vault?.info;
+	const daily = useVaultInfo(preferred && active ? client : undefined, session, preferred?.machine, preferred?.folder);
+	const dailyInfo = preferred && active ? daily?.info : vaultInfo;
 	useEffect(() => {
+		void routeMachine;
 		setPathInput(routePath ?? "");
 		setLocalSpot(undefined);
 		setLoadErr(undefined);
-	}, [routePath]);
+	}, [routePath, routeMachine]);
 
 	const resolvePath = useCallback(
 		async (path: string, context: Context) => {
@@ -2620,65 +2868,49 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		else route.replace(spot);
 	}
 
-	useEffect(() => {
-		setVaultInfo(null);
-		if (!client) return;
-		let cancelled = false;
-		void client
-			.vaultIndex(
-				{
-					workspace: session,
-					...(active?.path ? { notePath: active.path } : {}),
-					...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-					...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
-				},
-				BACKGROUND_CONTEXT,
-			)
-			.then((info) => {
-				if (!cancelled) setVaultInfo(info);
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	}, [client, session, effectiveMachine, effectiveFolder, active?.path]);
-
 	const vaultFolder = vaultInfo?.root ?? effectiveFolder;
-	const createNote = async (name: string, content?: string) => {
-		if (!client) return;
+	const [creating, setCreating] = useState(false);
+	const createNote = async (info: VaultInfo, name: string, day?: { title: string; date: Date }) => {
+		if (!client || creating || guard.current?.()) return;
+		const scope = { workspace: session, machine: info.machine, folder: info.root };
+		setCreating(true);
+		setLoadErr(undefined);
 		try {
-			const snap = await client.createNote(
-				{
-					workspace: session,
-					...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-					...(vaultFolder !== undefined ? { folder: vaultFolder } : {}),
-					path: name,
-					content: content ?? `# ${noteTitleFromPath(name)}\n`,
-				},
-				BACKGROUND_CONTEXT,
-			);
+			let content = `# ${noteTitleFromPath(name)}\n`;
+			if (day && info.dailyTemplate) {
+				// An existing daily note needs neither a template nor a write.
+				const existing = await client.resolveTarget({ ...scope, path: name }, BACKGROUND_CONTEXT);
+				if (
+					existing.kind === "file" &&
+					existing.machine === info.machine &&
+					pathBelow(info.root, existing.resolvedPath)
+				) {
+					replaceFile(existing.resolvedPath, existing.machine);
+					return;
+				}
+
+				const path = /\.md$/i.test(info.dailyTemplate) ? info.dailyTemplate : `${info.dailyTemplate}.md`;
+				const template = await client.readNote({ ...scope, path, vaultOnly: true }, BACKGROUND_CONTEXT);
+				content = renderTemplate(toBufferText(template.content), day);
+			}
+			const snap = await client.createNote({ ...scope, path: name, content }, BACKGROUND_CONTEXT);
 			replaceFile(snap.path, snap.machine);
 		} catch (err) {
-			// Daily note may already exist: open it instead.
 			const message = err instanceof Error ? err.message : String(err);
 			if (/already exists/.test(message)) {
-				const resolved = await client
-					.resolveTarget(
-						{
-							workspace: session,
-							...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-							...(vaultFolder !== undefined ? { folder: vaultFolder } : {}),
-							path: name,
-						},
-						BACKGROUND_CONTEXT,
-					)
-					.catch(() => null);
-				if (resolved?.kind === "file") {
+				const resolved = await client.resolveTarget({ ...scope, path: name }, BACKGROUND_CONTEXT).catch(() => null);
+				if (
+					resolved?.kind === "file" &&
+					resolved.machine === info.machine &&
+					pathBelow(info.root, resolved.resolvedPath)
+				) {
 					replaceFile(resolved.resolvedPath, resolved.machine);
 					return;
 				}
 			}
 			setLoadErr(message);
+		} finally {
+			setCreating(false);
 		}
 	};
 
@@ -2705,36 +2937,68 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		);
 	}
 
-	const today = new Date();
-	const dailyBase = renderTemplate(`{{date:${vaultInfo?.dailyFormat || "YYYY-MM-DD"}}}`, {
-		title: "",
-		date: today,
-	});
-	const dailyName = `${vaultInfo?.dailyFolder ? `${vaultInfo.dailyFolder.replace(/\/+$/, "")}/` : ""}${dailyBase}.md`;
-	const openDaily = async () => {
-		if (client && vaultInfo?.dailyTemplate) {
-			const templatePath = /\.md$/i.test(vaultInfo.dailyTemplate)
-				? vaultInfo.dailyTemplate
-				: `${vaultInfo.dailyTemplate}.md`;
-			const snap = await client
-				.readNote(
-					{
-						workspace: session,
-						...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-						...(vaultFolder !== undefined ? { folder: vaultFolder } : {}),
-						path: templatePath,
-					},
-					BACKGROUND_CONTEXT,
-				)
-				.catch(() => null);
-			if (snap) {
-				await createNote(dailyName, renderTemplate(toBufferText(snap.content), { title: dailyBase, date: today }));
-				return;
-			}
-		}
-		await createNote(dailyName);
+	const dailyPath = (info: VaultInfo, date: Date) => {
+		const title = renderTemplate(`{{date:${info.dailyFormat || "YYYY-MM-DD"}}}`, { title: "", date });
+		return { title, date, path: `${info.dailyFolder ? `${info.dailyFolder.replace(/\/+$/, "")}/` : ""}${title}.md` };
 	};
-
+	const dailyTitle = dailyInfo
+		? `${t("commandDailyNote")}: ${dailyInfo.root}/${dailyPath(dailyInfo, new Date()).path}`
+		: t("commandDailyNote");
+	const vaultTools = (
+		<>
+			<IconButton
+				title={t("newNoteButton")}
+				aria-label={t("newNoteButton")}
+				density="compact"
+				hierarchy="tertiary"
+				disabled={!vaultInfo || creating}
+				onClick={() =>
+					vaultInfo &&
+					void createNote(vaultInfo, `Untitled ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`)
+				}
+			>
+				<AddIcon />
+			</IconButton>
+			<IconButton
+				title={dailyTitle}
+				aria-label={t("commandDailyNote")}
+				density="compact"
+				hierarchy="tertiary"
+				disabled={!dailyInfo || creating}
+				onClick={() => {
+					if (dailyInfo) {
+						const day = dailyPath(dailyInfo, new Date());
+						void createNote(dailyInfo, day.path, day);
+					}
+				}}
+			>
+				<CalendarMonthIcon />
+			</IconButton>
+			{effectiveMachine && vaultFolder && <FilesButton machine={effectiveMachine} path={vaultFolder} />}
+		</>
+	);
+	const vaultMenu = (
+		<>
+			<Menu.Item
+				disabled={!vaultInfo}
+				onClick={() => {
+					setShowTemplates(!showTemplates);
+					setManage(false);
+				}}
+			>
+				{t("templatesButton")}
+			</Menu.Item>
+			<Menu.Item
+				disabled={!vaultInfo}
+				onClick={() => {
+					setManage(!manage);
+					setShowTemplates(false);
+				}}
+			>
+				{t("manageFiles")}
+			</Menu.Item>
+		</>
+	);
 	return (
 		<section
 			aria-label={t("paneTitle")}
@@ -2745,7 +3009,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 			<WorkspacePathFinder
 				resolvePath={resolvePath}
 				findFiles={hold.held.plain.findFiles}
-				folder={effectiveFolder}
+				folder={vaultFolder}
 				machine={effectiveMachine}
 				folderLabel={t("typeaheadFolder")}
 				noMatchesLabel={t("typeaheadNoMatches")}
@@ -2756,62 +3020,41 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				value={pathInput}
 				workspace={session}
 			/>
-			<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
-				<Button
-					density="compact"
-					hierarchy="tertiary"
-					onClick={() =>
-						void createNote(`Untitled ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.md`)
-					}
-					type="button"
-				>
-					{t("newNoteButton")}
-				</Button>
-				<Button density="compact" hierarchy="tertiary" onClick={() => void openDaily()} type="button">
-					{t("commandDailyNote")}
-				</Button>
-				<Chip.Root density="compact" variant="soft">
-					<Chip.Label>{dailyName}</Chip.Label>
-				</Chip.Root>
-				<Button
-					density="compact"
-					hierarchy={showFiles ? "secondary" : "tertiary"}
-					onClick={() => setShowFiles((value) => !value)}
-					type="button"
-				>
-					{t("filesButton")}
-				</Button>
-				<Button
-					density="compact"
-					hierarchy={showTemplates ? "secondary" : "tertiary"}
-					onClick={() => setShowTemplates((value) => !value)}
-					type="button"
-				>
-					{t("templatesButton")}
-				</Button>
-			</Stack>
+			{!syntheticFile && (
+				<header className={styles.bar} data-flint-bar="">
+					{vaultTools}
+					<span className={styles.headTools} />
+					<PreferencesButton />
+					<ActionsMenu>{vaultMenu}</ActionsMenu>
+				</header>
+			)}
 			{vaultInfo?.truncated && <RowNote>{t("indexTruncated")}</RowNote>}
-			{showFiles && client && vaultInfo && (
-				<FlintExplorer
+			{manage && client && vaultInfo && (
+				<VaultActions
+					key={`${vaultInfo.machine}:${vaultInfo.root}:${activePath}`}
 					client={client}
 					currentPath={activePath}
 					refuseMutation={() => guard.current?.() ?? false}
-					folder={vaultInfo.root}
-					machine={effectiveMachine}
+					machine={vaultInfo.machine}
+					root={vaultInfo.root}
 					onChanged={(from, to) => {
-						if (activePath === from || activePath?.startsWith(`${from}/`)) {
-							if (to) replaceFile(to + (activePath?.slice(from.length) ?? ""));
-							else setLocalSpot(undefined);
+						if (activePath && (activePath === from || activePath.startsWith(`${from}/`))) {
+							if (to) replaceFile(to + activePath.slice(from.length), vaultInfo.machine);
+							else if (!guard.current?.()) {
+								setLocalSpot(undefined);
+								setCheckedFile(undefined);
+								route.replace(undefined);
+							}
 						}
 					}}
-					onOpen={(path) => replaceFile(path)}
-					root={vaultInfo.root}
+					onOpen={(path) => replaceFile(path, vaultInfo.machine)}
 					trashMode={prefs.trashMode}
 					updateLinks={prefs.updateLinks}
 					workspace={session}
+					onClose={() => setManage(false)}
 				/>
 			)}
-			{showTemplates && client && (
+			{showTemplates && client && vaultInfo && (
 				<FlintTemplates
 					client={client}
 					folder={vaultFolder}
@@ -2821,10 +3064,19 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 					workspace={session}
 				/>
 			)}
-			<ErrorLine text={loadErr} />
+			<ErrorLine
+				text={
+					loadErr ??
+					vault?.error ??
+					daily?.error ??
+					(vaultHold.kind === "failed" || vaultHold.kind === "unavailable" ? t("vaultUnavailable") : undefined)
+				}
+			/>
 			<LoadingStatus label={loadingFile ? t("loading") : undefined} />
 			{syntheticFile ? (
 				<FlintFileViewer
+					vaultTools={vaultTools}
+					vaultMenu={vaultMenu}
 					explicitFolder={effectiveFolder}
 					explicitMachine={effectiveMachine}
 					file={syntheticFile}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { parseMarkdownFrontmatter } from "../frontmatter.ts";
+import { parseMarkdownFrontmatter } from "../../../shared/markdown-properties/frontmatter.ts";
 import {
 	applyFrontmatterEdit,
 	type FrontmatterEdit,
@@ -8,7 +8,7 @@ import {
 	frontmatterDatetimeInputValue,
 	mergeFrontmatterDatetimeInput,
 	parseEditableFrontmatter,
-} from "../frontmatter-edit.ts";
+} from "../../../shared/markdown-properties/frontmatter-edit.ts";
 
 function edited(markdown: string, edit: FrontmatterEdit): string {
 	const result = applyFrontmatterEdit(markdown, edit);

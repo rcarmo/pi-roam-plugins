@@ -1,8 +1,20 @@
 // Web facet for `rcarmo.flint`: Markdown file viewer, splittable vault-note
 // side pane, commands and personal preferences.
 
-import { SegmentedControl, Stack } from "@earendil-works/elanor-react";
-import { contribute, defineFacet, lastName, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
+import "./files-host.css";
+import { Button, SegmentedControl, Stack } from "@earendil-works/elanor-react";
+import {
+	contribute,
+	defineFacet,
+	lastName,
+	PI_WORKSPACE,
+	type SessionId,
+	Translations,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CheckRow,
@@ -20,11 +32,14 @@ import {
 	useHeld,
 	useMe,
 	useMessages,
+	usePageView,
+	useSheet,
+	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
-import { type FileViewer, fileViewer } from "@earendil-works/pi-roam/v1/web/files";
+import { type FileViewer, FolderPicker, fileViewer } from "@earendil-works/pi-roam/v1/web/files";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import {
@@ -56,6 +71,7 @@ import {
 	FlintTemplateFolderPreference,
 	FlintTrashPreference,
 	FlintUpdateLinksPreference,
+	FlintVaultPreference,
 	FlintVimPreference,
 	FlintWikilinksPreference,
 } from "./contract.ts";
@@ -183,6 +199,95 @@ function FlintHold({ onMenuChange }: { readonly onMenuChange: (inMenu: boolean) 
 	return null;
 }
 
+const INFO = ["info"] as const;
+function VaultPreference() {
+	const page = usePageView();
+	const root = useWorkspace(PI_WORKSPACE, INFO);
+	const active = page.kind === "app" || page.kind === "target" ? page.target?.workspace : undefined;
+	const pi = root.kind === "ready" ? root.held.data.info.workspace : undefined;
+	const workspace = active ?? pi;
+	return workspace ? <VaultPicker key={workspace} workspace={workspace} /> : null;
+}
+function VaultPicker({ workspace }: { readonly workspace: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const machines = useMachines(workspace);
+	const [vault, setVault] = usePreference(FlintVaultPreference);
+	const [chosen, setChosen] = useState<MachineId>();
+	const choices =
+		machines.kind === "ready"
+			? machines.rows
+					.filter((row) => row.access === "use" && row.status !== "unavailable")
+					.map(({ machine, name }) => ({ value: machine, label: name }))
+			: [];
+	const machine = chosen ?? (vault ? vault.machine : choices[0]?.value);
+	const selected = choices.find((item) => item.value === machine);
+	const action = useAction();
+	const sheet = useSheet();
+	return (
+		<Stack gap="small" data-flint-vault="">
+			<RowNote>{t("vaultHelp")}</RowNote>
+			<RowList>
+				<ValueRow
+					label={t("vaultLabel")}
+					value={
+						vault
+							? `${choices.find((item) => item.value === vault.machine)?.label ?? vault.machine}: ${vault.folder}`
+							: t("resetVault")
+					}
+				/>
+				<ValueRow
+					label={t("vaultMachine")}
+					value={
+						<TargetPicker
+							items={choices}
+							label={t("vaultMachine")}
+							placeholder={t("selectMachine")}
+							value={selected?.value ?? null}
+							disabled={action.pending || !choices.length}
+							onChange={setChosen}
+						/>
+					}
+				/>
+			</RowList>
+			<Stack direction="row" wrap="wrap" gap="small">
+				<Button
+					data-flint-select-vault=""
+					density="compact"
+					disabled={!selected}
+					pending={action.pending}
+					onClick={() => sheet.open("vault")}
+				>
+					{t("selectVault")}
+				</Button>
+				{vault && (
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						disabled={action.pending}
+						onClick={() => void action.run((ctx) => setVault(false, ctx))}
+					>
+						{t("resetVault")}
+					</Button>
+				)}
+			</Stack>
+			{selected && sheet.isOpen("vault") && (
+				<FolderPicker
+					workspace={workspace}
+					machine={selected.value}
+					{...(vault && vault.machine === selected.value ? { start: vault.folder } : {})}
+					onClose={sheet.close}
+					onPick={(folder) => {
+						sheet.close();
+						void action.run((ctx) => setVault({ machine: selected.value, folder }, ctx));
+					}}
+				/>
+			)}
+			<ErrorLine
+				text={action.error ?? (machines.kind !== "loading" && !selected ? t("vaultUnavailable") : undefined)}
+			/>
+		</Stack>
+	);
+}
 function FlintPreferenceSection() {
 	const { t } = useMessages(messages);
 	const [paneEnabled, setPaneEnabled] = usePreference(FlintPanePreference);
@@ -229,6 +334,7 @@ function FlintPreferenceSection() {
 			style={{ paddingBlockStart: "var(--semantic-dimension-space-padding-medium)" }}
 		>
 			<RowNote>{t("sectionLead")}</RowNote>
+			<VaultPreference />
 			<RowList>
 				<CheckRow
 					checked={paneEnabled}

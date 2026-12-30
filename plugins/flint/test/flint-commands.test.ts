@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { CompletionContext } from "@codemirror/autocomplete";
+import { markdown } from "@codemirror/lang-markdown";
 import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
 	collectTags,
+	flintCompletionSource,
 	insertFootnote,
 	insertLink,
 	setHeading,
@@ -106,4 +109,34 @@ it("numbers each line when toggling a numbered list", () => {
 	assert.equal(editor.text(), "1. one\n2. two\n3. three");
 	toggleLinePrefix("1. ")(editor.view);
 	assert.equal(editor.text(), "one\ntwo\nthree");
+});
+
+it("limits suggestions to the active Markdown context", () => {
+	const source = flintCompletionSource({
+		notes: () => ["Other"],
+		tags: () => ["review"],
+		files: (image) => (image ? ["image.png"] : ["Other.md", "file.pdf"]),
+	});
+	function options(doc: string) {
+		const state = EditorState.create({ doc, extensions: [markdown()] });
+		return source(new CompletionContext(state, doc.length, false))?.options.map(({ label }) => label) ?? [];
+	}
+	for (const doc of [
+		"#",
+		"##",
+		"# Heading",
+		"[anchor](#",
+		"[link](https://",
+		"path/to",
+		"~~~\n[[",
+		"```\n#rev",
+		"[[Other|display",
+	])
+		assert.deepEqual(options(doc), [], doc);
+	assert.deepEqual(options("[link]("), ["Other.md", "file.pdf"]);
+	assert.deepEqual(options("![alt]("), ["image.png"]);
+	assert.deepEqual(options("Text #"), ["review"]);
+	assert.ok(options("/he").includes("/heading 1"));
+	assert.ok(options("> [!no").includes("note"));
+	assert.deepEqual(collectTags("# Heading\n#review `[x] #code` [ref](#anchor)\n~~~\n#example\n~~~"), ["review"]);
 });

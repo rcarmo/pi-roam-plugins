@@ -13,8 +13,8 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { mayShareExcerpt } from "../../shared/markdown-source/share-context.ts";
 import { editorPlugin } from "./plugin.ts";
-import { mayShareExcerpt } from "./share-context.ts";
 
 // A private buffer's transient lease. No generic RPC, executable, URI, credential or command crosses it.
 export const MAX_SOURCE = 256 * 1024;

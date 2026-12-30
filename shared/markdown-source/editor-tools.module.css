@@ -1,0 +1,11 @@
+.headTools {
+	min-inline-size: 0;
+	margin-inline-start: auto;
+}
+.preference {
+	font: var(--semantic-typography-code-secondary);
+	font-size: var(--semantic-typography-ui-tertiary-font-size);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	min-block-size: var(--semantic-dimension-size-small);
+}

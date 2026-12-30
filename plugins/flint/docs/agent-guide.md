@@ -1,6 +1,6 @@
 # Open a vault note in Flint
 
-Flint shows Markdown notes beside the conversation with Obsidian-style live preview, properties, wikilinks, transclusions, KaTeX math, Mermaid diagrams, tables, image editing and a vault file explorer. Its agent tools only open and request closing panes; they do not read drafts, edit notes or save files.
+Flint shows Markdown notes beside the conversation with Obsidian-style live preview, properties, wikilinks, transclusions, KaTeX math, Mermaid diagrams, tables, image editing and native Files navigation. Its agent tools only open and request closing panes; they do not read drafts, edit notes or save files.
 
 ## Open the right note
 
@@ -15,5 +15,7 @@ Flint drafts are local to each tab. Autosave and manual saves check the on-disk 
 Use `rcarmo__flint__close({ path })` to request closing tabs for an exact note, or omit `path` to request closing Flint tabs in the session. The result is `{ requested: true }`: it does not promise that a tab was present or closed. Open property forms, unsaved drafts and saves in progress stay open.
 
 ## UI-only steps
+
+The gear opens **Your preferences → Flint**. A person chooses the machine and folder for their default vault. New Flint panes and daily notes use that vault. Agent paths still resolve in the conversation, independent of anyone’s preferences. For file operations, use **… → Manage notes and folders**. Properties use the same editor as Editor above the note in Live preview and Reading.
 
 Property edits, table edits, image insert, resize and crop, conflict choices, creating a note from an unresolved wikilink, renaming or deleting files (including vault-wide link updates), creating notes from templates, and **Send to Agent** are person-controlled UI actions. Ask the person to preview link updates before renaming and check any skipped notes afterwards. If the vault index is incomplete, the person can rename without updating links. Deletions go to the vault `.trash` unless the person chose permanent deletion. To discuss note text, ask the person to select a short excerpt in Source mode and review **Send to Agent** for sensitive details. Flint never sends the whole buffer automatically.

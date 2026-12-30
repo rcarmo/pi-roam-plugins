@@ -25,6 +25,7 @@ const exportsByPlugin: Readonly<Record<string, readonly string[]>> = {
 	],
 	flint: [
 		"FlintPanePreference",
+		"FlintVaultPreference",
 		"FlintVimPreference",
 		"FlintFontSizePreference",
 		"FlintProseFontPreference",

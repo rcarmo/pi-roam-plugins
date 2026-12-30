@@ -16,3 +16,5 @@ For a folder-only action, pass `pickDirectory` and use `onChange` for the draft.
 Keep file paths and highlighted matches in `--semantic-typography-code-secondary`, with the UI font for **Open** and the folder label.
 
 Do not import server search code into a web facet. No additional npm package or runtime plugin is required.
+
+For viewers embedded in Files, use `filePaneTarget(element, path)` from `file-pane-target.web.ts`. It matches the enclosing Coding view and the requested and resolved paths before returning a workspace and machine. Editor and Flint fall back to the host’s read-only text when there is no match. Never use the page URL to identify a background viewer. Test with `SELECTED_PLUGINS=editor,flint bun run test:plugins`.

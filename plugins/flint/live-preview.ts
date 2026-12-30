@@ -17,8 +17,8 @@ import { syntaxTree } from "@codemirror/language";
 import { type Extension, Facet, type Range, RangeSet, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
+import { parseMarkdownFrontmatter } from "../../shared/markdown-properties/frontmatter.ts";
 import type { FlintAsset, FlintProseFont } from "./contract.ts";
-import { parseMarkdownFrontmatter } from "./frontmatter.ts";
 import { classifyLivePreviewLinkHref } from "./markdown-links.ts";
 import { type CalloutStyle, calloutStyle } from "./obsidian-model.ts";
 import {
