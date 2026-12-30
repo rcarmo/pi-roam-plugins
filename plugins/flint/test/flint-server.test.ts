@@ -106,6 +106,38 @@ it("builds the web facet and runs vault operations through the native machine", 
 					assert.equal((await flint.vaultIndex(nested, call)).root, selected.folder);
 					await rm(join(selected.folder, ".obsidian"), { recursive: true });
 
+					// Folder and template names from the picker and disk are not text-entry paths.
+					const spaced = { ...selected, folder: `${selected.folder} ` };
+					await mkdir(join(spaced.folder, ".obsidian"), { recursive: true });
+					await writeFile(
+						join(spaced.folder, ".obsidian", "daily-notes.json"),
+						'{"folder":" Journal","template":" Template"}',
+					);
+					await writeFile(join(spaced.folder, " Template.md"), "Exact template");
+					await writeFile(join(selected.folder, "Template.md"), "Trimmed sibling template");
+					const spacedTarget = { ...at, folder: spaced.folder };
+					const scoped = await flint.vaultIndex(spaced, call);
+					assert.equal(scoped.root, spaced.folder);
+					assert.equal(scoped.dailyFolder, " Journal");
+					assert.equal(scoped.dailyTemplate, " Template");
+					const template = await flint.readNote(
+						{ ...spacedTarget, path: `${scoped.dailyTemplate}.md`, vaultOnly: true },
+						call,
+					);
+					assert.equal(template.content, "Exact template");
+					const daily = await flint.createNote(
+						{ ...spaced, path: `${scoped.dailyFolder}/Today.md`, content: template.content },
+						call,
+					);
+					assert.equal(daily.path, join(spaced.folder, " Journal", "Today.md"));
+					assert.equal(
+						(await flint.resolveTarget({ ...spacedTarget, path: daily.path }, call)).resolvedPath,
+						daily.path,
+					);
+					assert.equal((await flint.listFolder({ ...spaced, path: spaced.folder }, call)).path, spaced.folder);
+					await assert.rejects(readFile(join(selected.folder, " Journal", "Today.md")), { code: "ENOENT" });
+					await assert.rejects(flint.vaultIndex({ ...spaced, folder: "" }, call), /requires a machine and folder/);
+
 					const plain = join(server.home, "plain");
 					const sub = join(plain, "chapter");
 					await mkdir(sub, { recursive: true });

@@ -398,15 +398,121 @@ it("keeps focus, scroll, selection and undo while autosaving; preserves newer ed
 	await page.close(ctx);
 });
 
+function openImageChooser(input: HTMLInputElement) {
+	// Let the input capture its insertion point, without opening a native dialog in the fixture.
+	document.addEventListener("click", (event) => event.preventDefault(), { once: true });
+	fireEvent.click(input);
+}
+
+async function pngFile(name: string) {
+	const canvas = document.createElement("canvas");
+	canvas.width = 100;
+	canvas.height = 80;
+	return new File([await (await fetch(canvas.toDataURL())).blob()], name, { type: "image/png" });
+}
+
+function pasteImage(node: HTMLElement, file: File) {
+	const clipboardData = new DataTransfer();
+	clipboardData.items.add(file);
+	assert.equal(
+		node.dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true, composed: true }),
+		),
+		false,
+	);
+}
+
+it("reports a refused second image paste and does not replace a late selection", async () => {
+	const text = "Original selection\nUnrelated text\n";
+	const { page, assetDisk, assets, writes } = await openNote(text);
+	const { view, node } = editor();
+	const first = await pngFile("first.png");
+	const second = await pngFile("second.png");
+	const delayed = Promise.withResolvers<void>();
+	assetDisk.pause = delayed.promise;
+	const startOfUnrelated = text.indexOf("Unrelated");
+	view.focus();
+	view.dispatch({ selection: { anchor: 0, head: 8 } });
+	try {
+		pasteImage(node, first);
+		await waitFor(() => assert.deepEqual(writes, ["/vault/sub/first.png"]));
+		view.dispatch({ selection: { anchor: startOfUnrelated, head: startOfUnrelated + 9 } });
+		pasteImage(node, second);
+		await waitFor(() =>
+			assert.match(page.screen.getByRole("alert").textContent ?? "", /This image was not accepted/),
+		);
+		assert.equal(writes.length, 1);
+	} finally {
+		delayed.resolve();
+	}
+	await waitFor(() =>
+		assert.match(
+			page.screen.getByRole("alert").textContent ?? "",
+			/Saved image to \/vault\/sub\/first\.png, but did not insert it/,
+		),
+	);
+	assert.equal(view.state.doc.toString(), text);
+	assert.equal(view.state.selection.main.from, startOfUnrelated);
+	assert.equal(view.state.selection.main.to, startOfUnrelated + 9);
+	assert.equal(assets.has("/vault/sub/first.png"), true);
+	assert.equal(assets.has("/vault/sub/second.png"), false);
+	// The refusal is retryable; an unchanged, intentional selection still accepts the image.
+	view.dispatch({ selection: { anchor: text.length } });
+	pasteImage(node, second);
+	await waitFor(() => assert.equal(view.state.doc.toString(), `${text}![[second.png]]\n`));
+	assert.deepEqual(writes, ["/vault/sub/first.png", "/vault/sub/second.png"]);
+	await page.close(ctx);
+});
+
+it("binds a file chooser to the selection at opening and refuses to replace text after a deferred write", async () => {
+	const text = "Original selection\nUnrelated text\n";
+	const { page, assetDisk, assets, writes } = await openNote(text);
+	const { view } = editor();
+	const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+	const file = await pngFile("chosen.png");
+	const chosenFile = () => fireEvent.change(input, { target: { files: [file] } });
+	const range = { anchor: 0, head: 8 };
+	view.focus();
+	view.dispatch({ selection: range });
+	openImageChooser(input);
+	view.dispatch({ selection: { anchor: text.indexOf("Unrelated") } });
+	chosenFile();
+	await waitFor(() => assert.match(page.screen.getByRole("alert").textContent ?? "", /not saved or inserted/));
+	assert.deepEqual(writes, []);
+	assert.equal(view.state.doc.toString(), text);
+
+	view.dispatch({ selection: range });
+	openImageChooser(input);
+	const delayed = Promise.withResolvers<void>();
+	assetDisk.pause = delayed.promise;
+	try {
+		chosenFile();
+		await waitFor(() => assert.deepEqual(writes, ["/vault/sub/chosen.png"]));
+		view.dispatch({ changes: { from: text.indexOf("Unrelated"), insert: "New " }, selection: range });
+	} finally {
+		delayed.resolve();
+	}
+	await waitFor(() =>
+		assert.match(
+			page.screen.getByRole("alert").textContent ?? "",
+			/Saved image to \/vault\/sub\/chosen\.png, but did not insert it/,
+		),
+	);
+	assert.equal(assets.has("/vault/sub/chosen.png"), true);
+	assert.equal(view.state.doc.toString(), "Original selection\nNew Unrelated text\n");
+	assert.equal(view.state.selection.main.from, range.anchor);
+	assert.equal(view.state.selection.main.to, range.head);
+	await page.close(ctx);
+});
+
 it("inserts, resizes and repaints a replaced crop immediately without changing the note or reloading", async () => {
 	const { page, writes } = await openNote("");
 	const { view, root } = editor();
 	view.focus();
-	const canvas = document.createElement("canvas");
-	canvas.width = 100;
-	canvas.height = 80;
-	const file = new File([await (await fetch(canvas.toDataURL())).blob()], "example.png", { type: "image/png" });
-	fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+	const file = await pngFile("example.png");
+	const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+	openImageChooser(input);
+	fireEvent.change(input, { target: { files: [file] } });
 	const image = () => root.querySelector<HTMLImageElement>(".cm-md-image img");
 	await waitFor(() => assert.equal(image()?.naturalWidth, 100));
 	const grip = root.querySelector<HTMLElement>(".cm-md-image-resize")!;

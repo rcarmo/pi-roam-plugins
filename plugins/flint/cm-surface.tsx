@@ -32,6 +32,38 @@ import { createMarkdownLivePreviewExtension, type FlintLivePreviewHandlers, type
 import { messages } from "./messages.ts";
 import { editableTables } from "./table-editor.ts";
 
+export interface FlintImageInsertion {
+	isCurrent(): boolean;
+	insert(text: string): boolean;
+}
+
+/** A transfer can only replace the selection that started it, in the same editor and document. */
+function captureImageInsertion(viewRef: { readonly current: EditorView | null }): FlintImageInsertion | undefined {
+	const view = viewRef.current;
+	if (!view || view.state.readOnly) return;
+	let { doc, selection } = view.state;
+	const isCurrent = () =>
+		viewRef.current === view && !view.state.readOnly && view.state.doc === doc && view.state.selection.eq(selection);
+	return {
+		isCurrent,
+		insert(text) {
+			if (!isCurrent()) return false;
+			const { from, to } = selection.main;
+			const transaction = view.state.update({
+				changes: { from, to, insert: text },
+				selection: { anchor: from + text.length },
+				userEvent: "input",
+			});
+			if (!transaction.docChanged) return false;
+			view.dispatch(transaction);
+			view.focus();
+			// A multi-file batch can append at the end of its own last insert.
+			({ doc, selection } = view.state);
+			return true;
+		},
+	};
+}
+
 export interface FlintHandle {
 	openFind(): void;
 	documentText(): string | undefined;
@@ -39,7 +71,7 @@ export interface FlintHandle {
 	jumpToLine(line: number): void;
 	selectedExcerpt(): ReturnType<typeof selectedExcerpt>;
 	replaceDocument(nextText: string): void;
-	insertAtCursor(text: string): void;
+	captureImageInsertion(): FlintImageInsertion | undefined;
 	focus(): void;
 }
 
@@ -65,7 +97,7 @@ export interface FlintSurfaceProps {
 	readonly onDirty?: () => void;
 	readonly onCursorChange?: (pos: { readonly line: number; readonly col: number }) => void;
 	readonly onSaveShortcut: () => void;
-	readonly onImageFiles?: (files: readonly File[]) => void;
+	readonly onImageFiles?: (files: readonly File[], insertion: FlintImageInsertion) => void;
 	readonly handleRef?: React.Ref<FlintHandle>;
 	readonly className?: string;
 }
@@ -180,17 +212,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 				return selectedExcerpt(state.doc, from, to);
 			},
 			replaceDocument: (text) => replaceDocument(viewRef.current, text),
-			insertAtCursor: (text) => {
-				const v = viewRef.current;
-				if (!v || v.state.readOnly) return;
-				const range = v.state.selection.main;
-				v.dispatch({
-					changes: { from: range.from, to: range.to, insert: text },
-					selection: { anchor: range.from + text.length },
-					userEvent: "input",
-				});
-				v.focus();
-			},
+			captureImageInsertion: () => captureImageInsertion(viewRef),
 			focus: () => viewRef.current?.focus(),
 		}),
 		[],
@@ -225,23 +247,23 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			keymap.of([indentWithTab, ...searchKeymap]),
 			Prec.highest(
 				EditorView.domEventHandlers({
-					paste(event, view) {
+					paste(event) {
 						const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-						if (files.length && !view.state.readOnly) {
-							event.preventDefault();
-							callbacks.current.onImageFiles?.(files);
-							return true;
-						}
-						return false;
+						const insert = callbacks.current.onImageFiles;
+						const insertion = files.length && insert ? captureImageInsertion(viewRef) : undefined;
+						if (!insertion || !insert) return false;
+						event.preventDefault();
+						insert(files, insertion);
+						return true;
 					},
-					drop(event, view) {
+					drop(event) {
 						const files = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-						if (files.length && !view.state.readOnly) {
-							event.preventDefault();
-							callbacks.current.onImageFiles?.(files);
-							return true;
-						}
-						return false;
+						const insert = callbacks.current.onImageFiles;
+						const insertion = files.length && insert ? captureImageInsertion(viewRef) : undefined;
+						if (!insertion || !insert) return false;
+						event.preventDefault();
+						insert(files, insertion);
+						return true;
 					},
 				}),
 			),

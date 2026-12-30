@@ -114,9 +114,8 @@ async function resolveWorkspaceRootFolder(
 	machineHost: MachineHost,
 	callCtx: Ctx<PiRoamPrincipal>,
 ): Promise<string> {
-	if (explicitFolder?.trim()) {
-		return explicitFolder.trim();
-	}
+	// File pickers supply a placed path, where a space can be part of a name.
+	if (explicitFolder) return explicitFolder;
 	try {
 		const placeRef = await callCtx.get(PlaceFoldersOf, { workspace, machine });
 		const folders = await valueOnce(placeRef.folders, callCtx);
@@ -129,12 +128,12 @@ async function resolveWorkspaceRootFolder(
 	return machineHost.home;
 }
 
-function expandPathAgainstRoot(rawPath: string, rootFolder: string, homeFolder: string): string {
-	const trimmed = rawPath.trim();
-	if (trimmed === "~") return homeFolder;
-	if (trimmed.startsWith("~/")) return `${homeFolder.replace(/\/+$/, "")}/${trimmed.slice(2)}`;
-	if (isFullPath(trimmed)) return trimmed;
-	return appendedPath(rootFolder, trimmed) ?? `${rootFolder.replace(/\/+$/, "")}/${trimmed}`;
+function expandPathAgainstRoot(rawPath: string, rootFolder: string, homeFolder: string, literal = false): string {
+	const path = literal ? rawPath : rawPath.trim();
+	if (path === "~") return homeFolder;
+	if (path.startsWith("~/")) return `${homeFolder.replace(/\/+$/, "")}/${path.slice(2)}`;
+	if (isFullPath(path)) return path;
+	return appendedPath(rootFolder, path) ?? `${rootFolder.replace(/\/+$/, "")}/${path}`;
 }
 
 // Files canonicalises only existing paths. Only its explicit not-found reply is a miss.
@@ -220,6 +219,7 @@ export default defineFacet((host, self) => {
 				path: string,
 				caller: Caller,
 				callCtx: Ctx<PiRoamPrincipal>,
+				literal: boolean,
 			) => {
 				const { machine, reach, machineHost } = await resolveMachineAndReach(
 					workspace,
@@ -227,11 +227,10 @@ export default defineFacet((host, self) => {
 					caller,
 					callCtx,
 				);
-				const rootFolder =
-					isFullPath(path.trim()) && !path.trim().startsWith("~")
-						? machineHost.home
-						: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
-				const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
+				const rootFolder = isFullPath(literal ? path : path.trim())
+					? machineHost.home
+					: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+				const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home, literal);
 				const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
 				return { machine, reach, machineHost, rootFolder, resolvedPath };
 			};
@@ -377,7 +376,7 @@ export default defineFacet((host, self) => {
 				callCtx: Ctx<PiRoamPrincipal>,
 				{ notePath, exactFolder }: { notePath?: string | undefined; exactFolder?: boolean | undefined } = {},
 			) => {
-				if (exactFolder && (!explicitMachine || !folder?.trim()))
+				if (exactFolder && (!explicitMachine || !folder || !isFullPath(folder) || folder.includes("\0")))
 					throw invalid("args", "A selected vault requires a machine and folder.");
 				const { machine, reach, machineHost } = await resolveMachineAndReach(
 					workspace,
@@ -551,18 +550,19 @@ export default defineFacet((host, self) => {
 						callCtx,
 					);
 
-					const rootFolder =
-						isFullPath(path.trim()) && !path.trim().startsWith("~")
-							? machineHost.home
-							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
-					const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
-					const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
-
+					let resolvedPath: string;
 					if (vaultOnly) {
 						if (!folder) throw invalid("args", "A vault folder is required for templates.");
 						const root = await reachablePath(machineHost, reach, workspace, folder, callCtx);
 						const entry = await inspectVaultEntry(machineHost.env, root, path, callCtx);
+						resolvedPath = await reachablePath(machineHost, reach, workspace, entry.path, callCtx);
 						if (entry.path !== resolvedPath) throw invalid("args", "The template must be inside the vault.");
+					} else {
+						const rootFolder = isFullPath(path.trim())
+							? machineHost.home
+							: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+						const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home);
+						resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
 					}
 					const snapshot = await readFlintSnapshot(machineHost.env, resolvedPath, callCtx);
 					if (!snapshot) throw invalid("args", `File not found: "${resolvedPath}".`);
@@ -920,6 +920,7 @@ export default defineFacet((host, self) => {
 						path || ".",
 						caller,
 						callCtx,
+						exactFolder === true,
 					);
 					if (exactFolder) {
 						const { root } = await getVault(workspace, explicitMachine, folder, caller, callCtx, { exactFolder });

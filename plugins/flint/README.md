@@ -46,7 +46,7 @@ Fenced code keeps its language and info string. Live preview shows the language 
 
 ## Insert, resize and crop images
 
-Choose **Insert image**, paste an image, or drag one into the note. By default the file is written beside the note; set an attachment folder in preferences to use a subfolder instead. Existing files are not overwritten.
+Choose **Insert image**, paste an image, or drag one into the note. By default the file is written beside the note; set an attachment folder in preferences to use a subfolder instead. Existing files are not overwritten. If you edit the note or change the selection during an upload, Flint reports whether it saved the image without inserting an embed. Wait for the upload to finish before adding another image.
 
 Obsidian sizes are supported in both forms: `![[image.png|300]]`, `![[image.png|300x200]]` and `![alt|300](image.png)`. Drag the image corner in Live preview to update the size in the source. Use the crop control to adjust the crop rectangle, alt text and display width, then save a cropped copy or replace the original file. After you select **Save cropped image**, wait for the write to finish; it cannot be cancelled. After a successful write, Flint updates the embed if the note and embed are still current.
 

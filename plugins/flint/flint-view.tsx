@@ -10,6 +10,7 @@ import {
 	lastName,
 	PI_WORKSPACE,
 	pathBelow,
+	resolvedPath,
 	type SessionId,
 	type WorkspaceId,
 	withAbortSignal,
@@ -67,7 +68,7 @@ import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { filePaneTarget } from "../../shared/workspace-finder/file-pane-target.web.ts";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
-import { type FlintHandle, FlintSurface } from "./cm-surface.tsx";
+import { type FlintHandle, type FlintImageInsertion, FlintSurface } from "./cm-surface.tsx";
 import { collectTags } from "./commands.ts";
 import {
 	type FlintAsset,
@@ -320,6 +321,20 @@ export function FlintFileViewer({
 	const cropRequest = crop?.target === assetTarget ? crop.request : undefined;
 	const cmHandleRef = useRef<FlintHandle>(null);
 	const imageInputRef = useRef<HTMLInputElement>(null);
+	const pickerInsertion = useRef<{ target: typeof assetTarget; insertion: FlintImageInsertion } | null>(null);
+	const bindImageInput = useCallback((input: HTMLInputElement | null) => {
+		imageInputRef.current = input;
+		if (!input) return;
+		const cancel = () => {
+			pickerInsertion.current = null;
+		};
+		input.addEventListener("cancel", cancel);
+		return () => {
+			input.removeEventListener("cancel", cancel);
+			imageInputRef.current = null;
+			cancel();
+		};
+	}, []);
 	const [manage, setManage] = useState(false);
 	const [imageRevision, setImageRevision] = useState(0);
 	const [indexRevision, setIndexRevision] = useState(0);
@@ -341,6 +356,7 @@ export function FlintFileViewer({
 		assetTargetRef.current = assetTarget;
 		return () => {
 			assetTargetRef.current = null;
+			pickerInsertion.current = null;
 		};
 	}, [assetTarget]);
 
@@ -1030,10 +1046,26 @@ export function FlintFileViewer({
 	};
 
 	const insertImageFiles = useCallback(
-		async (files: readonly File[]) => {
-			if (!client || !loaded?.writable || !loaded.machine || mode === "reading" || pending) return;
-			if (!cmHandleRef.current || cropRequest) return;
+		async (files: readonly File[], insertion: FlintImageInsertion | undefined) => {
+			if (assetTransfer.current) {
+				setError(t("imageTransferInProgress"));
+				return;
+			}
+			if (
+				!client ||
+				!loaded?.writable ||
+				!loaded.machine ||
+				mode === "reading" ||
+				pending ||
+				cropRequest ||
+				loadedTarget !== target ||
+				!insertion?.isCurrent()
+			) {
+				setError(t("imageNotSaved"));
+				return;
+			}
 			await runAssetTransfer(async (isCurrent) => {
+				setError(undefined);
 				let inserted = 0;
 				try {
 					const noteFolder = folderOf(effectiveFilePath);
@@ -1049,10 +1081,14 @@ export function FlintFileViewer({
 					for (const file of files) {
 						const base64 = await fileToBase64(file);
 						if (!isCurrent()) return;
+						if (!insertion.isCurrent()) {
+							setError(inserted ? t("noMoreImagesSaved") : t("imageNotSaved"));
+							return;
+						}
 						const name = uniqueFileName(attachmentFileName(file.name, new Date()), taken);
 						taken.add(name);
 						const path = destFolder ? `${destFolder}/${name}` : name;
-						await client.writeAsset(
+						const written = await client.writeAsset(
 							{
 								workspace: workspace(),
 								machine: loaded.machine,
@@ -1067,9 +1103,12 @@ export function FlintFileViewer({
 						const insert = prefs.wikilinks
 							? `![[${sub ? `${sub}/` : ""}${name}]]\n`
 							: `![${name.replace(/\.[^.]+$/, "")}](${encodeURI(sub ? `${sub}/${name}` : name)})\n`;
-						cmHandleRef.current?.insertAtCursor(insert);
-						inserted++;
 						setIndexRevision((n) => n + 1);
+						if (!insertion.insert(insert)) {
+							setError(t("imageSavedNotInserted", written.path));
+							return;
+						}
+						inserted++;
 					}
 				} catch (err) {
 					if (!isCurrent()) return;
@@ -1090,6 +1129,9 @@ export function FlintFileViewer({
 			mode,
 			pending,
 			cropRequest,
+			loadedTarget,
+			target,
+			t,
 			runAssetTransfer,
 		],
 	);
@@ -1714,12 +1756,28 @@ export function FlintFileViewer({
 								accept="image/*"
 								hidden
 								multiple
+								onClick={(event) => {
+									pickerInsertion.current = null;
+									const insertion = cmHandleRef.current?.captureImageInsertion();
+									if (assetTransfer.current || !insertion || mode === "reading" || cropRequest) {
+										event.preventDefault();
+										setError(assetTransfer.current ? t("imageTransferInProgress") : t("imageNotSaved"));
+										return;
+									}
+									pickerInsertion.current = { target: assetTarget, insertion };
+								}}
 								onChange={(event) => {
 									const files = [...(event.target.files ?? [])];
 									event.target.value = "";
-									if (files.length) void insertImageFiles(files);
+									const picked = pickerInsertion.current;
+									pickerInsertion.current = null;
+									if (files.length)
+										void insertImageFiles(
+											files,
+											picked?.target === assetTarget ? picked.insertion : undefined,
+										);
 								}}
-								ref={imageInputRef}
+								ref={bindImageInput}
 								type="file"
 							/>
 							{sendTarget && (
@@ -1954,7 +2012,7 @@ export function FlintFileViewer({
 										setDirtyImmediate(true);
 										setJustSaved(false);
 									}}
-									onImageFiles={(files) => void insertImageFiles(files)}
+									onImageFiles={(files, insertion) => void insertImageFiles(files, insertion)}
 									onSaveShortcut={() => void saveBuffer(false)}
 									propertyLines={live ? (parsedFrontmatter?.endLine ?? 0) : 0}
 									proseFont={prefs.proseFont}
@@ -3108,13 +3166,16 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 	) => {
 		if (!client || creating || guard.current?.()) return;
 		const scope = { workspace: session, machine: info.machine, folder: info.root };
+		// Look up the same vault-relative name that createNote uses. Text-entry resolution
+		// trims its input; a placed absolute path keeps any spaces in the folder names.
+		const notePath = resolvedPath(info.root, name) ?? name;
 		setCreating(true);
 		setLoadErr(undefined);
 		try {
 			let content = `# ${noteTitleFromPath(name)}\n`;
 			if (day && info.dailyTemplate) {
 				// An existing daily note needs neither a template nor a write.
-				const existing = await client.resolveTarget({ ...scope, path: name }, BACKGROUND_CONTEXT);
+				const existing = await client.resolveTarget({ ...scope, path: notePath }, BACKGROUND_CONTEXT);
 				if (
 					existing.kind === "file" &&
 					existing.machine === info.machine &&
@@ -3133,7 +3194,9 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			if (/already exists/.test(message)) {
-				const resolved = await client.resolveTarget({ ...scope, path: name }, BACKGROUND_CONTEXT).catch(() => null);
+				const resolved = await client
+					.resolveTarget({ ...scope, path: notePath }, BACKGROUND_CONTEXT)
+					.catch(() => null);
 				if (
 					resolved?.kind === "file" &&
 					resolved.machine === info.machine &&

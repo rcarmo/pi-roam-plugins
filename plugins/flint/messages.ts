@@ -84,6 +84,11 @@ export const messages = flintPlugin.messages({
 		backlinksButton: "Backlinks",
 		newNoteButton: "New note",
 		insertImageButton: "Insert image",
+		imageTransferInProgress: "Another image is being saved. This image was not accepted. Wait, then try again.",
+		imageNotSaved: "The image was not saved or inserted. Choose an insertion point and try again.",
+		noMoreImagesSaved: "The note or selection changed. No further images were saved or inserted.",
+		imageSavedNotInserted: (path: string) =>
+			`Saved image to ${path}, but did not insert it because the note or selection changed.`,
 		wordCount: (words: number) => `${words} words`,
 		characterCount: (chars: number) => `${chars} characters`,
 		cursorPosition: (line: number, col: number) => `Ln ${line}, Col ${col}`,

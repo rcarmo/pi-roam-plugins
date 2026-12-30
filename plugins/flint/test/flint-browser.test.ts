@@ -55,7 +55,7 @@ function readCompletionColours(option: HTMLElement) {
 }
 
 it(
-	"uses the exact selected vault, keeps machine scope and adapts loaded controls and completion colours",
+	"keeps spaces in the picked vault, isolates the machine and adapts loaded controls and completion colours",
 	{ skip: BROWSER_SKIP, timeout: 120000 },
 	async (test) => {
 		const dir = await mkdtemp(join(tmpdir(), "flint-browser-"));
@@ -89,11 +89,14 @@ it(
 			}, ctx);
 			const repo = join(server.home, "repository");
 			const parent = join(server.home, "MarkedVault");
-			const vault = join(parent, "JournalVault");
+			const name = "JournalVault ";
+			const vault = join(parent, name);
+			const trimmedVault = join(parent, name.trimEnd());
 			const path = join(repo, "Readme.md");
 			await mkdir(repo);
 			await writeFile(path, "# Readme\n\n[section](#connect-a-cluster)\n");
 			await mkdir(vault, { recursive: true });
+			await mkdir(trimmedVault);
 			await mkdir(join(parent, ".obsidian"));
 			await writeFile(
 				join(parent, ".obsidian", "daily-notes.json"),
@@ -139,7 +142,7 @@ it(
 				await browser.wait(`!!${select("[data-flint-settings]")} && !!${select("[data-flint-vault]")}`);
 				await click("[data-flint-select-vault]");
 				await click('[data-files-entry="MarkedVault"]');
-				await click('[data-files-entry="JournalVault"]');
+				await click(`[data-files-entry=${JSON.stringify(name)}]`);
 				await browser.wait(
 					`${select("[data-files-picker=folder]")}?.dataset.filesPickerAt===${JSON.stringify(vault)}`,
 				);
@@ -166,6 +169,7 @@ it(
 					assert.equal(await readFile(note, "utf8"), `# ${date}\n`);
 				}
 				await assert.rejects(readFile(join(repo, `${date}.md`)), { code: "ENOENT" });
+				await assert.rejects(readFile(join(trimmedVault, `${date}.md`)), { code: "ENOENT" });
 				await assert.rejects(readFile(join(parent, "Journal", `${now.getFullYear()}.md`)), { code: "ENOENT" });
 				await click(ctl(note, "Open in Files"));
 				await browser.wait(`!!${select(`[data-files-path="${vault}"]`)}`);
@@ -196,6 +200,31 @@ it(
 				await browser.wait(`!${select(ctl(tags, "New note"))}?.disabled && !!${select(ctl(tags, "New note"))}`);
 				await click(ctl(tags, "Open in Files"));
 				await browser.wait(`!!${select(`[data-files-path="${parent}"]`)}`);
+
+				// The same selected folder now has local daily settings. Both creation and reopening
+				// must use its literal folder and template names, not the trimmed sibling's paths.
+				await mkdir(join(vault, ".obsidian"));
+				await writeFile(
+					join(vault, ".obsidian", "daily-notes.json"),
+					JSON.stringify({ folder: " Journal", format: "YYYY", template: " Template" }),
+				);
+				await writeFile(join(vault, " Template.md"), "# {{title}}\n\nFrom the exact vault\n");
+				await writeFile(join(trimmedVault, "Template.md"), "From the wrong vault\n");
+				const templated = join(vault, " Journal", `${now.getFullYear()}.md`);
+				for (let visit = 0; visit < 2; visit++) {
+					await page.open(address(path));
+					const daily = ctl(path, "Open today's daily note");
+					await browser.wait(`${select(daily)}?.title.endsWith(${JSON.stringify(templated)})`);
+					await click(daily);
+					await browser.wait(
+						`!!${select(`${viewer(templated)} [data-flint-cm]`)}?.shadowRoot?.querySelector('.cm-content')`,
+					);
+					assert.equal(await readFile(templated, "utf8"), `# ${now.getFullYear()}\n\nFrom the exact vault\n`);
+					if (visit === 0) await rm(join(vault, " Template.md")); // Reopening never needs the template.
+				}
+				await assert.rejects(readFile(join(trimmedVault, " Journal", `${now.getFullYear()}.md`)), {
+					code: "ENOENT",
+				});
 
 				for (const viewport of [PHONE, DESKTOP]) {
 					await browser.size(viewport);
