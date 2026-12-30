@@ -50,6 +50,7 @@ import {
 type Variant = ThemeMode;
 
 const MODE_LABELS = { auto: "modeAuto", light: "modeLight", dark: "modeDark" } as const;
+const sameTheme = (a: ThemeThingState, b: ThemeThingState) => JSON.stringify(a) === JSON.stringify(b);
 
 export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof ThemeKind, ["theme"]>) {
 	const { t } = useMessages(messages);
@@ -74,13 +75,14 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 	const [draft, setDraft] = useState(saved);
 	const [variant, setVariant] = useState<Variant>(saved.mode === "light" ? "light" : "dark");
 	const [notice, setNotice] = useState("");
-	const [templateApplications, setTemplateApplications] = useState(0);
+	const [noticeRevision, setNoticeRevision] = useState(0);
 	const [importText, setImportText] = useState("");
 	const [template, setTemplate] = useState<ThemePreset | null>(null);
 	const templateLabelId = useId();
 	const templateValueId = useId();
+	const reloadRevision = useRef<number | null>(null);
 	// Compare with the snapshot we started editing, not a second viewer's latest save.
-	const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(base), [draft, base]);
+	const dirty = useMemo(() => !sameTheme(draft, base), [draft, base]);
 	const conflict = saved.revision > base.revision && dirty;
 	function load(next: ThemeThingState) {
 		setBase(next);
@@ -189,12 +191,14 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 	const applyTemplate = () => {
 		// ConfirmPopover can still be open when a hold or action changes.
 		if (templateLocked || !template) return;
-		const { base, mode, light, dark, glow } = themeStateFromPreset(template);
-		setDraft({ ...draft, base, mode, light, dark, glow });
+		const { base: templateBase, mode, light, dark, glow } = themeStateFromPreset(template);
+		const next = { ...draft, base: templateBase, mode, light, dark, glow };
+		const matchesSaved = sameTheme(next, base);
+		if (!matchesSaved || dirty) setDraft(matchesSaved ? base : next);
 		if (mode !== "auto") setVariant(mode);
-		setNotice(t("templateApplied", template.label));
+		setNotice(matchesSaved ? t("templateMatchesSaved") : t("templateApplied", template.label));
 		// Announce a repeat application even when the status text is identical.
-		setTemplateApplications((count) => count + 1);
+		setNoticeRevision((count) => count + 1);
 	};
 
 	return (
@@ -213,10 +217,7 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 			{readOnly ? <p className={styles.lead}>{t("editorReadOnly")}</p> : null}
 			{conflict ? (
 				<div className={styles.banner} role="alert">
-					<span>{t("conflict")}</span>
-					<Button density="compact" hierarchy="secondary" onClick={() => load(saved)} type="button">
-						{t("reloadDraft")}
-					</Button>
+					{t("conflict")}
 				</div>
 			) : null}
 			<div className={styles.actions}>
@@ -237,7 +238,7 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 			</div>
 			<ErrorLine text={action.error} />
 			<div aria-live="polite" className={styles.notice}>
-				<span key={templateApplications}>{notice}</span>
+				<span key={noticeRevision}>{notice}</span>
 			</div>
 
 			<div className={styles.toolbar}>
@@ -307,6 +308,37 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 							type="button"
 						>
 							{t("templateApply")}
+						</Button>
+					}
+				/>
+				<ConfirmPopover
+					act={t("reloadConfirm")}
+					onConfirm={async () => {
+						if (locked || !dirty) return;
+						if (saved.revision !== reloadRevision.current) {
+							setNotice(t("reloadChanged"));
+							setNoticeRevision((count) => count + 1);
+							return;
+						}
+						load(saved);
+						setNotice(t("reloaded"));
+						setNoticeRevision((count) => count + 1);
+					}}
+					text={t("reloadConfirmText")}
+					title={t("reloadConfirmTitle")}
+					trigger={
+						<Button
+							data-theme-reload=""
+							density="compact"
+							disabled={locked || !dirty}
+							focusableWhenDisabled
+							hierarchy="secondary"
+							onClick={() => {
+								reloadRevision.current = saved.revision;
+							}}
+							type="button"
+						>
+							{t("reloadDraft")}
 						</Button>
 					}
 				/>

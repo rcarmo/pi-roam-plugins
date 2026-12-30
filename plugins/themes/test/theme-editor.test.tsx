@@ -221,12 +221,21 @@ it("follows clean updates and never rebases a conflicting draft through activati
 	await page.loaded();
 	assert.equal(accent.value, updated.dark!.accent);
 	fireEvent.change(accent, { target: { value: "#123456" } });
-	await editor.save({ theme: themeStateFromBase("solarized-light"), expectedRevision: 1 }, context);
-	const reload = await page.screen.findByRole("button", { name: "Reload saved theme" });
-	assert.equal(accent.value, "#123456");
-	for (const name of ["Save", "Use in this folder"])
-		assert.ok(page.screen.getByRole<HTMLButtonElement>("button", { name }).disabled);
+	const reload = page.screen.getByRole("button", { name: "Reload saved theme" });
+	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+	const activation = page.screen.getByRole<HTMLButtonElement>("button", { name: "Use in this folder" });
 	await page.user.click(reload);
+	const confirm = await page.screen.findByRole("button", { name: "Discard edits" });
+	await editor.save({ theme: themeStateFromBase("solarized-light"), expectedRevision: 1 }, context);
+	await page.screen.findByText(/This theme was changed elsewhere/);
+	assert.equal(accent.value, "#123456");
+	assert.ok(save.disabled && activation.disabled);
+	fireEvent.click(confirm);
+	await page.screen.findByText(/The saved theme changed again/);
+	assert.equal(accent.value, "#123456", "a stale confirmation cannot discard the draft");
+	await waitFor(() => assert.equal(document.activeElement === reload, true));
+	await page.user.click(reload);
+	await page.user.click(await page.screen.findByRole("button", { name: "Discard edits" }));
 	await waitFor(() =>
 		assert.equal(
 			page.screen.getByRole<HTMLInputElement>("textbox", { name: "Accent hex" }).value,
@@ -353,8 +362,25 @@ it("lists all starting templates and applies them only to the draft until Save",
 		pending.release();
 	}
 	await page.loaded();
-	assert.equal(held.theme.value.revision, original.revision + 1);
-	assert.equal(held.theme.value.active, original.active);
+	const committed = held.theme.value;
+	assert.equal(committed.revision, original.revision + 1);
+	assert.equal(committed.active, original.active);
+	const callsAfterSave = page.calls.log.length;
+	const previewAfterSave = previewTheme();
+	await page.user.click(apply);
+	assert.equal(notice.textContent, "Matches the saved theme.");
+	assert.equal(previewTheme() === previewAfterSave, true, "applying an exact match leaves preview alone");
+	assert.ok(save.disabled);
+
+	fireEvent.change(accent, { target: { value: "#123456" } });
+	assert.ok(!save.disabled);
+	await page.user.click(apply);
+	await page.user.click(await page.screen.findByRole("button", { name: "Replace draft" }));
+	assert.equal(notice.textContent, "Matches the saved theme.");
+	assert.equal(exported.value, exportTheme(committed, name));
+	assert.deepEqual(previewTheme()?.state, committed);
+	assert.ok(save.disabled);
+	assert.ok(!page.calls.log.slice(callsAfterSave).some(({ method }) => ["save", "setActive", "set"].includes(method)));
 	assert.deepEqual(page.errors, []);
 });
 
@@ -394,11 +420,12 @@ it("rechecks pending work, conflicts and Edit theme permission at confirmation",
 		"configure",
 	)!;
 	await editor.save({ theme: themeStateFromBase("github"), expectedRevision: 1 }, context);
-	await page.screen.findByRole("button", { name: "Reload saved theme" });
+	await page.screen.findByText(/This theme was changed elsewhere/);
 	assert.ok(picker.disabled && apply.disabled);
 	fireEvent.click(await confirm());
 	assert.equal(field.value, "#654321");
-	await page.user.click(page.screen.getByRole("button", { name: "Reload saved theme" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Reload saved theme" }));
+	await page.user.click(await page.screen.findByRole("button", { name: "Discard edits" }));
 
 	fireEvent.change(field, { target: { value: "#abcdef" } });
 	await page.user.click(apply);
@@ -409,5 +436,109 @@ it("rechecks pending work, conflicts and Edit theme permission at confirmation",
 	const replace = page.screen.queryByRole("button", { name: "Replace draft" });
 	if (replace) fireEvent.click(replace);
 	assert.equal(field.value, "#abcdef");
+	assert.deepEqual(page.errors, []);
+});
+
+it("cancels or discards unsaved edits without writing, changing selection or turning off preview", async () => {
+	const page = await componentPage({
+		as: "editor",
+		builtIns: ["things", "chrome", "commands", "preferences"],
+		facets: [{ name: "rcarmo.themes", facet: themesWeb }],
+	});
+	const name = "Team colours";
+	const base = themeStateFromBase("github");
+	const thing = await page.make(ThemeKind, {
+		name,
+		input: { theme: { ...base, dark: { ...base.dark!, accent: "#3050c0" }, stripedTables: true, glow: true } },
+	});
+	const held = withTicks(
+		await page.host.get(ThemeKind.contract, { workspace: page.team, thing }, context),
+		"configure",
+	)!;
+	const saved = await held.setActive({ active: true, expectedRevision: 0 }, context);
+	page.show(thing, ThemeEditorView);
+	const picker = await page.screen.findByRole<HTMLButtonElement>("combobox", { name: /^Starting template/ });
+	const preview = page.screen.getByRole("checkbox", { name: "Preview in this folder" });
+	const reload = page.screen.getByRole("button", { name: "Reload saved theme" });
+	const apply = page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" });
+	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+	const exported = page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
+	const before = page.calls.log.length;
+	assert.equal(reload.getAttribute("aria-disabled"), "true");
+	reload.focus();
+	await page.user.keyboard("[Enter]");
+	assert.equal(reload.getAttribute("aria-expanded"), "false");
+	await page.user.click(preview);
+	const savedPreview = previewTheme();
+	assert.deepEqual(savedPreview?.state, saved);
+	await page.user.click(picker);
+	await page.user.click(await page.screen.findByRole("option", { name: "Solarized Light (Light)" }));
+	await page.user.click(apply);
+	await page.user.click(page.screen.getByRole("button", { name: "Off" }));
+	const dirtyPreview = previewTheme();
+	const edited = exported.value;
+	assert.deepEqual(dirtyPreview?.state, {
+		...saved,
+		...themeStateFromBase("solarized-light"),
+		stripedTables: false,
+		active: saved.active,
+		revision: saved.revision,
+		updatedAt: saved.updatedAt,
+	});
+	assert.ok(!save.disabled);
+	assert.notEqual(reload.getAttribute("aria-disabled"), "true");
+
+	await page.user.click(reload);
+	const cancel = await page.screen.findByRole("button", { name: "Cancel" });
+	await waitFor(() => assert.equal(document.activeElement === cancel, true));
+	await page.user.keyboard("[Escape]");
+	await waitFor(() => assert.equal(document.activeElement === reload, true));
+	assert.equal(exported.value, edited);
+	assert.equal(previewTheme() === dirtyPreview, true);
+
+	await page.user.keyboard("[Enter]");
+	await page.user.click(await page.screen.findByRole("button", { name: "Discard edits" }));
+	await page.screen.findByText("Saved theme reloaded.");
+	await waitFor(() => assert.equal(document.activeElement === reload, true));
+	assert.equal(exported.value, exportTheme(saved, name));
+	assert.deepEqual(previewTheme(), savedPreview);
+	assert.equal(preview.getAttribute("aria-checked"), "true");
+	assert.equal(reload.getAttribute("aria-disabled"), "true");
+	assert.ok(save.disabled);
+	assert.ok(!apply.disabled);
+	assert.match(picker.textContent ?? "", /Solarized Light/);
+	assert.deepEqual(held.theme.value, saved);
+	assert.ok(!page.calls.log.slice(before).some(({ method }) => ["save", "setActive", "set"].includes(method)));
+	assert.deepEqual(page.errors, []);
+});
+
+it("refuses to discard if editing permission is revoked or a save is pending", async () => {
+	const page = await openEditor();
+	const field = await page.screen.findByRole<HTMLInputElement>("textbox", { name: "Accent hex" });
+	const reload = page.screen.getByRole("button", { name: "Reload saved theme" });
+	const discard = () => page.screen.findByRole("button", { name: "Discard edits" });
+	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+	fireEvent.change(field, { target: { value: "#123456" } });
+	await page.user.click(reload);
+	const pending = page.calls.hold(ThemeKind.contract, "save");
+	try {
+		fireEvent.click(save);
+		await pending.made;
+		assert.equal(reload.getAttribute("aria-disabled"), "true");
+		fireEvent.click(await discard());
+		assert.equal(field.value, "#123456");
+	} finally {
+		pending.release();
+	}
+	await page.loaded();
+	fireEvent.change(field, { target: { value: "#654321" } });
+	await page.user.click(reload);
+	await discard();
+	await page.setRole("viewer");
+	await page.loaded();
+	assert.equal(reload.getAttribute("aria-disabled"), "true");
+	const confirm = page.screen.queryByRole("button", { name: "Discard edits" });
+	if (confirm) fireEvent.click(confirm);
+	assert.equal((await page.screen.findByRole<HTMLInputElement>("textbox", { name: "Accent hex" })).value, "#654321");
 	assert.deepEqual(page.errors, []);
 });

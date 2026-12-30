@@ -207,6 +207,7 @@ it(
 			const picker = element("[data-theme-template]");
 			const search = element("[data-theme-template-search]");
 			const apply = element("[data-theme-template-apply]");
+			const reload = element("[data-theme-reload]");
 			const cancel = element("[data-things-confirm-cancel]");
 			const field = element('[data-theme-token="accent"] input[aria-label$="hex"]');
 			const active = (target: string) => `document.activeElement === ${target}`;
@@ -233,11 +234,11 @@ it(
 					assert.equal(await browser.evaluate(`matchMedia('(prefers-color-scheme: ${first})').matches`), true);
 					assert.equal(
 						await browser.evaluate(`(() => {
-						const e = ${editor}, a = ${activate}, p = ${picker}, apply = ${apply};
+						const e = ${editor}, a = ${activate}, p = ${picker};
 						const frame = e.getBoundingClientRect();
 						return e.querySelectorAll('[data-theme-activate]').length === 1 &&
 							a.getBoundingClientRect().bottom <= p.getBoundingClientRect().top &&
-							[a, p, apply].every(control => {
+							[a, p, ${apply}, ${reload}].every(control => {
 								const r = control.getBoundingClientRect();
 								return r.width > 0 && r.left >= frame.left && r.right <= Math.min(frame.right, innerWidth);
 							});
@@ -245,6 +246,7 @@ it(
 						true,
 						`${first} at ${viewport.width}px`,
 					);
+					const savedAccent = await browser.evaluate<string>(`${field}.value`);
 					await browser.evaluate(`(${activate}).focus()`);
 					await tab();
 					await browser.wait(active(picker));
@@ -279,6 +281,16 @@ it(
 					await browser.wait(active(apply));
 					assert.equal(await browser.evaluate(`${field}.value`), "#88c0d0");
 					assert.equal(await browser.evaluate(`${element("[data-theme-save]")}.disabled`), false);
+					await tab();
+					await browser.wait(active(reload));
+					await browser.enter();
+					await browser.wait(active(cancel));
+					await tab();
+					await browser.wait(active(element("[data-things-confirm-go]")));
+					await browser.enter();
+					await browser.wait(`${active(reload)} && ${reload}.getAttribute('aria-disabled') === 'true'`);
+					assert.equal(await browser.evaluate(`${field}.value`), savedAccent);
+					assert.equal(await browser.evaluate(`${element("[data-theme-save]")}.disabled`), true);
 				}
 			}
 			assert.deepEqual(browser.errors, []);
