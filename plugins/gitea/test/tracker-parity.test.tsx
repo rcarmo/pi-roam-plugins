@@ -38,6 +38,7 @@ const ready = { status: "ready" as const, at: now };
 const state: Snapshot = {
 	settings: { repos: ["team/activity", "team/private"], enabled: true, start: 0, end: 0 },
 	settingsRevision: 0,
+	selectionRevision: 0,
 	zone: "UTC",
 	last: now - 4 * minute,
 	busy: false,

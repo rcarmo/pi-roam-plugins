@@ -8,7 +8,7 @@ import { type ShownPart, ShownThings } from "@earendil-works/pi-roam/v1/harness"
 import { person, TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
-import { GiteaPaneClose, Tracker } from "../contract.ts";
+import { GiteaPaneClose, Tracker, TrackerV2 } from "../contract.ts";
 
 it("runs both pane tools in Code Mode without granting viewers or workers tracker access", async (test) => {
 	const dir = await mkdtemp(join(tmpdir(), "gitea-pane-tools-"));
@@ -28,14 +28,16 @@ it("runs both pane tools in Code Mode without granting viewers or workers tracke
 				outsider.root((call) => call.get(GiteaPaneClose, { session }), context),
 				/access/i,
 			);
-			await assert.rejects(
-				viewer.root((call) => call.get(Tracker, {}), context),
-				/owner/i,
-			);
-			await assert.rejects(
-				server.host.root((call) => call.get(Tracker, {}), context, { principal: { kind: "worker", session } }),
-				/owner/i,
-			);
+			for (const contract of [Tracker, TrackerV2] as const) {
+				await assert.rejects(
+					viewer.root((call) => call.get(contract, {}), context),
+					/owner/i,
+				);
+				await assert.rejects(
+					server.host.root((call) => call.get(contract, {}), context, { principal: { kind: "worker", session } }),
+					/owner/i,
+				);
+			}
 			await viewer.root(async (call) => {
 				const close = await call.get(GiteaPaneClose, { session });
 				assert.ok(close.requested, "session viewers can subscribe to layout requests");

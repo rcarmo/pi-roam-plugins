@@ -4,12 +4,19 @@ import { ErrorLine, type Held, RowNote, useMessages } from "@earendil-works/pi-r
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
-import { DIFF_BYTES, DIFF_LINES, type DiffTarget, type ItemDetails, type Selection, type Tracker } from "./contract.ts";
+import {
+	DIFF_BYTES,
+	DIFF_LINES,
+	type DiffTarget,
+	type ItemDetails,
+	type Selection,
+	type TrackerV2,
+} from "./contract.ts";
 import { DiffText } from "./diff-text.tsx";
 import { messages } from "./messages.ts";
 import styles from "./tracker.module.css";
 
-export type TrackerClient = Held<typeof Tracker, readonly ["snapshot"]>["plain"];
+export type TrackerClient = Held<typeof TrackerV2, readonly ["snapshot"]>["plain"];
 
 type Read<T> = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value: T };
 // Mounted only for the open disclosure. A changed target unmounts it, aborts the

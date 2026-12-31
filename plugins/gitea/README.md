@@ -38,6 +38,12 @@ Use **Refresh now** to check tracked repositories immediately or set **Refresh h
 
 A refresh reads at most 20 pages of issues and pull requests per repository for the previous 30 days. The recent list keeps up to 300 items per repository; a notice identifies a clipped list.
 
+## Browse older issues and pull requests
+
+Below the recent activity, **Browse older items** reads one page of up to 25 issues or pull requests at a time from a tracked repository, beyond the recent window. Choose the repository, item type and state, then **Browse**; **Previous page** and **Next page** each read one further page, up to page 100. Nothing is fetched until you ask, and browsing does not change the refresh schedule or write pages to the tracker cache. The page shows the repository's visibility, archived status, default branch, open issue count, stars and description as reported to the connected account. Visibility is unverified when Gitea omits the internal visibility flag on a repository it does not mark private.
+
+Choose **Show details** on a browsed item to inspect it like a recent item, including a pull request diff. Only items you have just browsed can be inspected this way; the tracker forgets the list after 15 minutes, when tracking or the connection changes, or when refresh marks a repository unavailable. Refresh successfully before browsing an unavailable repository again. Browsed items have no **Send to Agent** action: sharing still requires a recent public observation and a fresh anonymous check, exactly as for recent rows. Only Pi owners can browse, and only repositories they already track.
+
 ## Choose what the pane shows
 
 To choose which charts and activity appear, use the gear in the tracker toolbar (**Gitea Tracker preferences**). **Activity display** is the first section. You can also reach it from **Your preferences → Gitea Tracker**. All five options start on:
@@ -82,7 +88,7 @@ Neither `tea` nor `gh` is required. [`tea` v0.16.0](https://gitea.com/gitea/tea/
 
 ## Connector parity
 
-The owner pane is the first step of the [connector parity plan](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/gitea/docs/connector-parity.md). Private agent reads, reviewed comment posting and reviewed Git pushes are not available in this release.
+The owner pane is the first step of the [connector parity plan](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/gitea/docs/connector-parity.md). Owner browsing of older items is available; private agent reads, reviewed comment posting and reviewed Git pushes are not available in this release.
 
 ## Credits
 

@@ -13,6 +13,8 @@ import {
 	type Write,
 } from "./api.ts";
 import {
+	type BrowsePage,
+	type BrowseQuery,
 	DAY,
 	type Daily,
 	type DiffTarget,
@@ -38,7 +40,10 @@ type Disk = {
 	rows: Repo[];
 	failed: string[];
 };
-type Client = Pick<GiteaApi, "account" | "collect" | "discover" | "write" | "publicItem" | "details" | "diff"> & {
+type Client = Pick<
+	GiteaApi,
+	"account" | "collect" | "discover" | "write" | "publicItem" | "browse" | "details" | "diff"
+> & {
 	readonly rateUntil?: number;
 };
 const hour = 3_600_000;
@@ -136,6 +141,10 @@ export class Store {
 	#manualAfter = 0;
 	#rateUntil = 0;
 	#selection = 0;
+	// Items an owner actually saw on a browse page, so older items can be
+	// inspected without opening details/diff to arbitrary item numbers.
+	// In-memory only, short-lived, and bound to connection + selection.
+	#browsed = new Map<string, { binding: string; selection: number; expires: number }>();
 	#fresh = new Set<string>();
 	#active = new AbortController();
 	state: Snapshot;
@@ -168,6 +177,7 @@ export class Store {
 			binding: connection?.binding ?? "",
 			settings,
 			settingsRevision: this.#disk.settingsRevision ?? 0,
+			selectionRevision: this.#selection,
 			last,
 			failed,
 			busy: this.#busy,
@@ -210,8 +220,13 @@ export class Store {
 		this.#available.clear();
 		this.#fresh.clear();
 		this.#catalogUntil = this.#reloadAfter = this.#manualAfter = this.#rateUntil = 0;
-		this.#selection++;
+		this.#invalidateSelection();
 		this.#publish();
+	}
+
+	#invalidateSelection() {
+		this.#selection++;
+		this.#browsed.clear();
 	}
 
 	async connect(
@@ -367,7 +382,7 @@ export class Store {
 			)
 		)
 			throw invalid("args", "Choose repositories from the accessible list.");
-		this.#selection++;
+		this.#invalidateSelection();
 		for (const name of this.#fresh) if (!keep.has(name)) this.#fresh.delete(name);
 		this.#commit({
 			...this.#disk,
@@ -461,6 +476,7 @@ export class Store {
 				return false;
 			const old = new Map(before.rows.map((row) => [keyFor(row.name), row]));
 			const failed = new Map(before.failed.map((name) => [keyFor(name), name]));
+			let invalidated = false;
 			for (const name of run) {
 				const result = outcome.get(name);
 				if (result && typeof result !== "string") {
@@ -468,6 +484,7 @@ export class Store {
 					failed.delete(keyFor(name));
 					this.#fresh.add(keyFor(name));
 				} else {
+					invalidated ||= !failed.has(keyFor(name));
 					failed.set(keyFor(name), name);
 					this.#fresh.delete(keyFor(name));
 					if (result === "lost") {
@@ -478,6 +495,9 @@ export class Store {
 					}
 				}
 			}
+			// A failed refresh revokes old browse grants and in-flight reads. A later
+			// successful refresh cannot make a pre-failure result current again.
+			if (invalidated) this.#invalidateSelection();
 			this.#commit(
 				{
 					...this.#disk,
@@ -527,7 +547,7 @@ export class Store {
 			this.#catalogUntil = this.#reloadAfter = 0;
 			if (change.kind === "edit") {
 				// Force a new sample and a fresh public eligibility decision after changing metadata.
-				this.#selection++;
+				this.#invalidateSelection();
 				this.#fresh.delete(keyFor(result));
 				this.#commit({
 					...this.#disk,
@@ -562,30 +582,39 @@ export class Store {
 		}
 	}
 
-	async #readSelected<T>(
+	// Every on-demand read is owner-only (admitOwner in server.ts), scoped to a
+	// tracked repository on the current connection, and rechecked before the
+	// request, inside it and after it, so untracking or reconnecting mid-read
+	// discards the result instead of returning or caching it.
+	async #readGuarded<T>(
 		binding: string,
 		repo: string,
-		matches: (row: Repo, cutoff: number) => boolean,
+		allowed: (row: Repo | undefined, cutoff: number) => boolean,
 		vault: Vault,
 		signal: AbortSignal | undefined,
 		read: (api: Client, name: string, active: AbortSignal) => Promise<T>,
+		failure: string,
+		denied = "Choose a current item from a tracked repository.",
+		accept?: (result: T, revision: number) => void,
 	): Promise<T> {
 		const connection = this.#connection(binding);
 		const key = keyFor(repo);
 		const revision = this.#selection;
+		const tracked = () => this.#disk.settings.repos.find((name) => keyFor(name) === key);
 		const selected = () => {
 			if (
 				this.#disk.connection?.binding !== binding ||
 				revision !== this.#selection ||
-				!this.#disk.settings.repos.some((name) => keyFor(name) === key) ||
 				this.#disk.failed.some((name) => keyFor(name) === key)
 			)
 				return undefined;
-			const cutoff = Date.now() - DAY;
-			return this.#disk.rows.find((row) => keyFor(row.name) === key && matches(row, cutoff));
+			const name = tracked();
+			if (!name) return undefined;
+			const row = this.#disk.rows.find((candidate) => keyFor(candidate.name) === key);
+			return allowed(row, Date.now() - DAY) ? (row?.name ?? name) : undefined;
 		};
-		const row = selected();
-		if (!row) throw invalid("args", "Choose a current item from a tracked repository.");
+		const name = selected();
+		if (!name) throw invalid("args", denied);
 		if (this.#rateUntil > Date.now())
 			throw invalid("args", "Gitea is rate limiting requests. Try again after the listed time.");
 		if (this.#reading >= 4) throw invalid("args", "Wait for an open Gitea read to finish.");
@@ -595,41 +624,94 @@ export class Store {
 			const result = await this.#withApi(connection, vault, (api) => {
 				active.throwIfAborted();
 				if (!selected()) throw new ApiError("missing");
-				return read(api, row.name, active);
+				return read(api, name, active);
 			});
 			active.throwIfAborted();
 			if (!selected()) throw new ApiError("missing");
+			accept?.(result, revision);
 			return result;
 		} catch (error) {
 			this.#rate(error, binding);
-			throw invalid("args", "Could not read the selected Gitea item.");
+			if (error instanceof ApiError && error.kind === "rate")
+				throw invalid("args", "Gitea is rate limiting requests. Try again after the listed time.");
+			throw invalid("args", failure);
 		} finally {
 			this.#reading--;
 		}
 	}
 
+	#browsedKey(repo: string, number: number, pr: boolean) {
+		return `${keyFor(repo)}:${pr ? "pr" : "issue"}:${number}`;
+	}
+
+	#wasBrowsed(binding: string, repo: string, number: number, pr: boolean) {
+		const entry = this.#browsed.get(this.#browsedKey(repo, number, pr));
+		if (!entry) return false;
+		if (entry.expires <= Date.now()) {
+			this.#browsed.delete(this.#browsedKey(repo, number, pr));
+			return false;
+		}
+		return entry.binding === binding && entry.selection === this.#selection;
+	}
+
+	// Bounded, explicit paging beyond the recent window. Results are returned
+	// to the owner pane only and are not written to the tracker cache or
+	// polled by refresh; only the item identities are remembered briefly so
+	// the owner can inspect an item they just saw.
+	browse(query: BrowseQuery, vault: Vault, signal?: AbortSignal): Promise<BrowsePage> {
+		return this.#readGuarded(
+			query.binding,
+			query.repo,
+			() => true,
+			vault,
+			signal,
+			(api, name, active) => api.browse(name, query, active),
+			"Could not browse older Gitea items.",
+			"Choose a tracked repository to browse.",
+			(page, selection) => {
+				const now = Date.now();
+				for (const [key, entry] of this.#browsed) if (entry.expires <= now) this.#browsed.delete(key);
+				for (const item of page.items) {
+					const key = this.#browsedKey(page.repo.name, item.number, item.pr);
+					this.#browsed.delete(key);
+					this.#browsed.set(key, { binding: query.binding, selection, expires: now + 15 * 60_000 });
+				}
+				while (this.#browsed.size > 500) {
+					const oldest = this.#browsed.keys().next().value;
+					if (oldest === undefined) break;
+					this.#browsed.delete(oldest);
+				}
+			},
+		);
+	}
+
 	details({ binding, repo, number, pr }: Selection, vault: Vault, signal?: AbortSignal) {
-		return this.#readSelected(
+		return this.#readGuarded(
 			binding,
 			repo,
-			(row, cutoff) => row.items.some((item) => item.number === number && item.pr === pr && item.updated >= cutoff),
+			(row, cutoff) =>
+				this.#wasBrowsed(binding, repo, number, pr) ||
+				row?.items.some((item) => item.number === number && item.pr === pr && item.updated >= cutoff) === true,
 			vault,
 			signal,
 			(api, name, active) => api.details(name, number, pr, active),
+			"Could not read the selected Gitea item.",
 		);
 	}
 
 	diff(target: DiffTarget, vault: Vault, signal?: AbortSignal) {
-		return this.#readSelected(
+		return this.#readGuarded(
 			target.binding,
 			target.repo,
 			(row, cutoff) =>
 				"pull" in target
-					? row.items.some((item) => item.number === target.pull && item.pr && item.updated >= cutoff)
-					: row.commits?.rows.some((commit) => commit.sha === target.commit && commit.at >= cutoff) === true,
+					? this.#wasBrowsed(target.binding, target.repo, target.pull, true) ||
+						row?.items.some((item) => item.number === target.pull && item.pr && item.updated >= cutoff) === true
+					: row?.commits?.rows.some((commit) => commit.sha === target.commit && commit.at >= cutoff) === true,
 			vault,
 			signal,
 			(api, repo, active) => api.diff({ ...target, repo }, active),
+			"Could not read the selected Gitea item.",
 		);
 	}
 

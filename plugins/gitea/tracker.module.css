@@ -550,3 +550,14 @@
 		display: none;
 	}
 }
+
+/* Older-item browsing: a full date needs more room than the recent age column. */
+.work .browseAge {
+	inline-size: 7.5em;
+	text-align: end;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+.browseDescription {
+	margin: 0;
+}

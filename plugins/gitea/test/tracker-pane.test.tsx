@@ -11,6 +11,8 @@ import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-clos
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
 import {
+	type BrowsePage,
+	type BrowseQuery,
 	DAY,
 	type DiffTarget,
 	GiteaCommitChartPreference,
@@ -23,7 +25,7 @@ import {
 	type Repo,
 	type Selection,
 	type Snapshot,
-	Tracker,
+	TrackerV2,
 } from "../contract.ts";
 import { GiteaPane } from "../contract.web.ts";
 import { messages } from "../messages.ts";
@@ -95,6 +97,7 @@ async function mount(
 		closeRequests?: boolean;
 		readDetails?: (args: Selection) => Promise<ItemDetails>;
 		readDiff?: (args: DiffTarget) => Promise<string>;
+		readBrowse?: (args: BrowseQuery) => Promise<BrowsePage>;
 		shot?: boolean;
 		withDisplay?: boolean;
 		longCommit?: boolean;
@@ -204,6 +207,7 @@ async function mount(
 		origin,
 		binding: "initial-binding",
 		settingsRevision: 0,
+		selectionRevision: 0,
 		account: options.shot ? "operator" : "rui",
 		customCa: false,
 		zone: "UTC",
@@ -221,6 +225,7 @@ async function mount(
 	const sends: unknown[] = [];
 	const reads: Selection[] = [];
 	const diffs: DiffTarget[] = [];
+	const browses: BrowseQuery[] = [];
 	let change: ((value: Snapshot) => void) | undefined;
 	let attemptClose: (() => void) | undefined;
 	const id = sidePaneId(GiteaPane.part);
@@ -273,7 +278,7 @@ async function mount(
 				{
 					serve: (host) =>
 						host.serve(
-							Tracker,
+							TrackerV2,
 							(_params, _principal, _admitted, self) => {
 								const cell = self.writable(start);
 								change = (value) => cell.set(value);
@@ -292,6 +297,37 @@ async function mount(
 										writes.push(args);
 										await options.beforeWrite?.();
 										return `${args.owner}/${args.name}`;
+									},
+									browse: async (args) => {
+										browses.push(args);
+										return (
+											options.readBrowse?.(args) ?? {
+												repo: {
+													name: args.repo,
+													visibility: "private" as const,
+													archived: false,
+													description: "Browsed repository",
+													website: "",
+													defaultBranch: "main",
+													openIssues: 2,
+													stars: 5,
+												},
+												items: [
+													{
+														number: 3,
+														pr: false,
+														title: "An older private issue",
+														created: now - 90 * DAY,
+														updated: now - 80 * DAY,
+														state: "closed" as const,
+														comments: 1,
+													},
+												],
+												page: args.page,
+												hasNext: args.page < 2,
+												total: 26,
+											}
+										);
 									},
 									details: async (args) => {
 										reads.push(args);
@@ -368,6 +404,7 @@ async function mount(
 		connections,
 		reads,
 		diffs,
+		browses,
 		snapshot,
 		closed,
 		id,
@@ -1330,3 +1367,171 @@ for (const viewport of [DESKTOP, PHONE]) {
 		);
 	});
 }
+
+it("browses older items only on request, pages explicitly and offers no sharing for browsed rows", async (test) => {
+	const { screen, user, browses, reads, sends } = await mount(test);
+	const section = within(await screen.findByRole("region", { name: "Browse older items" }));
+	const browsePages = () => browses.map((query) => query.page);
+	// Nothing is fetched or polled until the owner asks for a page.
+	assert.equal(browses.length, 0);
+	await user.click(section.getByRole("button", { name: "Browse" }));
+	const title = await section.findByRole("link", { name: "An older private issue" });
+	assert.equal(title.getAttribute("href"), `${origin}/team/public/issues/3`);
+	assert.deepEqual(browses, [{ binding: "initial-binding", repo: "team/public", kind: "all", state: "all", page: 1 }]);
+	section.getByText(/Private · Default branch main · 2 open issues · 5 stars/);
+	section.getByText("Page 1 · 26 items");
+	assert.equal(Boolean(section.queryByRole("button", { name: /^Send to Agent:/ })), false);
+	assert.deepEqual(sends, []);
+	// The browsed item can be inspected in place.
+	await user.click(section.getByRole("button", { name: "Details: team/public · Issue #3" }));
+	const inspector = await section.findByRole("region", { name: "Details: team/public · Issue #3" });
+	await within(inspector).findByText("Private PR fixture");
+	assert.deepEqual(reads, [{ binding: "initial-binding", repo: "team/public", number: 3, pr: false }]);
+	// Paging is one explicit request per page; the last page disables Next.
+	await user.click(section.getByRole("button", { name: "Next page" }));
+	await section.findByText("Page 2 · 26 items");
+	assert.deepEqual(browsePages(), [1, 2]);
+	assert.equal(section.getByRole<HTMLButtonElement>("button", { name: "Next page" }).disabled, true);
+	await user.click(section.getByRole("button", { name: "Previous page" }));
+	await section.findByText("Page 1 · 26 items");
+	assert.equal(browses.length, 3);
+});
+
+function historyPage(query: BrowseQuery, title: string, hasNext = false): BrowsePage {
+	return {
+		repo: { name: query.repo, visibility: "unknown", archived: false, description: "Historical repo", website: "" },
+		items: [{ number: query.page, pr: true, title, created: Date.now() - 90 * DAY, updated: Date.now() - 80 * DAY }],
+		page: query.page,
+		hasNext,
+	};
+}
+
+it("keeps filtered history and keyboard focus while paging and changing the live scheme", async (test) => {
+	const second = Promise.withResolvers<BrowsePage>();
+	const page = await mount(test, {
+		readBrowse: async (query) => {
+			if (query.page === 2 && query.state === "open") throw new Error("Unavailable");
+			return query.page === 2 ? second.promise : historyPage(query, "First filtered page", true);
+		},
+	});
+	const { screen, browses, user, behavior } = page;
+	const region = await screen.findByRole("region", { name: "Browse older items" });
+	const section = within(region);
+	await pick(page, section.getByRole("combobox", { name: /^Repository/ }), "team/private");
+	await pick(page, section.getByRole("combobox", { name: /^Item type/ }), "Pull requests only");
+	await pick(page, section.getByRole("combobox", { name: /^State/ }), "Closed only");
+	assert.equal(browses.length, 0);
+	const load = section.getByRole("button", { name: "Browse" });
+	load.focus();
+	await user.keyboard("{Enter}");
+	await section.findByRole("link", { name: "First filtered page" });
+	section.getByText("Visibility unverified");
+	const query = { binding: "initial-binding", repo: "team/private", kind: "pulls", state: "closed", page: 1 } as const;
+	assert.deepEqual(browses, [query]);
+	assert.equal(document.activeElement === load, true);
+
+	const next = section.getByRole("button", { name: "Next page" });
+	next.focus();
+	await user.keyboard("{Enter}");
+	try {
+		await section.findByText("Reading older items…");
+		assert.equal(document.activeElement === next, true);
+		assert.equal(next.getAttribute("aria-disabled"), "true");
+		assert.equal(section.queryByRole("link", { name: "First filtered page" }), null);
+		await user.keyboard("{Enter}");
+		assert.deepEqual(browses, [query, { ...query, page: 2 }]);
+	} finally {
+		second.resolve(historyPage({ ...query, page: 2 }, "Second filtered page"));
+	}
+	const link = await section.findByRole("link", { name: "Second filtered page" });
+	const previous = section.getByRole("button", { name: "Previous page" });
+	await waitFor(() => assert.equal(document.activeElement === previous, true));
+	const time = link.closest("tr")?.querySelector("time");
+	assert.ok(time);
+	for (const viewport of [DESKTOP, PHONE]) {
+		const colours = new Set<string>();
+		for (const scheme of ["dark", "light"] as const) {
+			await behavior.setViewport(viewport, scheme);
+			assert.equal(window.matchMedia(`(prefers-color-scheme: ${scheme})`).matches, true);
+			assert.equal(document.activeElement === previous, true);
+			assert.equal(link.isConnected, true);
+			section.getByText("Page 2");
+			section.getByText("Pull requests only");
+			section.getByText("Closed only");
+			assert.ok(region.scrollWidth <= region.clientWidth + 1);
+			colours.add(getComputedStyle(time).color);
+		}
+		assert.equal(colours.size, 2);
+	}
+	assert.equal(browses.length, 2);
+	await user.keyboard("{Enter}");
+	await section.findByRole("link", { name: "First filtered page" });
+	await waitFor(() => assert.equal(document.activeElement === next, true));
+	assert.deepEqual(
+		browses.map((entry) => entry.page),
+		[1, 2, 1],
+	);
+
+	// Changing the filter discards the page and requires a fresh explicit read.
+	await pick(page, section.getByRole("combobox", { name: /^State/ }), "Open only");
+	assert.equal(section.queryByRole("link", { name: "First filtered page" }), null);
+	assert.equal(browses.length, 3);
+	await user.click(load);
+	await section.findByRole("link", { name: "First filtered page" });
+	assert.deepEqual(browses.at(-1), { ...query, state: "open" });
+	section.getByRole("button", { name: "Next page" }).focus();
+	await user.keyboard("{Enter}");
+	await section.findByText(/Could not browse older items/);
+	assert.equal(section.queryByRole("link", { name: "First filtered page" }), null);
+	assert.equal(section.queryByText("Historical repo"), null);
+	assert.equal(document.activeElement === load, true);
+});
+
+it("drops history and late reads when access fails or the selection or binding changes", async (test) => {
+	const late = Promise.withResolvers<BrowsePage>();
+	const lateDetail = Promise.withResolvers<ItemDetails>();
+	let title = "Initial history";
+	const page = await mount(test, {
+		readBrowse: async (query) => (title === "Late history" ? late.promise : historyPage(query, title)),
+		readDetails: () => lateDetail.promise,
+	});
+	const { screen, user, browses, reads, replace, snapshot } = page;
+	const scope = async () => within(await screen.findByRole("region", { name: "Browse older items" }));
+	const browse = async () => user.click((await scope()).getByRole("button", { name: "Browse" }));
+	try {
+		await browse();
+		const initial = await scope();
+		await initial.findByRole("link", { name: "Initial history" });
+		await user.click(initial.getByRole("button", { name: "Details: team/public · PR #1" }));
+		await waitFor(() => assert.equal(reads.length, 1));
+		replace({ ...snapshot, failed: ["TEAM/public"], selectionRevision: 1 });
+		await waitFor(() => assert.equal(screen.queryByRole("link", { name: "Initial history" }) === null, true));
+		assert.equal(screen.queryByRole("region", { name: "Details: team/public · PR #1" }), null);
+		lateDetail.resolve({ description: "Late historical detail" });
+
+		// With the repo still tracked but failed, a fresh browse picks a different repo.
+		title = "Late history";
+		await browse();
+		await waitFor(() => assert.equal(browses.length, 2));
+		assert.equal(browses[1].repo, "team/private");
+		replace({ ...snapshot, failed: ["TEAM/public"], selectionRevision: 2 });
+		await waitFor(() => assert.equal(screen.queryByText("Reading older items…") === null, true));
+		late.resolve(historyPage(browses[1], "Late history"));
+		title = "Current history";
+		await browse();
+		await (await scope()).findByRole("link", { name: "Current history" });
+		assert.equal(screen.queryByRole("link", { name: "Late history" }), null);
+		assert.equal(screen.queryByText("Late historical detail"), null);
+
+		replace({ ...snapshot, binding: "replacement-binding" });
+		await waitFor(() => assert.equal(screen.queryByRole("link", { name: "Current history" }) === null, true));
+		await browse();
+		await (await scope()).findByRole("link", { name: "Current history" });
+		assert.equal(browses.at(-1)?.binding, "replacement-binding");
+	} finally {
+		late.resolve(
+			historyPage({ binding: "unused", repo: "team/private", kind: "all", state: "all", page: 1 }, "Late history"),
+		);
+		lateDetail.resolve({ description: "Late historical detail" });
+	}
+});
