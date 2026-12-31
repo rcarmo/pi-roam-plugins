@@ -31,6 +31,7 @@ export const messages = themesPlugin.messages({
 		customTintInputLabel: "Custom hex (#RRGGBB)",
 		customTintApply: "Apply",
 		customTintClear: "Reset tint",
+		tintSwitchRefused: "Tint saved. The palette did not switch to Default, so the tint is not in use.",
 		activeBadge: "Active",
 		inheritedBadge: "Inherited",
 		unknownHome: "Save and activation require a confirmed home folder.",

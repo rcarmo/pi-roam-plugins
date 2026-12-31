@@ -46,7 +46,7 @@ Under **Default accent tint**, choose a preset or enter a colour such as `#1D9BF
 
 When a palette or folder theme applies, the plugin updates open Ghostty terminals and Pi Roam’s `--semantic-color-*` properties. It adjusts interface text to target a contrast ratio of at least 4.5:1 against its background. Shiki keeps the palette’s original syntax colours. Terminal (ANSI) tokens are stored, edited, previewed and exported with the theme; the host has no custom-ANSI surface yet, so terminals repaint from the semantic colours and light/dark scheme.
 
-The browser can restore your personal colours before the next page paints. Once the page identifies the folder, it can show that folder’s cached colours while it checks for updates. If the cached Auto colours do not match the current light or dark appearance, Pi skips them until the palette loads. To restore Pi Roam’s original colours, choose **Default**, clear any tint, and deactivate or move away any folder theme.
+On reload, the page can restore your personal colours before it knows which folder you are opening. You may briefly see those colours before the folder theme loads. Once the page identifies the folder, it can show that folder’s last saved colours while it checks for updates. It skips cached Auto colours from the other scheme. Draft previews are never cached. To restore Pi Roam’s original colours, choose **Default**, clear any tint, and deactivate or move away any folder theme.
 
 ```mermaid
 ---

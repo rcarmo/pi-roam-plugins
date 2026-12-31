@@ -5,6 +5,7 @@
 - Apply any of the 56 starting templates to an existing theme draft. Applying a template leaves activation unchanged and requires confirmation if the draft has unsaved edits.
 - Choose **Reload saved theme** to discard unsaved edits after confirmation. Applying a matching template reports that there is nothing to save.
 - Move the folder activation controls to the top of the theme editor.
+- Keep settled folder colours while checking for updates, and refresh the cache from live saved colours during a draft preview. Save a tint before switching to Default so an untinted Default does not appear between palettes.
 
 ## [0.2.0] - 2026-12-30
 
