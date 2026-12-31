@@ -4,6 +4,7 @@ import { AddIcon, CheckIcon, CloseSmallIcon, ExpandLessIcon, ExpandMoreIcon } fr
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./properties.css";
 import type { Translator } from "@earendil-works/pi-roam/v1";
+import { keepDraft } from "../draft-keys/draft-keys.ts";
 import type { FrontmatterFieldKind, ParsedFrontmatter } from "./frontmatter.ts";
 import { FrontmatterFieldIcon, FrontmatterProperties, renderFrontmatterEntryValue } from "./frontmatter-dom.tsx";
 import {
@@ -188,6 +189,7 @@ function PendingForm({
 		<form
 			data-editor-frontmatter-pending=""
 			data-editor-frontmatter-add-form={isAdd ? "" : undefined}
+			data-editor-frontmatter-append-form={input.mode === "append" ? "" : undefined}
 			data-editor-frontmatter-row={isAdd ? "" : undefined}
 			noValidate
 			onKeyDown={(event) => {
@@ -206,6 +208,7 @@ function PendingForm({
 					return;
 				}
 				if (event.key !== "Escape" || event.defaultPrevented || event.isPropagationStopped()) return;
+				if (input.mode === "append" && keepDraft(event.nativeEvent)) return;
 				// The dropdown owns Escape while open. Its close callback may
 				// already have run for this event before it reaches the form.
 				if (
@@ -494,7 +497,7 @@ export function EditableFrontmatterProperties({
 											data-editor-frontmatter-value=""
 											data-editing-value={rowPending?.mode === "scalar" ? "" : undefined}
 										>
-											{Array.isArray(entry.value) && entry.valueEditable && entry.value.length ? (
+											{Array.isArray(entry.value) && entry.valueEditable ? (
 												<div data-editor-frontmatter-pills="">
 													{entry.value.map((item, index) => {
 														const editing = rowPending?.mode === "item" && rowPending.index === index;
@@ -532,20 +535,22 @@ export function EditableFrontmatterProperties({
 															</div>
 														);
 													})}
+													<IconButton
+														aria-label={editLabel}
+														title={editLabel}
+														data-editor-frontmatter-edit={entry.key}
+														density="compact"
+														hierarchy="tertiary"
+														disabled={blocked}
+														hidden={rowPending?.mode === "append"}
+														onClick={(event) => editValue(event.currentTarget)}
+													>
+														<AddIcon />
+													</IconButton>
+													{rowPending?.mode === "append" && (
+														<PendingForm {...actions} entry={entry} input={rowPending} />
+													)}
 												</div>
-											) : null}
-											{Array.isArray(entry.value) && entry.valueEditable ? (
-												<IconButton
-													aria-label={editLabel}
-													title={editLabel}
-													data-editor-frontmatter-edit={entry.key}
-													density="compact"
-													hierarchy="tertiary"
-													disabled={blocked}
-													onClick={(event) => editValue(event.currentTarget)}
-												>
-													<AddIcon />
-												</IconButton>
 											) : !entry.valueEditable ? (
 												<>
 													{renderFrontmatterEntryValue(entry)}
@@ -590,7 +595,7 @@ export function EditableFrontmatterProperties({
 														: renderFrontmatterEntryValue(entry)}
 												</Button>
 											)}
-											{rowPending && (rowPending.mode === "append" || rowPending.mode === "scalar") ? (
+											{rowPending?.mode === "scalar" ? (
 												<PendingForm {...actions} entry={entry} input={rowPending} />
 											) : null}
 											{!pending && renderActions?.(entry)}

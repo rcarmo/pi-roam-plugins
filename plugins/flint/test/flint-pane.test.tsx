@@ -8,11 +8,12 @@ import { allow, constant, BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-r
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
+import { assertTableParsing } from "../../../shared/markdown-source/test/table-parsing.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
 import { FlintService, FlintUpdateLinksPreference } from "../contract.ts";
 import flintWeb, { FlintFileViewer } from "../web.tsx";
 
-async function openNote(content: string, initialAssets: Record<string, string> = {}) {
+async function openNote(content: string, initialAssets: Record<string, string> = {}, writable = true) {
 	const machine = ids.thing("machine", Machine);
 	const session = ids.session("flint");
 	const root = "/vault";
@@ -53,7 +54,7 @@ async function openNote(content: string, initialAssets: Record<string, string> =
 									size: content.length,
 									mtimeMs: 123,
 									sha256: disk.hash,
-									writable: true,
+									writable,
 								}),
 								vaultIndex: async ({ folder, notePath }) => {
 									assert.ok(notePath?.startsWith(`${root}/sub/`));
@@ -191,7 +192,11 @@ async function openNote(content: string, initialAssets: Record<string, string> =
 		assert.ok(Boolean(document.querySelector("[data-flint-cm]")?.shadowRoot?.querySelector(".cm-content"))),
 	);
 	await page.loaded();
-	await waitFor(() => assert.ok(indexFolders.length > 0 && !!document.querySelector("[data-flint-status=clean]")));
+	await waitFor(() =>
+		assert.ok(
+			indexFolders.length > 0 && !!document.querySelector(`[data-flint-status=${writable ? "clean" : "readonly"}]`),
+		),
+	);
 	return { page, root, requests, indexFolders, saves, disk, assets, writes, assetDisk, render, guard: () => guard };
 }
 
@@ -271,6 +276,158 @@ function editor() {
 	const view = EditorView.findFromDOM(node)!;
 	return { root, node, view };
 }
+
+function insertTableShortcut(node: HTMLElement) {
+	fireEvent.keyDown(node, { key: "T", code: "KeyT", keyCode: 84, ctrlKey: true, shiftKey: true });
+}
+
+it("refreshes tables after delimiter, fence and parser changes", async () => {
+	await openNote("");
+	await assertTableParsing(editor().view);
+});
+
+it("keeps indented bare rows and CRLF on edit, undo and save", async () => {
+	const markdown = "  A | B\r\n   --- | ---\r\n   x | y\r\n   bare\r\n\r\nMore\r\n";
+	const { page, disk } = await openNote(markdown);
+	const { root, view } = editor();
+	const edit = (row: number, value: string) => {
+		const cell = root.querySelector<HTMLInputElement>(`[data-table-editor] input[data-row="${row}"][data-col="0"]`)!;
+		assert.ok(cell);
+		cell.focus();
+		fireEvent.input(cell, { target: { value } });
+		assert.ok(cell.isConnected && root.activeElement === cell);
+		return cell;
+	};
+	edit(1, "Z");
+	assert.equal(view.state.doc.toString(), markdown.replaceAll("\r", "").replace("x | y", "Z | y"));
+	assert.equal(undo(view), true);
+	assert.equal(view.state.doc.toString(), markdown.replaceAll("\r", ""));
+	const cell = edit(2, "new");
+	fireEvent.keyDown(cell, { key: "s", ctrlKey: true, composed: true });
+	await waitFor(() => assert.equal(disk.content, markdown.replace("bare", "new")));
+	assert.deepEqual(page.errors, []);
+});
+
+it("appends tags inline, wraps within the property on phones and returns focus", async () => {
+	const markdown = "---\ntags: [review, next-release, changes-needed, needs-reading]\nempty: []\n---\n\nBody\n";
+	const { page } = await openNote(markdown);
+	const trigger = (key = "tags") =>
+		document.querySelector<HTMLButtonElement>(`[data-editor-frontmatter-edit="${key}"]`)!;
+	for (const viewport of [DESKTOP, PHONE]) {
+		await page.behavior.setViewport(viewport, "light");
+		const add = trigger();
+		await page.user.click(add);
+		const group = add.parentElement!;
+		const input = group.querySelector<HTMLInputElement>('[data-editor-frontmatter-input="append"]')!;
+		const pill = group.querySelector<HTMLElement>("[data-editor-frontmatter-pill]")!;
+		await page.user.type(input, "next");
+		const { node, view } = editor();
+		insertTableShortcut(node);
+		assert.equal(view.state.doc.toString(), markdown);
+		for (const scheme of ["light", "dark"] as const) {
+			await page.behavior.setViewport(viewport, scheme);
+			assert.equal(document.activeElement === input, true);
+			assert.equal(input.value, "next");
+			assert.equal(add.hidden && add.getBoundingClientRect().width === 0, true);
+			const form = input.closest("form")!.getBoundingClientRect();
+			const pillRect = pill.getBoundingClientRect();
+			assert.ok(form.width > 0 && form.right <= group.getBoundingClientRect().right + 1);
+			if (viewport === DESKTOP) assert.ok(form.top < pillRect.bottom && form.left >= pillRect.right);
+			else assert.ok(form.top >= pillRect.bottom);
+		}
+		await page.user.keyboard("{Escape}");
+		assert.equal(document.activeElement === add, true);
+		assert.ok(!add.hidden && !input.isConnected);
+		assert.equal(editor().view.state.doc.toString(), markdown);
+	}
+	const empty = trigger("empty");
+	empty.focus();
+	await page.user.keyboard("{Enter}");
+	const emptyInput = () =>
+		empty.parentElement?.querySelector<HTMLInputElement>('[data-editor-frontmatter-input="append"]');
+	await waitFor(() => assert.equal(Boolean(emptyInput()) && document.activeElement === emptyInput(), true));
+	const input = emptyInput()!;
+	await page.user.type(input, "added");
+	await page.user.keyboard("{Enter}");
+	assert.equal(document.activeElement === empty, true);
+	assert.equal(trigger("empty") === empty, true);
+	await waitFor(() => assert.match(editor().view.state.doc.toString(), /empty: \[added\]/));
+	assert.deepEqual(page.errors, []);
+});
+
+it("inserts one table from Note actions, shortcut and slash completion", async () => {
+	const markdown = "---\ntags: [review]\n---\n\n| Existing | B |\n| --- | --- |\n| x | y |\n\nProse here\nMore text\n";
+	const { page } = await openNote(markdown);
+	const { root, node, view } = editor();
+	const actions = () => page.screen.getByRole("button", { name: "Note actions" });
+	const at = (text: string) => view.state.doc.toString().indexOf(text);
+	const place = (text: string) => {
+		view.dispatch({ selection: { anchor: at(text) } });
+		view.focus();
+	};
+	const tables = () => root.querySelectorAll("[data-table-editor]");
+	const newCell = () => tables()[1]?.querySelector<HTMLInputElement>('input[data-row="0"][data-col="0"]');
+	const menuItem = (name: string) => page.screen.findByRole("menuitem", { name });
+	place("Prose here");
+	actions().focus();
+	await page.user.keyboard("{Enter}");
+	const insert = await menuItem("Insert table");
+	assert.equal(insert.previousElementSibling?.textContent?.trim(), "Insert image");
+	insert.focus();
+	await page.user.keyboard("{Enter}");
+	await waitFor(() => assert.equal(newCell() !== undefined && root.activeElement === newCell(), true));
+	assert.equal(newCell()?.selectionEnd, 6);
+	assert.match(view.state.doc.toString(), /Prose here\n\n\| Header .*\n\nMore text/s);
+	assert.equal(undo(view), true);
+	assert.equal(view.state.doc.toString(), markdown);
+
+	await page.user.click(actions());
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Source" }));
+	place("tags:");
+	insertTableShortcut(node);
+	assert.equal(view.state.doc.toString(), markdown);
+	place("More text");
+	insertTableShortcut(node);
+	const selection = view.state.selection.main;
+	assert.equal(view.state.sliceDoc(selection.from, selection.to), "Header");
+	assert.equal(root.activeElement === node, true);
+	assert.equal(undo(view), true);
+	assert.equal(view.state.doc.toString(), markdown);
+	assert.equal(editor().view === view, true);
+
+	const slash = at("Prose here") + "Prose".length + 1;
+	view.dispatch({
+		changes: { from: slash, insert: "/table " },
+		selection: { anchor: slash + 6 },
+		userEvent: "input.type",
+	});
+	await waitFor(() =>
+		assert.equal(root.querySelector("li[aria-selected=true] .cm-completionLabel")?.textContent, "/table"),
+	);
+	fireEvent.keyDown(node, { key: "Enter" });
+	assert.match(view.state.doc.toString(), /\nProse {2}here\n\n\| Header .*\n\nMore text/s);
+	assert.equal(undo(view), true);
+	assert.match(view.state.doc.toString(), /Prose \/table here/);
+
+	await page.user.click(actions());
+	await page.user.click(await page.screen.findByRole("menuitemradio", { name: "Reading" }));
+	await page.user.click(actions());
+	assert.equal(Boolean(page.screen.queryByRole("menuitem", { name: "Insert table" })), false);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps Insert table out of read-only notes", async () => {
+	const markdown = "  A | B\n  --- | ---\n  x | y\n";
+	const { page } = await openNote(markdown, {}, false);
+	const { root, view, node } = editor();
+	assert.ok(root.querySelector("[data-table-editor][data-readonly]"));
+	assert.ok(!root.querySelector("[data-table-editor] :is(button,input)"));
+	await page.user.click(page.screen.getByRole("button", { name: "Note actions" }));
+	assert.equal(Boolean(page.screen.queryByRole("menuitem", { name: "Insert table" })), false);
+	await page.user.keyboard("{Escape}");
+	insertTableShortcut(node);
+	assert.equal(view.state.doc.toString(), markdown);
+});
 
 it("separates headings, notes, attachments and tags and accepts completion before Markdown Enter or Tab", async () => {
 	const { page, indexFolders } = await openNote("");
@@ -378,6 +535,9 @@ it("keeps focus, scroll, selection and undo while autosaving; preserves newer ed
 	const top = view.scrollDOM.scrollTop;
 	const y = node.getBoundingClientRect().top;
 	await waitFor(() => assert.equal(saves.length, 1), { timeout: 4000 });
+	const saving = view.state.doc;
+	insertTableShortcut(node);
+	assert.equal(view.state.doc === saving, true);
 	assert.ok(Math.abs(y - node.getBoundingClientRect().top) < 2);
 	assert.ok(view.hasFocus);
 	release();
@@ -437,6 +597,8 @@ it("reports a refused second image paste and does not replace a late selection",
 		pasteImage(node, first);
 		await waitFor(() => assert.deepEqual(writes, ["/vault/sub/first.png"]));
 		view.dispatch({ selection: { anchor: startOfUnrelated, head: startOfUnrelated + 9 } });
+		insertTableShortcut(node);
+		assert.equal(view.state.doc.toString(), text);
 		pasteImage(node, second);
 		await waitFor(() =>
 			assert.match(page.screen.getByRole("alert").textContent ?? "", /This image was not accepted/),

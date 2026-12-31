@@ -22,6 +22,7 @@ import {
 	CalendarMonthIcon,
 	CheckIcon,
 	CloseSmallIcon,
+	DescriptionIcon,
 	ErrorLine,
 	FolderOpenIcon,
 	type Held,
@@ -33,7 +34,6 @@ import {
 	RowNote,
 	SearchIcon,
 	SettingsIcon,
-	StepsIcon,
 	useAction,
 	useHeld,
 	useMessages,
@@ -1573,6 +1573,24 @@ export function FlintFileViewer({
 			</aside>
 		);
 
+	const tableInsertAvailable = Boolean(
+		loaded?.writable &&
+			loadedTarget === target &&
+			mode !== "reading" &&
+			!pending &&
+			!busy &&
+			!assetBusy &&
+			!cropRequest,
+	);
+	const canInsertTable = useCallback(
+		() =>
+			tableInsertAvailable &&
+			assetTargetRef.current === assetTarget &&
+			!assetTransfer.current &&
+			!pickerInsertion.current,
+		[assetTarget, tableInsertAvailable],
+	);
+
 	const commandOptions = useMemo(() => {
 		const notes = new Set<string>();
 		const headings = new Map<string, readonly string[]>();
@@ -1749,7 +1767,7 @@ export function FlintFileViewer({
 							density="compact"
 							onClick={() => setPanel(panel === "outline" ? "none" : "outline")}
 						>
-							<StepsIcon />
+							<DescriptionIcon />
 						</IconButton>
 						<Stack direction="row" gap="xSmall" align="center" className={styles.headTools}>
 							<input
@@ -1851,7 +1869,7 @@ export function FlintFileViewer({
 									</Menu.Item>
 								)}
 								<Menu.Item
-									icon={<StepsIcon />}
+									icon={<DescriptionIcon />}
 									onClick={() => setPanel(panel === "outline" ? "none" : "outline")}
 								>
 									{t("outlineButton")}
@@ -1869,13 +1887,21 @@ export function FlintFileViewer({
 									{t("searchVault")}
 								</Menu.Item>
 								{loaded.writable && mode !== "reading" && (
-									<Menu.Item
-										disabled={assetBusy}
-										icon={<ImageIcon />}
-										onClick={() => imageInputRef.current?.click()}
-									>
-										{t("insertImageButton")}
-									</Menu.Item>
+									<>
+										<Menu.Item
+											disabled={assetBusy}
+											icon={<ImageIcon />}
+											onClick={() => imageInputRef.current?.click()}
+										>
+											{t("insertImageButton")}
+										</Menu.Item>
+										<Menu.Item
+											disabled={!tableInsertAvailable}
+											onClick={() => cmHandleRef.current?.insertTable()}
+										>
+											{t("insertTableButton")}
+										</Menu.Item>
+									</>
 								)}
 								{vaultMenu}
 								{!vaultTools && loaded.writable && (
@@ -1992,6 +2018,7 @@ export function FlintFileViewer({
 							<div className={`${styles.buffer} ${cssClasses.join(" ")}`} inert={mode === "reading"}>
 								<FlintSurface
 									askedLine={line}
+									canInsertTable={canInsertTable}
 									className={styles.cmHost}
 									commandOptions={commandOptions}
 									fontSize={prefs.fontSize}

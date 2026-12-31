@@ -16,6 +16,7 @@ import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v
 import { getCM } from "@replit/codemirror-vim";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { assertSourceStyle } from "../../../shared/markdown-source/test/source-style.ts";
+import { assertTableParsing } from "../../../shared/markdown-source/test/table-parsing.ts";
 import { sidePaneId, TestSessionTabsProvider, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
@@ -1400,9 +1401,15 @@ it("applies explicit property edits, preserves list and scalar tokens, then save
 	fireEvent.input(datetime, { target: { value: "2026-08-02T10:30" } });
 	await apply();
 
-	await user.click(propertyAction("values"));
-	await user.type(propertyInput('[data-editor-frontmatter-input="append"]'), "true, new");
+	const valuesAdd = propertyAction("values");
+	await user.click(valuesAdd);
+	const append = propertyInput('[data-editor-frontmatter-input="append"]');
+	const pills = valuesAdd.parentElement;
+	assert.ok(pills?.hasAttribute("data-editor-frontmatter-pills"));
+	assert.ok(pills?.contains(append) && valuesAdd.hidden && document.activeElement === append);
+	await user.type(append, "true, new");
 	await apply();
+	assert.equal(document.activeElement === valuesAdd && !valuesAdd.hidden, true);
 	await user.click(propertyAction("1", "item-index"));
 	await user.click(within(propertyForm()).getByRole("button", { name: "Cancel" }));
 	assert.equal(document.activeElement === propertyAction("1", "item-index"), true);
@@ -1806,6 +1813,26 @@ it("edits PiClaw tables in Live preview and preserves the source and undo histor
 	cell(1, 1).focus();
 	fireEvent.keyDown(cell(1, 1), { key: "s", ctrlKey: true, composed: true });
 	await waitFor(() => assert.equal(disk(), changed.replace("| 2 |", "| 3 |")));
+	assert.deepEqual(page.errors, []);
+});
+
+it("refreshes tables after delimiter, fence and parser changes", async () => {
+	await openMarkdownEditor("");
+	const shadow = document.querySelector<HTMLElement>("[data-editor-cm]")!.shadowRoot!;
+	const view = EditorView.findFromDOM(shadow.querySelector<HTMLElement>(".cm-content")!)!;
+	await assertTableParsing(view);
+});
+
+it("normalises indented CRLF tables on edit without doubling CR", async () => {
+	const original = "   | A | B |\r\n   | --- | --- |\r\n   | x | y |\r\n\r\nMore\r\n";
+	const { page, disk } = await openMarkdownEditor(original);
+	const shadow = document.querySelector<HTMLElement>("[data-editor-cm]")!.shadowRoot!;
+	const cell = shadow.querySelector<HTMLInputElement>('[data-table-editor] input[data-row="1"][data-col="0"]')!;
+	assert.ok(cell);
+	cell.focus();
+	fireEvent.input(cell, { target: { value: "new" } });
+	fireEvent.keyDown(cell, { key: "s", ctrlKey: true, composed: true });
+	await waitFor(() => assert.equal(disk(), "| A | B |\r\n| --- | --- |\r\n| new | y |\r\n\r\nMore\r\n"));
 	assert.deepEqual(page.errors, []);
 });
 

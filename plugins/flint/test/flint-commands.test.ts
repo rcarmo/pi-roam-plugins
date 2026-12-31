@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { CompletionContext } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
-import { EditorSelection, EditorState, type TransactionSpec } from "@codemirror/state";
+import { EditorSelection, EditorState, Transaction, type TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { markdownSource } from "../../../shared/markdown-source/markdown-source.ts";
 import { frontmatterMarkdownExtension } from "../../../shared/markdown-source/shiki-decorations.ts";
@@ -12,20 +12,25 @@ import {
 	flintCompletionSource,
 	insertFootnote,
 	insertLink,
+	insertTable,
 	setHeading,
 	toggleLinePrefix,
 	toggleTask,
 	toggleWrap,
 } from "../commands.ts";
 
-function fakeView(doc: string, anchor: number, head = anchor) {
-	let state = EditorState.create({ doc, selection: EditorSelection.range(anchor, head) });
+function fakeView(doc: string, anchor: number, head = anchor, writable = true) {
+	let state = EditorState.create({
+		doc,
+		selection: EditorSelection.range(anchor, head),
+		extensions: [markdownSource({ extensions: [frontmatterMarkdownExtension] }), EditorState.readOnly.of(!writable)],
+	});
 	const view = {
 		get state() {
 			return state;
 		},
-		dispatch(spec: TransactionSpec) {
-			state = state.update(spec).state;
+		dispatch(spec: TransactionSpec | Transaction) {
+			state = (spec instanceof Transaction ? spec : state.update(spec)).state;
 		},
 	};
 	return {
@@ -115,11 +120,14 @@ it("numbers each line when toggling a numbered list", () => {
 });
 
 it("limits suggestions to the active Markdown context", () => {
-	const source = flintCompletionSource({
-		notes: () => ["Other"],
-		tags: () => ["review"],
-		files: (image) => (image ? ["image.png"] : ["Other.md", "file.pdf"]),
-	});
+	const source = flintCompletionSource(
+		{
+			notes: () => ["Other"],
+			tags: () => ["review"],
+			files: (image) => (image ? ["image.png"] : ["Other.md", "file.pdf"]),
+		},
+		(view, token) => insertTable(view, token) !== undefined,
+	);
 	function options(doc: string) {
 		const state = EditorState.create({ doc, extensions: [markdown()] });
 		return source(new CompletionContext(state, doc.length, false))?.options.map(({ label }) => label) ?? [];
@@ -145,7 +153,10 @@ it("limits suggestions to the active Markdown context", () => {
 });
 
 it("does not offer inline tags in frontmatter or Markdown comments", () => {
-	const source = flintCompletionSource({ tags: () => ["review"] });
+	const source = flintCompletionSource(
+		{ tags: () => ["review"] },
+		(view, token) => insertTable(view, token) !== undefined,
+	);
 	for (const [type, text] of [
 		["FrontMatter", "---\ntitle: #rev\n---"],
 		["CommentBlock", "<!--\n #rev\n-->"],
@@ -163,4 +174,27 @@ it("does not offer inline tags in frontmatter or Markdown comments", () => {
 		assert.equal(source(new CompletionContext(state, pos, true)), null);
 		assert.equal(source(new CompletionContext(state, doc.length, false))?.options[0]?.label, "review");
 	}
+});
+
+it("inserts outside surrounding blocks and refuses read-only, YAML and code contexts", () => {
+	for (const [text, marker] of [
+		["---\ntitle: Note\n---\n\nBody\n", "Note"],
+		["```md\nexample\n```\n", "example"],
+		["> ~~~md\n> example\n> ~~~\n", "example"],
+		["~~~md\nexample\n", "\n"],
+		["    example\n", "example"],
+	]) {
+		const caret = text.lastIndexOf(marker) + marker.length;
+		const { view, text: current } = fakeView(text, caret);
+		assert.equal(insertTable(view), undefined, text);
+		assert.equal(current(), text);
+	}
+	const readonly = fakeView("Body", 1, 1, false);
+	assert.equal(insertTable(readonly.view), undefined);
+	assert.equal(readonly.text(), "Body");
+	const editor = fakeView("Above\n\nBelow", 6);
+	assert.ok(insertTable(editor.view));
+	assert.match(editor.text(), /^Above\n\n\| Header .*\n\nBelow$/s);
+	const [from, to] = editor.selection();
+	assert.equal(editor.text().slice(from, to), "Header");
 });

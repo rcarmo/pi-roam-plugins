@@ -106,11 +106,162 @@ export function parseMarkdownTableLines(
 	return normalizeTableModel({ header, alignments, rows });
 }
 
-export function serializeMarkdownTable(model: EditableTableModel): string {
+interface RowSegments {
+	readonly prefix: string;
+	readonly segments: string[];
+	readonly leadingPipe: boolean;
+	readonly trailingPipe: boolean;
+	readonly suffix: string;
+}
+
+/** Split a table line into raw cell segments, keeping padding and indent. */
+function splitRowSegments(line: string): RowSegments {
+	const prefix = /^[ \t]*/.exec(line)?.[0] ?? "";
+	let rest = line.slice(prefix.length);
+	const leadingPipe = rest.startsWith("|");
+	if (leadingPipe) rest = rest.slice(1);
+	const trimmed = rest.trimEnd();
+	const trailingPipe = trimmed.endsWith("|") && (trimmed.slice(0, -1).match(/\\+$/)?.[0].length ?? 0) % 2 === 0;
+	const suffix = trailingPipe ? rest.slice(trimmed.length) : "";
+	if (trailingPipe) rest = trimmed.slice(0, -1);
+	const segments: string[] = [];
+	let start = 0;
+	let slashes = 0;
+	for (let i = 0; i < rest.length; i++) {
+		const char = rest[i];
+		if (char === "|" && slashes % 2 === 0) {
+			segments.push(rest.slice(start, i));
+			start = i + 1;
+		}
+		slashes = char === "\\" ? slashes + 1 : 0;
+	}
+	segments.push(rest.slice(start));
+	return { prefix, segments, leadingPipe, trailingPipe, suffix };
+}
+
+function sameRow(cells: readonly string[], original: readonly string[]) {
+	return cells.length >= original.length && cells.every((cell, i) => cell === (original[i] ?? ""));
+}
+
+function formatCellSegment(
+	cell: string,
+	originalSegment: string | undefined,
+	alignment: TableAlign | undefined,
+): string {
+	const escaped = escapeMarkdownTableCell(cell);
+	if (originalSegment === undefined) return ` ${escaped} `;
+	// Keep the original column width and alignment when the content fits.
+	const width = originalSegment.length;
+	const inner = ` ${escaped} `;
+	if (inner.length >= width) return inner;
+	const slack = width - escaped.length - 2;
+	if (alignment === "right") return ` ${" ".repeat(slack)}${escaped} `;
+	if (alignment === "center") {
+		const left = Math.floor(slack / 2);
+		return ` ${" ".repeat(left)}${escaped}${" ".repeat(slack - left)} `;
+	}
+	return ` ${escaped}${" ".repeat(slack + 1)}`;
+}
+
+function serializeRowPreserving(
+	cells: readonly string[],
+	originalLine: string | undefined,
+	originalCells: readonly string[] | undefined,
+	widths: readonly (string | undefined)[],
+	alignments?: readonly TableAlign[],
+	body = false,
+): string {
+	if (originalLine !== undefined && originalCells !== undefined && sameRow(cells, originalCells)) {
+		return originalLine;
+	}
+	const original = originalLine !== undefined ? splitRowSegments(originalLine) : undefined;
+	// Do not materialise implied trailing blanks in ragged body rows.
+	const visible =
+		body && original
+			? cells.slice(0, Math.max(original.segments.length, cells.findLastIndex((cell) => cell !== "") + 1))
+			: cells;
+	const segments = visible.map((cell, i) => {
+		if (original && originalCells && cell === originalCells[i] && original.segments[i] !== undefined) {
+			return original.segments[i]!;
+		}
+		const segment = formatCellSegment(cell, original?.segments[i] ?? widths[i], alignments?.[i]);
+		if (!original) return segment;
+		// Padding outside a bare cell is line indentation or trailing whitespace.
+		// Keep the original edge spacing; new padding could turn the row into code.
+		const first = i === 0 && !original.leadingPipe;
+		const last = i === visible.length - 1 && !original.trailingPipe;
+		if (first && last) return segment.trim() + (original.segments[i]?.match(/[ \t]+$/)?.[0] ?? "");
+		if (first) return segment.trimStart();
+		if (last) return segment.trimEnd() + (original.segments[i]?.match(/[ \t]+$/)?.[0] ?? "");
+		return segment;
+	});
+	const prefix = original?.prefix ?? "";
+	// An empty edge can look like an outer pipe, or the whole row like a blank line.
+	// Use an explicit boundary only where omission would change the parsed cells.
+	const leading = !original || original.leadingPipe || !segments[0]?.trim();
+	const trailing = !original || original.trailingPipe || (!body && !segments.at(-1)?.trim());
+	return `${prefix}${leading ? "|" : ""}${segments.join("|")}${trailing ? "|" : ""}${original?.suffix ?? ""}`;
+}
+
+/**
+ * Serialise a table. When `originalLines` (the table's current source lines)
+ * are given, untouched rows and cells keep their exact original formatting —
+ * padding, alignment dashes, indent and missing outer pipes included — so a
+ * one-cell edit produces a one-line diff (#352).
+ */
+export function serializeMarkdownTable(model: EditableTableModel, originalLines?: readonly string[]): string {
 	const normalized = normalizeTableModel(model);
-	const header = `| ${normalized.header.map(escapeMarkdownTableCell).join(" | ")} |`;
-	const delimiter = `| ${normalized.alignments.map(delimiterForAlignment).join(" | ")} |`;
-	const rows = normalized.rows.map((row) => `| ${row.map(escapeMarkdownTableCell).join(" | ")} |`);
+	if (!originalLines || originalLines.length < 2) {
+		const header = `| ${normalized.header.map(escapeMarkdownTableCell).join(" | ")} |`;
+		const delimiter = `| ${normalized.alignments.map(delimiterForAlignment).join(" | ")} |`;
+		const rows = normalized.rows.map((row) => `| ${row.map(escapeMarkdownTableCell).join(" | ")} |`);
+		return [header, delimiter, ...rows].join("\n");
+	}
+	const originalHeader = splitMarkdownTableRow(originalLines[0]!);
+	const originalAlignments = parseTableAlignments(originalLines[1]!);
+	const originalRows = originalLines.slice(2).filter((line) => line.trim());
+	const originalRowCells = originalRows.map(splitMarkdownTableRow);
+	const widths = splitRowSegments(originalLines[0]!).segments;
+
+	const header = serializeRowPreserving(
+		normalized.header,
+		originalLines[0],
+		originalHeader,
+		widths,
+		normalized.alignments,
+	);
+	const delimiter =
+		normalized.alignments.length === originalAlignments.length &&
+		normalized.alignments.every((align, i) => align === originalAlignments[i])
+			? originalLines[1]!
+			: serializeRowPreserving(
+					normalized.alignments.map(delimiterForAlignment),
+					originalLines[1],
+					originalAlignments.map(delimiterForAlignment),
+					widths,
+				);
+
+	// Match body rows to originals: by position when the count is unchanged
+	// (cell edits), otherwise by exact content (row insert/delete) so
+	// untouched rows stay byte-identical wherever they end up.
+	const used = new Set<number>();
+	const rows = normalized.rows.map((row, index) => {
+		let match = -1;
+		if (normalized.rows.length === originalRows.length) {
+			match = index;
+		} else {
+			match = originalRowCells.findIndex((cells, i) => !used.has(i) && sameRow(row, cells));
+		}
+		if (match >= 0) used.add(match);
+		return serializeRowPreserving(
+			row,
+			match >= 0 ? originalRows[match] : undefined,
+			match >= 0 ? originalRowCells[match] : undefined,
+			widths,
+			normalized.alignments,
+			true,
+		);
+	});
 	return [header, delimiter, ...rows].join("\n");
 }
 

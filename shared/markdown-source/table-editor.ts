@@ -8,7 +8,8 @@ import { markdownLanguage } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, type Extension, Prec, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
-import { classifyLivePreviewLinkHref } from "./markdown-links.ts";
+import { keepDraft } from "../draft-keys/draft-keys.ts";
+import type { tableLabels } from "./table-messages.ts";
 import {
 	deleteTableColumn,
 	deleteTableRow,
@@ -32,11 +33,16 @@ const actions = [
 	"tableRight",
 ] as const;
 type Action = (typeof actions)[number];
-export type TableText = (key: Action | "tableRow" | "tableColumn" | "tableHeader" | "tableActions") => string;
+interface TableOptions {
+	readonly t: (key: keyof typeof tableLabels) => string;
+	readonly allowLink: (url: string) => unknown;
+	readonly linkEvent: string;
+	readonly serialization: "normalized" | "preserve";
+}
 // Limit the rectangular expansion of ragged tables. Oversized tables stay editable as source.
 const maxCells = 4096;
 
-function renderTokens(parent: HTMLElement, tokens: TableCellInlineToken[]) {
+function renderTokens(parent: HTMLElement, tokens: TableCellInlineToken[], allowLink: TableOptions["allowLink"]) {
 	const doc = parent.ownerDocument;
 	for (const token of tokens) {
 		if (token.type === "text" || token.type === "entity") {
@@ -56,11 +62,11 @@ function renderTokens(parent: HTMLElement, tokens: TableCellInlineToken[]) {
 		const el = doc.createElement(
 			token.type === "link" ? "span" : token.type === "emphasis" ? "em" : token.type === "strike" ? "s" : "strong",
 		);
-		if (token.type === "link" && classifyLivePreviewLinkHref(token.url)) {
+		if (token.type === "link" && allowLink(token.url)) {
 			el.className = "cm-md-link";
 			el.dataset.href = token.url;
 		}
-		renderTokens(el, token.children);
+		renderTokens(el, token.children, allowLink);
 		parent.append(el);
 	}
 }
@@ -72,31 +78,36 @@ class EditableTableWidget extends WidgetType {
 	readonly source: string;
 	readonly model: EditableTableModel;
 	readonly locked: boolean;
-	readonly t: TableText;
-	constructor(source: string, model: EditableTableModel, locked: boolean, t: TableText) {
+	readonly options: TableOptions;
+	constructor(source: string, model: EditableTableModel, locked: boolean, options: TableOptions) {
 		super();
 		this.source = source;
 		this.model = model;
 		this.locked = locked;
-		this.t = t;
+		this.options = options;
 	}
 	override eq(other: EditableTableWidget) {
-		return this.source === other.source && this.locked === other.locked && this.t === other.t;
+		return this.source === other.source && this.locked === other.locked && this.options === other.options;
 	}
-	override updateDOM(dom: HTMLElement) {
-		return rendered.get(dom) === this.source && dom.hasAttribute("data-readonly") === this.locked;
+	override updateDOM(dom: HTMLElement, _view: EditorView, previous: WidgetType) {
+		return (
+			previous instanceof EditableTableWidget &&
+			previous.options === this.options &&
+			rendered.get(dom) === this.source &&
+			dom.hasAttribute("data-readonly") === this.locked
+		);
 	}
 	override toDOM(view: EditorView) {
 		const doc = view.dom.ownerDocument;
 		const wrapper = doc.createElement("div");
 		wrapper.className = "cm-md-editable-table-wrap";
-		wrapper.dataset.tableEditor = "normalized";
+		wrapper.dataset.tableEditor = this.options.serialization;
 		wrapper.toggleAttribute("data-readonly", this.locked);
 		rendered.set(wrapper, this.source);
 		const bar = doc.createElement("div");
 		bar.className = "cm-md-table-tools";
 		bar.setAttribute("role", "group");
-		bar.setAttribute("aria-label", this.t("tableActions"));
+		bar.setAttribute("aria-label", this.options.t("tableActions"));
 		const scroll = doc.createElement("div");
 		scroll.className = "cm-md-table-scroll";
 		const table = doc.createElement("table");
@@ -121,9 +132,12 @@ class EditableTableWidget extends WidgetType {
 			const from = view.posAtDOM(wrapper),
 				to = from + previous.length;
 			if (to > view.state.doc.length || view.state.sliceDoc(from, to) !== previous) return false;
-			const markdown =
-				serializeMarkdownTable(next, previous.split(/\r?\n/)).replaceAll("\n", eol) +
-				(previous.endsWith("\r") ? "\r" : "");
+			const finalCR = previous.endsWith("\r");
+			const lines =
+				this.options.serialization === "preserve"
+					? (finalCR ? previous.slice(0, -1) : previous).split(/\r?\n/)
+					: undefined;
+			const markdown = serializeMarkdownTable(next, lines).replaceAll("\n", eol) + (finalCR ? "\r" : "");
 			if (previous !== markdown) {
 				rendered.set(wrapper, markdown);
 				view.dispatch({ changes: { from, to, insert: markdown }, userEvent: "input.table" });
@@ -154,16 +168,16 @@ class EditableTableWidget extends WidgetType {
 			button.type = "button";
 			button.dataset.action = action;
 			button.textContent = [
-				`+ ${this.t("tableRow")}`,
-				`− ${this.t("tableRow")}`,
-				`+ ${this.t("tableColumn")}`,
-				`− ${this.t("tableColumn")}`,
+				`+ ${this.options.t("tableRow")}`,
+				`− ${this.options.t("tableRow")}`,
+				`+ ${this.options.t("tableColumn")}`,
+				`− ${this.options.t("tableColumn")}`,
 				"←",
 				"↔",
 				"→",
 			][i]!;
-			button.title = this.t(action);
-			button.setAttribute("aria-label", this.t(action));
+			button.title = this.options.t(action);
+			button.setAttribute("aria-label", this.options.t(action));
 			button.addEventListener("mousedown", (e) => e.preventDefault());
 			button.addEventListener("click", commands[action]);
 			bar.append(button);
@@ -179,7 +193,7 @@ class EditableTableWidget extends WidgetType {
 			for (const [i, align] of ["left", "center", "right"].entries())
 				buttons[i + 4]!.setAttribute("aria-pressed", String(model.alignments[col] === align));
 		};
-		const t = this.t;
+		const { t, allowLink, linkEvent } = this.options;
 		const makeCell = (row: number, col: number, text: string) => {
 			const cell = doc.createElement(row ? "td" : "th");
 			cell.dataset.align = model.alignments[col];
@@ -188,7 +202,7 @@ class EditableTableWidget extends WidgetType {
 			const show = (value: string) => {
 				display.replaceChildren();
 				if (value.length > 4096) display.textContent = value;
-				else renderTokens(display, parseTableCellInlineMarkdown(value));
+				else renderTokens(display, parseTableCellInlineMarkdown(value), allowLink);
 			};
 			show(text);
 			cell.addEventListener("click", (event) => {
@@ -198,7 +212,7 @@ class EditableTableWidget extends WidgetType {
 						: undefined;
 				if (href && (this.locked || event.ctrlKey || event.metaKey)) {
 					cell.dispatchEvent(
-						new CustomEvent("rcarmo-flint-link", {
+						new CustomEvent(linkEvent, {
 							detail: { rawUrl: href, modKey: event.ctrlKey || event.metaKey },
 							bubbles: true,
 							composed: true,
@@ -295,7 +309,7 @@ class EditableTableWidget extends WidgetType {
 		}
 		drawTable();
 		wrapper.addEventListener("keydown", (event) => {
-			if (event.key !== "Escape" || event.isComposing) return;
+			if (event.key !== "Escape" || keepDraft(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
 			if (bar.contains(event.target as Node)) {
@@ -313,30 +327,34 @@ class EditableTableWidget extends WidgetType {
 	}
 }
 
-function buildTables(state: EditorState, t: TableText) {
+function buildTables(state: EditorState, options: TableOptions) {
 	const ranges: Range<Decoration>[] = [];
 	syntaxTree(state).iterate({
 		enter(node) {
 			if (node.name === "Document") return;
-			if ((node.name !== "Table" && node.name !== "Paragraph") || state.doc.lineAt(node.from).from !== node.from)
-				return false;
+			// Do not descend into lists, quotes, code, properties or other nested blocks.
+			if (node.name !== "Table" && node.name !== "Paragraph") return false;
+			const first = state.doc.lineAt(node.from);
+			const from = first.from;
+			if (!/^ {0,3}$/.test(first.text.slice(0, node.from - from))) return false;
 			// The lossless editor keeps CR bytes. Lezer recognises some CRLF tables as paragraphs;
 			// only accept a paragraph if its LF projection parses as one complete table.
-			if (node.name === "Paragraph" && !state.doc.lineAt(node.from).text.endsWith("\r")) return false;
-			const source = state.sliceDoc(node.from, node.to);
+			if (node.name === "Paragraph" && !first.text.endsWith("\r")) return false;
+			const source = state.sliceDoc(from, node.to);
 			if (node.name === "Paragraph") {
 				if (!source.includes("|") || !source.includes("\r\n")) return false;
 				const lf = source.replace(/\r(?=\n|$)/g, "");
 				const table = markdownLanguage.parser.parse(lf).topNode.firstChild;
-				if (table?.name !== "Table" || table.from !== 0 || table.to !== lf.length) return false;
+				if (table?.name !== "Table" || !/^ {0,3}$/.test(lf.slice(0, table.from)) || table.to !== lf.length)
+					return false;
 			}
 			const model = parseMarkdownTableLines(source.split(/\r?\n/), maxCells);
 			if (model)
 				ranges.push(
 					Decoration.replace({
-						widget: new EditableTableWidget(source, model, state.readOnly, t),
+						widget: new EditableTableWidget(source, model, state.readOnly, options),
 						block: true,
-					}).range(node.from, node.to),
+					}).range(from, node.to),
 				);
 			return false;
 		},
@@ -344,27 +362,17 @@ function buildTables(state: EditorState, t: TableText) {
 	return Decoration.set(ranges, true);
 }
 
-export function editableTables(t: TableText): Extension {
+export function editableTables(options: TableOptions): Extension {
 	const field = StateField.define<DecorationSet>({
-		create: (state) => buildTables(state, t),
+		create: (state) => buildTables(state, options),
 		update(value, tr) {
-			if (!tr.docChanged && tr.startState.readOnly === tr.state.readOnly) return value;
-			if (tr.docChanged && tr.startState.readOnly === tr.state.readOnly) {
-				// Perf: typing prose elsewhere must not rebuild every table in the
-				// note. Map existing widgets unless the edit touches a table or
-				// introduces/removes a pipe that could create/destroy one.
-				let touchesTable = false;
-				tr.changes.iterChangedRanges((fromA, toA, _fromB, toB) => {
-					const inserted = tr.state.doc.sliceString(_fromB, toB);
-					const removed = tr.startState.doc.sliceString(fromA, toA);
-					if (inserted.includes("|") || removed.includes("|")) touchesTable = true;
-					value.between(Math.max(0, fromA - 1), toA + 1, () => {
-						touchesTable = true;
-					});
-				});
-				if (!touchesTable) return value.map(tr.changes);
-			}
-			return buildTables(tr.state, t);
+			if (
+				!tr.docChanged &&
+				tr.startState.readOnly === tr.state.readOnly &&
+				syntaxTree(tr.startState) === syntaxTree(tr.state)
+			)
+				return value;
+			return buildTables(tr.state, options);
 		},
 		provide: (field) => EditorView.decorations.from(field),
 	});
@@ -392,6 +400,19 @@ export function editableTables(t: TableText): Extension {
 		),
 		tableTheme,
 	];
+}
+
+/** Focus only the widget at the inserted block, never another matching table. */
+export function focusTableAt(view: EditorView, from: number): boolean {
+	for (const widget of view.contentDOM.querySelectorAll<HTMLElement>("[data-table-editor]")) {
+		if (view.posAtDOM(widget) !== from) continue;
+		const first = widget.querySelector<HTMLInputElement>('input[data-row="0"][data-col="0"]');
+		if (!first) return false;
+		first.focus();
+		first.select();
+		return true;
+	}
+	return false;
 }
 
 const tableTheme = EditorView.theme({

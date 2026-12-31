@@ -5,6 +5,15 @@ import {
 	parseEditableFrontmatter,
 } from "../../../shared/markdown-properties/frontmatter-edit.ts";
 import {
+	deleteTableColumn,
+	deleteTableRow,
+	insertTableColumn,
+	insertTableRow,
+	parseMarkdownTableLines,
+	serializeMarkdownTable,
+	setTableColumnAlignment,
+} from "../../../shared/markdown-source/table-model.ts";
+import {
 	attachmentFileName,
 	clampCrop,
 	countWords,
@@ -27,15 +36,6 @@ import {
 	withImageSize,
 } from "../obsidian-syntax.ts";
 import { toReadingMarkdown } from "../reading.ts";
-import {
-	deleteTableColumn,
-	deleteTableRow,
-	insertTableColumn,
-	insertTableRow,
-	parseMarkdownTableLines,
-	serializeMarkdownTable,
-	setTableColumnAlignment,
-} from "../table-model.ts";
 
 const NASTY = [
 	"---",

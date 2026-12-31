@@ -34,6 +34,7 @@ import {
 	setShikiDecorations,
 	shikiDecorationsField,
 } from "../../shared/markdown-source/shiki-decorations.ts";
+import { editableTables } from "../../shared/markdown-source/table-editor.ts";
 import {
 	type EditorFontSize,
 	type EditorProseFont,
@@ -43,8 +44,8 @@ import {
 	slugifyMarkdownHeading,
 } from "./contract.ts";
 import { createMarkdownLivePreviewExtension, type LoadImage } from "./live-preview.ts";
+import { classifyLivePreviewLinkHref } from "./markdown-links.ts";
 import { messages } from "./messages.ts";
-import { editableTables } from "./table-editor.ts";
 
 export interface CodeMirrorHandle {
 	openFind(): void;
@@ -155,7 +156,16 @@ export function CodeMirrorShikiSurface({
 }: CodeMirrorSurfaceProps) {
 	useWarmCodeColors();
 	const { t } = useMessages(messages);
-	const tables = useMemo(() => editableTables(t), [t]);
+	const tables = useMemo(
+		() =>
+			editableTables({
+				t,
+				allowLink: classifyLivePreviewLinkHref,
+				linkEvent: "rcarmo-editor-link",
+				serialization: "normalized",
+			}),
+		[t],
+	);
 
 	const isMarkdown = isMarkdownLanguage(language);
 	const viewRef = useRef<EditorView | null>(null);

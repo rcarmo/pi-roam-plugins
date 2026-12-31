@@ -234,3 +234,14 @@ svg[data-editor-field-mark] {
 		gap: var(--semantic-dimension-space-gap-x-small);
 	}
 }
+
+[data-editor-frontmatter-pills] > [data-editor-frontmatter-edit][hidden] {
+	display: none;
+}
+[data-editor-frontmatter-pills]:has(> [data-editor-frontmatter-append-form]) {
+	inline-size: 100%;
+}
+[data-editor-frontmatter-pills] > [data-editor-frontmatter-append-form] {
+	flex: 1 1 11rem;
+	max-inline-size: 100%;
+}

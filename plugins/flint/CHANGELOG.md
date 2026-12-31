@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.1.1] - 2026-12-31
 
 - Open Flint preferences from the gear. Choose the exact vault folder and machine for new panes and daily notes.
 - Browse the vault in Files. Open **…** for modes, properties and vault operations. The outline shows heading levels and the current section.
@@ -8,6 +8,10 @@
 - Complete links, headings, attachments and tags in context. Keep the cursor and scroll position during autosave and when switching to Reading. Find from Reading opens Source Find.
 - Preserve spaces in picked vault names. If an image upload can no longer use the original selection, report whether the file was saved without inserting an embed.
 - Show cropped images immediately after a successful write. Prevent cancellation while the write is in progress.
+
+- Use a document icon for Outline in the toolbar and Note actions.
+- Insert tables from Note actions, the slash menu or `Mod+Shift+T`. Live preview recognises tables as parsing progresses, including top-level tables indented up to three spaces.
+- Append tags inline beside existing tags, with wrapping at narrow widths.
 
 ## [0.1.0] - 2026-12-29
 

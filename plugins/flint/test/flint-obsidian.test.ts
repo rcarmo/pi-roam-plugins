@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { parseMarkdownTableLines, serializeMarkdownTable } from "../../../shared/markdown-source/table-model.ts";
 import { planLinkRewrite, resolveMarkdownTarget } from "../link-rewrite.ts";
 import {
 	calloutStyle,
@@ -13,7 +14,6 @@ import {
 	serializeTypesJson,
 	sliceTransclusion,
 } from "../obsidian-model.ts";
-import { parseMarkdownTableLines, serializeMarkdownTable } from "../table-model.ts";
 import { VaultIndex } from "../vault-index.ts";
 
 const NOTE = `---

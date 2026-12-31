@@ -10,7 +10,7 @@ Choose the gear (**Flint preferences**) or **Your preferences → Flint**. Under
 
 ## Write in three modes
 
-Open **Note actions** (**…**) to switch modes, search the vault, view backlinks, insert an image, save or revert. **Find** in the status bar searches the open note. In Reading, **Find in source** (`Mod+F`) switches to Source and opens Find.
+Open **Note actions** (**…**) to switch modes, search the vault, view backlinks, insert an image or table, save or revert. **Find** in the status bar searches the open note. In Reading, **Find in source** (`Mod+F`) switches to Source and opens Find.
 
 - **Live preview** formats headings, emphasis, highlights, links, wikilinks, tags, tasks, quotes, callouts, tables, code and images around the cursor. Move onto a line to reveal and edit its Markdown.
 - **Source** shows line numbers and the complete YAML or TOML header.
@@ -30,7 +30,7 @@ Use **Open in Files** to browse the vault in Pi Roam, **Outline** to jump betwee
 
 ## Edit properties
 
-Choose **… → Properties** to reach the metadata editor from any mode. In Live preview and Reading, **Properties** above the note uses the same controls as Editor. Select **+** to add a property. Select a name, value or tag to edit it. Press `Enter` to apply the edit to the draft or `Escape` to cancel. Use **…** on the row to move it or change its type. Edit text, numbers, checkboxes, dates, datetimes, lists, tags, aliases and links in place. Add, rename, remove and reorder properties, or switch a property between text, number, checkbox, date, datetime, tags and list.
+Choose **… → Properties** to reach the metadata editor from any mode. In Live preview and Reading, **Properties** above the note uses the same controls as Editor. Select **+** to add a property. Select a name, value or tag to edit it. Use **+** beside the tags to add a tag inline. Press `Enter` to apply the edit to the draft or `Escape` to cancel. Use **…** on the row to move it or change its type. Edit text, numbers, checkboxes, dates, datetimes, lists, tags, aliases and links in place. Add, rename, remove and reorder properties, or switch a property between text, number, checkbox, date, datetime, tags and list.
 
 Property edits change only the affected YAML lines, preserving comments, quoting, order and line endings elsewhere. Nested maps, multiline values, anchors, duplicate keys and TOML remain available in Source rather than being rewritten by the property editor.
 
@@ -38,11 +38,13 @@ Property types are vault-wide when the vault contains an `.obsidian` directory: 
 
 ## Edit tables and code
 
-Tables render as an editable grid in Live preview. Click a cell, move with `Tab`, `Shift+Tab` and `Enter`, and use the table controls to insert or delete rows and columns or change alignment. Moving forward from the last cell adds a row. Editing a cell preserves the formatting of every untouched row and cell, so diffs stay minimal. Tables inside lists or quotes and tables over 4,096 cells stay in source form.
+In a writable note, choose **Note actions → Insert table** in Live preview or Source. You can also use `Mod+Shift+T` or the `/table` suggestion. Live preview focuses the first cell; Source selects the first header placeholder.
+
+Top-level tables render as an editable grid in Live preview. Click a cell, move with `Tab`, `Shift+Tab` and `Enter`, and use the table controls to insert or delete rows and columns or change alignment. Moving forward from the last cell adds a row. Editing a cell preserves the formatting of every untouched row and cell, so diffs stay minimal. Tables inside lists or quotes and tables over 4,096 cells stay in source form.
 
 Callouts support every Obsidian type with its own icon and colour, including foldable `> [!note]-` and `> [!note]+`. Define custom types in preferences as JSON, for example `{"recipe": {"icon": "tip", "hue": 2}}`.
 
-Fenced code keeps its language and info string. Live preview shows the language and a copy control; Source provides syntax highlighting. Use the slash menu or `Mod+Shift+T` to insert a table.
+Fenced code keeps its language and info string. Live preview shows the language and a copy control; Source provides syntax highlighting.
 
 ## Insert, resize and crop images
 

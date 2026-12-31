@@ -16,7 +16,7 @@ import {
 	setTableColumnAlignment,
 	splitMarkdownTableRow,
 	type TableAlign,
-} from "../table-model.ts";
+} from "../../../shared/markdown-source/table-model.ts";
 
 test("editable table parser preserves escaped pipes as cell text", () => {
 	assert.deepEqual(splitMarkdownTableRow("| Alpha | a\\|b | tail |"), ["Alpha", "a|b", "tail"]);

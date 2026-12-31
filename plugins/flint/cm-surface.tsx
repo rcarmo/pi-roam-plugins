@@ -2,13 +2,13 @@
 // changes immediately but defers full text sync for large vault notes.
 
 import { indentWithTab } from "@codemirror/commands";
-import { bracketMatching, ensureSyntaxTree, indentOnInput, indentUnit } from "@codemirror/language";
+import { bracketMatching, ensureSyntaxTree, forceParsing, indentOnInput, indentUnit } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { useCodeColors, useMessages, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
 import { bodyStart, propertyPrefix, replaceDocument } from "../../shared/markdown-properties/property-prefix.ts";
 import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
 import { markdownSource } from "../../shared/markdown-source/markdown-source.ts";
@@ -21,7 +21,8 @@ import {
 	setAskedLineEffect,
 	setFrontmatterYamlColors,
 } from "../../shared/markdown-source/shiki-decorations.ts";
-import { type FlintCommandOptions, flintWritingExtension } from "./commands.ts";
+import { editableTables, focusTableAt } from "../../shared/markdown-source/table-editor.ts";
+import { type FlintCommandOptions, flintWritingExtension, type InsertTable, insertTable } from "./commands.ts";
 import {
 	type FlintFontSize,
 	type FlintProseFont,
@@ -29,8 +30,8 @@ import {
 	slugifyMarkdownHeading,
 } from "./contract.ts";
 import { createMarkdownLivePreviewExtension, type FlintLivePreviewHandlers, type LoadImage } from "./live-preview.ts";
+import { classifyLivePreviewLinkHref } from "./markdown-links.ts";
 import { messages } from "./messages.ts";
-import { editableTables } from "./table-editor.ts";
 
 export interface FlintImageInsertion {
 	isCurrent(): boolean;
@@ -72,6 +73,7 @@ export interface FlintHandle {
 	selectedExcerpt(): ReturnType<typeof selectedExcerpt>;
 	replaceDocument(nextText: string): void;
 	captureImageInsertion(): FlintImageInsertion | undefined;
+	insertTable(): void;
 	focus(): void;
 }
 
@@ -86,6 +88,7 @@ export interface FlintSurfaceProps {
 	readonly loadImage: LoadImage;
 	readonly handlers: FlintLivePreviewHandlers;
 	readonly commandOptions: FlintCommandOptions;
+	readonly canInsertTable: () => boolean;
 	readonly propertyLines: number;
 	readonly proseFont: FlintProseFont;
 	readonly fontSize: FlintFontSize;
@@ -129,6 +132,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 		loadImage,
 		handlers,
 		commandOptions,
+		canInsertTable,
 		propertyLines,
 		proseFont,
 		fontSize,
@@ -144,9 +148,49 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	} = props;
 	useWarmCodeColors();
 	const { t } = useMessages(messages);
-	const tables = useMemo(() => editableTables(t), [t]);
+	const tables = useMemo(
+		() =>
+			editableTables({
+				t,
+				allowLink: classifyLivePreviewLinkHref,
+				linkEvent: "rcarmo-flint-link",
+				serialization: "preserve",
+			}),
+		[t],
+	);
 
 	const viewRef = useRef<EditorView | null>(null);
+	const tableSettings = useRef({ livePreview, canInsertTable });
+	useLayoutEffect(() => {
+		tableSettings.current = { livePreview, canInsertTable };
+	}, [livePreview, canInsertTable]);
+	const runTableInsert: InsertTable = useCallback((view, token) => {
+		const { livePreview, canInsertTable } = tableSettings.current;
+		if (viewRef.current !== view || !canInsertTable()) return false;
+		const range = insertTable(view, token);
+		if (!range) return false;
+		view.focus();
+		if (livePreview) {
+			forceParsing(view, range.to);
+			if (!focusTableAt(view, range.from)) {
+				// CodeMirror can defer mounting the scrolled-to widget until measurement.
+				const { doc, selection } = view.state;
+				requestAnimationFrame(() => {
+					if (
+						viewRef.current === view &&
+						tableSettings.current.livePreview &&
+						tableSettings.current.canInsertTable === canInsertTable &&
+						canInsertTable() &&
+						view.state.doc === doc &&
+						view.state.selection.eq(selection) &&
+						view.hasFocus
+					)
+						focusTableAt(view, range.from);
+				});
+			}
+		}
+		return true;
+	}, []);
 	const callbacks = useRef({ onChange, onDirty, onCursorChange, onSaveShortcut, onImageFiles });
 	callbacks.current = { onChange, onDirty, onCursorChange, onSaveShortcut, onImageFiles };
 	const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -213,9 +257,26 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			},
 			replaceDocument: (text) => replaceDocument(viewRef.current, text),
 			captureImageInsertion: () => captureImageInsertion(viewRef),
+			insertTable: () => {
+				const view = viewRef.current;
+				const { livePreview, canInsertTable } = tableSettings.current;
+				if (!view || !canInsertTable()) return;
+				const { doc, selection } = view.state;
+				// Let the host menu close and return focus before moving it to the editor.
+				requestAnimationFrame(() => {
+					if (
+						viewRef.current === view &&
+						view.state.doc === doc &&
+						view.state.selection.eq(selection) &&
+						tableSettings.current.livePreview === livePreview &&
+						tableSettings.current.canInsertTable === canInsertTable
+					)
+						runTableInsert(view);
+				});
+			},
 			focus: () => viewRef.current?.focus(),
 		}),
-		[],
+		[runTableInsert],
 	);
 
 	const liveExtension = (): Extension =>
@@ -234,7 +295,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			markdownFrontmatterField,
 			c.livePreview.of(liveExtension()),
 			c.properties.of(propertyPrefix(propertyLines)),
-			c.writing.of(flintWritingExtension(commandOptions)),
+			c.writing.of(flintWritingExtension(commandOptions, runTableInsert)),
 			lineNumbers(),
 			highlightActiveLineGutter(),
 			highlightActiveLine(),
@@ -319,9 +380,9 @@ export function FlintSurface(props: FlintSurfaceProps) {
 
 	useLayoutEffect(() => {
 		viewRef.current?.dispatch({
-			effects: compartments.current.writing.reconfigure(flintWritingExtension(commandOptions)),
+			effects: compartments.current.writing.reconfigure(flintWritingExtension(commandOptions, runTableInsert)),
 		});
-	}, [commandOptions]);
+	}, [commandOptions, runTableInsert]);
 
 	useLayoutEffect(() => {
 		void valueRevision;

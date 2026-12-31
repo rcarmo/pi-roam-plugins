@@ -235,7 +235,7 @@
       "pluginName": "rcarmo.flint",
       "packageName": "@rcarmo/pi-roam-plugin-flint",
       "title": "Flint",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks and autosave.",
       "icon": "edit_square",
       "iconSvg": "plugins/flint/icon.svg",
@@ -272,7 +272,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.flint"
       },
-      "updatedAt": "2026-12-29",
+      "updatedAt": "2026-12-31",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

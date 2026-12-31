@@ -1,6 +1,7 @@
 // English strings for `rcarmo.editor` (sentence case per Pi Roam `docs/names.md`).
 
 import { propertyLabels } from "../../shared/markdown-properties/messages.ts";
+import { tableLabels } from "../../shared/markdown-source/table-messages.ts";
 import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { editorPlugin } from "./plugin.ts";
 
@@ -64,17 +65,7 @@ export const messages = editorPlugin.messages({
 		markdownMode: "Markdown mode",
 		sourceMode: "Source",
 		liveMode: "Live preview",
-		tableHeader: "Header",
-		tableRow: "Row",
-		tableColumn: "Column",
-		tableActions: "Table actions",
-		tableInsertRow: "Insert row below",
-		tableDeleteRow: "Delete row",
-		tableInsertColumn: "Insert column to the right",
-		tableDeleteColumn: "Delete column",
-		tableLeft: "Align left",
-		tableCenter: "Centre column",
-		tableRight: "Align right",
+		...tableLabels,
 		...propertyLabels,
 		wrapToggleLabel: "Wrap",
 		wrapToggleTitle: "Toggle soft line wrapping",

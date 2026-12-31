@@ -20,3 +20,5 @@ Keep the pending edit, original source, access and file revision in the viewer. 
 Flint supplies optional `registryKinds` and `renderActions` for vault types and reordering. The shared code does not read settings or write files. Complex YAML and TOML display read-only. Edit them in Source.
 
 Run `SELECTED_PLUGINS=editor,flint bun run test:plugins`. The Editor model suite checks literal preservation. Both browser suites check property edits and focus.
+
+The append form shares the wrapping group with the existing list or tag pills, including when the list is empty. The form applies the same edit request as other property controls. Test appending and cancelling in both consumer panes, including keyboard focus return and narrow layouts.

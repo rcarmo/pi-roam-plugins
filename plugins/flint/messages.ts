@@ -1,6 +1,7 @@
 // English strings for `rcarmo.flint` (sentence case per Pi Roam `docs/names.md`).
 
 import { propertyLabels } from "../../shared/markdown-properties/messages.ts";
+import { tableLabels } from "../../shared/markdown-source/table-messages.ts";
 import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { flintPlugin } from "./plugin.ts";
 
@@ -84,6 +85,7 @@ export const messages = flintPlugin.messages({
 		backlinksButton: "Backlinks",
 		newNoteButton: "New note",
 		insertImageButton: "Insert image",
+		insertTableButton: "Insert table",
 		imageTransferInProgress: "Another image is being saved. This image was not accepted. Wait, then try again.",
 		imageNotSaved: "The image was not saved or inserted. Choose an insertion point and try again.",
 		noMoreImagesSaved: "The note or selection changed. No further images were saved or inserted.",
@@ -97,17 +99,7 @@ export const messages = flintPlugin.messages({
 		backlinksLoading: "Searching the vault…",
 		searchVaultPlaceholder: "Search notes…",
 		searchVaultEmpty: "No matches.",
-		tableHeader: "Header",
-		tableRow: "Row",
-		tableColumn: "Column",
-		tableActions: "Table actions",
-		tableInsertRow: "Insert row below",
-		tableDeleteRow: "Delete row",
-		tableInsertColumn: "Insert column to the right",
-		tableDeleteColumn: "Delete column",
-		tableLeft: "Align left",
-		tableCenter: "Centre column",
-		tableRight: "Align right",
+		...tableLabels,
 		...propertyLabels,
 		wrapToggleLabel: "Wrap",
 		wrapToggleTitle: "Toggle soft line wrapping",
