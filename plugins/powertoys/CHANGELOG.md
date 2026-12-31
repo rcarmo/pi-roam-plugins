@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.0] - 2026-12-31
+
+- Add primary network interface traffic (receive and transmit) to the System meters on Linux, and make the meters more compact, with two charts per row when the sidebar is wide enough.
+
 ## [1.2.1] - 2026-12-30
 
 - Keep the latest 400 nested tool observations per parent. Wait for saved preferences before enabling controls, and show the solo invite only when presence and access are known.

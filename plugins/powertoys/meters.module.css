@@ -11,10 +11,11 @@
 	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
 	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
 
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
-	padding-block: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	padding-block: 2px 4px;
 	padding-inline: 0;
 	border: none;
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -30,7 +31,7 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	min-block-size: var(--semantic-dimension-size-small);
+	min-block-size: 18px;
 	padding-inline-start: calc(var(--meters-inset-inline) + var(--meters-row-start));
 	padding-inline-end: calc(var(--meters-inset-inline) + var(--meters-row-end));
 }
@@ -41,7 +42,7 @@
 	align-items: center;
 	gap: 5px;
 	min-inline-size: 0;
-	padding: 2px 4px;
+	padding: 1px 4px;
 	margin-inline-start: -4px;
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
@@ -85,7 +86,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
-	font-size: 11.5px;
+	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -99,11 +100,12 @@
 
 .rowsTrigger {
 	appearance: none;
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-small);
+	row-gap: 0;
 	margin-inline: var(--meters-inset-inline);
-	padding-block: 2px;
+	padding-block: 1px;
 	padding-inline: 0;
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
@@ -131,18 +133,24 @@
 
 .row {
 	display: grid;
-	grid-template-columns: 2.6rem minmax(40px, 1fr) 3.55rem;
+	grid-template-columns: 2.3rem minmax(32px, 1fr) 3.2rem;
 	align-items: center;
-	column-gap: var(--semantic-dimension-space-gap-small);
-	min-block-size: 20px;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 16px;
 	padding-inline-start: var(--meters-row-start);
 	padding-inline-end: var(--meters-row-end);
+}
+
+@container (min-width: 340px) {
+	.rowsTrigger {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 }
 
 .label {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-	font-size: 11.5px;
+	font-size: 10.5px;
 	white-space: nowrap;
 }
 
@@ -150,7 +158,7 @@
 	justify-self: end;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-	font-size: 11.5px;
+	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }

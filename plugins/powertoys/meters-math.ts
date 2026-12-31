@@ -4,6 +4,7 @@ import { sparklinePath } from "../../shared/sparkline/path.ts";
 import type {
 	GpuDeviceSnapshot,
 	IoMetricsSnapshot,
+	NetworkMetricsSnapshot,
 	MeterSeverity as SeverityAlias,
 	SystemMetricsSnapshot,
 } from "./contract.ts";
@@ -13,7 +14,7 @@ void (0 as unknown as SeverityAlias);
 
 export interface ResolvedMeterRow {
 	readonly id: string;
-	readonly kind: "cpu" | "ram" | "storage" | "io" | "rss" | "gpu" | "swap" | "buf";
+	readonly kind: "cpu" | "ram" | "storage" | "io" | "net" | "rss" | "gpu" | "swap" | "buf";
 	readonly label: string;
 	readonly value: string;
 	readonly subtitle: string;
@@ -289,6 +290,36 @@ function buildIoMeterRow(snapshot: SystemMetricsSnapshot, io: IoMetricsSnapshot)
 	};
 }
 
+function buildNetworkMeterRow(network: NetworkMetricsSnapshot): ResolvedMeterRow {
+	const rxValid = sanitizeFiniteSeries(network.rxBytesPerSecSeries);
+	const txValid = sanitizeFiniteSeries(network.txBytesPerSecSeries);
+	const peak = Math.max(0, ...rxValid, ...txValid);
+	const rateMax = Math.max(MIN_IO_SPARKLINE_BYTES_PER_SEC, peak);
+	const available = network.interface !== null && network.totalBytesPerSec !== null;
+	return {
+		id: "net",
+		kind: "net",
+		label: "NET",
+		value: available ? formatRateCompact(network.totalBytesPerSec) : "—",
+		subtitle: available
+			? `${network.interface} · ↓ ${formatRateCompact(network.rxBytesPerSec)} · ↑ ${formatRateCompact(network.txBytesPerSec)}`
+			: network.interface && network.available
+				? `${network.interface} · sampling network traffic…`
+				: network.interface
+					? `${network.interface} · network unavailable`
+					: "Network unavailable",
+		severity: "normal",
+		...meterPaths(rxValid, rateMax, network.rxBytesPerSecSeries),
+		secondaryDashedPath:
+			txValid.length > 0
+				? buildNullableSparklinePath(network.txBytesPerSecSeries, SPARKLINE_WIDTH, SPARKLINE_HEIGHT, {
+						min: 0,
+						max: rateMax,
+					})
+				: undefined,
+	};
+}
+
 export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonly ResolvedMeterRow[] {
 	const rows: ResolvedMeterRow[] = [];
 
@@ -372,7 +403,10 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 		});
 	}
 
-	// 5. Process RSS
+	// 5. Primary network interface (Linux only; absent elsewhere)
+	if (snapshot.network !== undefined) rows.push(buildNetworkMeterRow(snapshot.network));
+
+	// 6. Process RSS
 	const currentRss = resolveCurrentRssBytes(snapshot);
 	if (currentRss > 0 && snapshot.processRssSeriesBytes.length > 0) {
 		const rssSeries = sanitizeFiniteSeries(snapshot.processRssSeriesBytes);
@@ -387,7 +421,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 		});
 	}
 
-	// 6. GPU devices (Linux DRM / Intel / AMD / ARM Mali Panthor / NVIDIA)
+	// 7. GPU devices (Linux DRM / Intel / AMD / ARM Mali Panthor / NVIDIA)
 	for (let i = 0; i < snapshot.gpus.length; i += 1) {
 		const gpu = snapshot.gpus[i]!;
 		const label = snapshot.gpus.length > 1 ? `GPU${i}` : "GPU";
@@ -407,7 +441,7 @@ export function resolveSystemMeterRows(snapshot: SystemMetricsSnapshot): readonl
 		});
 	}
 
-	// 7. Swap (`SWP`) when active on host
+	// 8. Swap (`SWP`) when active on host
 	if (typeof snapshot.swapPercent === "number" && snapshot.swapTotalBytes > 0) {
 		const swapSeries = clampPercentSeries(snapshot.swapSeries);
 		rows.push({

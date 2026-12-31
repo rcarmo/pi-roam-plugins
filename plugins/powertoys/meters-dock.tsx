@@ -261,7 +261,15 @@ function MeterSparklineRow({ row }: { readonly row: ResolvedMeterRow }) {
 		>
 			<span className={styles.label}>{row.label}</span>
 			<Sparkline
-				tone={row.kind === "rss" ? "ram" : row.kind === "swap" || row.kind === "buf" ? "neutral" : row.kind}
+				tone={
+					row.kind === "rss"
+						? "ram"
+						: row.kind === "net"
+							? "io"
+							: row.kind === "swap" || row.kind === "buf"
+								? "neutral"
+								: row.kind
+				}
 				severity={row.severity}
 				width={SPARKLINE_WIDTH}
 				height={SPARKLINE_HEIGHT}
@@ -544,6 +552,20 @@ export function SystemMetersPopoverContent({ snapshot }: { readonly snapshot: Sy
 							{io.readBytesPerSec !== null && io.writeBytesPerSec !== null
 								? `R ${formatRateCompact(io.readBytesPerSec)} · W ${formatRateCompact(io.writeBytesPerSec)}`
 								: "Sampling…"}
+						</span>
+					</div>
+				) : null}
+				{snapshot.network ? (
+					<div className={styles.popRow}>
+						<span className={styles.popKey}>
+							Network{snapshot.network.interface ? ` (${snapshot.network.interface})` : ""}
+						</span>
+						<span className={styles.popVal}>
+							{snapshot.network.rxBytesPerSec !== null && snapshot.network.txBytesPerSec !== null
+								? `↓ ${formatRateCompact(snapshot.network.rxBytesPerSec)} · ↑ ${formatRateCompact(snapshot.network.txBytesPerSec)}`
+								: snapshot.network.available
+									? "Sampling…"
+									: "Unavailable"}
 						</span>
 					</div>
 				) : null}

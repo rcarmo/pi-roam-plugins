@@ -16,6 +16,7 @@ import {
 	CpuMetricsHistory,
 	decodeLinuxDevNumber,
 	type HostRamReadOptions,
+	NetworkMetricsCollector,
 	parseDarwinVmStatRam,
 	parseDrmFdinfo,
 	parseLinuxBlockStat,
@@ -25,12 +26,14 @@ import {
 	parseLinuxPsi,
 	parseLinuxRamMeminfo,
 	parseLinuxSwapMeminfo,
+	parseProcNetDev,
 	readHostRamAndSwap,
 	readLinuxSwapDeviceNumbers,
 	readStorageUsage,
 	resolveConstrainedMemoryBytes,
 	resolveLinuxBlockStatPaths,
 	SystemMetricsSampler,
+	selectPrimaryNetworkInterface,
 	summarizeActiveResources,
 } from "../system-metrics.ts";
 
@@ -607,4 +610,64 @@ it("formats compact bytes, sparklines, and resolved meter rows (including I/O wi
 		assert.equal(cpu?.strokePath, buildNullableSparklinePath(padded, 56, 14, bounds));
 		assert.equal(cpu?.areaPath, finite.length < 2 ? "" : buildSparklineAreaPath(finite, 56, 14, bounds));
 	}
+});
+
+it("shows primary-interface network traffic only, unavailable off Linux or without counters", () => {
+	const route = [
+		"Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT",
+		"wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0",
+		"eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0",
+		"eth1\t00000000\t0101A8C0\t0002\t0\t0\t10\t00000000\t0\t0\t0",
+	].join("\n");
+	const dev = (rx: number, tx: number) =>
+		[
+			"Inter-|   Receive                                                |  Transmit",
+			" face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+			`    lo: 999999999 1 0 0 0 0 0 0 999999999 1 0 0 0 0 0 0`,
+			`  eth0: ${rx} 1 0 0 0 0 0 0 ${tx} 1 0 0 0 0 0 0`,
+			` wlan0: 5000000 1 0 0 0 0 0 0 5000000 1 0 0 0 0 0 0`,
+		].join("\n");
+
+	// Lowest-metric up default route wins over the busier loopback/wireless counters.
+	assert.equal(selectPrimaryNetworkInterface(route, parseProcNetDev(dev(1000, 2000))), "eth0");
+	// No readable default route: busiest non-loopback interface.
+	assert.equal(selectPrimaryNetworkInterface(null, parseProcNetDev(dev(1000, 2000))), "wlan0");
+
+	let currentDev = dev(1_000_000, 500_000);
+	const collector = new NetworkMetricsCollector(30, {
+		platform: "linux",
+		readText: (filePath) => (filePath.endsWith("/route") ? route : currentDev),
+	});
+	const first = collector.read(0);
+	assert.equal(first?.interface, "eth0");
+	assert.equal(first?.available, true);
+	assert.equal(first?.totalBytesPerSec, null);
+	currentDev = dev(3_000_000, 1_500_000);
+	const second = collector.read(2000);
+	assert.equal(second?.rxBytesPerSec, 1_000_000);
+	assert.equal(second?.txBytesPerSec, 500_000);
+	assert.equal(second?.totalBytesPerSec, 1_500_000);
+	// Counter reset: no fabricated rate for that interval.
+	currentDev = dev(10, 10);
+	assert.equal(collector.read(4000)?.totalBytesPerSec, null);
+
+	// Primary counters missing: unavailable, no substitution with wlan0.
+	const missing = new NetworkMetricsCollector(30, {
+		platform: "linux",
+		readText: (filePath) => (filePath.endsWith("/route") ? route : " wlan0: 5000 1 0 0 0 0 0 0 5000 1 0 0 0 0 0 0"),
+	}).read(0);
+	assert.equal(missing?.interface, "eth0");
+	assert.equal(missing?.available, false);
+	assert.equal(missing?.totalBytesPerSec, null);
+
+	// Throwing reader degrades to unavailable; non-Linux is silently absent.
+	const throwing = new NetworkMetricsCollector(30, {
+		platform: "linux",
+		readText: () => {
+			throw new Error("no proc");
+		},
+	}).read(0);
+	assert.equal(throwing?.interface, null);
+	assert.equal(throwing?.available, false);
+	assert.equal(new NetworkMetricsCollector(30, { platform: "darwin" }).read(0), null);
 });

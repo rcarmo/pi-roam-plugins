@@ -53,7 +53,7 @@ PowerToys carries the initiating selection through subagent replies and worker r
 
 ## Monitor the Pi server
 
-Owners can see **System** at the bottom of the sidebar, below **Subscriptions** if present. Each graph keeps 30 samples. You can compare CPU use, system memory, free disk space, I/O and the Pi server’s own memory use. GPU and swap readings depend on the host. The sidebar polls for samples only while the section is expanded and visible.
+Owners can see **System** at the bottom of the sidebar, below **Subscriptions** if present. Each graph keeps 30 samples. You can compare CPU use, system memory, free disk space, I/O, primary network interface traffic on Linux and the Pi server’s own memory use. GPU and swap readings depend on the host. The sidebar polls for samples only while the section is expanded and visible.
 
 [![System graphs below Subscriptions, with CPU, memory, storage, server process and GPU readings open.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-meters.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/powertoys-meters.png)
 

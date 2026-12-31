@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-powertoys",
-	"version": "1.2.1",
+	"version": "1.3.0",
 	"description": "Choose which remote links and local images to preview in the timeline. Filter the model picker, monitor system resources, inspect session timing, dictate into drafts and customise panes, terminals, the compose box and browser titles.",
 	"type": "module",
 	"license": "MIT",

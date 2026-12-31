@@ -10,7 +10,7 @@ Compare `durationMs`, `status`, `modelCalls`, `toolCalls` and `subagentRuns`. A 
 
 ## Check the Pi host
 
-Call `rcarmo__powertoys__system_metrics({})` for a live sample. Compare CPU, memory pressure, I/O and event loop delay over the affected period when possible. A later sample cannot establish what caused a past delay. The host can differ from the project’s machine.
+Call `rcarmo__powertoys__system_metrics({})` for a live sample. Compare CPU, memory pressure, I/O, primary network interface traffic (Linux) and event loop delay over the affected period when possible. A later sample cannot establish what caused a past delay. The host can differ from the project’s machine.
 
 The System sidebar is for owners. Personal preview options, model filters, horizontal terminal tabs and the composer location icon have no agent controls. Only a person can turn on **Show the machine icon in the compose box** in **Your preferences → PowerToys**. It is off by default and changes only the icon in the location button for a machine the person can read.
 

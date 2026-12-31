@@ -20,6 +20,7 @@ import type {
 	IoMetricsSnapshot,
 	IoMetricsSource,
 	LinuxPsiWindow,
+	NetworkMetricsSnapshot,
 	ProcessMemorySnapshot,
 	RuntimeMetricsSnapshot,
 	SystemMetricsSnapshot,
@@ -2110,6 +2111,137 @@ export class LinuxGpuCollector {
 	}
 }
 
+export interface NetworkCounters {
+	readonly rxBytes: number;
+	readonly txBytes: number;
+}
+
+/** Parses `/proc/net/dev` into per-interface byte counters (receive field 1, transmit field 9). */
+export function parseProcNetDev(text: string): Map<string, NetworkCounters> {
+	const counters = new Map<string, NetworkCounters>();
+	for (const line of text.split("\n")) {
+		const colon = line.indexOf(":");
+		if (colon < 0) continue;
+		const name = line.slice(0, colon).trim();
+		const fields = line
+			.slice(colon + 1)
+			.trim()
+			.split(/\s+/)
+			.map(Number);
+		const rxBytes = fields[0];
+		const txBytes = fields[8];
+		if (!name || rxBytes === undefined || txBytes === undefined) continue;
+		if (!Number.isFinite(rxBytes) || !Number.isFinite(txBytes) || rxBytes < 0 || txBytes < 0) continue;
+		counters.set(name, { rxBytes, txBytes });
+	}
+	return counters;
+}
+
+/**
+ * Primary interface: the lowest-metric up default route in `/proc/net/route`. When no default
+ * route can be read, the busiest non-loopback interface in `/proc/net/dev`. A routed primary
+ * with no counters stays primary (unavailable) — no other interface is substituted.
+ */
+export function selectPrimaryNetworkInterface(
+	routeText: string | null,
+	counters: ReadonlyMap<string, NetworkCounters>,
+): string | null {
+	let best: { readonly name: string; readonly metric: number } | null = null;
+	if (routeText) {
+		for (const line of routeText.split("\n").slice(1)) {
+			const cols = line.trim().split(/\s+/);
+			const [name, destination, , flagsHex, , , metricText] = cols;
+			if (!name || destination !== "00000000") continue;
+			const flags = Number.parseInt(flagsHex ?? "", 16);
+			const metric = Number(metricText);
+			if (!Number.isFinite(flags) || (flags & 0x1) === 0 || !Number.isFinite(metric)) continue;
+			if (!best || metric < best.metric) best = { name, metric };
+		}
+	}
+	if (best) return best.name;
+	let busiest: string | null = null;
+	let busiestBytes = -1;
+	for (const [name, counter] of counters) {
+		if (name === "lo") continue;
+		const total = counter.rxBytes + counter.txBytes;
+		if (total > busiestBytes) {
+			busiest = name;
+			busiestBytes = total;
+		}
+	}
+	return busiest;
+}
+
+export interface NetworkMetricsOptions {
+	readonly platform?: NodeJS.Platform;
+	readonly readText?: (filePath: string) => string | null;
+}
+
+/** Primary-interface rx/tx rates from counter deltas on the existing demand-driven sampling. */
+export class NetworkMetricsCollector {
+	#prev: { readonly name: string; readonly monoMs: number; readonly counters: NetworkCounters } | null = null;
+	#rxSeries: (number | null)[] = [];
+	#txSeries: (number | null)[] = [];
+	readonly #maxSamples: number;
+	readonly #platform: NodeJS.Platform;
+	readonly #readText: (filePath: string) => string | null;
+
+	constructor(maxSamples = MAX_METER_SAMPLES, options: NetworkMetricsOptions = {}) {
+		this.#maxSamples = maxSamples;
+		this.#platform = options.platform ?? process.platform;
+		this.#readText =
+			options.readText ??
+			((filePath) => {
+				try {
+					return fs.readFileSync(filePath, "utf8");
+				} catch {
+					return null;
+				}
+			});
+	}
+
+	read(nowMono: number): NetworkMetricsSnapshot | null {
+		// TODO(non-Linux): no primary-interface counters off Linux; network is silently unavailable.
+		if (this.#platform !== "linux") return null;
+		let routeText: string | null = null;
+		let devText: string | null = null;
+		try {
+			routeText = this.#readText("/proc/net/route");
+			devText = this.#readText("/proc/net/dev");
+		} catch {
+			// A throwing reader degrades to unavailable, never fails the sample.
+			routeText = null;
+			devText = null;
+		}
+		const counters = devText ? parseProcNetDev(devText) : new Map<string, NetworkCounters>();
+		const name = selectPrimaryNetworkInterface(routeText, counters);
+		const current = name ? counters.get(name) : undefined;
+		let rxBytesPerSec: number | null = null;
+		let txBytesPerSec: number | null = null;
+		if (name && current && this.#prev?.name === name && nowMono > this.#prev.monoMs + 50) {
+			const elapsedSec = (nowMono - this.#prev.monoMs) / 1000;
+			const rxDelta = current.rxBytes - this.#prev.counters.rxBytes;
+			const txDelta = current.txBytes - this.#prev.counters.txBytes;
+			if (rxDelta >= 0 && txDelta >= 0) {
+				rxBytesPerSec = Math.round(rxDelta / elapsedSec);
+				txBytesPerSec = Math.round(txDelta / elapsedSec);
+			}
+		}
+		this.#prev = name && current ? { name, monoMs: nowMono, counters: current } : null;
+		this.#rxSeries = pushSample(this.#rxSeries, rxBytesPerSec, this.#maxSamples);
+		this.#txSeries = pushSample(this.#txSeries, txBytesPerSec, this.#maxSamples);
+		return {
+			interface: name,
+			available: current !== undefined,
+			rxBytesPerSec,
+			txBytesPerSec,
+			totalBytesPerSec: rxBytesPerSec !== null && txBytesPerSec !== null ? rxBytesPerSec + txBytesPerSec : null,
+			rxBytesPerSecSeries: [...this.#rxSeries],
+			txBytesPerSecSeries: [...this.#txSeries],
+		};
+	}
+}
+
 export class SystemMetricsSampler {
 	#ramSeries: number[] = [];
 	#bufferCacheSeriesBytes: number[] = [];
@@ -2123,6 +2255,7 @@ export class SystemMetricsSampler {
 	readonly #gpu: LinuxGpuCollector;
 	readonly #psi = new PsiWindowTracker();
 	readonly #io: IoMetricsCollector;
+	readonly #network: NetworkMetricsCollector;
 	readonly #runtime = new RuntimeMetricsCollector();
 	readonly #workers = new WorkerFleetTracker();
 	readonly #maxSamples: number;
@@ -2137,6 +2270,7 @@ export class SystemMetricsSampler {
 		readonly cpu?: CpuMetricsHistory;
 		readonly gpu?: LinuxGpuCollector;
 		readonly topologyFs?: BlockTopologyFs;
+		readonly network?: NetworkMetricsCollector;
 		readonly hostRam?: HostRamReadOptions;
 	}) {
 		this.#maxSamples = options?.maxSamples ?? MAX_METER_SAMPLES;
@@ -2145,6 +2279,7 @@ export class SystemMetricsSampler {
 		this.#cpu = options?.cpu ?? new CpuMetricsHistory(this.#sampleIntervalMs, this.#maxSamples);
 		this.#gpu = options?.gpu ?? new LinuxGpuCollector(this.#sampleIntervalMs, this.#maxSamples);
 		this.#io = new IoMetricsCollector(this.#maxSamples, options?.topologyFs);
+		this.#network = options?.network ?? new NetworkMetricsCollector(this.#maxSamples);
 		this.#hostRam = options?.hostRam ?? {};
 	}
 
@@ -2176,6 +2311,7 @@ export class SystemMetricsSampler {
 			ram,
 			workerIo,
 		});
+		const network = this.#network.read(nowMono);
 		const processMemory = readLinuxProcessMemorySnapshot(cgroupDir);
 		const runtime = this.#runtime.read(nowMono, ram.totalBytes, cgroupDir);
 		const gpus = this.#gpu.read();
@@ -2242,6 +2378,7 @@ export class SystemMetricsSampler {
 			memoryPsi,
 			ioPsi,
 			io,
+			...(network ? { network } : {}),
 			processMemory,
 			processRssSeriesBytes: [...this.#processRssSeriesBytes],
 			runtime,
