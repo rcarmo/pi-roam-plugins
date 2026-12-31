@@ -163,7 +163,6 @@ interface LiveFolder {
 
 type FolderSnapshot = {
 	readonly workspace: WorkspaceId;
-	readonly scheme: ThemeMode;
 	readonly folder: LiveFolder | null;
 };
 
@@ -268,11 +267,11 @@ export function ThemeAppearanceHold() {
 		[workspace, baseMode],
 	);
 	const last = lastFolder.current;
-	const sameScope = last !== null && last.workspace === workspace && last.scheme === baseMode;
-	// Never use a partial answer from an ancestor while a nearer hold may still win.
-	// A settled "none" for this scope also takes precedence over the warm-start cache.
-	const heldFolder = sameScope ? last.folder : null;
-	const cached = sameScope ? null : remembered;
+	const sameWorkspace = last !== null && last.workspace === workspace;
+	// Keep the full live answer while holds are pending, including a settled "none".
+	// It can render either scheme; the persisted cache can only use its stored Auto scheme.
+	const heldFolder = sameWorkspace ? last.folder : null;
+	const cached = sameWorkspace ? null : remembered;
 	const pendingThing = heldFolder?.thing ?? cached?.thing;
 	const pendingIndex = rows.findIndex((row) => row.thing === pendingThing);
 	const pendingHold = holds[pendingIndex];
@@ -418,7 +417,7 @@ export function ThemeAppearanceHold() {
 	useLayoutEffect(() => {
 		let update: { workspace: WorkspaceId; entry: RememberedFolderTheme | null } | undefined;
 		if (workspace !== null && (settled || invalidated)) {
-			lastFolder.current = { workspace, scheme: baseMode, folder: live };
+			lastFolder.current = { workspace, folder: live };
 			update = {
 				workspace,
 				entry:

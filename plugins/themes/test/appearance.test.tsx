@@ -141,6 +141,36 @@ it(
 	},
 );
 
+it("switches a settled Auto folder theme directly while a duplicate's hold loads", { timeout: 45000 }, async () => {
+	const page = await open({ viewport: { ...PHONE, width: 320 } });
+	await choosePersonal(page, "nord");
+	const thing = await page.make(ThemeKind, { input: { base: "github" } });
+	await activate(page, thing);
+	page.show(thing, ThemeEditorView);
+	await page.loaded();
+	await waitCanvas(GITHUB_LIGHT);
+	assert.equal(readRememberedFolderTheme(page.team, "dark"), null);
+
+	const transition = watchAppearance();
+	page.frames.gate(ThemeKind.contract.name);
+	try {
+		await page.make(ThemeKind, { name: "Inactive duplicate", input: { base: "github" } });
+		await waitFor(() => assert.ok(page.frames.held().some(isThemeHold)), { timeout: 5000 });
+		await changeScheme("dark");
+		await waitFor(() => assert.equal(root.dataset.colorScheme, "dark"));
+		await paint();
+	} finally {
+		page.frames.release();
+	}
+	await page.loaded();
+	await waitCanvas(GITHUB_DARK);
+	await paint();
+	const observed = transition.stop();
+	assert.deepEqual(observed.frames, [GITHUB_LIGHT, GITHUB_DARK]);
+	assert.deepEqual(observed.mutations, [GITHUB_LIGHT, GITHUB_DARK]);
+	assert.deepEqual(page.errors, []);
+});
+
 it("stores a saved Nord selection under an enabled preview, not the next draft", { timeout: 45000 }, async () => {
 	const page = await open({ viewport: { ...PHONE, width: 320 } });
 
