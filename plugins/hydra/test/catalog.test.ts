@@ -8,6 +8,7 @@ import {
 	defineFacet,
 	editor,
 	obj,
+	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type ThingOrWorkspaceId,
 	until,
@@ -406,6 +407,66 @@ it("lists shared session-local machines only for readers, without spilling priva
 		});
 		await k.role(scope, dash, granteeParty, undefined);
 		await assert.rejects(() => follow(grantee, async () => assert.fail("dashboard must be refused")));
+	} finally {
+		await k.close();
+	}
+});
+
+it("lists readable session-local machines from Pi's top-level dashboard", async () => {
+	const { k, place, session, dashboard, person } = await open();
+	try {
+		const project = await place("Project");
+		const privateProject = await place("Private project");
+		await k.things.setPrivate({ workspace: privateProject, private: true }, context);
+		const rootSession = await session(k.pi, "Session at Pi", true);
+		const projectSession = await session(project, "Project session", true);
+		const privateSession = await session(privateProject, "Private session", false);
+		const dash = await dashboard(k.pi);
+		const rootMachine = await k.thingIn(rootSession, "A root machine");
+		const projectMachine = await k.thingIn(projectSession, "B project machine");
+		const privateMachine = await k.thingIn(privateSession, "C private machine");
+		const owner = await person("Owner");
+		await k.things.setOwner({ person: owner.person, owner: true }, context);
+		const reader = await person("Downstream reader", [
+			[k.pi, dash, "viewer"],
+			[projectSession, projectSession, "viewer"],
+			[privateSession, privateMachine, "viewer"],
+		]);
+		const rootRow = [rootMachine, rootSession, "A root machine"];
+		const projectRow = [projectMachine, projectSession, "B project machine"];
+		const privateRow = [privateMachine, privateSession, "C private machine"];
+		const offers = (rows: CatalogRow[]) => rows.map(({ machine, workspace, name }) => [machine, workspace, name]);
+		for (const [principal, complete, archived] of [
+			[owner, [rootRow, projectRow, privateRow], [rootRow, privateRow]],
+			[reader, [projectRow, privateRow], [privateRow]],
+		] as const) {
+			await k.host.root(
+				async (ctx) => {
+					const ref = withTicks(
+						await ctx.get(HydraDashboard.contract, { workspace: PI_WORKSPACE, thing: dash }),
+						"read",
+					)!;
+					const watch = await ref.machines.watch(ctx);
+					const rowsAre = (expected: readonly string[][]) =>
+						until(
+							ref.machines,
+							({ rows }) => isDeepStrictEqual(offers(rows), expected),
+							within("Pi dashboard rows", ctx),
+						);
+					try {
+						assert.deepEqual(offers(watch.value.rows), complete);
+						await k.things.setArchived({ parent: k.pi, workspace: project, archived: true }, context);
+						await rowsAre(archived);
+						await k.things.setArchived({ parent: k.pi, workspace: project, archived: false }, context);
+						await rowsAre(complete);
+					} finally {
+						await watch.stop();
+					}
+				},
+				context,
+				{ principal },
+			);
+		}
 	} finally {
 		await k.close();
 	}

@@ -145,7 +145,7 @@ it(
 );
 
 it(
-	"scopes the real dashboard to its actual folder and updates access in the open browser",
+	"scopes real folder and Pi dashboards and updates session-local access in the open browser",
 	{
 		skip: BROWSER_SKIP,
 		timeout: 120_000,
@@ -165,6 +165,7 @@ it(
 		let fixture:
 			| {
 					path: string;
+					topPath: string;
 					scope: WorkspaceId;
 					team: WorkspaceId;
 					shared: WorkspaceId;
@@ -212,6 +213,7 @@ it(
 					const make = (workspace: WorkspaceId, name: string, kind = Hydra.name) =>
 						things.make({ workspace, name, kind, input: {}, by: { kind: "person", person: admin.person } }, ctx);
 					const dash = await make(scope, "Scope dashboard", HydraDashboard.name);
+					const top = await make(pi, "Pi dashboard", HydraDashboard.name);
 					const direct = await make(shared, "Direct link");
 					const inherited = await make(scope, "Inherited link");
 					const unrelated = await make(sibling, "Sibling link");
@@ -221,6 +223,7 @@ it(
 					const party = { kind: "person", person: reader.person } as const;
 					for (const [workspace, thing, role] of [
 						[scope, dash, "viewer"],
+						[pi, top, "viewer"],
 						[shared, direct, "editor"],
 						[pi, above, "viewer"],
 						[sibling, unrelated, "viewer"],
@@ -258,6 +261,11 @@ it(
 							{ kind: "thing", workspace: scope, thing: dash },
 							{ kind: "view", view: HydraDashboardView },
 						),
+						topPath: targetPath(
+							[pi],
+							{ kind: "thing", workspace: pi, thing: top },
+							{ kind: "view", view: HydraDashboardView },
+						),
 						scope,
 						team,
 						shared,
@@ -278,7 +286,7 @@ it(
 		);
 		try {
 			const { browser, server, as } = page;
-			const { path, team, shared, leaf, direct, inherited, sessionLocal, sessionSettings } = fixture!;
+			const { path, topPath, team, shared, leaf, direct, inherited, sessionLocal, sessionSettings } = fixture!;
 			const things = await thingsStore(server.host, ctx);
 			const section = "[data-hydra-dashboard]";
 			const search = `${section} input[placeholder="Find a machine"]`;
@@ -292,12 +300,6 @@ it(
 			assert.equal(await browser.evaluate(`/Root link|Sibling link/.test(${body})`), false);
 			const sessionGear = `document.querySelector(${JSON.stringify(gear("Session link"))})`;
 			// Metrics only admits this machine at the session address, where it actually lives.
-			await browser.wait(`${sessionGear}?.closest('li').dataset.hydraStatus === 'unpaired'`);
-			await browser.evaluate(`${sessionGear}.focus()`);
-			await browser.enter();
-			await browser.wait(`document.body.textContent.includes('Link status')`);
-			assert.equal(await browser.evaluate("location.pathname + location.search"), sessionSettings);
-			await page.open(path);
 			await browser.wait(`${sessionGear}?.closest('li').dataset.hydraStatus === 'unpaired'`);
 			await browser.type(search, "link");
 			for (const viewport of [DESKTOP, PHONE]) {
@@ -325,11 +327,24 @@ it(
 			await browser.wait(`${body} && !${body}.includes('Inherited link')`);
 			await things.unsetRole({ workspace: shared, thing: direct, party }, ctx);
 			await browser.wait(`${body} && !${body}.includes('Direct link renamed')`);
-			await things.setRole({ workspace: leaf, thing: sessionLocal, role: "none", party, source: by, by }, ctx);
-			await browser.wait(`${body} && !${body}.includes('Session link') && ${sessionGear} === null`);
 			assert.equal(
 				await browser.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(search)})`),
 				true,
+			);
+
+			await page.open(topPath);
+			await browser.wait(`${body}?.includes('Root link') && ${body}?.includes('Sibling link')`);
+			// The top-level page must still hold metrics and open Settings at the machine's session.
+			await browser.wait(`${sessionGear}?.closest('li').dataset.hydraStatus === 'unpaired'`);
+			await browser.evaluate(`${sessionGear}.focus()`);
+			await browser.enter();
+			await browser.wait(`document.body.textContent.includes('Link status')`);
+			assert.equal(await browser.evaluate("location.pathname + location.search"), sessionSettings);
+			await page.open(topPath);
+			await browser.wait(`${sessionGear}?.closest('li').dataset.hydraStatus === 'unpaired'`);
+			await things.setRole({ workspace: leaf, thing: sessionLocal, role: "none", party, source: by, by }, ctx);
+			await browser.wait(
+				`${body}?.includes('Root link') && !${body}.includes('Session link') && ${sessionGear} === null`,
 			);
 			assert.deepEqual(browser.errors, []);
 			// Native settings also tries to read kept terminals. This synthetic machine has no Hydra parent.
