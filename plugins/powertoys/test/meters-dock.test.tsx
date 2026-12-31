@@ -1,4 +1,5 @@
 // catalogue-test: preferences subscriptions
+// roam-test: server shared/test/scheme.node.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, type KindName } from "@earendil-works/pi-roam/v1";
@@ -221,8 +222,11 @@ function sample(): SystemMetricsSnapshot {
 	};
 }
 
-async function startPage(includeSubscriptions = false, address = "/?modal=pi.chrome.me/powertoys") {
-	const fakeSnapshot = sample();
+async function startPage(
+	includeSubscriptions = false,
+	address = "/?modal=pi.chrome.me/powertoys",
+	fakeSnapshot = sample(),
+) {
 	const ownerPerson = ids.person("owner");
 	const page = await fixturePage(
 		{
@@ -599,6 +603,171 @@ it("opens named System meter details from the keyboard and returns focus on Esca
 	assert.match(bunHtml, /48,250 objs · 64M committed/);
 
 	assert.deepEqual(activePage.errors, []);
+});
+
+function gridSample(): SystemMetricsSnapshot {
+	const snapshot = sample();
+	return {
+		...snapshot,
+		network: {
+			interface: "eth0",
+			available: true,
+			rxBytesPerSec: 8.9 * 1024 ** 2,
+			txBytesPerSec: 1024 ** 2,
+			totalBytesPerSec: 9.9 * 1024 ** 2,
+			rxBytesPerSecSeries: [1024 ** 2, 8.9 * 1024 ** 2],
+			txBytesPerSecSeries: [1024 ** 2, 1024 ** 2],
+		},
+		gpus: Array.from({ length: 11 }, (_, i) => ({
+			...snapshot.gpus[0]!,
+			id: `device${i}`,
+			busyPercent: null,
+			clockCurMhz: 1200,
+		})),
+	};
+}
+
+function meterGrid(host: string, chrome: number) {
+	const rail = document.querySelector<HTMLElement>(host);
+	const pane = rail?.querySelector<HTMLElement>("[data-powertoys-meters]");
+	const trigger = pane?.querySelector<HTMLButtonElement>("[data-powertoys-meters-rows]");
+	assert.ok(rail && pane && trigger);
+	const rows = [...trigger.querySelectorAll<HTMLElement>("[data-powertoys-meter-row]")];
+	assert.deepEqual(
+		rows.map((row) => row.dataset.powertoysMeterRow),
+		["cpu", "ram", "storage", "io", "net", "rss", ...Array.from({ length: 11 }, (_, i) => `gpu-device${i}`)],
+	);
+	assert.equal(rows[4]?.lastElementChild?.textContent, "9.9M/s");
+	assert.equal(rows.at(-1)?.firstElementChild?.textContent, "GPU10");
+	assert.equal(rows.at(-1)?.lastElementChild?.textContent, "1200MHz");
+	const trace = rows[0]?.querySelector("path[vector-effect='non-scaling-stroke']");
+	assert.ok(trace);
+
+	const check = (width: number, columns: number, compact = false, scaled = false) => {
+		// Include the sidebar's keyline, and bypass the host's minimum to exercise the plugin's own threshold.
+		const railStyle = getComputedStyle(rail);
+		const borders = parseFloat(railStyle.borderInlineStartWidth) + parseFloat(railStyle.borderInlineEndWidth);
+		rail.style.minInlineSize = "0";
+		rail.style.inlineSize = `${width + borders}px`;
+		assert.equal(pane.getBoundingClientRect().width, width);
+		const bounds = rows.map((row) => row.getBoundingClientRect());
+		assert.equal(new Set(bounds.map(({ left }) => left)).size, columns, `columns at ${width}px`);
+		const style = getComputedStyle(trigger);
+		const trackArea =
+			parseFloat(style.width) - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+		assert.equal(width - trackArea, chrome);
+		for (const [index, row] of rows.entries()) {
+			const tile = bounds[index]!;
+			assert.equal(tile.left, bounds[index % columns]!.left, "row-major placement");
+			assert.equal(tile.top, bounds[index - (index % columns)]!.top, "odd count keeps the last track aligned");
+			if (index >= columns) assert.ok(tile.top > bounds[index - columns]!.top);
+			const [label, svg, value] = [...row.children];
+			assert.ok(label && svg && value && svg.tagName === "svg");
+			const spark = svg.getBoundingClientRect();
+			const textRect = (element: Element) => {
+				const range = document.createRange();
+				range.selectNodeContents(element);
+				if (!scaled) assert.equal(range.getClientRects().length, 1, `whole ${element.textContent} at ${width}px`);
+				return range.getBoundingClientRect();
+			};
+			const left = textRect(label);
+			const right = textRect(value);
+			assert.ok(left.left >= tile.left && right.right <= tile.right + 0.5, `text fits ${row.textContent}`);
+			assert.ok(left.right <= right.left, `label and value do not collide in ${row.textContent}`);
+			assert.equal(spark.height, 11);
+			if (compact) {
+				assert.ok(Math.abs(spark.width - tile.width) < 0.5 && spark.width >= (scaled ? 60 : 82));
+				assert.ok(Math.max(left.bottom, right.bottom) <= spark.top + 1, `chart is below ${row.textContent}`);
+			} else {
+				assert.ok(spark.width >= 24, `room for chart in ${row.textContent} at ${width}px`);
+				assert.ok(left.right <= spark.left && spark.right <= right.left, `chart is beside ${row.textContent}`);
+			}
+		}
+		assert.equal(trigger.scrollWidth, trigger.clientWidth, `no trigger overflow at ${width}px`);
+		return trigger.getBoundingClientRect().height;
+	};
+
+	return { trigger, trace, check };
+}
+
+it("fits System meter histories to the desktop and drawer widths without moving focus or closing details", async () => {
+	const desktop = { width: 1200, height: 800, phone: false };
+	const phone = { width: 390, height: 844, phone: true };
+	const { activePage: page } = await startPage(false, "/", gridSample());
+	const ready = (host: string) =>
+		waitFor(() => assert.ok(document.querySelector(`${host} [data-powertoys-meter-row="gpu-device10"]`)));
+	const sidebar = "[data-coding-sidebar]";
+	const drawer = "[data-coding-drawer]";
+	await page.behavior.setViewport(desktop, "light");
+	await ready(sidebar);
+	await document.fonts.ready;
+	const rail = meterGrid(sidebar, 38);
+	const lightStroke = getComputedStyle(rail.trace).stroke;
+	const path = rail.trace.getAttribute("d");
+	rail.trigger.focus();
+	const compactHeight = rail.check(210, 2, true);
+	assert.ok(compactHeight < rail.check(209, 1));
+	rail.check(281, 2, true);
+	rail.check(282, 2);
+	rail.check(408, 3);
+	rail.check(534, 4);
+	rail.check(210, 2, true);
+	assert.ok(document.activeElement === rail.trigger);
+	assert.equal(getComputedStyle(rail.trigger).outlineStyle, "solid");
+	await page.user.keyboard("{Enter}");
+	const details = await page.screen.findByRole("dialog", { name: "System metrics" });
+	const focused = document.activeElement;
+	assert.match(details.textContent ?? "", /Network \(eth0\)/);
+
+	await page.behavior.setViewport(desktop, "dark");
+	await waitFor(() => assert.notEqual(getComputedStyle(rail.trace).stroke, lightStroke));
+	rail.check(209, 1);
+	rail.check(210, 2, true);
+	rail.check(281, 2, true);
+	rail.check(282, 2);
+	rail.check(407, 2);
+	rail.check(408, 3);
+	rail.check(534, 4);
+	assert.equal(rail.trace.getAttribute("d"), path);
+	assert.ok(page.screen.getByRole("dialog", { name: "System metrics" }) === details);
+	assert.ok(document.activeElement === focused);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(document.activeElement === rail.trigger));
+
+	const root = document.documentElement;
+	const fontSize = root.style.fontSize;
+	try {
+		root.style.fontSize = "24px";
+		await document.fonts.ready;
+		const scaled = meterGrid(sidebar, 57);
+		scaled.check(210, 2, true, true);
+		scaled.check(418, 2, true, true);
+		scaled.check(419, 2, false, true);
+	} finally {
+		root.style.fontSize = fontSize;
+	}
+
+	await page.behavior.setViewport(phone, "dark");
+	await page.user.click(
+		await waitFor(() => {
+			const open = document.querySelector<HTMLElement>("[data-coding-rail-open]");
+			assert.ok(open);
+			return open;
+		}),
+	);
+	await ready(drawer);
+	const phoneRail = meterGrid(drawer, 32);
+	phoneRail.check(209, 1);
+	phoneRail.check(210, 2, true);
+	phoneRail.check(275, 2, true);
+	phoneRail.check(276, 2);
+	phoneRail.trigger.focus();
+	await page.behavior.setViewport(phone, "light");
+	await waitFor(() => assert.equal(getComputedStyle(phoneRail.trace).stroke, lightStroke));
+	phoneRail.check(210, 2, true);
+	phoneRail.check(276, 2);
+	assert.ok(document.activeElement === phoneRail.trigger);
+	assert.deepEqual(page.errors, []);
 });
 
 it("removes the last dock when System meters are disabled", async () => {

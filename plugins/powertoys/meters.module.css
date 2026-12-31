@@ -13,7 +13,7 @@
 
 	--sparkline-height: 11px;
 
-	container-type: inline-size;
+	container: powertoys-meters / inline-size;
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
@@ -101,14 +101,17 @@
 }
 
 .rowsTrigger {
+	--meter-column-gap: 8px;
+	--meter-track-width: 7.375rem;
+
 	appearance: none;
+	container: powertoys-meter-grid / inline-size;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	column-gap: 8px;
-	row-gap: 0;
+	column-gap: var(--meter-column-gap);
 	margin-inline: var(--meters-inset-inline);
 	padding-block: 0;
-	padding-inline: 0;
+	padding-inline: var(--meters-row-start) var(--meters-row-end);
 	border: none;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: transparent;
@@ -135,44 +138,50 @@
 
 .row {
 	display: grid;
-	grid-template-columns: 1.7rem minmax(24px, 1fr) 2.7rem;
+	grid-template-areas: "label spark value";
+	/* Reserve space for GPU10 and 1200MHz so histories align and readings do not overlap. */
+	grid-template-columns: min(5ch, 30%) minmax(0, 1fr) min(7ch, 45%);
 	align-items: center;
 	column-gap: 4px;
 	min-block-size: 13px;
-	line-height: 1;
-	padding-inline-start: var(--meters-row-start);
-	padding-inline-end: var(--meters-row-end);
+	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
+	font-size: 0.65625rem;
+	overflow-wrap: anywhere;
 }
 
-@container (min-width: 280px) {
+@container powertoys-meters (inline-size >= 210px) {
 	.rowsTrigger {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		/* Fit at least two tracks even when rail insets or the root font size grow. */
+		grid-template-columns: repeat(
+				auto-fit,
+				minmax(min(var(--meter-track-width), (100% - var(--meter-column-gap)) / 2), 1fr)
+			);
 	}
 
-	/* The block indent stays on the first column; the inner edges carry no extra padding. */
-	.row:nth-child(odd) {
-		padding-inline-end: 0;
-	}
-
-	.row:nth-child(even) {
-		padding-inline-start: 0;
+	/* Use the space after the rail's insets: two 7.375rem tracks plus the 8px gap. */
+	@container powertoys-meter-grid (inline-size < calc(14.75rem + 8px)) {
+		.row {
+			grid-template-areas: "label value" "spark spark";
+			grid-template-columns: minmax(0, 1fr) fit-content(62%);
+			row-gap: 1px;
+			line-height: 1;
+		}
 	}
 }
 
 .label {
+	grid-area: label;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-	font-size: 10.5px;
-	white-space: nowrap;
+}
+
+.row > svg {
+	grid-area: spark;
 }
 
 .value {
-	justify-self: end;
+	grid-area: value;
 	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
-	font-size: 10.5px;
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
+	text-align: end;
 }
 
 .row[data-severity="warning"] .value {

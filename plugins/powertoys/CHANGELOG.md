@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- System meters switch from one column to two at 210 pixels of meter panel width, then add more columns as space allows. In the compact two-column layout, each chart sits below its label and value.
+
 ## [1.3.0] - 2026-12-31
 
 - Add primary network interface traffic (receive and transmit) to the System meters on Linux, and make the meters more compact, with two charts per row when the sidebar is wide enough.
