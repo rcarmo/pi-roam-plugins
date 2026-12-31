@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import dns from "node:dns";
 import { once } from "node:events";
 import { createServer } from "node:https";
 import { test } from "node:test";
 import { ApiError, GiteaApi, inspectCertificate, normalizeOrigin, validateCa } from "../api.ts";
+import { loopbackHttps, testCertificate, testKey, trustLoopback } from "./loopback-tls.ts";
 
 const origin = "https://forge.local:8443";
 const token = "fixture_secret_token";
@@ -414,23 +416,6 @@ test("refuses redirects, caps response reads and redacts transport and response 
 	assert.equal(cancelled.requests.length, 0);
 });
 
-// Public test fixture key: never use outside this loopback TLS test.
-const testKey = `-----BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg2xetW2N4Pr7c46sl
-IPXCa0FDt8LERsJb6GipfTZZELqhRANCAATdSal1dosBKsOO7lRO1/GovhkrkxhW
-g4y/CyHG6mY6a/Wa+RJ291FJXii+7A7CcA623EiEK7Epa5dVWkllQ3gO
------END PRIVATE KEY-----
-`;
-const testCertificate = `-----BEGIN CERTIFICATE-----
-MIIBQzCB6aADAgECAgEBMAoGCCqGSM49BAMCMBYxFDASBgNVBAMMC2ZvcmdlLmxv
-Y2FsMB4XDTIwMDEwMTAwMDAwMFoXDTQ5MDEwMTAwMDAwMFowFjEUMBIGA1UEAwwL
-Zm9yZ2UubG9jYWwwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATdSal1dosBKsOO
-7lRO1/GovhkrkxhWg4y/CyHG6mY6a/Wa+RJ291FJXii+7A7CcA623EiEK7Epa5dV
-WkllQ3gOoygwJjAWBgNVHREEDzANggtmb3JnZS5sb2NhbDAMBgNVHRMBAf8EAjAA
-MAoGCCqGSM49BAMCA0kAMEYCIQCJd0ZVlUGpLx9eqpyhAkmWzj5yt/jVnd4gjmbJ
-LHa/MAIhANCw20kCC2wHCSsmBkFVXbDCyRfSUFhnBrEvzUarUeeK
------END CERTIFICATE-----
-`;
 const rotatedCertificate = `-----BEGIN CERTIFICATE-----
 MIIBcTCCARagAwIBAgIBQjAKBggqhkjOPQQDAjAuMSwwKgYDVQQDDCNGaXh0dXJl
 IGxvY2FsIGNlcnRpZmljYXRlIGF1dGhvcml0eTAeFw0yMDAxMDEwMDAwMDBaFw00
@@ -1139,4 +1124,282 @@ test("rejects contradictions in historical page counts and validated links", asy
 		() => result([], 200, 26),
 	);
 	await assert.rejects(empty.api.browse("Team/Project", query), error("invalid"));
+});
+
+const commentText = "\n  **markup** <b>literal</b>\n\n\t末尾  \n";
+const commentArgs = { repo: "Team/Project", number: 7, pr: true, body: commentText };
+const commentUser = { id: 21, login: "alice" };
+const commentRepo = repo("Team/Project", { id: 34, archived: false, permissions: { push: false } });
+const commentItem = {
+	...issue(7, 1, true),
+	id: 98,
+	state: "open",
+	is_locked: false,
+	repository: { id: 34, full_name: commentArgs.repo },
+};
+const commentReply = {
+	id: 52,
+	user: commentUser,
+	issue_url: "",
+	pull_request_url: `${origin}/Team/Project/pulls/7`,
+	body: commentText,
+};
+const commentFixture = (post: Step, record: object = {}, item: object = {}) =>
+	fixture(
+		() => result(commentUser),
+		() => result({ ...commentRepo, ...record }),
+		() => result({ ...commentItem, ...item }),
+		post,
+	);
+
+test("preflights the issue unit without code-push permission and posts the full reviewed body exactly once", async () => {
+	for (const pr of [true, false]) {
+		const { api, requests } = commentFixture(
+			() =>
+				result(
+					pr
+						? commentReply
+						: {
+								...commentReply,
+								pull_request_url: "",
+								issue_url: `${origin}/Team/Project/issues/7`,
+							},
+					201,
+				),
+			{},
+			{ pull_request: pr ? commentItem.pull_request : null },
+		);
+		const target = await api.commentTarget({ ...commentArgs, pr }, "Fixture agent");
+		assert.deepEqual(target, {
+			origin,
+			accountId: 21,
+			account: "alice",
+			repoId: 34,
+			repo: "Team/Project",
+			repoPrivate: false,
+			repoInternal: false,
+			itemId: 98,
+			number: 7,
+			pr,
+			title: "Item 7",
+			state: "open",
+			rawState: "open",
+			updatedAt: commentItem.updated_at,
+		});
+		assert.equal(await api.postComment(target, commentText, () => false), "refused");
+		assert.equal(requests.length, 3);
+		assert.equal(await api.postComment(target, commentText, () => true), "posted");
+		assert.deepEqual(
+			requests.map(({ url, init }) => [url.pathname, init.method]),
+			[
+				["/api/v1/user", "GET"],
+				["/api/v1/repos/Team/Project", "GET"],
+				["/api/v1/repos/Team/Project/issues/7", "GET"],
+				["/api/v1/repos/Team/Project/issues/7/comments", "POST"],
+			],
+		);
+		for (const { init } of requests) checkTransport(init, true);
+		assert.equal(requests[3].init.body, JSON.stringify({ body: commentText }));
+	}
+});
+
+test("refuses unverified comment targets and literal bodies containing controls, bad UTF-16 or token echoes", async () => {
+	for (const body of [
+		" \t\n",
+		"bad\u202econtrol",
+		"bad\u0001control",
+		"bad\r\nline",
+		"\ud800",
+		token,
+		"x".repeat(8193),
+	]) {
+		const { api, requests } = fixture();
+		await assert.rejects(api.commentTarget({ ...commentArgs, body }, "Fixture agent"), ApiError);
+		assert.equal(requests.length, 0);
+	}
+	const requester = fixture();
+	await assert.rejects(requester.api.commentTarget(commentArgs, token), ApiError);
+	assert.equal(requester.requests.length, 0);
+	const never = () => assert.fail("POST must not be sent");
+	for (const [record, item] of [
+		[{ archived: true }, {}],
+		[{ archived: undefined }, {}],
+		[{ has_pull_requests: false }, {}],
+		[{}, { is_locked: true }],
+		[{}, { is_locked: undefined }],
+		[{}, { state: "unknown" }],
+		[{}, { pull_request: null }],
+		[{}, { repository: { full_name: "Team/Project", id: 35 } }],
+		[{}, { title: token }],
+		[{}, { number: 8 }],
+	] as const) {
+		const { api, requests } = commentFixture(never, record, item);
+		await assert.rejects(api.commentTarget(commentArgs, "Fixture agent"), ApiError);
+		assert.ok(requests.every(({ init }) => init.method === "GET"));
+	}
+	const denied = fixture(
+		() => result(commentUser),
+		() => result(commentRepo),
+		() => result({}, 403),
+	);
+	await assert.rejects(denied.api.commentTarget(commentArgs, "Fixture agent"), error("denied"));
+});
+
+test("classifies PAT and permission denials as terminal and treats ambiguous dispatch results as uncertain", async () => {
+	const cases: [Step, "refused" | "uncertain"][] = [
+		[() => result({}, 401), "refused"],
+		[() => result({}, 403), "refused"],
+		[() => result({}, 404), "refused"],
+		[() => result({}, 500), "uncertain"],
+		[() => result(commentReply, 200), "uncertain"],
+		[() => result({ ...commentReply, id: 0 }, 201), "uncertain"],
+		[() => result({ ...commentReply, user: { ...commentUser, id: 22 } }, 201), "uncertain"],
+		[() => result({ ...commentReply, user: { ...commentUser, login: "other" } }, 201), "uncertain"],
+		[() => result({ ...commentReply, body: commentText.trim() }, 201), "uncertain"],
+		[() => result({ ...commentReply, pull_request_url: `${origin}/Team/Project/pulls/8` }, 201), "uncertain"],
+		[
+			() => result({ ...commentReply, pull_request_url: "https://elsewhere.test/Team/Project/pulls/7" }, 201),
+			"uncertain",
+		],
+		[() => new Response("broken JSON", { status: 201 }), "uncertain"],
+		[
+			() => {
+				throw new Error("connection reset");
+			},
+			"uncertain",
+		],
+	];
+	for (const [respond, expected] of cases) {
+		const { api, requests } = commentFixture(respond);
+		const target = await api.commentTarget(commentArgs, "Fixture agent");
+		assert.equal(await api.postComment(target, commentText, () => true), expected);
+		assert.equal(requests.filter(({ init }) => init.method === "POST").length, 1);
+	}
+	const controller = new AbortController();
+	const { api, requests } = commentFixture(() => {
+		controller.abort();
+		return result(commentReply, 201);
+	});
+	assert.equal(
+		await api.postComment(
+			await api.commentTarget(commentArgs, "Fixture agent"),
+			commentText,
+			() => true,
+			controller.signal,
+		),
+		"uncertain",
+	);
+	assert.equal(requests.length, 4);
+});
+
+test("captures exact authenticated visibility evidence without treating an omitted internal flag as false", async () => {
+	for (const [repoPrivate, repoInternal] of [
+		[true, false],
+		[false, true],
+		[false, false],
+		[false, undefined],
+		[true, undefined],
+	] as const) {
+		const { api } = commentFixture(() => assert.fail("No POST in preflight"), {
+			private: repoPrivate,
+			internal: repoInternal,
+		});
+		const target = await api.commentTarget(commentArgs, "Fixture agent");
+		assert.equal(target.repoPrivate, repoPrivate);
+		assert.equal(target.repoInternal, repoInternal ?? null);
+	}
+	const { api } = commentFixture(() => assert.fail("No POST in preflight"), { private: false, internal: "no" });
+	await assert.rejects(api.commentTarget(commentArgs, "Fixture agent"), error("invalid"));
+});
+
+test("a reviewed comment uses one direct TLS dispatch on HTTP 421 or a redirect, with default or pinned trust", async (test) => {
+	const posts: { path: string; body: string; auth: string | undefined }[] = [];
+	let firstStatus = 421;
+	const instance = await loopbackHttps(test, (request, response) => {
+		const path = request.url ?? "";
+		const send = (payload: object, status = 200) =>
+			response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(payload));
+		if (request.method === "POST") {
+			let body = "";
+			request.setEncoding("utf8");
+			request.on("data", (chunk) => {
+				body += chunk;
+			});
+			request.on("end", () => {
+				posts.push({ path, body, auth: request.headers.authorization });
+				if (posts.length === 1)
+					response.writeHead(firstStatus, firstStatus === 307 ? { location: "/redirect" } : {}).end();
+				else send({ ...commentReply, pull_request_url: `${instance}/Team/Project/pulls/7` }, 201);
+			});
+			return;
+		}
+		if (path === "/api/v1/user") return send(commentUser);
+		if (path === "/api/v1/repos/Team/Project") return send(commentRepo);
+		if (path === "/api/v1/repos/Team/Project/issues/7") return send(commentItem);
+		response.writeHead(404).end();
+	});
+	const path = "/api/v1/repos/Team/Project/issues/7/comments";
+	const body = JSON.stringify({ body: commentText });
+	const expected = { path, body, auth: `token ${token}` };
+	// Count Undici's actual request attempts, including one that fails while
+	// sending a partially consumed replay body before the server sees it.
+	const dispatch = channel("undici:request:create");
+	let fetchAttempts = 0;
+	const observed = (message: unknown) => {
+		const request = (message as { request?: { method: string; path: string; origin: string } }).request;
+		if (request?.method === "POST" && request.path === path && request.origin === instance) fetchAttempts++;
+	};
+	dispatch.subscribe(observed);
+	test.after(() => {
+		dispatch.unsubscribe(observed);
+	});
+	const check = async (api: GiteaApi) => {
+		const target = await api.commentTarget(commentArgs, "Fixture agent");
+		for (const status of [421, 307]) {
+			posts.length = 0;
+			firstStatus = status;
+			let checks = 0;
+			assert.equal(
+				await api.postComment(target, commentText, () => {
+					checks++;
+					return true;
+				}),
+				"uncertain",
+			);
+			assert.equal(checks, 1);
+			assert.equal(fetchAttempts, 0, "an approved POST must bypass Undici's request dispatcher");
+			assert.deepEqual(posts, [expected]);
+		}
+		return target;
+	};
+	const target = await check(new GiteaApi(instance, token, undefined, testCertificate));
+	posts.length = 0;
+	assert.equal(await new GiteaApi(instance, token).postComment(target, commentText, () => true), "uncertain");
+	assert.deepEqual(posts, [], "system trust must not accept the unconfigured fixture certificate");
+	trustLoopback(test);
+	await check(new GiteaApi(instance, token));
+
+	// Control on the repository's pinned Node version: the same real server
+	// triggers the native fetch replay even with redirect:error. Production
+	// must not use that path for the approved comment.
+	if (process.versions.node === "26.15.1") {
+		posts.length = 0;
+		firstStatus = 421;
+		try {
+			const response = await fetch(instance + path, {
+				method: "POST",
+				redirect: "error",
+				headers: { authorization: expected.auth },
+				body,
+			});
+			assert.equal(response.status, 201);
+			await response.body?.cancel();
+			assert.deepEqual(posts, [expected, expected]);
+		} catch (error) {
+			assert.ok(error instanceof TypeError);
+			assert.equal((error.cause as { code?: string })?.code, "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH");
+			assert.deepEqual(posts, [expected]);
+		}
+		assert.equal(fetchAttempts, 2, "native fetch attempts a retransmission after HTTP 421");
+	}
 });

@@ -18,9 +18,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
-import { ApiError } from "../api.ts";
+import { ApiError, GiteaApi } from "../api.ts";
 import { Store, type Vault } from "../store.ts";
 import { operatorCa } from "../trust.ts";
+import { loopbackHttps } from "./loopback-tls.ts";
 
 // Synthetic loopback certificates and public test keys. Only the intermediate
 // signs both rotations. Its parent signs the unrelated leaf for the same host.
@@ -252,4 +253,42 @@ test("trusts rotated leaves for one origin without changing the saved pin, token
 	assert.equal(store.state.customCa, false);
 	assert.equal(saved().connection.ca, undefined);
 	assert.equal(authorizations.at(-1), `token ${token}`);
+});
+
+test("dispatches a comment once using the configured intermediate CA and verified hostname", async (test) => {
+	const repo = { id: 2, full_name: "Team/Project", private: false, internal: true, archived: false, has_issues: true };
+	const attempts: (string | undefined)[] = [];
+	const instance = await loopbackHttps(
+		test,
+		(request, response) => {
+			if (request.method === "POST") {
+				attempts.push(request.headers.authorization);
+				request.resume();
+				request.on("end", () => response.writeHead(421).end());
+				return;
+			}
+			const data = request.url?.endsWith("/user")
+				? { id: 1, login: "Tester" }
+				: request.url?.endsWith("/issues/7")
+					? {
+							id: 3,
+							number: 7,
+							title: "Issue fixture",
+							repository: repo,
+							pull_request: null,
+							state: "open",
+							is_locked: false,
+							updated_at: "2026-12-10T00:00:00Z",
+						}
+					: repo;
+			response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(data));
+		},
+		{ cert: firstCert, key: firstKey },
+	);
+	const api = new GiteaApi(instance, "fixture_secret_token", undefined, new X509Certificate(intermediateCert));
+	const input = { repo: repo.full_name, number: 7, pr: false, body: "Fixture comment" };
+	const target = await api.commentTarget(input, "Fixture agent");
+	assert.equal(target.repoInternal, true);
+	assert.equal(await api.postComment(target, input.body, () => true), "uncertain");
+	assert.deepEqual(attempts, ["token fixture_secret_token"]);
 });

@@ -7,9 +7,15 @@ import { allow, constant, BACKGROUND_CONTEXT as context, PluginError } from "@ea
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { CloseReady } from "../../../shared/pane-close/test/close-request.tsx";
-import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
+import {
+	sidePaneId,
+	TabNameReporters,
+	TestSessionTabsProvider,
+	tabArea,
+} from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { type CommentOutcome, type CommentPreview, CommentReviews, type PendingComment } from "../comments-contract.ts";
 import {
 	type BrowsePage,
 	type BrowseQuery,
@@ -95,6 +101,11 @@ async function mount(
 		refresh?: () => Promise<boolean>;
 		beforeWrite?: () => Promise<void>;
 		closeRequests?: boolean;
+		comments?: {
+			rows: PendingComment[];
+			preview: (id: string) => Promise<CommentPreview | null>;
+			approve: (ticket: string) => Promise<CommentOutcome>;
+		};
 		readDetails?: (args: Selection) => Promise<ItemDetails>;
 		readDiff?: (args: DiffTarget) => Promise<string>;
 		readBrowse?: (args: BrowseQuery) => Promise<BrowsePage>;
@@ -228,6 +239,8 @@ async function mount(
 	const browses: BrowseQuery[] = [];
 	let change: ((value: Snapshot) => void) | undefined;
 	let attemptClose: (() => void) | undefined;
+	let changeComments: ((value: PendingComment[]) => void) | undefined;
+	const cancelledComments: string[] = [];
 	const id = sidePaneId(GiteaPane.part);
 	const { tabs, closed } = tabArea(id, []);
 	const page = await fixturePage(
@@ -268,6 +281,30 @@ async function mount(
 							},
 						]
 					: []),
+				{
+					serve: (host) =>
+						host.serve(
+							CommentReviews,
+							(_params, _principal, _admitted, self) => {
+								const queue = self.writable(options.comments?.rows ?? []);
+								changeComments = (rows) => queue.set(rows);
+								return {
+									pending: self.derive([queue], ([rows]) => rows),
+									preview: async ({ id }) => options.comments?.preview(id) ?? null,
+									approve: async ({ ticket }) => {
+										queue.set([]);
+										return options.comments?.approve(ticket) ?? "refused";
+									},
+									cancel: async ({ id }) => {
+										cancelledComments.push(id);
+										queue.set(queue.value.filter((row) => row.id !== id));
+										return true;
+									},
+								};
+							},
+							{ admit: () => constant(allow({})) },
+						),
+				},
 				sendStandIn(
 					session,
 					(args, key) => {
@@ -373,7 +410,11 @@ async function mount(
 		context,
 	);
 	test.after(() => page.close(context));
-	const tracker = <TrackerPane preferences={options.preferences ?? false} target={{ session, conversation }} />;
+	const tracker = (
+		<TestSessionTabsProvider value={tabs}>
+			<TrackerPane preferences={options.preferences ?? false} target={{ session, conversation }} />
+		</TestSessionTabsProvider>
+	);
 	page.render(
 		<>
 			{options.closeRequests && (
@@ -405,6 +446,8 @@ async function mount(
 		reads,
 		diffs,
 		browses,
+		cancelledComments,
+		replaceComments: (rows: PendingComment[]) => changeComments?.(rows),
 		snapshot,
 		closed,
 		id,
@@ -1534,4 +1577,145 @@ it("drops history and late reads when access fails or the selection or binding c
 		);
 		lateDetail.resolve({ description: "Late historical detail" });
 	}
+});
+
+const commentId = "a".repeat(36);
+const commentTicket = "b".repeat(36);
+const literalBody = `\n  **not markup** <button>not a control</button>\n\n\t${"long-word".repeat(80)}\nLast line.  \n`;
+function commentFixture() {
+	const expires = Date.now() + 60_000;
+	const requester = "Fixture session agent";
+	const preview: CommentPreview = {
+		ticket: commentTicket,
+		requester,
+		session,
+		origin,
+		account: "rui",
+		repo: "team/private",
+		visibility: "unknown",
+		number: 7,
+		pr: true,
+		title: "Synthetic PR title",
+		state: "open",
+		updatedAt: "2026-12-01T12:00:00Z",
+		body: literalBody,
+		expires,
+	};
+	return { preview, rows: [{ id: commentId, requester, expires }] };
+}
+
+it("reviews the exact comment by keyboard at both widths and schemes, then cancels without posting", async (test) => {
+	const fixture = commentFixture();
+	const reviewed: string[] = [];
+	const { screen, user, behavior, cancelledComments, sends } = await mount(test, {
+		comments: {
+			rows: fixture.rows,
+			preview: async (id) => {
+				reviewed.push(id);
+				return fixture.preview;
+			},
+			approve: async () => assert.fail("Cancellation must not approve"),
+		},
+	});
+	const button = await screen.findByRole("button", { name: "Review comment" });
+	assert.deepEqual(reviewed, []);
+	assert.equal(screen.queryByText("Synthetic PR title"), null);
+	button.focus();
+	await user.keyboard("{Enter}");
+	const dialog = within(await screen.findByRole("dialog", { name: "Review Gitea comment" }));
+	for (const label of [
+		"Synthetic PR title",
+		"Fixture session agent",
+		"team/private",
+		"Visibility unverified",
+		"rui",
+		origin,
+	])
+		dialog.getByText(label);
+	assert.equal(dialog.queryByText("Reported public by Gitea") === null, true);
+	for (const viewport of [DESKTOP, PHONE]) {
+		await behavior.setViewport(viewport, "light");
+		const sheet = within(await screen.findByRole("dialog", { name: "Review Gitea comment" }));
+		const body = sheet.getByRole("region", { name: "Exact comment text" });
+		const literal = body.querySelector("pre")!;
+		const cancel = sheet.getByRole("button", { name: "Cancel" });
+		cancel.focus();
+		const colours = new Set<string>();
+		for (const scheme of ["dark", "light"] as const) {
+			await behavior.setViewport(viewport, scheme);
+			assert.equal(window.matchMedia(`(prefers-color-scheme: ${scheme})`).matches, true);
+			assert.equal(literal.textContent, literalBody);
+			assert.equal(literal.childElementCount, 0);
+			assert.equal(document.activeElement === cancel, true, `${viewport.width}px ${scheme}: focus stays on Cancel`);
+			assert.ok(body.scrollWidth <= body.clientWidth + 1);
+			colours.add(getComputedStyle(literal).color);
+		}
+		assert.equal(colours.size, 2);
+	}
+	await user.keyboard("{Enter}");
+	await waitFor(() => assert.deepEqual(cancelledComments, [commentId]));
+	await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: "Review Gitea comment" }) === null, true));
+	await screen.findByText("Comment proposal dismissed.");
+	const heading = screen.getByRole("heading", { name: "Comment proposals" });
+	await waitFor(() => assert.equal(document.activeElement === heading, true));
+	assert.deepEqual(reviewed, [commentId]);
+	assert.deepEqual(sends, []);
+});
+
+it("protects a pending comment approval from pane close and reports uncertain results without retry", async (test) => {
+	const fixture = commentFixture();
+	fixture.preview.visibility = "public";
+	const finish = Promise.withResolvers<CommentOutcome>();
+	const submitted: string[] = [];
+	const { screen, user, attemptClose, closed, id, cancelledComments } = await mount(test, {
+		closeRequests: true,
+		comments: {
+			rows: fixture.rows,
+			preview: async () => fixture.preview,
+			approve: async (ticket) => {
+				submitted.push(ticket);
+				return finish.promise;
+			},
+		},
+	});
+	try {
+		await waitFor(() => assert.ok(document.querySelector("[data-close-ready]")));
+		await user.click(await screen.findByRole("button", { name: "Review comment" }));
+		const dialog = within(await screen.findByRole("dialog", { name: "Review Gitea comment" }));
+		dialog.getByText("Reported public by Gitea");
+		const post = dialog.getByRole("button", { name: "Post comment" });
+		post.focus();
+		await user.keyboard("{Enter}");
+		await dialog.findByText("Posting comment…");
+		assert.equal(post.matches(":disabled"), true);
+		attemptClose();
+		await user.keyboard("{Escape}{Enter}");
+		assert.equal(submitted.length, 1);
+		assert.deepEqual(closed, []);
+	} finally {
+		finish.resolve("uncertain");
+	}
+	await screen.findByText(/did not confirm the result/);
+	await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: "Review Gitea comment" }) === null, true));
+	assert.deepEqual(submitted, [commentTicket]);
+	assert.deepEqual(cancelledComments, []);
+	assert.equal(screen.queryByRole("button", { name: "Post comment" }), null);
+	attemptClose();
+	await waitFor(() => assert.deepEqual(closed, [[id]]));
+});
+
+it("removes a comment preview when the live proposal expires without dispatching approval", async (test) => {
+	const fixture = commentFixture();
+	const { screen, user, replaceComments } = await mount(test, {
+		comments: {
+			rows: fixture.rows,
+			preview: async () => fixture.preview,
+			approve: async () => assert.fail("An expired preview must not approve"),
+		},
+	});
+	await user.click(await screen.findByRole("button", { name: "Review comment" }));
+	await screen.findByRole("dialog", { name: "Review Gitea comment" });
+	replaceComments([]);
+	await waitFor(() => assert.equal(screen.queryByRole("dialog", { name: "Review Gitea comment" }) === null, true));
+	assert.equal(screen.queryByText("Synthetic PR title"), null);
 });

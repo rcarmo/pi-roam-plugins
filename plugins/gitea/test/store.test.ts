@@ -3,10 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
-import { ApiError, type Collected } from "../api.ts";
+import { ApiError, type Collected, type CommentTarget } from "../api.ts";
 import { type BrowsePage, DAY, type Settings } from "../contract.ts";
-import { due, rowFor, Store, type Vault } from "../store.ts";
+import { type CommentAccess, due, rowFor, Store, type Vault } from "../store.ts";
 
 const origin = "https://gitea.local";
 const config: Settings = { repos: ["team/demo"], enabled: true, start: 0, end: 0 };
@@ -63,6 +64,15 @@ function fixture() {
 			description: "Fixture",
 		}),
 		diff: async () => "diff --git a/a b/a\n",
+		validateCommentText: () => undefined,
+		commentTarget: async (): Promise<import("../api.ts").CommentTarget> => {
+			throw new Error("Unconfigured comment fixture");
+		},
+		postComment: async (
+			_target: CommentTarget,
+			_body: string,
+			_allow: () => boolean,
+		): Promise<import("../comments-contract.ts").CommentOutcome> => "refused",
 	};
 	const opens: [string, string][] = [];
 	const make = () =>
@@ -654,6 +664,284 @@ it("expires older details and diff access after 15 minutes, including an in-flig
 		await assert.rejects(store.diff(diff, f.vault), /current item/);
 		await store.browse(query, f.vault);
 		assert.deepEqual(await store.details(older, f.vault), { description: "Fixture" });
+	} finally {
+		f.clean();
+	}
+});
+
+const session = "review-session" as SessionId;
+const reviewer = "reviewer" as PersonId;
+const comment = { repo: "team/demo", number: 7, pr: false, body: "  Exact <b>literal</b>\n\n" };
+const commentTarget: CommentTarget = {
+	origin,
+	account: "alice",
+	accountId: 1,
+	repoId: 2,
+	repo: comment.repo,
+	repoPrivate: true,
+	repoInternal: false,
+	itemId: 3,
+	number: comment.number,
+	pr: false,
+	title: "Issue fixture",
+	state: "open",
+	rawState: "open",
+	updatedAt: "2026-12-10T00:00:00Z",
+};
+function authority(scope: SessionId = session, agent = "fixture-agent") {
+	const end = new AbortController();
+	let allowed = true;
+	const access: CommentAccess = {
+		session: scope,
+		agent,
+		label: "Fixture agent",
+		signal: end.signal,
+		allowed: () => allowed && !end.signal.aborted,
+		fresh: async () => access.allowed(),
+		close: () => end.abort(),
+	};
+	return {
+		access,
+		stop: () => end.abort(),
+		deny: () => {
+			allowed = false;
+		},
+	};
+}
+async function commentStore() {
+	const f = fixture();
+	const store = f.make();
+	await store.connect(origin, "token", f.vault, "");
+	await store.discover(f.vault);
+	const { binding } = store.state;
+	store.configure(config, binding, store.state.settingsRevision);
+	const enqueue = async (access = authority().access) => {
+		const scope = store.commentScope(comment);
+		assert.ok(scope);
+		await store.enqueueComment(comment, scope, access, f.vault);
+		return store.pendingComments(session).at(-1)?.id ?? assert.fail("Proposal not queued");
+	};
+	const preview = (id: string, access = authority().access, person = reviewer) =>
+		store.previewComment(id, person, access, f.vault);
+	const approve = (ticket: string, person = reviewer) => store.approveComment(session, person, ticket, f.vault);
+	f.remote.commentTarget = async () => commentTarget;
+	return {
+		...f,
+		store,
+		binding,
+		enqueue,
+		preview,
+		approve,
+		clean: () => {
+			store.close();
+			f.clean();
+		},
+	};
+}
+
+it("scopes reviews to the exact session, agent, person and generation; expires and cancels in memory", async (test) => {
+	const f = await commentStore();
+	try {
+		let clock = Date.now();
+		test.mock.method(Date, "now", () => clock);
+		let posts = 0;
+		f.remote.postComment = async () => {
+			posts++;
+			return "posted";
+		};
+		const worker = authority();
+		const id = await f.enqueue(worker.access);
+		assert.deepEqual(f.store.pendingComments("other-session" as SessionId), []);
+		assert.equal(await f.preview(id, authority("other-session" as SessionId).access), null);
+		assert.equal(await f.preview(id, authority(session, "new-agent-id").access), null);
+		assert.equal(f.store.cancelComment("other-session" as SessionId, id), false);
+		const first = await f.preview(id);
+		assert.ok(first);
+		assert.equal(await f.approve(first.ticket, "different-owner" as PersonId), "refused");
+		assert.equal(f.store.cancelComment(session, id), true);
+		assert.equal(await f.approve(first.ticket), "refused");
+		assert.equal(worker.access.signal.aborted, true);
+		const expired = await f.preview(await f.enqueue());
+		assert.ok(expired);
+		clock = expired.expires;
+		assert.equal(await f.approve(expired.ticket), "refused");
+		assert.deepEqual(f.store.pendingComments(session), []);
+		const request = authority();
+		const lost = await f.preview(await f.enqueue(request.access));
+		assert.ok(lost);
+		request.stop();
+		assert.deepEqual(f.store.pendingComments(session), []);
+		assert.equal(await f.approve(lost.ticket), "refused");
+		const owner = authority();
+		const lostOwner = await f.preview(await f.enqueue(), owner.access);
+		assert.ok(lostOwner);
+		owner.stop();
+		assert.deepEqual(f.store.pendingComments(session), []);
+		assert.equal(await f.approve(lostOwner.ticket), "refused");
+		const selected = await f.preview(await f.enqueue());
+		assert.ok(selected);
+		const oldScope = f.store.commentScope(comment)!;
+		f.store.configure(config, f.binding, f.store.state.settingsRevision);
+		assert.deepEqual(f.store.pendingComments(session), []);
+		assert.equal(await f.approve(selected.ticket), "refused");
+		const staleWorker = authority();
+		await f.store.enqueueComment(comment, oldScope, staleWorker.access, f.vault);
+		assert.equal(staleWorker.access.signal.aborted, true);
+		const reconnected = await f.preview(await f.enqueue());
+		assert.ok(reconnected);
+		await f.store.connect(origin, "replacement-token", f.vault, f.binding);
+		assert.equal(await f.approve(reconnected.ticket), "refused");
+		assert.equal(posts, 0);
+		assert.doesNotMatch(readFileSync(f.store.file, "utf8"), /literal|fixture-agent/);
+	} finally {
+		f.clean();
+	}
+});
+
+it("consumes competing tickets before waits and refuses identity changes, access loss and expiry at dispatch", async (test) => {
+	const f = await commentStore();
+	try {
+		let clock = Date.now();
+		test.mock.method(Date, "now", () => clock);
+		for (const changed of [
+			{ accountId: 22 },
+			{ account: "other" },
+			{ repoId: 23 },
+			{ repo: "team/changed" },
+			{ itemId: 24 },
+			{ number: 8 },
+			{ pr: true },
+			{ title: "changed" },
+			{ state: "closed" as const },
+			{ updatedAt: "2026-12-11T00:00:00Z" },
+		]) {
+			f.remote.commentTarget = async () => commentTarget;
+			const offer = await f.preview(await f.enqueue());
+			assert.ok(offer);
+			f.remote.commentTarget = async () => ({ ...commentTarget, ...changed });
+			f.remote.postComment = async () => assert.fail("POST against changed target");
+			assert.equal(await f.approve(offer.ticket), "refused");
+		}
+		f.remote.commentTarget = async () => commentTarget;
+		const owner = authority();
+		const id = await f.enqueue();
+		const first = await f.preview(id, owner.access);
+		const other = "another-reviewer" as PersonId;
+		const second = await f.preview(id, authority().access, other);
+		assert.ok(first && second);
+		const began = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<CommentTarget>();
+		f.remote.commentTarget = () => {
+			began.resolve();
+			return finish.promise;
+		};
+		const approving = f.approve(first.ticket);
+		await began.promise;
+		assert.deepEqual(f.store.pendingComments(session), []);
+		assert.equal(await f.approve(second.ticket, other), "refused");
+		assert.equal(await f.approve(first.ticket), "refused");
+		assert.throws(() => f.store.disconnect(f.binding), /current Gitea change/);
+		owner.deny();
+		finish.resolve(commentTarget);
+		assert.equal(await approving, "refused");
+
+		f.remote.commentTarget = async () => commentTarget;
+		const fresh = await f.preview(await f.enqueue());
+		assert.ok(fresh);
+		let attempted = 0;
+		f.remote.postComment = async (_target, body, allow) => {
+			assert.equal(body, comment.body);
+			clock = fresh.expires;
+			if (allow()) attempted++;
+			return "refused";
+		};
+		assert.equal(await f.approve(fresh.ticket), "refused");
+		assert.equal(attempted, 0);
+	} finally {
+		f.clean();
+	}
+});
+
+it("does not retry or reopen a consumed proposal after an uncertain dispatch or a known denial", async () => {
+	const f = await commentStore();
+	try {
+		for (const status of ["refused", "uncertain"] as const) {
+			let posts = 0;
+			f.remote.postComment = async (_target, body, allow) => {
+				assert.equal(allow(), true);
+				assert.equal(body, comment.body);
+				posts++;
+				return status;
+			};
+			const proposal = await f.preview(await f.enqueue());
+			assert.ok(proposal);
+			assert.equal(await f.approve(proposal.ticket), status);
+			assert.equal(await f.approve(proposal.ticket), "refused");
+			assert.equal(posts, 1);
+		}
+	} finally {
+		f.clean();
+	}
+});
+
+it("binds the exact visibility evidence to each single-use ticket, even when the displayed label is unchanged", async () => {
+	const f = await commentStore();
+	try {
+		const cases = [
+			[true, false, "private", false, false],
+			[false, true, "internal", false, null],
+			[false, null, "unknown", false, false],
+			[false, false, "public", false, null],
+			[true, null, "private", true, false],
+			[true, true, "private-internal", true, false],
+		] as const;
+		f.remote.postComment = async () => assert.fail("POST against changed repository visibility");
+		for (const [repoPrivate, repoInternal, visibility, nextPrivate, nextInternal] of cases) {
+			const before = { ...commentTarget, repoPrivate, repoInternal };
+			f.remote.commentTarget = async () => before;
+			const offer = await f.preview(await f.enqueue());
+			assert.ok(offer);
+			assert.equal(offer.visibility, visibility);
+			f.remote.commentTarget = async () => ({ ...before, repoPrivate: nextPrivate, repoInternal: nextInternal });
+			assert.equal(await f.approve(offer.ticket), "refused");
+			f.remote.commentTarget = async () => before;
+			assert.equal(
+				await f.approve(offer.ticket),
+				"refused",
+				"restoring visibility cannot revive a consumed proposal",
+			);
+		}
+	} finally {
+		f.clean();
+	}
+});
+
+it("keeps the approved body, title and visibility independent of mutable preview data and preflight objects", async () => {
+	const f = await commentStore();
+	try {
+		const source = { ...commentTarget };
+		f.remote.commentTarget = async () => source;
+		const offer = await f.preview(await f.enqueue());
+		assert.ok(offer);
+		const ticket = offer.ticket;
+		offer.visibility = "public";
+		offer.body = "A substituted body";
+		offer.title = "A substituted title";
+		f.remote.postComment = async (target, body, allowed) => {
+			assert.equal(allowed(), true);
+			assert.equal(body, comment.body);
+			assert.equal(target.title, commentTarget.title);
+			assert.equal(target.repoPrivate, true);
+			return "posted";
+		};
+		assert.equal(await f.approve(ticket), "posted");
+
+		const next = await f.preview(await f.enqueue());
+		assert.ok(next);
+		source.repoPrivate = false;
+		assert.equal(next.visibility, "private");
+		f.remote.postComment = async () => assert.fail("The ticket must not follow mutation of the preflight object");
+		assert.equal(await f.approve(next.ticket), "refused");
 	} finally {
 		f.clean();
 	}

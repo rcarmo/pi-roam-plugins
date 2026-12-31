@@ -561,3 +561,23 @@
 .browseDescription {
 	margin: 0;
 }
+
+.commentBody {
+	max-block-size: 15rem;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	padding: var(--semantic-dimension-space-gap-small);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	color: var(--semantic-color-text-primary);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-corner-radius-small);
+}
+
+.commentBody pre {
+	margin: 0;
+	white-space: inherit;
+	user-select: text;
+}

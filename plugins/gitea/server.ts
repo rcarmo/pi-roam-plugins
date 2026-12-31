@@ -3,6 +3,7 @@ import { BACKGROUND_CONTEXT, contribute, defineFacet, reportError } from "@earen
 import { admitOwner, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { serveComments } from "./comments-server.ts";
 import {
 	GiteaCommitChartPreference,
 	GiteaCommitsPreference,
@@ -34,6 +35,8 @@ export default defineFacet((host, self) => {
 		unseal: (sealed) => secrets.unseal({ sealed }, BACKGROUND_CONTEXT),
 	});
 	let store: Store | undefined;
+	const commentsLifetime = new AbortController();
+	let commentVault: Vault | undefined;
 	const ensure = (dir: string) => {
 		store ??= new Store(join(dir, "gitea"));
 		return store;
@@ -42,6 +45,7 @@ export default defineFacet((host, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const vault = vaultFor(self.get(Secrets, {}));
 		self.onLive(async (ctx) => {
+			commentVault = vault;
 			const tick = async () => {
 				try {
 					await ensure(runtime.value.dataDir).refresh(false, vault, ctx.abortSignal);
@@ -60,10 +64,19 @@ export default defineFacet((host, self) => {
 				await stopped(ctx.abortSignal);
 			} finally {
 				clearInterval(timer);
+				commentVault = undefined;
+				commentsLifetime.abort();
 				store?.close();
 			}
 		});
 	});
+	serveComments(
+		host,
+		ensure,
+		(self) => vaultFor(self.get(Secrets, {})),
+		() => commentVault,
+		commentsLifetime.signal,
+	);
 	host.serve(
 		TrackerV2,
 		(_params, _principal, _admitted, self) => {

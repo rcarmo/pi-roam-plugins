@@ -8,7 +8,7 @@ See what changed across the repositories on your own Gitea server in one place, 
 
 1. Open **Your preferences → Gitea Tracker** as a Pi owner.
 2. Enter the **HTTPS origin**, such as `https://git.example.com` or `https://gitea.local`. Use the server origin without a repository path. Leave **Allow self-signed TLS** off for a normally trusted server or one with an issuing CA configured below. For a standalone self-signed certificate, enable it only on a trusted network. With this option and no configured CA, Pi checks the hostname and validity dates before sending the token. It remembers the certificate on a successful connection and requires the same one on later requests.
-3. Enter a Gitea personal access token in **Access token** and choose **Connect**. The tracker stores it on the Pi server using Pi Secrets. For tracking, use `read:user`, `read:repository` and `read:issue`. Forking and editing need `write:repository`. Personal repository creation needs `write:user` and `write:repository`; organisation repository creation needs `write:organization`. The account also needs permission for the operation.
+3. Enter a Gitea personal access token in **Access token** and choose **Connect**. The tracker stores it on the Pi server using Pi Secrets. For tracking, use `read:user`, `read:repository` and `read:issue`. Commenting needs `write:issue`. Forking and editing need `write:repository`. Personal repository creation needs `write:user` and `write:repository`; organisation repository creation needs `write:organization`. The account also needs permission for the operation.
 4. Search **Available repositories** by owner or name and move your selection to **Tracked repositories**. The list comes from the connected Gitea account. You can track up to 30 repositories.
 
 Pi owners share the connection, selection and refresh schedule. Confirming a reconnect or disconnect clears the selection, schedule and cached activity. Other session viewers cannot read the tracker data.
@@ -74,21 +74,27 @@ Open **Your preferences → Gitea Tracker**, or the gear in the tracker toolbar,
 
 Choose **Review changes** and check the instance, owner or organisation, target repository and proposed changes before confirming. Gitea applies the connected account’s permissions. Before editing, the tracker checks that the fields still match the draft. Gitea does not offer a conditional metadata update, so an external edit can still occur between the check and the write. If a write fails or its result is uncertain, check the target in Gitea before trying again.
 
+## Review a proposed comment
+
+An agent can propose exact text for an issue or pull request in a tracked repository. In that agent's session, a Pi owner with Read and Send access can open **Gitea Tracker → Comment proposals → Review comment**. Check the requesting session, Gitea instance and account, repository and its reported visibility, item and complete comment text. Choose **Post comment** to publish it once, or **Cancel** to discard it. The preview shows literal text, including Markdown syntax. It does not render links, images or markup.
+
+The tracker keeps up to four proposals per session for ten minutes. It drops proposals on restart, reconnect, changes to tracked repositories or loss of the relevant access. It rechecks the account, repository visibility and item before posting. If any of these changes, request a new proposal. The item must be unlocked and its repository and item type must accept comments. Gitea checks the token’s `write:issue` scope when the owner posts. If the result is uncertain, check the item on Gitea before requesting another comment. The tracker never retries the post automatically.
+
 ## Share a public issue or pull request
 
 Hover over an issue or pull request, or move keyboard focus to its row, to find the **Send to Agent** bubble at the right. On touch screens it stays visible. Open it and review the URL. You need Send permission in the pane’s conversation. Sharing requires a public observation on this server run less than an hour ago. When you submit, the tracker checks the repository and item again without the token. If the check fails, it sends nothing. The snapshot contains only the reviewed URL.
 
-Agents can request that the pane open or close in their session. The tools do not read tracker data, refresh Gitea or make repository changes.
+Agents can request that the pane open or close in their session or propose a comment for owner review. These tools do not read tracker data, refresh Gitea or post comments. An agent close request skips an open comment review or an in-progress approval.
 
 ## API compatibility
 
-The tracker uses Gitea REST API v1 for account and repository reads, issue and pull request activity, commits, repository activity events, releases, selected item details and text diffs. The same API handles repository creation, forking and metadata edits. The routes and schemas were checked against the tagged OpenAPI specs for [Gitea 1.22.0](https://raw.githubusercontent.com/go-gitea/gitea/v1.22.0/templates/swagger/v1_json.tmpl) [1.25.0](https://raw.githubusercontent.com/go-gitea/gitea/v1.25.0/templates/swagger/v1_json.tmpl) and [1.26.1](https://raw.githubusercontent.com/go-gitea/gitea/v1.26.1/templates/swagger/v1_json.tmpl). An unauthenticated version request verified HTTPS against Gitea 1.26.1 on a LAN instance. Authenticated reads and writes are covered by fixtures; no minimum server release has been verified end to end.
+The tracker uses Gitea REST API v1 for account and repository reads, issue and pull request activity, commits, repository activity events, releases, selected item details and text diffs. The same API handles repository creation, forking, metadata edits and approved issue and pull request comments. The routes and schemas were checked against the tagged OpenAPI specs for [Gitea 1.22.0](https://raw.githubusercontent.com/go-gitea/gitea/v1.22.0/templates/swagger/v1_json.tmpl) [1.25.0](https://raw.githubusercontent.com/go-gitea/gitea/v1.25.0/templates/swagger/v1_json.tmpl) and [1.26.1](https://raw.githubusercontent.com/go-gitea/gitea/v1.26.1/templates/swagger/v1_json.tmpl). An unauthenticated version request verified HTTPS against Gitea 1.26.1 on a LAN instance. Authenticated reads and writes are covered by fixtures; no minimum server release has been verified end to end.
 
 Neither `tea` nor `gh` is required. [`tea` v0.16.0](https://gitea.com/gitea/tea/releases/tag/v0.16.0) can [list repositories](https://gitea.com/gitea/tea/raw/tag/v0.16.0/cmd/repos/list.go) in machine-readable form, but its [fork command](https://gitea.com/gitea/tea/raw/tag/v0.16.0/cmd/repos/fork.go) does not take a destination name. Its create, fork and edit commands fetch topics after the write and print human-readable repository details. REST lets the tracker validate the write response directly and use the credential from Pi Secrets without a second login store.
 
 ## Connector parity
 
-The owner pane is the first step of the [connector parity plan](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/gitea/docs/connector-parity.md). Owner browsing of older items is available; private agent reads, reviewed comment posting and reviewed Git pushes are not available in this release.
+The owner pane is the first step of the [connector parity plan](https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/gitea/docs/connector-parity.md). Owners can browse older items and review individual comment proposals. Private agent reads and Git push proposals are still open.
 
 ## Credits
 

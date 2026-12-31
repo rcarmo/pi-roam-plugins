@@ -35,10 +35,12 @@ import {
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, usePaneSend } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { usePaneSendDeadline } from "../../shared/send-to-agent/use-deadline.ts";
 import { TransferPicker } from "../../shared/transfer-picker/transfer-picker.tsx";
 import { BrowseOlder } from "./browse.tsx";
+import { CommentReviewPane, commentCloseKey } from "./comments.web.tsx";
 import {
 	DAY,
 	type Feed,
@@ -76,7 +78,12 @@ function PaneCloseWatcher({ session }: SideTabNameProps<undefined>) {
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
 	useEvents(read?.requested, () => {
 		if (!tabs) return;
-		const ids = closableSidePaneIds(tabs.views, GiteaPane.part);
+		const ids = unprotectedSidePaneIds(
+			tabs.area,
+			closableSidePaneIds(tabs.views, GiteaPane.part),
+			GiteaPane.part,
+			(piece) => (piece.length === 0 ? commentCloseKey : undefined),
+		);
 		if (ids.length > 0) tabs.close(ids);
 	});
 	return null;
@@ -95,6 +102,7 @@ export default defineFacet((_host, self) => {
 			title: messages.message("title"),
 			icon: GiteaIcon,
 			component: TrackerSidePane,
+			keepMounted: true,
 			tabName: PaneCloseWatcher,
 			commands: Commands,
 			route: { parse: () => ({ value: undefined, inner: [] }), format: () => [] },
@@ -252,6 +260,7 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 			{rateLimited && <RowNote>{t("rateLimit", stamp(state.rateUntil))}</RowNote>}
 			{origin && state.failed.length > 0 && <ErrorLine text={t("failed", state.failed.join(", "))} />}
 			<div data-selectable="" className={styles.body}>
+				{target && <CommentReviewPane session={target.session} />}
 				{empty && <RowNote>{empty}</RowNote>}
 				{origin && selected && !Object.values(display).some(Boolean) && <RowNote>{t("allHidden")}</RowNote>}
 				{origin &&

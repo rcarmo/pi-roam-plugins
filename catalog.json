@@ -284,7 +284,7 @@
       "pluginName": "rcarmo.gitea",
       "packageName": "@rcarmo/pi-roam-plugin-gitea",
       "title": "Gitea Tracker",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories.",
       "icon": "cloud_sync",
       "iconSvg": "plugins/gitea/icon.svg",
@@ -303,6 +303,7 @@
         "pi.preferences",
         "pi.secrets",
         "pi.sessions",
+        "pi.things",
         "pi.transcript"
       ],
       "tags": [
@@ -320,7 +321,7 @@
         "source": "git:github.com/rcarmo/pi-roam-plugins",
         "enable": "pi-roam plugin on rcarmo.gitea"
       },
-      "updatedAt": "2026-12-30",
+      "updatedAt": "2026-12-31",
       "owner": {
         "login": "rcarmo",
         "url": "https://github.com/rcarmo"

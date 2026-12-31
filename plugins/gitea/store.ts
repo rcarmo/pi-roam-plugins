@@ -1,17 +1,28 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { invalid, PluginError } from "@earendil-works/pi-roam/v1";
+import { invalid, type PersonId, PluginError, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { Sealed } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	ApiError,
 	type Collected,
+	type CommentTarget,
 	GiteaApi,
 	inspectCertificate,
 	normalizeOrigin,
 	type Trust,
 	type Write,
 } from "./api.ts";
+import {
+	COMMENT_LIMIT,
+	COMMENT_QUEUE_LIMIT,
+	COMMENT_TTL,
+	type CommentInput,
+	type CommentOutcome,
+	type CommentPreview,
+	literalCommentText,
+	type PendingComment,
+} from "./comments-contract.ts";
 import {
 	type BrowsePage,
 	type BrowseQuery,
@@ -42,10 +53,42 @@ type Disk = {
 };
 type Client = Pick<
 	GiteaApi,
-	"account" | "collect" | "discover" | "write" | "publicItem" | "browse" | "details" | "diff"
+	| "account"
+	| "collect"
+	| "discover"
+	| "write"
+	| "publicItem"
+	| "browse"
+	| "details"
+	| "diff"
+	| "commentTarget"
+	| "postComment"
+	| "validateCommentText"
 > & {
 	readonly rateUntil?: number;
 };
+export type CommentAccess = {
+	readonly session: SessionId;
+	readonly agent: string;
+	readonly label: string;
+	readonly signal: AbortSignal;
+	allowed(): boolean;
+	fresh(): Promise<boolean>;
+	close(): void;
+};
+type CommentScope = Readonly<{ binding: string; selection: number; repo: string }>;
+type ReviewedComment = Readonly<{ reviewer: PersonId; access: CommentAccess; target: CommentTarget }>;
+type PendingProposal = Readonly<{
+	id: string;
+	input: Readonly<CommentInput>;
+	scope: CommentScope;
+	requester: CommentAccess;
+	expires: number;
+	timer: ReturnType<typeof setTimeout>;
+	reviews: Map<string, ReviewedComment>;
+}>;
+const sameCommentTarget = (a: CommentTarget, b: CommentTarget) =>
+	(Object.keys(a) as (keyof CommentTarget)[]).every((key) => a[key] === b[key]);
 const hour = 3_600_000;
 const ACTIVITY_VERSION = 1;
 const defaults = (): Settings => ({ repos: [], enabled: true, start: 0, end: 0 });
@@ -141,6 +184,9 @@ export class Store {
 	#manualAfter = 0;
 	#rateUntil = 0;
 	#selection = 0;
+	#comments = new Map<string, PendingProposal>();
+	#commentGeneration = new AbortController();
+	readonly commentListeners = new Set<() => void>();
 	// Items an owner actually saw on a browse page, so older items can be
 	// inspected without opening details/diff to arbitrary item numbers.
 	// In-memory only, short-lived, and bound to connection + selection.
@@ -208,6 +254,8 @@ export class Store {
 
 	close() {
 		this.#active.abort();
+		this.#commentGeneration.abort();
+		for (const proposal of this.#comments.values()) this.#dropComment(proposal);
 	}
 
 	#replace(connection: Connection | null) {
@@ -227,6 +275,9 @@ export class Store {
 	#invalidateSelection() {
 		this.#selection++;
 		this.#browsed.clear();
+		this.#commentGeneration.abort();
+		this.#commentGeneration = new AbortController();
+		for (const proposal of this.#comments.values()) this.#dropComment(proposal);
 	}
 
 	async connect(
@@ -713,6 +764,249 @@ export class Store {
 			(api, repo, active) => api.diff({ ...target, repo }, active),
 			"Could not read the selected Gitea item.",
 		);
+	}
+
+	// Called before the worker's live authority is resolved. Never consult
+	// Gitea, open the vault or return a target-dependent answer to the worker.
+	commentScope(input: CommentInput): CommentScope | undefined {
+		const connection = this.#disk.connection;
+		const repo = this.#disk.settings.repos.find((name) => keyFor(name) === keyFor(input.repo));
+		if (
+			!connection ||
+			!repo ||
+			this.#active.signal.aborted ||
+			!Number.isSafeInteger(input.number) ||
+			input.number < 1 ||
+			input.body.length > COMMENT_LIMIT ||
+			!literalCommentText(input.body)
+		)
+			return undefined;
+		return { binding: connection.binding, selection: this.#selection, repo };
+	}
+
+	#hasCommentScope(scope: CommentScope) {
+		return (
+			!this.#active.signal.aborted &&
+			this.#disk.connection?.binding === scope.binding &&
+			scope.selection === this.#selection &&
+			this.#disk.settings.repos.includes(scope.repo) &&
+			!this.#disk.failed.some((name) => keyFor(name) === keyFor(scope.repo))
+		);
+	}
+
+	#commentsChanged() {
+		for (const listener of this.commentListeners) listener();
+	}
+
+	#dropComment(proposal: PendingProposal, approving?: ReviewedComment) {
+		if (!this.#comments.delete(proposal.id)) return;
+		clearTimeout(proposal.timer);
+		for (const review of proposal.reviews.values()) if (review !== approving) review.access.close();
+		proposal.reviews.clear();
+		if (!approving) proposal.requester.close();
+		this.#commentsChanged();
+	}
+
+	#commentCurrent(proposal: PendingProposal) {
+		return this.#hasCommentScope(proposal.scope) && proposal.requester.allowed() && Date.now() < proposal.expires;
+	}
+
+	async enqueueComment(input: CommentInput, scope: CommentScope, requester: CommentAccess, vault: Vault) {
+		const mayQueue = () =>
+			requester.allowed() &&
+			this.#hasCommentScope(scope) &&
+			this.#comments.size < COMMENT_QUEUE_LIMIT &&
+			[...this.#comments.values()].filter((row) => row.requester.session === requester.session).length < 4;
+		try {
+			if (!mayQueue()) {
+				requester.close();
+				return;
+			}
+			// Check for a credential echo before retaining the body. This opens the
+			// local vault only; it performs no Gitea request.
+			await this.#withApi(this.#connection(scope.binding), vault, async (api) =>
+				api.validateCommentText(input.body, requester.label),
+			);
+			if (!mayQueue()) {
+				requester.close();
+				return;
+			}
+		} catch {
+			requester.close();
+			return;
+		}
+		const proposal: PendingProposal = {
+			id: randomUUID(),
+			input: Object.freeze({ ...input, repo: scope.repo }),
+			scope,
+			requester,
+			expires: Date.now() + COMMENT_TTL,
+			timer: setTimeout(() => this.#dropComment(proposal), COMMENT_TTL),
+			reviews: new Map(),
+		};
+		proposal.timer.unref();
+		this.#comments.set(proposal.id, proposal);
+		requester.signal.addEventListener("abort", () => this.#dropComment(proposal), { once: true });
+		this.#commentsChanged();
+	}
+
+	pendingComments(session: SessionId): PendingComment[] {
+		return [...this.#comments.values()]
+			.filter((row) => row.requester.session === session && this.#commentCurrent(row))
+			.map(({ id, requester, expires }) => ({ id, requester: requester.label, expires }));
+	}
+
+	cancelComment(session: SessionId, id: string) {
+		const proposal = this.#comments.get(id);
+		if (!proposal || proposal.requester.session !== session) return false;
+		this.#dropComment(proposal);
+		return true;
+	}
+
+	async previewComment(
+		id: string,
+		reviewer: PersonId,
+		access: CommentAccess,
+		vault: Vault,
+		signal?: AbortSignal,
+	): Promise<CommentPreview | null> {
+		const proposal = this.#comments.get(id);
+		const current = (row: PendingProposal) =>
+			this.#comments.get(id) === row &&
+			this.#commentCurrent(row) &&
+			access.allowed() &&
+			access.session === row.requester.session &&
+			access.agent === row.requester.agent;
+		if (
+			!proposal ||
+			!current(proposal) ||
+			proposal.reviews.size >= 4 ||
+			this.#reading >= 4 ||
+			this.#rateUntil > Date.now()
+		) {
+			access.close();
+			return null;
+		}
+		this.#reading++;
+		let keep = false;
+		try {
+			const active = AbortSignal.any([
+				access.signal,
+				proposal.requester.signal,
+				this.#commentGeneration.signal,
+				AbortSignal.timeout(45_000),
+				...(signal ? [signal] : []),
+			]);
+			const connection = this.#connection(proposal.scope.binding);
+			if (!(await access.fresh()) || !(await proposal.requester.fresh())) return null;
+			const target = await this.#withApi(connection, vault, async (api) => {
+				if (active.aborted || !current(proposal)) throw new ApiError("denied");
+				return api.commentTarget(proposal.input, proposal.requester.label, active);
+			});
+			if (
+				active.aborted ||
+				!current(proposal) ||
+				target.account !== connection.account ||
+				proposal.reviews.size >= 4
+			)
+				return null;
+			const ticket = randomUUID();
+			proposal.reviews.set(ticket, Object.freeze({ reviewer, access, target: Object.freeze({ ...target }) }));
+			access.signal.addEventListener(
+				"abort",
+				() => {
+					if (proposal.reviews.has(ticket)) this.#dropComment(proposal);
+				},
+				{ once: true },
+			);
+			keep = true;
+			const { origin, account, repo, repoPrivate, repoInternal, number, pr, title, state, updatedAt } = target;
+			const visibility = repoPrivate
+				? repoInternal === true
+					? "private-internal"
+					: "private"
+				: repoInternal === true
+					? "internal"
+					: repoInternal === false
+						? "public"
+						: "unknown";
+			return {
+				ticket,
+				requester: proposal.requester.label,
+				session: access.session,
+				origin,
+				account,
+				repo,
+				visibility,
+				number,
+				pr,
+				title,
+				state,
+				updatedAt,
+				body: proposal.input.body,
+				expires: proposal.expires,
+			};
+		} catch (error) {
+			this.#rate(error, proposal.scope.binding);
+			return null;
+		} finally {
+			this.#reading--;
+			if (!keep) access.close();
+		}
+	}
+
+	async approveComment(
+		session: SessionId,
+		reviewer: PersonId,
+		ticket: string,
+		vault: Vault,
+		signal?: AbortSignal,
+	): Promise<CommentOutcome> {
+		const proposal = [...this.#comments.values()].find(
+			(row) => row.requester.session === session && row.reviews.has(ticket),
+		);
+		const review = proposal?.reviews.get(ticket);
+		if (!proposal || !review || review.reviewer !== reviewer) return "refused";
+		// Consume the whole proposal before any await, including every competing preview.
+		this.#dropComment(proposal, review);
+		const allowed = () => this.#commentCurrent(proposal) && review.access.allowed();
+		if (!allowed() || signal?.aborted || this.#writing || this.#changing || this.#rateUntil > Date.now()) {
+			review.access.close();
+			proposal.requester.close();
+			return "refused";
+		}
+		this.#writing = true;
+		let posting = false;
+		try {
+			const active = AbortSignal.any([
+				review.access.signal,
+				proposal.requester.signal,
+				this.#commentGeneration.signal,
+				AbortSignal.timeout(60_000),
+				...(signal ? [signal] : []),
+			]);
+			const connection = this.#connection(proposal.scope.binding);
+			return await this.#withApi(connection, vault, async (api) => {
+				if (!allowed() || active.aborted) return "refused";
+				const current = await api.commentTarget(proposal.input, proposal.requester.label, active);
+				if (
+					!sameCommentTarget(review.target, current) ||
+					!(await review.access.fresh()) ||
+					!(await proposal.requester.fresh())
+				)
+					return "refused";
+				// No awaits between the final local checks in postComment and dispatch.
+				posting = true;
+				return api.postComment(current, proposal.input.body, allowed, active);
+			});
+		} catch (error) {
+			this.#rate(error, proposal.scope.binding);
+			return posting ? "uncertain" : "refused";
+		} finally {
+			this.#writing = false;
+			review.access.close();
+			proposal.requester.close();
+		}
 	}
 
 	async checkPublic(binding: string, name: string, number: number, pr: boolean, signal?: AbortSignal) {

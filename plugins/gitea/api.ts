@@ -3,9 +3,10 @@
 // kit/network.ts and providers/gitea.ts from oddship/pi-roam-plugins
 // (Copyright (c) 2026 pi-roam-plugins contributors, MIT).
 import { X509Certificate } from "node:crypto";
-import { request as httpsRequest } from "node:https";
+import { Agent as HttpsAgent, request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { checkServerIdentity, connect as tlsConnect } from "node:tls";
+import { COMMENT_LIMIT, type CommentInput, type CommentOutcome, literalCommentText } from "./comments-contract.ts";
 import {
 	ACTIVITY_LIMIT,
 	BROWSE_MAX_PAGE,
@@ -186,7 +187,7 @@ function repoRecord(data: unknown, expected?: string) {
 	) {
 		throw new ApiError("invalid");
 	}
-	return { row, name };
+	return { row, name, private: row.private, internal: row.internal };
 }
 
 function repoSummary(row: Record<string, unknown>, name: string): Repository {
@@ -389,7 +390,31 @@ async function readText(response: Response, max: number): Promise<string> {
 	}
 }
 
-type Request = { method: "POST" | "PATCH"; body: Record<string, unknown>; status: 200 | 201 | 202 };
+export type CommentTarget = Readonly<{
+	origin: string;
+	accountId: number;
+	account: string;
+	repoId: number;
+	repo: string;
+	repoPrivate: boolean;
+	repoInternal: boolean | null;
+	itemId: number;
+	number: number;
+	pr: boolean;
+	title: string;
+	state: NonNullable<Item["state"]>;
+	rawState: "open" | "closed";
+	updatedAt: string;
+}>;
+
+type Request = {
+	method: "POST" | "PATCH";
+	body: Record<string, unknown>;
+	status: 200 | 201 | 202;
+	singleDispatch?: true;
+	beforeDispatch?: () => void;
+	responseStatus?: (status: number) => void;
+};
 
 export function validateCa(pem: string): string {
 	if (typeof pem !== "string" || pem.length > 32_768) throw new ApiError("invalid");
@@ -460,12 +485,13 @@ export async function inspectCertificate(
 // the separately validated operator certificate allows a different leaf.
 export type Trust = string | X509Certificate;
 
-// Native fetch does not expose a per-request trust store. The explicit-CA
-// transport deliberately uses a direct, unpooled HTTPS connection and the
-// default Node certificate chain and hostname checks, with only this anchor.
-function withCa(trust: Trust): typeof fetch {
-	const ca = trust instanceof X509Certificate ? trust.toString() : validateCa(trust);
-	const pin = trust instanceof X509Certificate ? undefined : new X509Certificate(ca).raw;
+// One direct HTTPS request, on a fresh socket with no global agent, proxy,
+// redirect handling or automatic replay (including fetch's HTTP 421 replay).
+// Leave ca unset for Node's default trust store. With explicit trust use only
+// that anchor and, for a saved leaf, also check the exact certificate.
+function directHttps(trust?: Trust): typeof fetch {
+	const ca = trust instanceof X509Certificate ? trust.toString() : trust === undefined ? undefined : validateCa(trust);
+	const pin = typeof trust === "string" && ca !== undefined ? new X509Certificate(ca).raw : undefined;
 	return (input, init) =>
 		new Promise<Response>((resolve, reject) => {
 			if (typeof input !== "string") throw new ApiError("invalid");
@@ -474,10 +500,9 @@ function withCa(trust: Trust): typeof fetch {
 			const request = httpsRequest(
 				input,
 				{
-					agent: false,
-					ca,
-					// The sole anchor can be a private intermediate or a pinned leaf.
-					allowPartialTrustChain: true,
+					agent: new HttpsAgent({ keepAlive: false, maxCachedSessions: 0 }),
+					// The explicit anchor can be a private intermediate or a pinned leaf.
+					...(ca !== undefined && { ca, allowPartialTrustChain: true }),
 					rejectUnauthorized: true,
 					checkServerIdentity: (host, peer) =>
 						checkServerIdentity(host, peer) ??
@@ -517,6 +542,7 @@ export class GiteaApi {
 	readonly #origin: string;
 	readonly #token: string;
 	readonly #fetch: typeof fetch;
+	readonly #singleDispatch: typeof fetch;
 	readonly #retry = { authenticated: 0, anonymous: 0 };
 	get rateUntil() {
 		return this.#retry.authenticated;
@@ -533,7 +559,8 @@ export class GiteaApi {
 			throw new ApiError("invalid");
 		}
 		this.#token = token;
-		this.#fetch = ca === undefined ? (fetcher ?? fetch) : withCa(ca);
+		this.#singleDispatch = fetcher ?? directHttps(ca);
+		this.#fetch = ca === undefined ? (fetcher ?? fetch) : this.#singleDispatch;
 	}
 
 	async #send(
@@ -550,9 +577,12 @@ export class GiteaApi {
 		if (signal?.aborted) throw new ApiError("failed");
 		if (this.#retry[bucket] > Date.now()) throw new ApiError("rate", this.#retry[bucket]);
 		let response: Response | undefined;
+		const timeout = AbortSignal.timeout(15_000);
+		const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+		write?.beforeDispatch?.();
 		try {
-			const timeout = AbortSignal.timeout(15_000);
-			response = await this.#fetch(url.href, {
+			const transport = write?.singleDispatch ? this.#singleDispatch : this.#fetch;
+			response = await transport(url.href, {
 				method: write?.method ?? "GET",
 				redirect: "error",
 				credentials: "omit",
@@ -563,7 +593,7 @@ export class GiteaApi {
 					...(write && { "Content-Type": "application/json" }),
 				},
 				...(write && { body: JSON.stringify(write.body) }),
-				signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+				signal: requestSignal,
 			});
 		} catch {
 			throw new ApiError("failed");
@@ -571,6 +601,7 @@ export class GiteaApi {
 		try {
 			if (response.redirected || (response.url !== "" && response.url !== url.href)) throw new ApiError("failed");
 			const { status, headers } = response;
+			write?.responseStatus?.(status);
 			const depleted = headerNumber(headers.get("x-ratelimit-remaining")) === 0;
 			const retry = headers.has("retry-after");
 			const limited = status === 429 || (status === 403 && (depleted || retry)) || (status === 503 && retry);
@@ -580,6 +611,7 @@ export class GiteaApi {
 			if (limited) throw new ApiError("rate", this.#retry[bucket]);
 			if (status !== (write?.status ?? 200) && !(write?.status === 202 && status === 201)) throw httpError(status);
 			const body = await readText(response, diff ? DIFF_BYTES : MAX_BODY);
+			if (write?.singleDispatch && requestSignal.aborted) throw new ApiError("failed");
 			if (diff && body && !/^text\/(?:plain|x-diff)(?:;|$)/i.test(headers.get("content-type") ?? ""))
 				throw new ApiError("invalid");
 			try {
@@ -1155,6 +1187,120 @@ export class GiteaApi {
 			return itemNumber(row.number) === number && issueKind(row) === pr;
 		} catch {
 			return false;
+		}
+	}
+
+	validateCommentText(body: string, requester: string) {
+		if (body.length > COMMENT_LIMIT || !literalCommentText(body) || !literalCommentText(requester))
+			throw new ApiError("invalid");
+		this.#project({ body, requester });
+	}
+
+	// The single-item GET proves the token can read the relevant unit. A PAT's
+	// write:issue scope and Gitea moderation are decided only by the POST.
+	async commentTarget(input: CommentInput, requester: string, signal?: AbortSignal): Promise<CommentTarget> {
+		const name = fullName(input.repo);
+		const number = itemNumber(input.number);
+		this.validateCommentText(input.body, requester);
+		const user = object((await this.#send("/user", signal)).data);
+		const accountId = itemNumber(user.id);
+		const account = ownerName(user.login);
+		const {
+			row: repo,
+			name: canonical,
+			private: repoPrivate,
+			internal: repoInternal,
+		} = repoRecord((await this.#send(`/repos/${name}`, signal)).data, name);
+		if (repo.archived !== false || (input.pr ? repo.has_pull_requests : repo.has_issues) !== true)
+			throw new ApiError("denied");
+		const repoId = itemNumber(repo.id);
+		const item = object((await this.#send(`/repos/${canonical}/issues/${number}`, signal)).data);
+		issueRepository(item, canonical);
+		if (
+			itemNumber(object(item.repository).id) !== repoId ||
+			itemNumber(item.number) !== number ||
+			!Object.hasOwn(item, "pull_request") ||
+			issueKind(item) !== input.pr ||
+			item.is_locked !== false ||
+			(item.state !== "open" && item.state !== "closed")
+		)
+			throw new ApiError("denied");
+		const title = text(item.title, 4096);
+		if (!literalCommentText(title)) throw new ApiError("invalid");
+		const updatedAt = text(item.updated_at, 40);
+		timestamp(updatedAt);
+		return this.#project({
+			origin: this.#origin,
+			accountId,
+			account,
+			repoId,
+			repo: canonical,
+			repoPrivate,
+			repoInternal: repoInternal ?? null,
+			itemId: itemNumber(item.id),
+			number,
+			pr: input.pr,
+			title,
+			state: rowState(item, input.pr) ?? item.state,
+			rawState: item.state,
+			updatedAt,
+		});
+	}
+
+	async postComment(
+		target: CommentTarget,
+		body: string,
+		allowed: () => boolean,
+		signal?: AbortSignal,
+	): Promise<CommentOutcome> {
+		let dispatched = false;
+		let status: number | undefined;
+		try {
+			const repo = fullName(target.repo);
+			const item = itemNumber(target.number);
+			const result = await this.#send(`/repos/${repo}/issues/${item}/comments`, signal, true, {
+				method: "POST",
+				status: 201,
+				singleDispatch: true,
+				body: { body },
+				beforeDispatch: () => {
+					if (!allowed() || signal?.aborted) throw new ApiError("denied");
+					dispatched = true;
+				},
+				responseStatus: (value) => {
+					status = value;
+				},
+			});
+			const row = object(result.data);
+			const user = object(row.user);
+			itemNumber(row.id);
+			const relevant = target.pr ? row.pull_request_url : row.issue_url;
+			const other = target.pr ? row.issue_url : row.pull_request_url;
+			const url = typeof relevant === "string" && URL.parse(relevant);
+			const path = `/${repo}/${target.pr ? "pulls" : "issues"}/${item}`;
+			if (
+				signal?.aborted ||
+				user.id !== target.accountId ||
+				user.login !== target.account ||
+				row.body !== body ||
+				!url ||
+				url.origin !== target.origin ||
+				url.username ||
+				url.password ||
+				url.search ||
+				url.hash ||
+				(url.pathname !== path && url.pathname !== `${PREFIX}/repos${path}`) ||
+				(other !== undefined && other !== "")
+			)
+				return "uncertain";
+			return "posted";
+		} catch {
+			if (!dispatched) return "refused";
+			return !signal?.aborted &&
+				status !== undefined &&
+				[400, 401, 403, 404, 405, 409, 410, 422, 429].includes(status)
+				? "refused"
+				: "uncertain";
 		}
 	}
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.0] - 2026-12-31
+
+- Review and post an individual issue or pull request comment proposed by an agent in the same session. Only an owner with session Read and Send access can post, after checking the exact text. Proposals expire after ten minutes and can be used once.
+
 ## [1.1.0] - 2026-12-30
 
 - Browse older issues and pull requests in a tracked repository one bounded page at a time, with repository metadata, and inspect a browsed item's details or pull request diff. Browsing is explicit and owner-only: it is not polled, cached or shared with the agent.
