@@ -1,3 +1,7 @@
+## [1.2.1] - 2026-12-31
+
+- Show readable machines that live in descendant sessions on the folder dashboard. Existing machine permissions still apply.
+
 ## [1.2.0] - 2026-12-31
 
 - Add a Hydra dashboard Thing with a live, searchable list of readable machines that live in its home folder or below it. The session pane stays scoped to its session. Session-local machines stay in their session.

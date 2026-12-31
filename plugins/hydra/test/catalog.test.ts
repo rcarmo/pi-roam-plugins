@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
 	constant,
 	BACKGROUND_CONTEXT as context,
@@ -14,7 +15,9 @@ import {
 	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { thingServer, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, thingServer, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { builtInPlugin, ids, kindServer, Place, pluginFacet, within } from "@earendil-works/pi-roam/v1/testing";
 import { serveHydraDashboard } from "../catalog.server.ts";
 import { type CatalogRow, Hydra, HydraDashboard, type HydraDashboardId } from "../contract.ts";
@@ -45,10 +48,31 @@ async function open() {
 		{ name: hydraPlugin.name, root: fileURLToPath(new URL("../", import.meta.url)), server },
 		Hydra,
 		context,
-		[await pluginFacet(builtInPlugin("environments"), "server", context)],
+		await Promise.all(
+			["environments", "sessions"].map((name) => pluginFacet(builtInPlugin(name), "server", context)),
+		),
 	);
 	const place = (name: string, parent = k.pi, kind = Place.name) =>
 		k.things.makeWorkspace({ name, kind, workspace: parent, input: {}, by }, context);
+	const session = async (parent: WorkspaceId, name: string, shared: boolean) => {
+		const maker = await k.person(`Maker of ${name}`, parent);
+		// This test needs a real session, but not a scratch folder on This device.
+		const device = await k.host.root(
+			async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
+			context,
+		);
+		if (device) await k.role(parent, device, { kind: "person", person: maker.person }, "none");
+		return k.things.makeWorkspace(
+			{
+				name,
+				kind: SessionWorkspace.name,
+				workspace: parent,
+				input: { shared, model: null, location: null },
+				by: { kind: "person", person: maker.person },
+			},
+			context,
+		);
+	};
 	const dashboard = async (workspace: WorkspaceId) =>
 		(await k.things.make(
 			{ kind: HydraDashboard.name, name: "Dashboard", workspace, input: {}, by },
@@ -59,7 +83,7 @@ async function open() {
 		for (const [where, target, role] of assignments) await k.role(where, target, { kind: "person", person }, role);
 		return { kind: "person", person, name } as const;
 	};
-	return { k, place, dashboard, person };
+	return { k, place, session, dashboard, person };
 }
 
 it("uses actual placement and authorised contexts, including direct grants and inherited reads through a leaf", async () => {
@@ -213,13 +237,15 @@ it("follows permissions, names, visibility, placement, archive and deletion with
 });
 
 it("uses native 50-row windows beyond 512 and releases a cancelled follow", async () => {
-	const { k, place, dashboard, person } = await open();
+	const { k, place, session, dashboard, person } = await open();
 	try {
 		const scope = await place("Project");
+		const leaf = await session(scope, "Last page", true);
 		const dash = await dashboard(scope);
 		const owner = await person("Owner");
 		await k.things.setOwner({ person: owner.person, owner: true }, context);
-		for (let i = 0; i < 521; i++) await k.thingIn(scope, `Machine ${String(i).padStart(3, "0")}`);
+		for (let i = 0; i < 520; i++) await k.thingIn(scope, `Machine ${String(i).padStart(3, "0")}`);
+		const last = await k.thingIn(leaf, "Machine 520");
 		await k.host.root(
 			async (ctx) => {
 				const ref = withTicks(await ctx.get(HydraDashboard.contract, { workspace: scope, thing: dash }), "read")!;
@@ -240,7 +266,8 @@ it("uses native 50-row windows beyond 512 and releases a cancelled follow", asyn
 						);
 					}
 					assert.equal(ref.machines.value.moreAfter, false);
-					assert.equal(ref.machines.value.rows.at(-1)?.name, "Machine 520");
+					assert.equal(ref.machines.value.rows.at(-1)?.machine, last);
+					assert.equal(ref.machines.value.rows.at(-1)?.workspace, leaf);
 				} finally {
 					await watch.stop();
 				}
@@ -298,6 +325,87 @@ it("reanchors an inherited dashboard hold when its home moves and ignores the de
 			context,
 			{ principal: reader },
 		);
+	} finally {
+		await k.close();
+	}
+});
+
+it("lists shared session-local machines only for readers, without spilling private rows or session names", async () => {
+	const { k, place, session, dashboard, person } = await open();
+	try {
+		const scope = await place("Project");
+		const elsewhere = await place("Elsewhere");
+		const shared = await session(scope, "Shared session title", true);
+		const priv = await session(scope, "Private session title", false);
+		const dash = await dashboard(scope);
+		const local = await k.thingIn(shared, "Shared machine");
+		const denied = await k.thingIn(shared, "Denied machine");
+		const secret = await k.thingIn(priv, "Private machine");
+		const direct = await k.thingIn(priv, "Direct grant");
+		const reader = await person("Folder reader", [[scope, scope, "viewer"]]);
+		const grantee = await person("Direct grantee", [
+			[scope, dash, "viewer"],
+			[priv, direct, "editor"],
+		]);
+		const readerParty = { kind: "person", person: reader.person } as const;
+		const granteeParty = { kind: "person", person: grantee.person } as const;
+		await k.role(shared, denied, readerParty, "none");
+		const follow = (
+			principal: PiRoamPrincipal,
+			run: (
+				initial: CatalogRow[],
+				next: (test: (rows: CatalogRow[]) => boolean) => Promise<unknown>,
+			) => Promise<void>,
+		) =>
+			k.host.root(
+				async (ctx) => {
+					const raw = await ctx.get(HydraDashboard.contract, { workspace: scope, thing: dash });
+					const ref = withTicks(raw, "read")!;
+					const watch = await ref.machines.watch(ctx);
+					try {
+						await run(watch.value.rows, (test) =>
+							until(ref.machines, ({ rows }) => test(rows), within("session-local rows", ctx)),
+						);
+					} finally {
+						await watch.stop();
+					}
+				},
+				context,
+				{ principal },
+			);
+		const offer = (machine: string, workspace: string, name: string, canPair: boolean) => ({
+			machine,
+			workspace,
+			name,
+			sortName: name.toLowerCase(),
+			canPair,
+		});
+		const sharedRow = offer(local, shared, "Shared machine", false);
+		const secretRow = offer(secret, priv, "Private machine", false);
+		const directRow = offer(direct, priv, "Direct grant", false);
+		const matches = (expected: unknown[]) => (rows: CatalogRow[]) => isDeepStrictEqual(rows, expected);
+		await follow(reader, async (rows, next) => {
+			assert.deepEqual(rows, [sharedRow]);
+			await k.role(priv, priv, readerParty, "viewer");
+			await next(matches([directRow, secretRow, sharedRow]));
+			await k.role(priv, priv, readerParty, undefined);
+			await next(matches([sharedRow]));
+			await k.things.setArchived({ parent: scope, workspace: shared, archived: true }, context);
+			await next(matches([]));
+			await k.things.setArchived({ parent: scope, workspace: shared, archived: false }, context);
+			await next(matches([sharedRow]));
+			await k.things.move({ thing: local, from: shared, workspace: elsewhere }, context);
+			await next(matches([]));
+		});
+		await follow(grantee, async (rows, next) => {
+			assert.deepEqual(rows, [{ ...directRow, canPair: true }]);
+			await k.role(priv, direct, granteeParty, "viewer");
+			await next(matches([directRow]));
+			await k.role(priv, direct, granteeParty, undefined);
+			await next(matches([]));
+		});
+		await k.role(scope, dash, granteeParty, undefined);
+		await assert.rejects(() => follow(grantee, async () => assert.fail("dashboard must be refused")));
 	} finally {
 		await k.close();
 	}

@@ -30,6 +30,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { Gives, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { CatalogRow, Hydra, HydraDashboard, type HydraId } from "./contract.ts";
 import { hydraPlugin } from "./plugin.ts";
 
@@ -82,6 +83,7 @@ export function serveHydraDashboard(host: FacetHost<PiRoamPrincipal>): void {
 				([lineState, info, children, access, answers, kinds, inheritedState, inherited]): Slice => {
 					if (lineState.kind !== "live" || access.kind !== "live" || info.workspace !== workspace) return null;
 					const isLeaf = kinds[info.kind]?.leaf !== false;
+					const admitsLocal = !isLeaf || info.kind === SessionWorkspace.name;
 					const present = Object.hasOwn(answers, workspace);
 					const ancestors =
 						inheritedState?.kind === "live"
@@ -94,7 +96,7 @@ export function serveHydraDashboard(host: FacetHost<PiRoamPrincipal>): void {
 					const rows: NonNullable<Slice>["rows"] = [];
 					for (const [machine, answer] of Object.entries(answers)) {
 						if (answer.kind !== Hydra.name || !answer.ticks.includes("read")) continue;
-						if (answer.depth === 0 ? isLeaf : !present || (isLeaf && !ancestors?.has(machine as HydraId)))
+						if (answer.depth === 0 ? !admitsLocal : !present || (isLeaf && !ancestors?.has(machine as HydraId)))
 							continue;
 						rows.push({
 							depth: answer.depth,
