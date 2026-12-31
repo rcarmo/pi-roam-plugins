@@ -308,6 +308,102 @@ it("keeps indented bare rows and CRLF on edit, undo and save", async () => {
 	assert.deepEqual(page.errors, []);
 });
 
+function liveTableCell(row: number, col = 0) {
+	return editor().root.querySelector<HTMLInputElement>(
+		`[data-table-editor] input[data-row="${row}"][data-col="${col}"]`,
+	)!;
+}
+
+async function reopenSavedNote(render: (filePath?: string) => void, root: string) {
+	const original = editor().view;
+	render(`${root}/sub/Other.md`);
+	await waitFor(() => assert.ok(editor().view !== original));
+	const other = editor().view;
+	render();
+	await waitFor(() => assert.ok(editor().view !== other));
+	assert.equal(editor().node.getAttribute("aria-label"), "Old.md");
+}
+
+it("keeps heading and list markers inside bare table cells through edits and reopening", async () => {
+	const markdown = "A | B\n--- | ---\nx | y\nm | n\n\nAfter the grid.\n";
+	const { page, disk, render, root } = await openNote(markdown);
+	const { view, root: shadow } = editor();
+	const edit = (row: number, value: string) => {
+		const input = liveTableCell(row);
+		assert.ok(input);
+		input.focus();
+		fireEvent.input(input, { target: { value } });
+		assert.ok(input.isConnected && shadow.activeElement === input);
+		assert.equal(liveTableCell(2).value, "m");
+		return input;
+	};
+	for (const value of ["# Topic", "1. hello"]) {
+		for (const [row, from, rest] of [
+			[0, "A | B", "B"],
+			[1, "x | y", "y"],
+		] as const) {
+			edit(row, value);
+			assert.equal(view.state.doc.toString(), markdown.replace(from, `| ${value} | ${rest} |`));
+			assert.equal(undo(view), true);
+			assert.equal(view.state.doc.toString(), markdown);
+		}
+	}
+	const input = edit(0, "# Topic");
+	fireEvent.input(input, { target: { value: "# Topic continued" } });
+	assert.ok(input.isConnected && shadow.activeElement === input);
+	const saved = markdown.replace("A | B", "| # Topic continued | B |");
+	assert.equal(view.state.doc.toString(), saved);
+	fireEvent.keyDown(input, { key: "s", ctrlKey: true, composed: true });
+	await waitFor(() => assert.equal(disk.content, saved));
+	await waitFor(() => assert.ok(document.querySelector("[data-flint-status=clean]")));
+	await reopenSavedNote(render, root);
+	assert.equal(liveTableCell(0).value, "# Topic continued");
+	assert.equal(liveTableCell(2).value, "m");
+	assert.equal(editor().view.state.doc.toString(), saved);
+	assert.deepEqual(page.errors, []);
+});
+
+it("keeps a single-column grid after deleting either column of a bare table", async () => {
+	const markdown = "A | B\n--- | ---\nx | y\n";
+	const { page, disk, render, root } = await openNote(markdown);
+	const { view, root: shadow } = editor();
+	const remove = (column: number) => {
+		liveTableCell(0, column).focus();
+		shadow.querySelector<HTMLButtonElement>('[data-action="tableDeleteColumn"]')!.click();
+		assert.equal(shadow.querySelectorAll("[data-table-editor] th").length, 1);
+		assert.ok(shadow.activeElement === liveTableCell(0));
+	};
+	for (const [column, name, value] of [
+		[0, "B", "y"],
+		[1, "A", "x"],
+	] as const) {
+		remove(column);
+		assert.equal(view.state.doc.toString().trimEnd(), `| ${name} |\n| --- |\n${value}`);
+		assert.equal(liveTableCell(1).value, value);
+		assert.equal(undo(view), true);
+		assert.equal(view.state.doc.toString(), markdown);
+	}
+
+	remove(0);
+	const body = liveTableCell(1);
+	body.focus();
+	fireEvent.input(body, { target: { value: "---" } });
+	assert.ok(body.isConnected && shadow.activeElement === body);
+	assert.match(view.state.doc.toString(), /\n\| --- \|\n\| --- \|\n$/);
+	fireEvent.input(body, { target: { value: "revised" } });
+	assert.ok(body.isConnected && shadow.activeElement === body);
+	const saved = "| B |\n| --- |\n| revised |\n";
+	assert.equal(view.state.doc.toString(), saved);
+	fireEvent.keyDown(body, { key: "s", ctrlKey: true, composed: true });
+	await waitFor(() => assert.equal(disk.content, saved));
+	await waitFor(() => assert.ok(document.querySelector("[data-flint-status=clean]")));
+	await reopenSavedNote(render, root);
+	assert.equal(liveTableCell(0).value, "B");
+	assert.equal(liveTableCell(1).value, "revised");
+	assert.equal(editor().view.state.doc.toString(), saved);
+	assert.deepEqual(page.errors, []);
+});
+
 it("appends tags inline, wraps within the property on phones and returns focus", async () => {
 	const markdown = "---\ntags: [review, next-release, changes-needed, needs-reading]\nempty: []\n---\n\nBody\n";
 	const { page } = await openNote(markdown);

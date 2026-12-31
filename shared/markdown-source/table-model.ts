@@ -1,5 +1,7 @@
 // Adapted from rcarmo/piclaw@95f16013cdc39c86ba20a7af0ed96a3c189eaa7c
 // runtime/extensions/viewers/editor/markdown/table-editor.ts. MIT, copyright (c) 2026 Rui Carmo. See LICENSE.
+import { markdownLanguage } from "@codemirror/lang-markdown";
+
 export type TableAlign = "left" | "center" | "right";
 
 export interface EditableTableModel {
@@ -163,6 +165,18 @@ function formatCellSegment(
 	return ` ${escaped}${" ".repeat(slack + 1)}`;
 }
 
+function parsesAsTable(source: string): boolean {
+	const block = markdownLanguage.parser.parse(source).topNode.firstChild;
+	return block?.name === "Table" && block.to === source.length;
+}
+
+function withOuterPipes(line: string): string {
+	const { prefix, leadingPipe, trailingPipe } = splitRowSegments(line);
+	const before = leadingPipe ? "" : "| ";
+	const after = trailingPipe ? "" : /[ \t]$/.test(line) ? "|" : " |";
+	return `${prefix}${before}${line.slice(prefix.length)}${after}`;
+}
+
 function serializeRowPreserving(
 	cells: readonly string[],
 	originalLine: string | undefined,
@@ -200,7 +214,10 @@ function serializeRowPreserving(
 	// Use an explicit boundary only where omission would change the parsed cells.
 	const leading = !original || original.leadingPipe || !segments[0]?.trim();
 	const trailing = !original || original.trailingPipe || (!body && !segments.at(-1)?.trim());
-	return `${prefix}${leading ? "|" : ""}${segments.join("|")}${trailing ? "|" : ""}${original?.suffix ?? ""}`;
+	const line = `${prefix}${leading ? "|" : ""}${segments.join("|")}${trailing ? "|" : ""}${original?.suffix ?? ""}`;
+	// Use Lezer's table context to catch block starters in changed bare body rows.
+	// GFM accepts ragged body rows, so one column in the probe is enough.
+	return body && !leading && !parsesAsTable(`| H |\n| --- |\n${line}`) ? withOuterPipes(line) : line;
 }
 
 /**
@@ -223,14 +240,14 @@ export function serializeMarkdownTable(model: EditableTableModel, originalLines?
 	const originalRowCells = originalRows.map(splitMarkdownTableRow);
 	const widths = splitRowSegments(originalLines[0]!).segments;
 
-	const header = serializeRowPreserving(
+	let header = serializeRowPreserving(
 		normalized.header,
 		originalLines[0],
 		originalHeader,
 		widths,
 		normalized.alignments,
 	);
-	const delimiter =
+	let delimiter =
 		normalized.alignments.length === originalAlignments.length &&
 		normalized.alignments.every((align, i) => align === originalAlignments[i])
 			? originalLines[1]!
@@ -240,6 +257,12 @@ export function serializeMarkdownTable(model: EditableTableModel, originalLines?
 					originalAlignments.map(delimiterForAlignment),
 					widths,
 				);
+
+	if ((header !== originalLines[0] || delimiter !== originalLines[1]) && !parsesAsTable(`${header}\n${delimiter}`)) {
+		header = withOuterPipes(header);
+		// With one column remaining, bare dashes can form a Setext underline.
+		if (!parsesAsTable(`${header}\n${delimiter}`)) delimiter = withOuterPipes(delimiter);
+	}
 
 	// Match body rows to originals: by position when the count is unchanged
 	// (cell edits), otherwise by exact content (row insert/delete) so
