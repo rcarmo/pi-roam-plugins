@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
-- System meters switch from one column to two at 210 pixels of meter panel width, then add more columns as space allows. In the compact two-column layout, each chart sits below its label and value.
+- System meters switch to two columns at 210 pixels of panel width with the default text size. The breakpoint grows with the text size. In the compact two-column layout, charts sit below their labels and values. Wider panels put the charts inline and add more columns as space allows.
 
 ## [1.3.0] - 2026-12-31
 

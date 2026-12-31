@@ -612,10 +612,11 @@ function gridSample(): SystemMetricsSnapshot {
 		network: {
 			interface: "eth0",
 			available: true,
-			rxBytesPerSec: 8.9 * 1024 ** 2,
+			rxBytesPerSec: 8.99 * 1024 ** 2,
 			txBytesPerSec: 1024 ** 2,
-			totalBytesPerSec: 9.9 * 1024 ** 2,
-			rxBytesPerSecSeries: [1024 ** 2, 8.9 * 1024 ** 2],
+			// The formatter rounds this up to the seven-character 10.0M/s.
+			totalBytesPerSec: 9.99 * 1024 ** 2,
+			rxBytesPerSecSeries: [1024 ** 2, 8.99 * 1024 ** 2],
 			txBytesPerSecSeries: [1024 ** 2, 1024 ** 2],
 		},
 		gpus: Array.from({ length: 11 }, (_, i) => ({
@@ -637,13 +638,14 @@ function meterGrid(host: string, chrome: number) {
 		rows.map((row) => row.dataset.powertoysMeterRow),
 		["cpu", "ram", "storage", "io", "net", "rss", ...Array.from({ length: 11 }, (_, i) => `gpu-device${i}`)],
 	);
-	assert.equal(rows[4]?.lastElementChild?.textContent, "9.9M/s");
+	assert.equal(rows[2]?.firstElementChild?.textContent, "Free");
+	assert.equal(rows[4]?.lastElementChild?.textContent, "10.0M/s");
 	assert.equal(rows.at(-1)?.firstElementChild?.textContent, "GPU10");
 	assert.equal(rows.at(-1)?.lastElementChild?.textContent, "1200MHz");
 	const trace = rows[0]?.querySelector("path[vector-effect='non-scaling-stroke']");
 	assert.ok(trace);
 
-	const check = (width: number, columns: number, compact = false, scaled = false) => {
+	const check = (width: number, columns: number, layout: "inline" | "compact" | "stacked" = "inline") => {
 		// Include the sidebar's keyline, and bypass the host's minimum to exercise the plugin's own threshold.
 		const railStyle = getComputedStyle(rail);
 		const borders = parseFloat(railStyle.borderInlineStartWidth) + parseFloat(railStyle.borderInlineEndWidth);
@@ -656,31 +658,45 @@ function meterGrid(host: string, chrome: number) {
 		const trackArea =
 			parseFloat(style.width) - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
 		assert.equal(width - trackArea, chrome);
+		const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
 		for (const [index, row] of rows.entries()) {
 			const tile = bounds[index]!;
 			assert.equal(tile.left, bounds[index % columns]!.left, "row-major placement");
 			assert.equal(tile.top, bounds[index - (index % columns)]!.top, "odd count keeps the last track aligned");
-			if (index >= columns) assert.ok(tile.top > bounds[index - columns]!.top);
+			if (index >= columns) assert.ok(tile.top >= bounds[index - columns]!.bottom);
 			const [label, svg, value] = [...row.children];
 			assert.ok(label && svg && value && svg.tagName === "svg");
 			const spark = svg.getBoundingClientRect();
+			assert.equal(spark.height, layout === "compact" ? 10 : 11);
 			const textRect = (element: Element) => {
 				const range = document.createRange();
 				range.selectNodeContents(element);
-				if (!scaled) assert.equal(range.getClientRects().length, 1, `whole ${element.textContent} at ${width}px`);
+				assert.equal(range.getClientRects().length, 1, `whole ${element.textContent} at ${width}px`);
 				return range.getBoundingClientRect();
 			};
 			const left = textRect(label);
 			const right = textRect(value);
-			assert.ok(left.left >= tile.left && right.right <= tile.right + 0.5, `text fits ${row.textContent}`);
-			assert.ok(left.right <= right.left, `label and value do not collide in ${row.textContent}`);
-			assert.equal(spark.height, 11);
-			if (compact) {
-				assert.ok(Math.abs(spark.width - tile.width) < 0.5 && spark.width >= (scaled ? 60 : 82));
-				assert.ok(Math.max(left.bottom, right.bottom) <= spark.top + 1, `chart is below ${row.textContent}`);
-			} else {
-				assert.ok(spark.width >= 24, `room for chart in ${row.textContent} at ${width}px`);
+			for (const rect of [left, right]) {
+				assert.ok(rect.left >= tile.left && rect.right <= tile.right + 0.5, `text fits ${row.textContent}`);
+			}
+			assert.equal(getComputedStyle(value).fontVariantNumeric, "tabular-nums");
+			if (layout !== "stacked")
+				assert.ok(left.right <= right.left, `label and value do not collide in ${row.textContent}`);
+			if (layout === "inline") {
+				assert.equal(tile.height, rootSize * 0.8125, "keeps 13px row height at default size");
+				assert.ok(spark.width >= (width === 140 ? 22 : 24), `room for chart in ${row.textContent} at ${width}px`);
 				assert.ok(left.right <= spark.left && spark.right <= right.left, `chart is beside ${row.textContent}`);
+			} else {
+				assert.ok(Math.abs(spark.width - tile.width) < 0.5 && spark.width >= 82);
+				const captionBottom = Math.max(label.getBoundingClientRect().bottom, value.getBoundingClientRect().bottom);
+				const captionGap = spark.top - captionBottom;
+				assert.ok(captionGap >= 0 && captionGap <= 1, `chart is grouped with its caption in ${row.textContent}`);
+				if (layout === "compact") {
+					const next = rows[index + columns]?.firstElementChild?.getBoundingClientRect();
+					if (next) assert.ok(next.top - spark.bottom > captionGap, "more space between tiles than within tiles");
+				} else {
+					assert.ok(label.getBoundingClientRect().bottom <= value.getBoundingClientRect().top);
+				}
 			}
 		}
 		assert.equal(trigger.scrollWidth, trigger.clientWidth, `no trigger overflow at ${width}px`);
@@ -691,7 +707,7 @@ function meterGrid(host: string, chrome: number) {
 }
 
 it("fits System meter histories to the desktop and drawer widths without moving focus or closing details", async () => {
-	const desktop = { width: 1200, height: 800, phone: false };
+	const desktop = { width: 1280, height: 800, phone: false };
 	const phone = { width: 390, height: 844, phone: true };
 	const { activePage: page } = await startPage(false, "/", gridSample());
 	const ready = (host: string) =>
@@ -705,13 +721,14 @@ it("fits System meter histories to the desktop and drawer widths without moving 
 	const lightStroke = getComputedStyle(rail.trace).stroke;
 	const path = rail.trace.getAttribute("d");
 	rail.trigger.focus();
-	const compactHeight = rail.check(210, 2, true);
+	const compactHeight = rail.check(210, 2, "compact");
 	assert.ok(compactHeight < rail.check(209, 1));
-	rail.check(281, 2, true);
+	rail.check(140, 1);
+	rail.check(281, 2, "compact");
 	rail.check(282, 2);
 	rail.check(408, 3);
 	rail.check(534, 4);
-	rail.check(210, 2, true);
+	rail.check(210, 2, "compact");
 	assert.ok(document.activeElement === rail.trigger);
 	assert.equal(getComputedStyle(rail.trigger).outlineStyle, "solid");
 	await page.user.keyboard("{Enter}");
@@ -722,8 +739,8 @@ it("fits System meter histories to the desktop and drawer widths without moving 
 	await page.behavior.setViewport(desktop, "dark");
 	await waitFor(() => assert.notEqual(getComputedStyle(rail.trace).stroke, lightStroke));
 	rail.check(209, 1);
-	rail.check(210, 2, true);
-	rail.check(281, 2, true);
+	rail.check(210, 2, "compact");
+	rail.check(281, 2, "compact");
 	rail.check(282, 2);
 	rail.check(407, 2);
 	rail.check(408, 3);
@@ -737,12 +754,21 @@ it("fits System meter histories to the desktop and drawer widths without moving 
 	const root = document.documentElement;
 	const fontSize = root.style.fontSize;
 	try {
-		root.style.fontSize = "24px";
-		await document.fonts.ready;
-		const scaled = meterGrid(sidebar, 57);
-		scaled.check(210, 2, true, true);
-		scaled.check(418, 2, true, true);
-		scaled.check(419, 2, false, true);
+		for (const [size, chrome, firstPair, firstInline, threeColumns] of [
+			[20, 47.5, 262.5, 350.5, 506],
+			[24, 57, 315, 419, 604],
+		] as const) {
+			root.style.fontSize = `${size}px`;
+			await document.fonts.ready;
+			const scaled = meterGrid(sidebar, chrome);
+			const singleHeight = scaled.check(firstPair - 0.5, 1);
+			assert.ok(scaled.check(firstPair, 2, "compact") < singleHeight);
+			scaled.check(firstInline - 0.5, 2, "compact");
+			scaled.check(firstInline, 2);
+			scaled.check(threeColumns, 3);
+			scaled.check(140, 1, "stacked");
+			assert.ok(document.activeElement === rail.trigger);
+		}
 	} finally {
 		root.style.fontSize = fontSize;
 	}
@@ -758,13 +784,13 @@ it("fits System meter histories to the desktop and drawer widths without moving 
 	await ready(drawer);
 	const phoneRail = meterGrid(drawer, 32);
 	phoneRail.check(209, 1);
-	phoneRail.check(210, 2, true);
-	phoneRail.check(275, 2, true);
+	phoneRail.check(210, 2, "compact");
+	phoneRail.check(275, 2, "compact");
 	phoneRail.check(276, 2);
 	phoneRail.trigger.focus();
 	await page.behavior.setViewport(phone, "light");
 	await waitFor(() => assert.equal(getComputedStyle(phoneRail.trace).stroke, lightStroke));
-	phoneRail.check(210, 2, true);
+	phoneRail.check(210, 2, "compact");
 	phoneRail.check(276, 2);
 	assert.ok(document.activeElement === phoneRail.trigger);
 	assert.deepEqual(page.errors, []);

@@ -139,17 +139,36 @@
 .row {
 	display: grid;
 	grid-template-areas: "label spark value";
-	/* Reserve space for GPU10 and 1200MHz so histories align and readings do not overlap. */
-	grid-template-columns: min(5ch, 30%) minmax(0, 1fr) min(7ch, 45%);
+	/* Align common readings but let longer labels and values take their full intrinsic width. */
+	grid-template-columns: minmax(max-content, 1.7rem) minmax(0, 1fr) minmax(max-content, 2.7rem);
 	align-items: center;
-	column-gap: 4px;
-	min-block-size: 13px;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0.8125rem;
 	font: var(--semantic-typography-code-secondary, var(--semantic-typography-ui-secondary));
 	font-size: 0.65625rem;
-	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	white-space: nowrap;
 }
 
-@container powertoys-meters (inline-size >= 210px) {
+/* Leave more chart space in a narrow single column. */
+@container powertoys-meter-grid (inline-size < 7.375rem) {
+	.row {
+		grid-template-columns: max-content minmax(0, 1fr) max-content;
+		column-gap: var(--semantic-dimension-space-gap-xx-small);
+	}
+}
+
+/* Keep whole readings even when text zoom leaves too little room to put them side by side. */
+@container powertoys-meter-grid (inline-size < 5.25rem) {
+	.row {
+		grid-template-areas: "label" "value" "spark";
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* 210px at the default root size. Enlarge the threshold with the text. */
+@container powertoys-meters (inline-size >= 13.125rem) {
 	.rowsTrigger {
 		/* Fit at least two tracks even when rail insets or the root font size grow. */
 		grid-template-columns: repeat(
@@ -161,10 +180,13 @@
 	/* Use the space after the rail's insets: two 7.375rem tracks plus the 8px gap. */
 	@container powertoys-meter-grid (inline-size < calc(14.75rem + 8px)) {
 		.row {
+			--sparkline-height: 10px;
+
 			grid-template-areas: "label value" "spark spark";
-			grid-template-columns: minmax(0, 1fr) fit-content(62%);
-			row-gap: 1px;
-			line-height: 1;
+			grid-template-columns: max-content minmax(max-content, 1fr);
+			column-gap: var(--semantic-dimension-space-gap-xx-small);
+			/* Use the tile's trailing space to separate its chart from the next label. */
+			padding-block-end: var(--semantic-dimension-space-gap-xx-small);
 		}
 	}
 }
