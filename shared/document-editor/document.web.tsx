@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import { Button, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, Input, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
 import { type TextAnchor, ThingPlace, type Translator, uuidv7, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	COMMENT_MAX,
@@ -30,6 +30,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { keepDraft } from "../draft-keys/draft-keys.ts";
 import { LoadingStatus } from "../loading-status/loading-status.tsx";
 import { parseMarkdownFrontmatter } from "../markdown-properties/frontmatter.ts";
 import { EditableFrontmatterProperties, type PropertyInput } from "../markdown-properties/frontmatter-properties.tsx";
@@ -41,7 +42,7 @@ import { type SendTarget, SendToAgent } from "../send-to-agent/send-to-agent.tsx
 import type { CollabBinding, TextSession } from "./collab.web.ts";
 import styles from "./document.module.css";
 import type { documentLabels } from "./messages.ts";
-import { documentPropertyChange, propertyPrefixOf } from "./property-change.ts";
+import { documentPropertyChange, documentPropertyIssue, propertyPrefixOf } from "./property-change.ts";
 
 export type DocumentMode = "source" | "live" | "reading";
 export interface DocumentSurfaceProps {
@@ -163,8 +164,13 @@ function OpenDocument({
 	const parsed = useMemo(() => parseMarkdownFrontmatter(markdown), [markdown]);
 	const sendAction = useAction();
 	const errorText = useErrorText();
-	const propertyOpen = writable && property !== undefined;
-	const blocked = pending || property !== undefined || comment !== undefined || previewOpen || sendAction.pending;
+	const propertyOpen = property !== undefined;
+	const propertyIssue = property && documentPropertyIssue(markdown, property.prefix, writable);
+	const blocked = pending || propertyOpen || comment !== undefined || previewOpen || sendAction.pending;
+	const cancelProperty = () => {
+		setProperty(undefined);
+		setPropertyError(undefined);
+	};
 	const blockClose = useCallback(
 		() => Boolean(blocked || session.pending || view.current?.root.activeElement?.closest("[data-table-editor]")),
 		[blocked, session],
@@ -344,13 +350,25 @@ function OpenDocument({
 					</Stack>
 				</form>
 			)}
+			{property && propertyIssue && (
+				<PropertyRecovery
+					input={property.input}
+					message={t(propertyIssue === "stale" ? "documentPropertyMoved" : "documentPropertyReadOnly")}
+					onCancel={() => {
+						cancelProperty();
+						if (mode !== "reading") view.current?.focus();
+					}}
+					t={t}
+				/>
+			)}
 			{mode !== "source" && (
 				<EditableFrontmatterProperties
 					t={t}
 					markdown={parsed?.rawBlock ?? (/^(---|\+\+\+)/.test(markdown) ? markdown : "")}
 					parsed={parsed}
 					writable={writable}
-					pending={propertyOpen ? property.input : null}
+					pending={property && !propertyIssue ? property.input : null}
+					disabled={propertyIssue !== undefined}
 					errors={propertyError ? [propertyError] : []}
 					onBegin={(input) => {
 						setPropertyError(undefined);
@@ -360,28 +378,28 @@ function OpenDocument({
 						setPropertyError(undefined);
 						setProperty((before) => (before ? { ...before, input } : before));
 					}}
-					onCancel={() => {
-						setProperty(undefined);
-						setPropertyError(undefined);
-					}}
+					onCancel={cancelProperty}
 					onInvalid={() => setPropertyError(t("frontmatterInvalidNative"))}
 					onApply={(edit) => {
 						const editor = view.current;
-						if (!editor || !writable || editor.state.readOnly) return false;
+						const source = text();
+						if (
+							!editor ||
+							editor.state.readOnly ||
+							!property ||
+							documentPropertyIssue(source, property.prefix, writable)
+						)
+							return false;
 						if (edit) {
-							const source = text();
-							const result = documentPropertyChange(source, property?.prefix ?? propertyPrefixOf(source), edit);
+							const result = documentPropertyChange(source, property.prefix, edit);
 							if (result.kind === "stale" || result.kind === "invalid") {
-								setPropertyError(
-									result.kind === "stale" ? t("documentPropertyMoved") : t("frontmatterInvalidNative"),
-								);
+								setPropertyError(t("frontmatterInvalidNative"));
 								return false;
 							}
 							if (result.kind === "change")
 								editor.dispatch({ changes: result.changes, filter: false, userEvent: "input" });
 						}
-						setProperty(undefined);
-						setPropertyError(undefined);
+						cancelProperty();
 						return true;
 					}}
 				/>
@@ -403,5 +421,64 @@ function OpenDocument({
 			)}
 			{refusal !== undefined && <ErrorLine text={errorText(refusal.error)} />}
 		</section>
+	);
+}
+
+/** Outside the saved property list: the row it was editing may no longer exist. */
+function PropertyRecovery({
+	input,
+	message,
+	onCancel,
+	t,
+}: {
+	readonly input: PropertyInput;
+	readonly message: string;
+	readonly onCancel: () => void;
+	readonly t: Labels;
+}) {
+	const draft = useRef<HTMLInputElement>(null);
+	useLayoutEffect(() => {
+		const field = draft.current;
+		// Recover focus if removing the inline form left it on the page body. Do not steal focus from settings.
+		if (field && field.ownerDocument.activeElement === field.ownerDocument.body) field.focus();
+	}, []);
+	const key = input.mode === "add" ? input.name : input.key;
+	const value =
+		input.mode === "add" ? (input.values[input.kind] ?? (input.kind === "checkbox" ? "false" : "")) : input.value;
+	return (
+		<form
+			aria-label={t("documentPropertyDraft")}
+			className={styles.tools}
+			data-document-property-recovery=""
+			onSubmit={(event) => event.preventDefault()}
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || event.defaultPrevented || keepDraft(event.nativeEvent)) return;
+				event.preventDefault();
+				event.stopPropagation();
+				onCancel();
+			}}
+		>
+			<Stack gap="small">
+				<ErrorLine text={message} />
+				<Field.Root>
+					<Field.Label>{t("frontmatterPropertyName")}</Field.Label>
+					<Input readOnly value={key} />
+				</Field.Root>
+				<Field.Root>
+					<Field.Label>
+						{input.mode === "rename" ? t("documentPropertyDraftNewName") : t("frontmatterPropertyValue")}
+					</Field.Label>
+					<Input readOnly ref={draft} value={value} />
+				</Field.Root>
+				<Stack direction="row" gap="small" wrap="wrap">
+					<Button density="compact" type="button" disabled>
+						{t("frontmatterApply")}
+					</Button>
+					<Button density="compact" type="button" hierarchy="tertiary" onClick={onCancel}>
+						{t("frontmatterCancel")}
+					</Button>
+				</Stack>
+			</Stack>
+		</form>
 	);
 }

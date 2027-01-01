@@ -6,6 +6,6 @@ Register a separate version 1 `document-view` preference for each provider, usin
 
 [`DocumentThingEditor`](document.web.tsx) checks the native Read and Write ticks. Adapt the existing CodeMirror surface with [`collabExtension` and `attachCollab`](collab.web.ts). Keep the source surface mounted when showing a reading view. Wrap, typeface, Vim and syntax settings remain the consumer's choice. Disk access and file-based tools do not apply.
 
-Properties compare the prefix open in the form with the current one and apply only its change. Anchored comments go to the document's owning session under its Send admission. A session pane may also offer a reviewed selection to its own conversation. Both actions are initiated by the person.
+Properties compare the prefix open in the form with the current one and apply only its change. If the prefix changes or Write is withdrawn, a read-only recovery form keeps the private input visible. The person can copy or cancel it without writing. Anchored comments go to the document's owning session under its Send admission. A session pane may also offer a reviewed selection to its own conversation. Both actions are initiated by the person.
 
 Run `bun run test:shared` for preference and property tests. Run the document browser tests under `plugins/editor/test/` for the integrated native view and pane.

@@ -142,6 +142,7 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 							await browser.evaluate(
 								`Array.from(document.querySelectorAll('[role="option"], [role="menuitemradio"]')).find(e => e.textContent.trim() === ${JSON.stringify(choice)}).click()`,
 							);
+							await browser.wait(`${query(trigger)}?.textContent?.trim() === ${JSON.stringify(choice)}`);
 						};
 						await page.open(`${path}&modal=pi.chrome.me/${slugs[0]}`);
 						await assertView(initial);
@@ -410,6 +411,58 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 								await read(),
 								/Private property|Private Flint comment|Private built-in comment/,
 							);
+							const title = "title: flint notes\n";
+							for (const [address, slug, change] of [
+								[path, "editor", "rename"],
+								[hosted, "flint", "delete"],
+								[hosted, "editor", "withdraw"],
+							] as const) {
+								await page.open(address);
+								await choose(slug);
+								await assertView(slug);
+								const layer = `[data-document-provider="${slug}"]:not([hidden])`;
+								await browser.click(`${layer} ${modeButton("live")}`);
+								await browser.click(`${layer} [data-editor-frontmatter-icon="title"]`);
+								const input = `${layer} [data-editor-frontmatter-input="scalar"]`;
+								await browser.wait(`document.activeElement === ${query(input)}`);
+								await browser.evaluate(`${query(input)}.select()`);
+								await browser.call("Input.insertText", { text: `${change} private draft` });
+								await choose("builtin");
+								const before = await read();
+								const replacement = change === "rename" ? "heading: flint notes\n" : "";
+								if (change === "withdraw") await setRole("viewer", true);
+								else await remote(title, replacement);
+								const recovery = `${layer} [data-document-property-recovery]`;
+								await visible(recovery);
+								const draft = `${query(recovery)}.querySelectorAll('input')[1]`;
+								assert.equal(
+									await browser.evaluate(
+										`(${draft}.value === ${JSON.stringify(`${change} private draft`)}) && ${draft}.readOnly && ${query(`${recovery} button[disabled]`)}?.textContent.trim() === 'Apply'`,
+									),
+									true,
+								);
+								await browser.evaluate(`${draft}.focus()`);
+								if (change === "delete") {
+									await browser.size(PHONE);
+									await browser.colorScheme("dark");
+									await visible(recovery);
+									assert.equal(await browser.evaluate(`document.activeElement === ${draft}`), true);
+								}
+								await key("Enter", "Enter", 13);
+								await visible(recovery);
+								const expected = change === "withdraw" ? before : before.replace(title, replacement);
+								assert.equal(await read(), expected);
+								await browser.click(`${recovery} button:not([disabled])`);
+								await assertView("builtin");
+								assert.equal(await read(), expected);
+								if (change === "withdraw") await setRole("editor", true);
+								else if (change === "rename") await remote(replacement, title);
+								else {
+									await remote("---\n---\n", `---\n${title}---\n`);
+									await browser.size(DESKTOP);
+									await browser.colorScheme("light");
+								}
+							}
 						}
 						assert.deepEqual(browser.errors, []);
 						assert.deepEqual(server.errors, []);

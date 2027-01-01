@@ -20,7 +20,11 @@ export const documentLabels = {
 	documentCommentCancel: "Cancel",
 	documentCommentMoved: "The selected text is no longer available. Select it again to comment.",
 	documentCommentSent: "Comment sent.",
-	documentPropertyMoved: "Properties changed while this form was open. Cancel and reopen it.",
+	documentPropertyMoved:
+		"Properties changed while this form was open. Copy your draft, then cancel and reopen the form.",
+	documentPropertyReadOnly: "You no longer have Write access. You can copy or cancel this draft.",
+	documentPropertyDraft: "Property draft",
+	documentPropertyDraftNewName: "New property name",
 	documentAccessChanged: "You can no longer read this document.",
 	documentAgent: "Agent",
 };
