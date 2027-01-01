@@ -83,7 +83,7 @@ function signInAgain() {
 	} catch {
 		// Sign-in still works; return to the pane from Your settings.
 	}
-	location.assign(PATH);
+	location.assign(/^\/pwa(?:\/|$)/.test(location.pathname) ? `${PATH}?pwa=1` : PATH);
 }
 
 function Account({

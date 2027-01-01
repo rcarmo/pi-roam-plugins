@@ -1066,21 +1066,23 @@ export function OfficePresentationViewer({ file, onStatus, shareFile }: OfficeVi
 		};
 	}, [loaded, syncCanvasScale]);
 
+	const normalizedQuery = searchQuery.trim().toLowerCase();
 	const matchingSlides = useMemo(() => {
-		const q = searchQuery.trim().toLowerCase();
-		if (!q || !loaded) return [];
+		if (!normalizedQuery || !loaded) return [];
 		const hits: number[] = [];
 		loaded.slideTexts.forEach((txt, idx) => {
-			if (txt.toLowerCase().includes(q)) hits.push(idx);
+			if (txt.toLowerCase().includes(normalizedQuery)) hits.push(idx);
 		});
 		return hits;
-	}, [loaded, searchQuery]);
+	}, [loaded, normalizedQuery]);
 
-	useEffect(() => {
-		if (matchingSlides.length > 0 && !matchingSlides.includes(clampedSlideIndex)) {
-			setSlideIndex(matchingSlides[0]!);
-		}
-	}, [matchingSlides, clampedSlideIndex, setSlideIndex]);
+	const showFirstMatch = useEffectEvent(() => {
+		const firstMatch = matchingSlides[0];
+		if (firstMatch !== undefined && !matchingSlides.includes(clampedSlideIndex)) setSlideIndex(firstMatch);
+	});
+	// Apply each search once per loaded deck so readers can leave a matching slide.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the event reads the latest matches and slide index
+	useEffect(() => showFirstMatch(), [loaded, normalizedQuery]);
 
 	const boundSlideIndex = (index: number) => Math.max(0, Math.min(totalSlides - 1, index));
 	const moveSlide = (step: number) => setSlideIndex((index) => boundSlideIndex(index + step));
@@ -1110,9 +1112,7 @@ export function OfficePresentationViewer({ file, onStatus, shareFile }: OfficeVi
 				<OfficeZoom maxScale={3} minScale={0.4} onFit={() => setZoom(1)} onScaleChange={setZoom} scale={zoom} />
 				<span className={styles.toolbarSpacer} />
 				{loaded.summary ? <span className={styles.metaSummary}>{loaded.summary}</span> : null}
-				{searchQuery.trim() ? (
-					<span className={styles.badge}>{t("searchSlides", matchingSlides.length)}</span>
-				) : null}
+				{normalizedQuery ? <span className={styles.badge}>{t("searchSlides", matchingSlides.length)}</span> : null}
 				<OfficeFind onChange={setSearchQuery} value={searchQuery} />
 				{shareFile ? (
 					<ShareOfficeFile

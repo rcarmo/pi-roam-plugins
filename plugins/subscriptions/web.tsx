@@ -121,6 +121,8 @@ const PROVIDER_META: Readonly<Record<SubscriptionProvider, readonly [string, str
 	mistral: ["Mistral", "Beta API allowance", "pi.providers.mistral" as KindName],
 	minimax: ["MiniMax", "M Plan", "pi.providers.minimax" as KindName],
 	"minimax-cn": ["MiniMax CN", "M Plan", "pi.providers.minimax-cn" as KindName],
+	zai: ["Z.AI", "GLM Coding Plan", "pi.providers.zai" as KindName],
+	"zai-coding-cn": ["Z.AI Coding CN", "GLM Coding Plan", "pi.providers.zai-coding-cn" as KindName],
 	radius: ["Radius", "Prepaid credits", "pi.providers.radius" as KindName],
 	"opencode-go": ["OpenCode Go", "Subscription", "pi.providers.opencode-go" as KindName],
 	openrouter: ["OpenRouter", "API credits", "pi.providers.openrouter" as KindName],

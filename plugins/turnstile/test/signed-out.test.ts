@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
-import { PATH } from "../contract.ts";
-import { AVAILABILITY_HEADER, AVAILABILITY_PATH, signedOutLink } from "../signed-out.ts";
+import { PATH, PREFERENCES_PATH, RETURN_KEY } from "../contract.ts";
+import { AVAILABILITY_HEADER, AVAILABILITY_PATH, returnToPreferencesScript, signedOutLink } from "../signed-out.ts";
 
 type Link = { href: string; textContent: string; style: object; setAttribute(): void };
-async function fixture({ protocol = "https:", status = 204, available = true, framed = false } = {}) {
+async function fixture({ protocol = "https:", status = 204, available = true, framed = false, pathname = "" } = {}) {
 	const links: Link[] = [];
 	const requests: { path: string; settings: RequestInit }[] = [];
 	let observe: (() => void) | undefined;
@@ -17,7 +17,7 @@ async function fixture({ protocol = "https:", status = 204, available = true, fr
 	if (!framed) window.top = window;
 	runInNewContext(signedOutLink, {
 		window,
-		location: { protocol },
+		location: { protocol, ...(pathname && { pathname }) },
 		document: {
 			documentElement: {},
 			querySelector: () => (rendered ? { parentElement: copy } : null),
@@ -91,4 +91,66 @@ test("Signed out does not advertise an unavailable provider or keep watching a m
 	oldHost.expire();
 	oldHost.render();
 	assert.equal(oldHost.links.length, 0);
+});
+
+test("Signed out preserves the Android app scope only on /pwa paths", async () => {
+	for (const pathname of ["/", "/pwa", "/pwa/", "/pwa/w/fixture", "/pwa-other"]) {
+		const out = await fixture({ pathname });
+		out.render();
+		assert.equal(out.links[0].href, pathname === "/pwa" || pathname.startsWith("/pwa/") ? `${PATH}?pwa=1` : PATH);
+	}
+});
+
+const now = 1_000_000;
+function returnFixture(url: string, until = now + 120_000) {
+	const values = new Map([[RETURN_KEY, String(until)]]);
+	const location = new URL(url, "https://pi.example.test");
+	const state = { fixture: true };
+	const rewrites: string[] = [];
+	return {
+		values,
+		rewrites,
+		run() {
+			runInNewContext(returnToPreferencesScript, {
+				location,
+				Date: { now: () => now },
+				sessionStorage: {
+					getItem: (key: string) => values.get(key) ?? null,
+					removeItem: (key: string) => values.delete(key),
+				},
+				history: {
+					state,
+					replaceState(nextState: unknown, _title: string, path: string) {
+						assert.equal(nextState, state);
+						rewrites.push(path);
+					},
+				},
+			});
+		},
+	};
+}
+
+test("return marker opens Preferences once on a clean browser or Android app root", () => {
+	for (const path of ["/", "/pwa", "/pwa/"]) {
+		const { values, rewrites, run } = returnFixture(path);
+		run();
+		assert.equal(values.has(RETURN_KEY), false);
+		run();
+		assert.deepEqual(rewrites, [path === "/" ? PREFERENCES_PATH : `/pwa${PREFERENCES_PATH}`]);
+	}
+});
+
+test("return marker leaves other routes alone and discards stale or implausible markers on the root", () => {
+	for (const path of ["/pwa/w/fixture", "/pwa-other", "/w/fixture", "/?fixture=1", "/pwa/#fixture"]) {
+		const { values, rewrites, run } = returnFixture(path);
+		run();
+		assert.deepEqual(rewrites, []);
+		assert.equal(values.has(RETURN_KEY), true);
+	}
+	for (const until of [now - 1, now, now + 120_001, Number.NaN]) {
+		const { values, rewrites, run } = returnFixture("/pwa", until);
+		run();
+		assert.deepEqual(rewrites, []);
+		assert.equal(values.has(RETURN_KEY), false);
+	}
 });

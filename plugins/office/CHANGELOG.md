@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.3] - 2027-01-01
+
+- Turn to any slide while a search is active. The viewer no longer jumps back to the first match.
+
 ## [0.5.2] - 2027-01-01
 
 - Read a saved worksheet as bounded CSV or typed JSON rows from Code Mode.

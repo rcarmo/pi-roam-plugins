@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-crm",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"type": "module",
 	"description": "Track contacts, organisations and pipelines with a searchable archive of original email.",
 	"keywords": [

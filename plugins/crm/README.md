@@ -10,7 +10,9 @@ Enable `rcarmo.crm` in **Settings → This Pi → Plugins**. A workspace editor 
 
 [![Synthetic CRM archive settings showing native rows and privacy guidance.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/crm-archive-desktop.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/crm-archive-desktop.png)
 
-A server operator can put `.eml` files or mbox exports in the archive’s private **imports** folder using server filesystem access. The plugin does not expose server paths or direct database access. Register the mailbox’s own addresses with the agent before importing. Import creates unreviewed contacts and keeps raw bytes, including attachments. A repeat import deduplicates on Message-ID and on the raw bytes’ SHA-256 digest.
+Attach `.eml`, plain text or other files to a Pi Roam session and ask its agent to import the selected files into a specific archive. The importer accepts files regardless of extension or browser file type. It parses mail headers automatically, indexes plain text and keeps the original bytes. The agent can supply evidence for missing sender, recipient, subject or date fields. The agent needs archive Ingest and Work on the conversation’s machine, including a remote Hydra machine. Each batch accepts up to four files, 16 MiB each and 24 MiB in total. See `rcarmo.crm:agent-guide` in Docs for the selection and retry rules.
+
+A server operator can still stage `.eml` files or mbox exports in the archive’s private **imports** folder. Register the mailbox’s own addresses with the agent before either import. CRM keeps the original bytes, including attachments, and creates unreviewed contacts. Repeat imports deduplicate on Message-ID and on the raw bytes’ SHA-256 digest. The plugin does not expose server paths or direct database access.
 
 An optional Graph sync reads an operator-staged `graph/graph.json` in the archive’s private Graph folder. It previews rule matches before downloading MIME and refuses to apply more than 100 matches, so every selected header can be reviewed. See the [agent guide](docs/agent-guide.md) for staging, authentication and limits. CRM cannot send mail or change the remote mailbox.
 
@@ -26,7 +28,7 @@ Preview the canonical destination with `request.dryRun: true`. After approval of
 
 Each archive has one SQLite file in its private data folder. SQLite WAL and foreign keys are enabled. Treat the database, staged imports, and any Graph MIME export as private data. A server operator can use SQLite’s supported online backup method or stop the Pi before copying the archive folder; agents have no direct database tool. Deleting the archive Thing cuts off Pi Roam access; the operator can still back up or remove its files on disk.
 
-To move an existing CRM archive, create the destination Thing and note its SQLite path. With both apps stopped and the old database checkpointed, place a backup of the old SQLite file at the destination path before importing new data. The plugin upgrades the copied schema on first open. It does not import the old application’s settings or read `CRM_DB`.
+To move an existing CRM archive, create the destination Thing and note its SQLite path. With both apps stopped and the old database checkpointed, place a backup of the old SQLite file at the destination path before importing new data. The plugin upgrades the copied schema on first open. Back up the archive before upgrading to CRM 0.4.0: it writes SQLite schema version 3. Earlier CRM releases cannot open that schema. To roll back, restore the pre-upgrade backup. It does not import the old application’s settings or read `CRM_DB`.
 
 ## Workflows for agents
 

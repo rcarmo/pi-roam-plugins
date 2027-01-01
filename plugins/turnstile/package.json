@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-turnstile",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"type": "module",
 	"description": "Passkey and authenticator-code sign-in for existing Pi Roam accounts.",
 	"keywords": [

@@ -134,7 +134,8 @@ export default defineFacet((host) => {
 		};
 	});
 	thingServer(host, ArchiveKind, {
-		implement: ({ thing, self }) => {
+		accepts: { 1: {} },
+		implement: ({ thing, caller, self }) => {
 			const runtime = self.registry(ServerRuntime);
 			const book = () => archiveDirectory(runtime.value.dataDir, thing);
 			return {
@@ -174,6 +175,10 @@ export default defineFacet((host) => {
 				attachment: (args, ctx) => withBook(book, ctx, (crm) => op.attachment(crm, args)),
 				importMail: (args, ctx) =>
 					withBook(book, ctx, async (crm, root) => result(await op.importMail(crm, root, args, ctx.abortSignal))),
+				importUploads: (args, ctx) => {
+					if (caller.kind !== "agent") throw forbidden("Only session agents can import CRM uploads");
+					return withBook(book, ctx, async (crm) => result(await op.importUploads(crm, args, ctx.abortSignal)));
+				},
 				graphSync: async (args, ctx) => {
 					if (graphInProgress.has(thing))
 						throw invalid("args", "A Graph sync is already running for this archive");

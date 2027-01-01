@@ -632,19 +632,16 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 	);
 
-	const pptxBytes = zipSync({
-		"ppt/slides/slide1.xml": strToU8(
-			'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Opening Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
-		),
-		"ppt/slides/slide2.xml": strToU8(
-			'<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Architecture Diagram</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
-		),
-	});
-	const pptxFile = makeBytesViewedFile(
-		"deck.pptx",
-		pptxBytes,
-		"application/vnd.openxmlformats-officedocument.presentationml.presentation",
-	);
+	const slideXml = (text: string) =>
+		strToU8(
+			`<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+		);
+	const makeOutlineDeck = (name: string, first: string, second: string) =>
+		makeBytesViewedFile(
+			name,
+			zipSync({ "ppt/slides/slide1.xml": slideXml(first), "ppt/slides/slide2.xml": slideXml(second) }),
+			"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+		);
 
 	let docStatus: ViewerStatus = { kind: "loading" };
 	let pptxStatus: ViewerStatus = { kind: "loading" };
@@ -662,22 +659,24 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	test.after(() => page.close(context));
 	// Exercise the presentation's text fallback without a 2D context. The resize case uses the real canvas.
 	test.mock.method(HTMLCanvasElement.prototype, "getContext", () => null);
-	page.render(
-		<div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-			<OfficeDocumentViewer
-				file={docxFile}
-				onStatus={(next) => {
-					docStatus = next;
-				}}
-			/>
-			<OfficePresentationViewer
-				file={pptxFile}
-				onStatus={(next) => {
-					pptxStatus = next;
-				}}
-			/>
-		</div>,
-	);
+	const renderViewers = (pptxFile: ViewedFile) =>
+		page.render(
+			<div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+				<OfficeDocumentViewer
+					file={docxFile}
+					onStatus={(next) => {
+						docStatus = next;
+					}}
+				/>
+				<OfficePresentationViewer
+					file={pptxFile}
+					onStatus={(next) => {
+						pptxStatus = next;
+					}}
+				/>
+			</div>,
+		);
+	renderViewers(makeOutlineDeck("deck.pptx", "Opening Slide", "Architecture Diagram"));
 
 	await waitFor(() => {
 		assert.equal(docStatus.kind, "shown");
@@ -735,7 +734,8 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	assert.equal(zoomBox?.style.zoom, "0.35");
 
 	// PPTX outline navigation.
-	const deck = within(document.querySelector('[data-office-viewer="presentation"]')!);
+	const deckRoot = document.querySelector<HTMLElement>('[data-office-viewer="presentation"]')!;
+	const deck = within(deckRoot);
 	const outline = document.querySelector("[data-office-pptx-outline]");
 	assert.ok(outline);
 	const prev = deck.getByRole<HTMLButtonElement>("button", { name: "Previous slide" });
@@ -763,15 +763,74 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	await page.user.keyboard("{ArrowRight}{ArrowRight}");
 	assert.equal(number.value, "2");
 
-	const deckFind = deck.getByRole("searchbox", { name: "Filter or search…" });
+	const deckFind = deck.getByRole<HTMLInputElement>("searchbox", { name: "Filter or search…" });
+	await page.user.type(deckFind, "Opening");
+	assert.equal(number.value, "1", "a new search shows its first match");
+	assert.equal(outline.querySelector("mark")?.textContent, "Opening");
+	assert.ok(deck.getByText("1 slide"));
+	await page.user.click(next);
+	assert.match(outline.textContent ?? "", /Slide 2 of 2.*Architecture Diagram/s);
+	await page.user.click(prev);
+	assert.equal(number.value, "1");
+
+	deckRoot.focus();
+	await page.user.keyboard("{ArrowRight}");
+	assert.equal(number.value, "2");
+	await page.user.keyboard("{ArrowLeft}");
+	assert.equal(number.value, "1");
+	await page.user.click(number);
+	fireEvent.change(number, { target: { value: "2" } });
+	assert.equal(number.value, "2");
+	await page.user.keyboard("{ArrowLeft}");
+	assert.equal(number.value, "2", "an arrow in the number field does not turn the slide");
+
+	await page.user.click(deckFind);
+	await page.user.keyboard("{End} ");
+	assert.equal(deckFind.value, "Opening ");
+	assert.equal(number.value, "2", "trailing space does not restart the search");
+	fireEvent.change(deckFind, { target: { value: "OPENING " } });
+	await page.loaded();
+	assert.equal(deckFind.value, "OPENING ");
+	assert.equal(number.value, "2", "changing case does not restart the search");
+	assert.ok(deck.getByText("1 slide"));
+	await page.user.keyboard("{ArrowLeft}");
+	assert.equal(number.value, "2", "an arrow in the search box does not turn the slide");
+
+	deckFind.select();
+	await page.user.keyboard("i");
+	assert.ok(deck.getByText("2 slides"));
+	assert.equal(number.value, "2", "a changed search retains a matching current slide");
+	deckFind.select();
+	await page.user.keyboard("x");
+	assert.ok(deck.getByText("0 slides"));
+	assert.equal(number.value, "2", "no results leave the current slide alone");
+	fireEvent.change(deckFind, { target: { value: "Opening" } });
+	await waitFor(() =>
+		assert.equal(number.value, "1", "a changed search jumps if the current slide no longer matches"),
+	);
+	await page.user.click(next);
+	await page.user.click(deck.getByRole("button", { name: "Clear search" }));
+	assert.equal(deckFind.value, "");
+	assert.equal(number.value, "2", "clearing a search leaves the current slide alone");
+	assert.ok(deck.queryByText("1 slide") === null);
+	assert.ok(document.activeElement === deckFind);
 	await page.user.type(deckFind, "Opening");
 	assert.equal(number.value, "1");
-	assert.equal(outline?.querySelector("mark")?.textContent, "Opening");
-	assert.ok(deck.getByText("1 slide"));
-	await page.user.click(deck.getByRole("button", { name: "Clear search" }));
-	await page.user.keyboard("{ArrowRight}");
-	assert.equal(number.value, "1", "an arrow in the search box does not turn the slide");
-	assert.equal(outline?.querySelectorAll("mark").length, 0);
+
+	const replacement = makeOutlineDeck("replacement.pptx", "Agenda", "New Opening Slide");
+	const download = Promise.withResolvers<string>();
+	renderViewers({ ...replacement, url: () => download.promise });
+	await waitFor(() => assert.ok(!deckRoot.isConnected));
+	download.resolve(await replacement.url("once", context));
+	const replacementHeader = await page.screen.findByText("Slide 2 of 2");
+	assert.equal(replacementHeader.parentElement?.querySelector("mark")?.textContent, "Opening");
+	assert.match(replacementHeader.parentElement?.textContent ?? "", /New Opening Slide/);
+	const replacementDeck = within(document.querySelector('[data-office-viewer="presentation"]')!);
+	assert.equal(
+		replacementDeck.getByRole<HTMLInputElement>("searchbox", { name: "Filter or search…" }).value,
+		"Opening",
+	);
+	assert.ok(replacementDeck.getByText("1 slide"));
 
 	assert.deepEqual(page.errors, []);
 });

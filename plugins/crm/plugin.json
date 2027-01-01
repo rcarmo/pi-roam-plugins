@@ -1,10 +1,10 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.crm",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"title": "CRM",
 	"description": "Track contacts, organisations and pipelines with a searchable archive of original email.",
 	"icon": "group",
-	"requires": ["pi.harness", "pi.transcript"],
+	"requires": ["pi.environments", "pi.harness", "pi.transcript"],
 	"default": "off"
 }

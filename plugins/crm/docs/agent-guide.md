@@ -15,12 +15,43 @@ Run `pi__things__workspace__things({ kind: "rcarmo__crm__archive" })` and use th
 
 A person must create the archive. A server operator stages files and chooses the Graph token provider. Archive Settings does not return server paths; tools do not browse the server or expose direct SQLite access.
 
-1. Check `identities`, then use `register_identity` for each user-confirmed address. Ask the operator to stage input under the archive’s private imports folder and back up existing data. The `import` tool accepts a path relative to that folder or scans it recursively if omitted. Apple Mail’s `Name.mbox/mbox` layout works. Do not query or alter SQLite directly.
+1. Check `identities`, then use `register_identity` only for user-confirmed addresses belonging to the mailbox. For session files, see [Import session uploads](#import-session-uploads). For staged files, ask the operator to stage input under the archive’s private imports folder and back up existing data. The `import` tool accepts a path relative to that folder or scans it recursively if omitted. Apple Mail’s `Name.mbox/mbox` layout works. Do not query or alter SQLite directly.
 2. Check `seen`, `imported`, `duplicates` and `failed`. A nonzero `failed` needs investigation. Cancelled multi-message imports may leave earlier messages saved; repeat the import to fill in the rest.
 3. Preview `triage`, `duplicates`, `messages` and `orgs`. Show the batch to the person before applying. Pass `request: { apply: true, previewHash }` to the corresponding `apply_*` tool with the same `limit` and, for triage, the same `status` when supplied. Apply touches only the reported proposals. `orgs` limits the total number of contacts shown across its groups; `totalContacts` counts all eligible contacts, and `conflicts` counts groups with ambiguous names or conflicting domains that cannot be applied automatically. Preview again if targets change or more remain.
 4. Use `drop_preview` or `forget_preview` only for an explicit removal request. Confirm what will be removed, then use `drop` with the exact message ID or `forget` with the exact contact ID. Both require `apply: true` and the matching `previewHash`. `forget` also deletes messages shared with other contacts if the removed contact appears in them. It does not delete their organisation. Deletions affect CRM, not staged files, exports or backups; re-importing those files may bring a deleted message back.
 
 Archive viewers can read, including raw MIME and attachment metadata. Participants can edit records, import and reindex. Permanent message deletion requires Editor on the archive. Inherited access can cap the role below Editor; ask the person to run the operation from an eligible workspace if access is refused. No tool can create an archive or configure Graph.
+
+## Import session uploads
+
+Ask the person to attach the files in the composer, select the files and explicitly request import into the intended archive. Run the tool in the conversation with the original file mentions, on the same machine where the files landed. Use the exact basenames in the mention subjects, including their eight-hex-digit prefixes. Names cannot contain separators, controls or colons; the colon restriction also protects Windows paths and alternate data streams. Do not infer consent from a file mention or import other files from the session.
+
+```js
+await tools.rcarmo__crm__archive__import_uploads({
+  archive,
+  request: {
+    files: ["af102ed3-first.eml", "b3c414fe-notes.txt"],
+    metadata: [{
+      file: "b3c414fe-notes.txt",
+      from: "reviewer@example.org",
+      fromName: "Alex Example",
+      to: ["owner@example.net"],
+      subject: "Review follow-up",
+      sentAt: "2026-12-15T14:30:00Z"
+    }]
+  }
+})
+```
+
+CRM accepts extensionless files and does not ask for a browser MIME type. It parses the original bytes as mail where possible and indexes plain text. Omit `metadata` when the bytes contain the relevant headers. Otherwise supply only fields supported by the original material, the person’s instructions or other explicit evidence. Omit unknown fields. Do not infer fields from a filename, upload time, the current date or registered identities.
+
+Each `metadata` item must match a different selected `file` and supply at least one field. Use bare mailbox addresses, at most 254 characters. `fromName` requires `from` and takes up to 200 characters. `to` takes up to 32 distinct addresses. `subject` takes up to 512 characters. Names and subjects must be nonblank and single-line. Use an RFC 3339 `sentAt` with seconds and explicit timezone, for example `2026-12-15T14:30:00Z`. Real mail headers win. CRM reads individual mailboxes inside To/Cc groups. Supplemental recipients fill an absent parsed recipient list and never extend it. For session uploads, CRM can recover leading labels that the mail parser consumed in a UTF-8 note without mail envelope, MIME or transport evidence. Staged and Graph mail keep the mail parser’s original body.
+
+The session agent needs archive Ingest (Participant or higher), a registered mailbox identity and Work on the conversation’s machine. The tool accepts one to four distinct, nonempty uploads, up to 16 MiB per file and 24 MiB per batch. It checks structured person-authored file mentions against the exact machine and path in the current session’s uploads folder. It scans up to 512 original conversation entries, including entries no longer in model context. For older uploads, use `request.mentionEntries` with up to four exact history entry IDs from this conversation. The selected files must all have matching mentions in those entries. If the originals or mentions are unavailable, ask the person to attach the files again.
+
+The tool validates the whole selection before importing and returns counts and basenames. It does not return metadata or mail content or write staged files. CRM records the session-upload source and retains it and any supplements that filled a field on reindex. Preview schema V2 archives only identify uploads that used supplements; the upgrade keeps the standard mail parser for older rows without that evidence. Each file is stored in its own transaction. If cancellation occurs after insertion starts, earlier files may remain. Retry the same selection to skip duplicates and import the rest. The first successful import wins: resubmitting the same original bytes or Message-ID cannot update metadata.
+
+A structured mention proves that a person named the file. The SDK supplies no upload receipt or original digest, so CRM imports the bytes present at read time. Symbolic links are refused for the session folder and files. The SDK cannot make ancestor checks and file open atomic; use an uploads folder that unrelated processes cannot alter.
 
 ## Download an attachment
 

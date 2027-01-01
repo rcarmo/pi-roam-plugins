@@ -192,7 +192,13 @@ async function resolveAccount(
 		};
 	}
 
-	if (provider === "mistral" || provider === "minimax" || provider === "minimax-cn") {
+	if (
+		provider === "mistral" ||
+		provider === "minimax" ||
+		provider === "minimax-cn" ||
+		provider === "zai" ||
+		provider === "zai-coding-cn"
+	) {
 		// Use only the effective inference key. If it requires a model binding,
 		// skip the account rather than reading a different stored credential.
 		if (info?.method !== "api_key" || !ref?.authorize || !(await verifyCredential())) return null;

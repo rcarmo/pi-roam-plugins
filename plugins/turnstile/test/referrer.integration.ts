@@ -81,7 +81,7 @@ for (const name of ["chromium", "firefox", "webkit"] as const) {
 					});
 					try {
 						const page = await browser.newPage({ ignoreHTTPSErrors: true });
-						await page.goto(`${origin}${PATH}?fixture=query#fragment`);
+						await page.goto(`${origin}${PATH}?pwa=1&fixture=query#fragment`);
 						await page.getByRole("heading", { name: "Enter your sign-in name" }).waitFor({ timeout: 5000 });
 						assert.equal(received, true);
 					} finally {

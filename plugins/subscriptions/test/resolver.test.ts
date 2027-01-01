@@ -39,6 +39,8 @@ const types = new Map([
 	["mistral", "mistral"],
 	["minimax", "minimax"],
 	["minimax-cn", "minimax-cn"],
+	["zai", "zai"],
+	["zai-coding-cn", "zai-coding-cn"],
 	["radius", "radius"],
 ]);
 const rows = [...types].map(([thing, type]) => ({
@@ -241,7 +243,7 @@ it("retains key-based adapters and resolves the singleton Radius account only wi
 	);
 });
 
-for (const provider of ["mistral", "minimax", "minimax-cn"] as const) {
+for (const provider of ["mistral", "minimax", "minimax-cn", "zai", "zai-coding-cn"] as const) {
 	it(`only authorizes the effective ${provider} API key with Use and without opening Secrets`, async () => {
 		const { calls, server, grants, state } = providers();
 		const id = provider as ProviderId;

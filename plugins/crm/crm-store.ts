@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import type { SQLInputValue } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { CrmDatabase } from "./sqlite.ts";
+import { MAX_STORED_UPLOAD_METADATA_BYTES, readStoredSupplement, type StoredMetadata } from "./upload-metadata.ts";
 
 export type OrgKind = "company" | "search_firm" | "vendor" | "client" | "publication";
 export type PipelineKind = "job" | "review" | "engagement";
@@ -229,6 +230,8 @@ CREATE TABLE IF NOT EXISTS messages (
   raw_gz      BLOB NOT NULL,
   raw_bytes   INTEGER NOT NULL,
   source_file TEXT,
+  upload_metadata TEXT,
+  session_upload INTEGER NOT NULL DEFAULT 0 CHECK (session_upload IN (0, 1)),
   imported_at TEXT NOT NULL DEFAULT (datetime('now')),
   -- derived
   thread_id   TEXT,
@@ -341,6 +344,12 @@ export function proposeStatus(sent: number, received: number, bulk: number): Con
 	return "cold";
 }
 
+export interface SessionUploadSource {
+	metadata?: StoredMetadata;
+}
+
+const SCHEMA_VERSION = 3;
+
 export class CrmStore {
 	readonly db: CrmDatabase;
 
@@ -351,13 +360,27 @@ export class CrmStore {
 		this.db = new CrmDatabase(path);
 		try {
 			this.db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON");
-			const version = this.db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version;
-			if (version > 1) throw new Error("This CRM archive was written by a newer version of the plugin");
-			if (version === 0)
+			if (this.schemaVersion() < SCHEMA_VERSION)
 				this.db.transaction(() => {
-					this.db.exec(SCHEMA);
-					this.migrate();
-					this.db.exec("PRAGMA user_version = 1");
+					// A second connection may have completed the upgrade while this connection waited for the write lock.
+					const version = this.schemaVersion();
+					if (version === SCHEMA_VERSION) return;
+					if (version === 0) {
+						this.db.exec(SCHEMA);
+						this.migrateLegacy();
+					}
+					if (!this.columns("messages").has("upload_metadata")) {
+						this.db.exec("ALTER TABLE messages ADD COLUMN upload_metadata TEXT");
+					}
+					if (!this.columns("messages").has("session_upload")) {
+						this.db.exec(
+							"ALTER TABLE messages ADD COLUMN session_upload INTEGER NOT NULL DEFAULT 0 CHECK (session_upload IN (0, 1))",
+						);
+					}
+					// Preview schema V2 only identifies uploads that used supplements. Do not infer the origin of other rows.
+					if (version === 2)
+						this.db.exec("UPDATE messages SET session_upload = 1 WHERE upload_metadata IS NOT NULL");
+					this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 				})();
 		} catch (error) {
 			this.db.close();
@@ -365,26 +388,32 @@ export class CrmStore {
 		}
 	}
 
-	/**
-	 * Columns and tables added after the first release. Cheap, and the
-	 * alternative is asking anyone with a database to throw it away.
-	 */
-	private migrate(): void {
-		const columns = (table: string) =>
-			new Set(
-				this.db
-					.query<{ name: string }, []>(`PRAGMA table_info(${table})`)
-					.all()
-					.map((c) => c.name),
-			);
-		if (!columns("messages").has("from_name")) this.db.exec("ALTER TABLE messages ADD COLUMN from_name TEXT");
-		if (!columns("contacts").has("kind"))
+	private schemaVersion(): number {
+		const version = this.db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version;
+		if (version > SCHEMA_VERSION) throw new Error("This CRM archive was written by a newer version of the plugin");
+		return version;
+	}
+
+	private columns(table: string): Set<string> {
+		return new Set(
+			this.db
+				.query<{ name: string }, []>(`PRAGMA table_info(${table})`)
+				.all()
+				.map((column) => column.name),
+		);
+	}
+
+	/** Repair databases that predate the first versioned schema. */
+	private migrateLegacy(): void {
+		if (!this.columns("messages").has("from_name")) this.db.exec("ALTER TABLE messages ADD COLUMN from_name TEXT");
+		if (!this.columns("contacts").has("kind"))
 			this.db.exec("ALTER TABLE contacts ADD COLUMN kind TEXT NOT NULL DEFAULT 'person'");
 		// A company in a hiring freeze is not a cold company, and the people in it
 		// are not cold people. Both need a date before which nobody should be
 		// chased, kept apart from the judgement of whether they are worth chasing.
-		if (!columns("orgs").has("snooze_until")) this.db.exec("ALTER TABLE orgs ADD COLUMN snooze_until TEXT");
-		if (!columns("contacts").has("snooze_until")) this.db.exec("ALTER TABLE contacts ADD COLUMN snooze_until TEXT");
+		if (!this.columns("orgs").has("snooze_until")) this.db.exec("ALTER TABLE orgs ADD COLUMN snooze_until TEXT");
+		if (!this.columns("contacts").has("snooze_until"))
+			this.db.exec("ALTER TABLE contacts ADD COLUMN snooze_until TEXT");
 		// Every contact that predates contact_addresses owns its own address.
 		this.db.exec(
 			`INSERT OR IGNORE INTO contact_addresses (address, contact_id)
@@ -429,7 +458,12 @@ export class CrmStore {
 	 * mbox — or an mbox that overlaps one already imported — is a no-op rather
 	 * than a duplicate.
 	 */
-	putRaw(raw: Uint8Array, derived: DerivedMessage = {}, sourceFile?: string): { id: number; inserted: boolean } {
+	putRaw(
+		raw: Uint8Array,
+		derived: DerivedMessage = {},
+		sourceFile?: string,
+		upload?: SessionUploadSource,
+	): { id: number; inserted: boolean } {
 		const hash = sha256(raw);
 
 		const bySha = this.db.query<{ id: number }, [string]>("SELECT id FROM messages WHERE raw_sha256 = ?").get(hash);
@@ -442,13 +476,18 @@ export class CrmStore {
 			if (byMid) return { id: byMid.id, inserted: false };
 		}
 
+		const supplement = upload?.metadata === undefined ? null : JSON.stringify(upload.metadata);
+		if (supplement !== null && Buffer.byteLength(supplement) > MAX_STORED_UPLOAD_METADATA_BYTES) {
+			throw new Error("CRM upload metadata exceeds its storage limit");
+		}
+
 		const row = this.db
 			.query<{ id: number }, SQLInputValue[]>(
 				`INSERT INTO messages
-           (message_id, raw_sha256, raw_gz, raw_bytes, source_file,
+           (message_id, raw_sha256, raw_gz, raw_bytes, source_file, upload_metadata, session_upload,
             thread_id, direction, addr_from, from_name, addr_to, subject, sent_at,
             body_text, has_attachments, is_bulk)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          RETURNING id`,
 			)
 			.get(
@@ -457,6 +496,8 @@ export class CrmStore {
 				gzipSync(raw),
 				raw.byteLength,
 				sourceFile ?? null,
+				supplement,
+				upload === undefined ? 0 : 1,
 				derived.threadId ?? null,
 				derived.direction ?? null,
 				derived.from ?? null,
@@ -485,37 +526,54 @@ export class CrmStore {
 	}
 
 	/**
-	 * Re-derive every column from the stored bytes.
+	 * Rebuild the derived index from the stored bytes and any supplemental evidence.
 	 *
 	 * The parser is passed in so this module keeps no dependency on how mail is
 	 * parsed, and so a schema mistake costs a rebuild rather than an import. It
 	 * may be async, because real MIME parsers are.
 	 */
 	async reindex(
-		parse: (raw: Uint8Array) => DerivedMessage | Promise<DerivedMessage>,
+		parse: (raw: Uint8Array, upload?: SessionUploadSource) => DerivedMessage | Promise<DerivedMessage>,
 		signal?: AbortSignal,
 	): Promise<number> {
 		const ids = this.db.query<{ id: number }, []>("SELECT id FROM messages ORDER BY id").all();
 
+		const original = this.db.query<
+			{ raw_gz: Uint8Array; metadata: string | null; session_upload: number },
+			[number, number]
+		>(
+			`SELECT raw_gz, session_upload, CASE WHEN length(CAST(upload_metadata AS BLOB)) > ? THEN '' ELSE upload_metadata END AS metadata
+			 FROM messages WHERE id = ?`,
+		);
 		const update = this.db.prepare(
 			`UPDATE messages SET
          message_id = ?, thread_id = ?, direction = ?, addr_from = ?,
          from_name = ?, addr_to = ?, subject = ?, sent_at = ?, body_text = ?,
          has_attachments = ?, is_bulk = ?
-       WHERE id = ? AND raw_sha256 = ?
+       WHERE id = ? AND raw_sha256 = ? AND upload_metadata IS ? AND session_upload = ?
          AND NOT EXISTS (SELECT 1 FROM messages AS other WHERE other.message_id = ? AND other.id <> ?)`,
 		);
 
 		// Parsing happens outside the transaction: it is the slow part, and
 		// holding a write lock across an await on every message in a Takeout
 		// export is how you end up with a locked database.
-		const derived: Array<[number, DerivedMessage, string]> = [];
+		type ReindexedRow = [
+			id: number,
+			derived: DerivedMessage,
+			hash: string,
+			metadata: string | null,
+			sessionUpload: number,
+		];
+		const derived: ReindexedRow[] = [];
 		for (const { id } of ids) {
 			signal?.throwIfAborted();
-			const raw = this.getRaw(id);
-			if (!raw) continue;
+			const row = original.get(MAX_STORED_UPLOAD_METADATA_BYTES, id);
+			if (!row) continue;
 			try {
-				derived.push([id, await parse(raw), sha256(raw)]);
+				const metadata = row.metadata === null ? undefined : readStoredSupplement(row.metadata);
+				const raw = new Uint8Array(gunzipSync(row.raw_gz));
+				const upload = row.session_upload === 1 ? (metadata ? { metadata } : {}) : undefined;
+				derived.push([id, await parse(raw, upload), sha256(raw), row.metadata, row.session_upload]);
 			} catch {
 				// Preserve the last known-good index for this message. Replacing every
 				// derived field with NULL turns a parser regression into silent data
@@ -523,9 +581,9 @@ export class CrmStore {
 			}
 		}
 
-		const run = this.db.transaction((rows: Array<[number, DerivedMessage, string]>) => {
+		const run = this.db.transaction((rows: ReindexedRow[]) => {
 			let count = 0;
-			for (const [id, d, hash] of rows) {
+			for (const [id, d, hash, metadata, sessionUpload] of rows) {
 				count += update.run(
 					d.messageId ?? null,
 					d.threadId ?? null,
@@ -540,6 +598,8 @@ export class CrmStore {
 					d.isBulk ? 1 : 0,
 					id,
 					hash,
+					metadata,
+					sessionUpload,
 					d.messageId ?? null,
 					id,
 				).changes;

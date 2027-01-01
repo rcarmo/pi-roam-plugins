@@ -1,20 +1,201 @@
 import { SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
-import { PATH, PREFERENCES_PATH } from "./contract.ts";
+import { PATH, PREFERENCES_PATH, RETURN_KEY } from "./contract.ts";
 
 export function turnstilePage(nonce: string, passkeys: boolean): string {
 	if (!/^[A-Za-z0-9+/_-]+=*$/.test(nonce)) throw new Error("Invalid nonce");
 	return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Turnstile · Sign in to Pi Roam</title>
-<link rel="stylesheet" href="/tokens.css"><style nonce="${nonce}">
-:root{color-scheme:light dark;--paper:#fff;--ink:#202124;--line:#777;--accent:#345ca8}
-@media(prefers-color-scheme:dark){:root{--paper:#191a1c;--ink:#f4f4f5;--line:#95969b;--accent:#a9c5ff}}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:1rem;background:var(--semantic-color-background-canvas,var(--paper));color:var(--semantic-color-text-primary,var(--ink));font:1rem/1.5 system-ui,sans-serif}
-main{width:min(100%,20rem)}h1{font-size:1.25rem;line-height:1.2;margin:0 0 .7rem}label{display:block;margin-bottom:.3rem}input,button{font:inherit;color:inherit}input,.primary{width:100%;border-radius:.5rem;padding:.65rem .85rem}input{background:transparent;border:1px solid var(--line);margin-bottom:.75rem}.primary{background:var(--semantic-color-text-primary,var(--ink));color:var(--semantic-color-background-canvas,var(--paper));border:0;font-weight:600}button{cursor:pointer}button:disabled{opacity:.6;cursor:default}.link{display:block;text-decoration:underline;text-underline-offset:.2em;background:none;border:0;padding:.5rem 0}.link[hidden],[hidden]{display:none}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}#status{margin:.65rem 0}#status:empty{display:none}.otp-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:.45rem;margin-top:.65rem}.otp-row input{margin:0;font:500 1.1rem/1.3 ui-monospace,monospace;letter-spacing:.18em}.otp-row .primary{width:auto}.code-hint{margin:0;color:var(--semantic-color-text-secondary,var(--ink));font-size:.875rem}.code-actions{display:flex;flex-wrap:wrap;gap:.25rem .75rem;margin-top:.4rem}.code-actions button{font-size:.875rem}
-</style></head><body><main><h1 id="title">Sign in to Pi Roam</h1>
-<section id="keys"><button class="primary" id="key">Use a passkey</button><button class="link" id="instead">Use a code instead</button></section>
-<form id="accounts" autocomplete="off" hidden><label for="account">Account</label><input id="account" type="text" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="64" required><button class="primary">Continue</button></form>
-<form id="codes" hidden><p class="code-hint">Use the six digits from your authenticator app.</p><div class="otp-row"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="··· ···" aria-label="Six-digit code" required><button class="primary">Verify</button></div></form>
-<div class="code-actions"><button class="link" id="change" hidden>Change account</button><button class="link" id="back" hidden>Use a passkey</button></div>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Turnstile · Sign in to Pi Roam</title>
+<link rel="stylesheet" href="/fonts/elanor/niphra-sans.css">
+<link rel="stylesheet" href="/fonts/elanor/niphra-mono.css">
+<link rel="stylesheet" href="/tokens.css">
+<style nonce="${nonce}">
+/* Host tokens take precedence. The fallback palette also works without the public assets. */
+:root {
+ color-scheme: light dark;
+ --fb-sans: "Niphra Sans", "Helvetica Neue", Arial, sans-serif;
+ --fb-mono: "Niphra Mono", "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+ --semantic-font-family-ui: var(--primitive-font-family-sans-serif, var(--fb-sans));
+ --fb-canvas: oklch(99.14% 0 0);
+ --fb-ink: oklch(17.76% 0 0);
+ --fb-muted: oklch(48.15% 0 0);
+ --fb-primary: oklch(48.15% 0.075 231.49);
+ --fb-primary-hover: oklch(44.62% 0.0663 231.49);
+ --fb-primary-active: oklch(41.07% 0.0571 231.49);
+ --fb-on-primary: oklch(97.31% 0 0);
+ --fb-secondary: oklch(94.85% 0 0);
+ --fb-secondary-hover: oklch(93.13% 0 0);
+ --fb-info: oklch(48.15% 0.075 231.49);
+ --fb-ghost-hover: oklch(48.15% 0.075 231.49 / 0.08);
+ --fb-ghost-active: oklch(48.15% 0.075 231.49 / 0.14);
+ --fb-edge: oklch(17.76% 0 0 / 0.1);
+ --fb-focus-ring: oklch(56.88% 0.0921 231.49);
+ --fb-focus-halo: oklch(56.88% 0.0921 231.49 / 0.35);
+ --fb-neg-bg: oklch(94.85% 0.0065 25);
+ --fb-neg-fg: oklch(48.15% 0.1571 25);
+}
+@media (prefers-color-scheme: dark) {
+ :root {
+  --fb-canvas: oklch(22.27% 0 0);
+  --fb-ink: oklch(97.31% 0 0);
+  --fb-muted: oklch(74.2% 0 0);
+  --fb-primary-hover: oklch(51.65% 0.0828 231.49);
+  --fb-primary-active: oklch(55.14% 0.0894 231.49);
+  --fb-secondary: oklch(30.15% 0 0);
+  --fb-secondary-hover: oklch(32.94% 0 0);
+  --fb-info: oklch(74.2% 0.077 231.49);
+  --fb-ghost-hover: oklch(65.56% 0.0959 231.49 / 0.08);
+  --fb-ghost-active: oklch(65.56% 0.0959 231.49 / 0.14);
+  --fb-edge: oklch(97.31% 0 0 / 0.12);
+  --fb-focus-ring: oklch(65.56% 0.0959 231.49);
+  --fb-focus-halo: oklch(65.56% 0.0959 231.49 / 0.5);
+  --fb-neg-bg: oklch(30.15% 0.0508 25);
+  --fb-neg-fg: oklch(82.81% 0.0491 25);
+ }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+ --gutter: var(--semantic-dimension-space-gap-large, 1.5rem);
+ margin: 0;
+ min-block-size: 100vh;
+ min-block-size: 100dvh;
+ display: grid;
+ place-items: center;
+ padding-block: max(var(--gutter), env(safe-area-inset-top, 0px)) max(var(--gutter), env(safe-area-inset-bottom, 0px));
+ padding-inline: max(var(--gutter), env(safe-area-inset-left, 0px)) max(var(--gutter), env(safe-area-inset-right, 0px));
+ background: var(--semantic-color-background-canvas, var(--fb-canvas));
+ color: var(--semantic-color-text-primary, var(--fb-ink));
+ font: var(--semantic-typography-ui-primary, 400 1rem/1.5 var(--fb-sans));
+}
+main {
+ inline-size: min(100%, 22rem);
+ min-inline-size: 0;
+ display: flex;
+ flex-direction: column;
+ gap: var(--semantic-dimension-space-gap-medium, 1rem);
+}
+h1 {
+ margin: 0;
+ font: var(--semantic-typography-heading-app-4, 500 1.5rem/1.333333 var(--fb-sans));
+ letter-spacing: var(--semantic-typography-heading-app-4-letter-spacing, 0);
+ text-wrap: pretty;
+ overflow-wrap: anywhere;
+}
+#keys, form, .field {
+ display: flex;
+ flex-direction: column;
+ gap: var(--semantic-dimension-space-gap-small, 0.5rem);
+ min-inline-size: 0;
+ margin: 0;
+}
+label { font: var(--semantic-typography-ui-label, 500 1rem/1.5 var(--fb-sans)); }
+input, .primary {
+ inline-size: 100%;
+ min-block-size: var(--semantic-dimension-size-x-large, 3rem);
+ padding-inline: var(--semantic-dimension-space-control-padding-inline-medium, 0.75rem);
+}
+input, button {
+ border-radius: var(--semantic-dimension-radius-small, 0.1875rem);
+ font: var(--semantic-typography-ui-primary, 400 1rem/1.5 var(--fb-sans));
+ touch-action: manipulation;
+}
+input {
+ min-inline-size: 0;
+ padding-block: calc(var(--semantic-dimension-space-control-padding-block-small, 0.25rem) - var(--semantic-dimension-border-width-default, 1px));
+ border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-edge, var(--fb-edge));
+ background: var(--semantic-color-background-fill-secondary, var(--fb-secondary));
+ color: var(--semantic-color-text-primary, var(--fb-ink));
+ transition: background-color var(--semantic-transition-feedback, 150ms ease-out), border-color var(--semantic-transition-feedback, 150ms ease-out);
+}
+input::placeholder { color: var(--semantic-color-text-secondary, var(--fb-muted)); }
+input:focus { border-color: var(--semantic-color-focus-ring, var(--fb-focus-ring)); }
+button {
+ display: inline-flex;
+ align-items: center;
+ padding-block: var(--semantic-dimension-space-control-padding-block-small, 0.25rem);
+ border: 0;
+ cursor: pointer;
+ user-select: none;
+ -webkit-user-select: none;
+ -webkit-tap-highlight-color: transparent;
+ transition: background-color var(--semantic-transition-feedback, 150ms ease-out);
+}
+input:focus-visible, button:focus-visible {
+ outline: var(--semantic-dimension-border-width-focus-halo, 0.1875rem) solid var(--semantic-color-focus-halo, var(--fb-focus-halo));
+ outline-offset: 0;
+}
+button:disabled, input:disabled { cursor: not-allowed; opacity: var(--semantic-number-opacity-disabled, 0.4); }
+.primary {
+ justify-content: center;
+ box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default, 1px) var(--semantic-color-border-edge, var(--fb-edge));
+ background: var(--semantic-color-background-fill-primary, var(--fb-primary));
+ color: var(--semantic-color-text-on-primary-fill, var(--fb-on-primary));
+ white-space: nowrap;
+}
+.tertiary {
+ align-self: flex-start;
+ min-block-size: var(--semantic-dimension-size-medium, 2rem);
+ margin-inline-start: calc(var(--semantic-dimension-space-control-padding-inline-small, 0.5rem) * -1);
+ padding-inline: var(--semantic-dimension-space-control-padding-inline-small, 0.5rem);
+ background: var(--semantic-color-background-fill-ghost, transparent);
+ color: var(--semantic-color-text-information, var(--fb-info));
+}
+@media (hover: hover) {
+ input:hover:not(:disabled, :focus) { background: var(--semantic-color-background-fill-secondary-hover, var(--fb-secondary-hover)); }
+ .primary:hover:not(:disabled) { background: var(--semantic-color-background-fill-primary-hover, var(--fb-primary-hover)); }
+ .tertiary:hover:not(:disabled) { background: var(--semantic-color-background-fill-ghost-hover, var(--fb-ghost-hover)); }
+}
+.primary:active:not(:disabled) { background: var(--semantic-color-background-fill-primary-active, var(--fb-primary-active)); }
+.tertiary:active:not(:disabled) { background: var(--semantic-color-background-fill-ghost-active, var(--fb-ghost-active)); }
+.otp-row {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) auto;
+ gap: var(--semantic-dimension-space-gap-small, 0.5rem);
+ align-items: center;
+}
+.otp-row .primary { inline-size: auto; padding-inline: var(--semantic-dimension-space-padding-x-large, 1rem); }
+#code {
+ font: 500 1.125rem/1.333333 var(--semantic-font-family-code, var(--fb-mono));
+ font-variant-numeric: tabular-nums;
+ letter-spacing: 0.18em;
+}
+.code-actions {
+ display: flex;
+ flex-wrap: wrap;
+ gap: var(--semantic-dimension-space-gap-x-small, 0.25rem) var(--semantic-dimension-space-gap-medium, 1rem);
+ margin-inline-start: calc(var(--semantic-dimension-space-control-padding-inline-small, 0.5rem) * -1);
+}
+.code-actions .tertiary { margin-inline-start: 0; }
+.code-actions:not(:has(> :not([hidden]))) { display: none; }
+.code-hint, #status, noscript {
+ margin: 0;
+ font: var(--semantic-typography-ui-secondary, 400 0.875rem/1.428571 var(--fb-sans));
+}
+.code-hint, noscript { color: var(--semantic-color-text-secondary, var(--fb-muted)); }
+#status {
+ padding: var(--semantic-dimension-space-padding-small, 0.375rem) var(--semantic-dimension-space-padding-large, 0.75rem);
+ border-radius: var(--semantic-dimension-radius-small, 0.1875rem);
+ background: var(--semantic-color-background-fill-secondary-negative, var(--fb-neg-bg));
+ color: var(--semantic-color-text-on-secondary-fill-negative, var(--fb-neg-fg));
+ overflow-wrap: anywhere;
+}
+#status:empty { display: none; }
+@media (forced-colors: active) {
+ button { outline: 1px solid ButtonBorder; outline-offset: -1px; }
+ input { border-color: ButtonBorder; }
+ input:focus-visible, button:focus-visible { outline-color: Highlight; }
+}
+</style>
+</head><body><main><h1 id="title">Sign in to Pi Roam</h1>
+<section id="keys"><button type="button" class="primary" id="key">Use a passkey</button><button type="button" class="tertiary" id="instead">Use a code instead</button></section>
+<form id="accounts" autocomplete="off" hidden><div class="field"><label for="account">Account</label><input id="account" type="text" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="64" required></div><button type="submit" class="primary">Continue</button></form>
+<form id="codes" hidden><p id="code-hint" class="code-hint">Use the six digits from your authenticator app.</p><div class="otp-row"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="··· ···" aria-label="Six-digit code" aria-describedby="code-hint" required><button type="submit" class="primary">Verify</button></div></form>
+<div class="code-actions"><button type="button" class="tertiary" id="change" hidden>Change account</button><button type="button" class="tertiary" id="back" hidden>Use a passkey</button></div>
 <p id="status" role="status" aria-live="polite"></p><noscript>Enable JavaScript to sign in.</noscript></main>
 <script nonce="${nonce}">
 'use strict';
@@ -30,8 +211,13 @@ function show(view){$('title').textContent=view==='codes'?'Enter your code':view
 // With the page's no-referrer policy, Firefox and WebKit send Origin: null on these POSTs.
 // Override it for this same-origin request only. Never send the current URL's query or fragment.
 const providerPath=${JSON.stringify(PATH)};
+// This flag selects an app scope, never a destination supplied by the browser URL.
+const rootPrefix = /(?:^\\?|&)pwa=1(?:&|$)/.test(location.search) ? '/pwa' : '';
 async function post(route,body){const r=await fetch(providerPath+route,{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',referrerPolicy:'same-origin',referrer:location.origin+providerPath,cache:'no-store',signal:controller?controller.signal:undefined,headers:{'Content-Type':'application/json','X-Pi-Turnstile':'1'},body:JSON.stringify(body)});if(!r.ok)throw Error();return r.json()}
-function done(result,fromCode){if(typeof result.token!=='string'||!result.token)throw Error();localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)},result.token);location.replace(fromCode && capable?${JSON.stringify(PREFERENCES_PATH)}:'/')}
+function done(result,fromCode){if(typeof result.token!=='string'||!result.token)throw Error();localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)},result.token);
+ const openPreferences=fromCode&&capable;
+ if(openPreferences){try{sessionStorage.removeItem(${JSON.stringify(RETURN_KEY)})}catch{/* Sign-in still works. */}}
+ location.replace(rootPrefix+(openPreferences?${JSON.stringify(PREFERENCES_PATH)}:'/'))}
 function bytes(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
 function b64(b){return btoa(Array.from(new Uint8Array(b),n=>String.fromCharCode(n)).join('')).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')}
 function options(o){if(K.parseRequestOptionsFromJSON)return K.parseRequestOptionsFromJSON(o);o.challenge=bytes(o.challenge);for(const d of o.allowCredentials||[])d.id=bytes(d.id);return o}

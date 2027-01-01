@@ -17,6 +17,7 @@ import {
 	fetchOpenRouterUsage,
 	fetchRadiusUsage,
 	fetchXaiSubscriptionUsage,
+	fetchZaiCodingPlanUsage,
 } from "./adapters.ts";
 import type { StewardMaskingLabel, SubscriptionAccount, SubscriptionProvider, SubscriptionUsage } from "./contract.ts";
 import { SubscriptionAccessError, SubscriptionUsageError } from "./window-math.ts";
@@ -57,10 +58,13 @@ export interface SubscriptionServiceOptions {
 	readonly redact?: ((text: string, secret: string) => string) | undefined;
 }
 
-function defaultRedact(text: string, secret: string): string {
-	return (secret === "" ? text : text.replaceAll(secret, "[redacted]"))
+export function defaultRedact(text: string, secret: string): string {
+	const trimmed = secret.trim();
+	const scrubbed = secret === "" ? text : text.replaceAll(secret, "[redacted]");
+	return (trimmed !== "" && trimmed !== secret ? scrubbed.replaceAll(trimmed, "[redacted]") : scrubbed)
 		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
-		.replace(/token\s+\S+/gi, "token [redacted]");
+		.replace(/token\s+\S+/gi, "token [redacted]")
+		.replace(/(authorization"?\s*[:=]\s*"?)(?!Bearer \[redacted\])[^\s",}]+/gi, "$1[redacted]");
 }
 
 // Copy only public account fields. A resolved credential can also contain a bearer token,
@@ -137,6 +141,10 @@ async function queryProvider(
 			return fetchMoonshotUsage(cred.token, fetchUsage, "global");
 		case "moonshotai-cn":
 			return fetchMoonshotUsage(cred.token, fetchUsage, "cn");
+		case "zai":
+			return fetchZaiCodingPlanUsage(cred.token, fetchUsage, "global");
+		case "zai-coding-cn":
+			return fetchZaiCodingPlanUsage(cred.token, fetchUsage, "cn");
 	}
 }
 

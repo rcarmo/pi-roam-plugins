@@ -22,6 +22,8 @@ For `mistral`, the `API month` window is the monthly API allowance, not a balanc
 
 For `minimax` and `minimax-cn`, the five-hour and weekly windows cover the M Plan. On tiers with both, M4, DeepSeek, image and video models count only towards the weekly window, so they can still run when the five-hour one is exhausted.
 
+For `zai` and `zai-coding-cn`, the five-hour and weekly windows cover the GLM Coding Plan. Z.AI rounds `usedPercent` to whole numbers, so 100 does not confirm exhaustion. `usage.windows[].limitReached` is `false` and `usage.limitReached` is `null`. The monthly tool-call count appears in `details` when available.
+
 `rcarmo__subscriptions__pane__open({})` opens the session pane. An owner with session **Read** sees only accounts that session can **Use**. Opening it does not grant access. The Coding sidebar and footer use the active session’s grants or, on New Session, the workspace selected in **Where**. **Send to Agent** previews only the active provider’s quota percentages. The plugin cannot buy credit or change plans.
 
 The session token chart for models without a quota account is UI-only. It shows the available history of the latest matching run in the active conversation and is not included in `status` or **Send to Agent**.

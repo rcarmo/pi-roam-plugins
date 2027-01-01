@@ -49,6 +49,8 @@ export const SUBSCRIPTION_PROVIDERS = [
 	"mistral",
 	"minimax",
 	"minimax-cn",
+	"zai",
+	"zai-coding-cn",
 ] as const;
 
 export const SubscriptionProvider = oneOf(...SUBSCRIPTION_PROVIDERS);

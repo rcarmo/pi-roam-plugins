@@ -20,13 +20,13 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { SignInFlow, SignInProviders, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { MyTurnstile, PREFERENCES_PATH, RETURN_KEY } from "./contract.ts";
+import { MyTurnstile } from "./contract.ts";
 import { Budget, type Config, randomId, readConfig, validId } from "./guards.ts";
 import { messages } from "./messages.ts";
 import { turnstilePlugin } from "./plugin.ts";
 import { turnstilePage } from "./public-page.ts";
 import { type Actor, LocalAuth, provider } from "./service.ts";
-import { AVAILABILITY_HEADER, signedOutLink } from "./signed-out.ts";
+import { AVAILABILITY_HEADER, returnToPreferencesScript, signedOutLink } from "./signed-out.ts";
 import { applySavedState, Data, VaultAnchor } from "./state.ts";
 
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
@@ -147,21 +147,7 @@ export default defineFacet((host, facet) => {
 	contribute(host, turnstilePlugin.id("signed-out"), (self) => {
 		self.contribute(PageHeadScripts, { when: "signedOut", source: signedOutLink });
 	});
-	// A successful Turnstile passkey sign-in lands at /. Reopen Preferences once in the same tab.
-	// The marker is only a time limit; it carries no identity, credential or URL.
-	facet.contribute(PageHeadScripts, {
-		when: "always",
-		source: `(() => {
-		if (location.pathname !== '/' || location.search || location.hash) return;
-		try {
-			const key = ${JSON.stringify(RETURN_KEY)};
-			const until = Number(sessionStorage.getItem(key));
-			sessionStorage.removeItem(key);
-			const left = until - Date.now();
-			if (left > 0 && left <= 120000) history.replaceState(history.state, '', ${JSON.stringify(PREFERENCES_PATH)});
-		} catch { /* The person can reopen Turnstile from Your settings. */ }
-	})()`,
-	});
+	facet.contribute(PageHeadScripts, { when: "always", source: returnToPreferencesScript });
 	let service: LocalAuth | undefined;
 	thingServer(host, VaultAnchor, { implement: () => ({}) });
 	contribute(host, turnstilePlugin.id("service"), (self) => {

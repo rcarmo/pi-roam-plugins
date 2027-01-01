@@ -24,6 +24,7 @@ import {
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_INDEX, MAX_ATTACHMENT_LIST_LIMIT } from "./limits.ts";
 import { messages } from "./messages.ts";
 import { crmPlugin } from "./plugin.ts";
+import { UploadBatch } from "./upload-batch.ts";
 
 const Empty = obj({});
 const Approval = { apply: lit(true) };
@@ -159,7 +160,8 @@ export const input = {
 	reindex: Empty,
 };
 
-export const ArchiveKind = crmPlugin.thing("archive", {
+const INGEST = ["write", "registerIdentity", "importMail", "graphSync", "reindex"] as const;
+const ArchiveKindV1 = crmPlugin.thing("archive", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	methods: {
@@ -248,7 +250,7 @@ export const ArchiveKind = crmPlugin.thing("archive", {
 		ingest: {
 			label: messages.message("ingest"),
 			atLeast: participant,
-			gives: ["write", "registerIdentity", "importMail", "graphSync", "reindex"],
+			gives: INGEST,
 		},
 		remove: {
 			label: messages.message("remove"),
@@ -263,6 +265,10 @@ export const ArchiveKind = crmPlugin.thing("archive", {
 		},
 	},
 });
+
+export const ArchiveKind = ArchiveKindV1.evolve((e) =>
+	e.addMethod("importUploads", UploadBatch, Result).changeTick("ingest", { gives: [...INGEST, "importUploads"] }),
+);
 
 export type ArchiveId = IdOf<typeof ArchiveKind>;
 export const ArchiveId = str<ArchiveId>();

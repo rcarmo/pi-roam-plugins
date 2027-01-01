@@ -13,7 +13,7 @@ import { promisify } from "node:util";
 import { SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { generateSync } from "otplib";
 import { chromium, type Page } from "playwright";
-import { PATH, PREFERENCES_PATH } from "../contract.ts";
+import { PATH, PREFERENCES_PATH, RETURN_KEY } from "../contract.ts";
 import { AVAILABILITY_PATH } from "../signed-out.ts";
 import { httpsPi } from "./https-pi.fixture.ts";
 
@@ -59,9 +59,18 @@ async function attachVirtualAuthenticator(page: Page) {
 const visible = (page: Page, text: string) => page.getByText(text, { exact: true }).first().waitFor();
 const click = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).first().click();
 const hasSignIn = (page: Page) => page.waitForFunction((key) => !!localStorage.getItem(key), SIGN_IN_STORAGE);
+async function dismissModelPicker(page: Page) {
+	// A blank Pi can show its first-run model picker over Preferences at phone widths.
+	const picker = page.getByRole("dialog", { name: "Pick a model provider", exact: true });
+	if (!(await picker.isVisible())) return;
+	await page.keyboard.press("Escape");
+	await picker.waitFor({ state: "hidden" });
+}
+
 async function settings(page: Page, origin: string) {
 	await page.goto(origin + PREFERENCES_PATH);
 	await visible(page, "Signed in as");
+	await dismissModelPicker(page);
 }
 
 async function addPasskey(page: Page, name: string) {
@@ -74,7 +83,10 @@ async function addPasskey(page: Page, name: string) {
 async function signWithPasskey(page: Page, origin: string) {
 	await page.evaluate((key) => localStorage.removeItem(key), SIGN_IN_STORAGE);
 	await page.goto(origin + PATH);
-	const home = (url: URL) => url.origin === origin && url.pathname === "/";
+	await finishPasskeySignIn(page, (url) => url.origin === origin && url.pathname === "/");
+}
+
+async function finishPasskeySignIn(page: Page, home: (url: URL) => boolean) {
 	const automatic = await page.waitForURL(home, { timeout: 2400, waitUntil: "commit" }).then(
 		() => true,
 		() => false,
@@ -87,10 +99,110 @@ async function signWithPasskey(page: Page, origin: string) {
 	await hasSignIn(page);
 }
 
+async function checkSignInThemes(page: Page, origin: string) {
+	const account = page.getByRole("textbox", { name: "Account", exact: true });
+	const code = page.getByRole("textbox", { name: "Six-digit code", exact: true });
+	const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+	const bodyColor = () => page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor);
+	const checkTokens = () =>
+		page.evaluate(() => {
+			const probe = document.createElement("span");
+			document.body.append(probe);
+			try {
+				return [
+					["body", "background-canvas"],
+					["#key", "background-fill-primary"],
+					["#account", "background-fill-secondary"],
+					["#code", "background-fill-secondary"],
+				].every(([selector, name]) => {
+					const node = document.querySelector(selector);
+					if (!node) return false;
+					const token = `--semantic-color-${name}`;
+					const actual = getComputedStyle(node);
+					probe.style.backgroundColor = `var(${token})`;
+					return (
+						actual.getPropertyValue(token) && actual.backgroundColor === getComputedStyle(probe).backgroundColor
+					);
+				});
+			} finally {
+				probe.remove();
+			}
+		});
+	async function checkDraft(field: typeof account, draft: string, heading: string, baseScheme: "light" | "dark") {
+		await field.fill(draft);
+		await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(1, 2));
+		const baseCanvas = await bodyColor();
+		const baseFill = await field.evaluate((input) => getComputedStyle(input).backgroundColor);
+		for (const scheme of [baseScheme === "dark" ? "light" : "dark", baseScheme] as const) {
+			await page.emulateMedia({ colorScheme: scheme });
+			const wantOriginal = scheme === baseScheme;
+			assert.equal((await bodyColor()) === baseCanvas, wantOriginal);
+			await page.waitForFunction(
+				({ id, baseFill, wantOriginal }) => {
+					const input = document.querySelector(`#${id}`);
+					return input && (getComputedStyle(input).backgroundColor === baseFill) === wantOriginal;
+				},
+				{ id: await field.getAttribute("id"), baseFill, wantOriginal },
+			);
+			assert(await page.getByRole("heading", { name: heading }).isVisible());
+			assert.equal(await field.inputValue(), draft);
+			assert(
+				await field.evaluate(
+					(input: HTMLInputElement) =>
+						input === document.activeElement && input.selectionStart === 1 && input.selectionEnd === 2,
+				),
+			);
+			assert(await noOverflow());
+		}
+	}
+	for (const width of [320, 390, 1440]) {
+		await page.setViewportSize({ width, height: 820 });
+		for (const scheme of ["light", "dark"] as const) {
+			await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+			await page.goto(origin + PATH);
+			await page.evaluate(() => document.fonts.ready);
+			assert(await checkTokens());
+			assert(
+				await page
+					.locator("body")
+					.evaluate(
+						(body) =>
+							getComputedStyle(body).fontFamily.includes("Niphra Sans") &&
+							document.fonts.check('1rem "Niphra Sans"'),
+					),
+			);
+			assert(await noOverflow());
+			await page.keyboard.press("Tab");
+			assert(
+				await page
+					.getByRole("button", { name: "Use a passkey", exact: true })
+					.evaluate(
+						(button) => button === document.activeElement && getComputedStyle(button).outlineStyle !== "none",
+					),
+			);
+			await page.keyboard.press("Tab");
+			await page.keyboard.press("Enter");
+			await account.waitFor();
+			assert.equal(await code.isVisible(), false);
+			await checkDraft(account, `fixture-${width}-${scheme}`, "Enter your sign-in name", scheme);
+			await account.press("Enter");
+			await code.waitFor();
+			assert.equal(await account.isVisible(), false);
+			assert.equal(await code.getAttribute("aria-describedby"), "code-hint");
+			assert(await code.evaluate((input) => getComputedStyle(input).fontFamily.includes("Niphra Mono")));
+			await checkDraft(code, "123", "Enter your code", scheme);
+			await click(page, "Change account");
+			await account.waitFor();
+			assert.equal(await account.inputValue(), "");
+			assert(await account.evaluate((input) => input === document.activeElement));
+		}
+	}
+}
+
 // Full flow through Pi Roam and a disposable HTTPS terminator. Browser TLS trust is not under test here.
 test(
 	"packed Turnstile: Signed out link, native setup, registered HTTPS, code, passkey and revocation",
-	{ timeout: 180_000 },
+	{ timeout: 240_000 },
 	async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "turnstile-browser-"));
 		t.after(() => rm(root, { force: true, recursive: true }));
@@ -214,10 +326,22 @@ test(
 				await out.keyboard.press("Enter");
 				await out.getByRole("button", { name: "Use a code instead", exact: true }).waitFor();
 			}
+			for (const path of ["/pwa", "/pwa/"]) {
+				await out.goto(first + path);
+				await signedOut(out).waitFor();
+				assert.equal(await signInLink(out).getAttribute("href"), `${PATH}?pwa=1`);
+				await out.evaluate((key) => sessionStorage.setItem(key, String(Date.now() + 120_000)), RETURN_KEY);
+				await out.goto(first + path);
+				await out.waitForURL(`${first}/pwa${PREFERENCES_PATH}`);
+				assert.equal(await out.evaluate((key) => sessionStorage.getItem(key), RETURN_KEY), null);
+			}
 			await out.goto(loopback);
 			await signedOut(out).waitFor();
 			assert.equal(await signInLink(out).count(), 0);
 			await out.close();
+			const themes = await page(320, "light");
+			await checkSignInThemes(themes, first);
+			await themes.close();
 			async function signInAsOwner(owner: Page, address: string) {
 				const result = await run("login", "--link");
 				const link = result.stdout.match(/https?:\/\/[^\s]+\/(?:_pi-roam|_p4)\/sign-in\/owner\/#[^\s]+/)?.[0];
@@ -237,9 +361,10 @@ test(
 				await blank.setViewportSize({ width: 720, height: 440 });
 				await blank.goto(first + PATH);
 				await blank.getByRole("button", { name: "Use a code instead" }).waitFor();
-				await blank.screenshot({ path: join(captures, "turnstile-sign-in.png") });
+				await blank.evaluate(() => document.fonts.ready);
+				await blank.screenshot({ path: join(captures, "turnstile-sign-in.png"), animations: "disabled" });
 				await blank.emulateMedia({ colorScheme: "dark" });
-				await blank.screenshot({ path: join(captures, "turnstile-sign-in-dark.png") });
+				await blank.screenshot({ path: join(captures, "turnstile-sign-in-dark.png"), animations: "disabled" });
 				await blank.close();
 			}
 			const owner = await page(390, "light");
@@ -295,7 +420,8 @@ test(
 			}
 			const firstBrowser = await page(390, "dark");
 			const firstCredentials = await attachVirtualAuthenticator(firstBrowser);
-			const codeEpoch = await signWithCode(first, firstBrowser, label, secret);
+			const codeEpoch = await signWithCode(`${first}/pwa/`, firstBrowser, label, secret);
+			await firstBrowser.waitForURL(`${first}/pwa${PREFERENCES_PATH}`);
 			await addPasskey(firstBrowser, "First device");
 			assert.equal((await firstCredentials())[0]?.rpId, front.firstRp);
 			await settings(firstBrowser, first);
@@ -310,7 +436,26 @@ test(
 			await settings(owner, first);
 			await visible(owner, "First device");
 			await visible(owner, "Replace authenticator");
-			await signWithPasskey(firstBrowser, first);
+			const appPreferences = `${first}/pwa${PREFERENCES_PATH}`;
+			await firstBrowser.goto(appPreferences);
+			const previousSignIn = await firstBrowser.evaluate((key) => localStorage.getItem(key), SIGN_IN_STORAGE);
+			assert(previousSignIn);
+			const provider = firstBrowser.waitForResponse((response) => response.url() === `${first}${PATH}?pwa=1`);
+			await click(firstBrowser, "Sign in with a passkey");
+			assert.equal((await provider).status(), 200);
+			const modal = new URL(appPreferences).searchParams.get("modal");
+			await finishPasskeySignIn(
+				firstBrowser,
+				(url) => url.origin === first && url.pathname === "/pwa/" && url.searchParams.get("modal") === modal,
+			);
+			await firstBrowser.waitForFunction(
+				({ key, previousSignIn }) => {
+					const current = localStorage.getItem(key);
+					return !!current && current !== previousSignIn;
+				},
+				{ key: SIGN_IN_STORAGE, previousSignIn },
+			);
+			assert.equal(await firstBrowser.evaluate((key) => sessionStorage.getItem(key), RETURN_KEY), null);
 			await settings(firstBrowser, first);
 			assert.equal(await signInLink(firstBrowser).count(), 0);
 			await visible(firstBrowser, "Replace authenticator");
@@ -340,15 +485,23 @@ test(
 				).status;
 			assert.equal(await bearerStatus(), 200);
 			await signInAsOwner(owner, first);
-			await owner.getByText("First device", { exact: true }).click();
-			await owner.getByLabel("Passkey name").fill("Renamed device");
-			await click(owner, "Save name");
-			await owner.getByText("Renamed device", { exact: true }).click();
-			await click(owner, "Remove passkey");
-			await click(owner, "Remove passkey");
+			await owner.getByRole("button", { name: /First device/ }).click();
+			const manage = owner.getByRole("form", { name: "Manage passkey" });
+			await manage.getByLabel("Passkey name").fill("Renamed device");
+			await manage.getByRole("button", { name: "Save name" }).click();
+			await dismissModelPicker(owner);
+			await manage.waitFor({ state: "hidden" });
+			await owner.getByRole("button", { name: /Renamed device/ }).click();
+			await manage.getByRole("button", { name: "Remove passkey" }).click();
+			const removal = owner.getByRole("form", { name: "Remove passkey?" });
+			await removal.getByRole("button", { name: "Remove passkey" }).click();
 			assert.notEqual(await bearerStatus(), 200);
 			await signedOut(firstBrowser).waitFor();
 			await signInLink(firstBrowser).waitFor();
+			await dismissModelPicker(owner);
+			await removal.waitFor({ state: "hidden" });
+			await visible(owner, "Signed in as");
+			assert.equal(await owner.getByRole("button", { name: /Renamed device/ }).count(), 0);
 			await click(owner, "Pause and end local sign-ins");
 			await click(owner, "Pause and sign out");
 			await visible(owner, "Turnstile is paused for everyone. Native Pi Roam sign-in still works.");

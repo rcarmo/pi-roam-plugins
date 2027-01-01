@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.4] - 2027-01-01
+
+- Keep Turnstile sign-in in the Android home-screen app and reopen Preferences after signing in there with a passkey from Preferences.
+- Match Pi Roam’s sign-in controls and typography. The page follows light and dark mode without losing your place or inputs.
+
 ## [0.1.3] - 2026-12-29
 
 - Mark the plugin experimental and say so at the top of its README. No behaviour change.
