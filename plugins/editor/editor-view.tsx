@@ -12,6 +12,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	CodeIcon,
@@ -31,6 +32,8 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type DocumentPaneBinding, DocumentThingEditor } from "../../shared/document-editor/document.web.tsx";
+import type { DocumentProviderProps } from "../../shared/document-editor/registration.web.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { applyFrontmatterEdit, type FrontmatterEdit } from "../../shared/markdown-properties/frontmatter-edit.ts";
 import {
@@ -43,6 +46,12 @@ import { mayShareExcerpt } from "../../shared/markdown-source/share-context.ts";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { ThingEditorPicker } from "../../shared/thing-editor/picker.web.tsx";
+import { isThingSpot } from "../../shared/thing-editor/target.ts";
+import {
+	useWorkspaceMachinePicker,
+	WorkspaceMachinePicker,
+} from "../../shared/workspace-finder/machine-picker.web.tsx";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { type CodeMirrorHandle, CodeMirrorShikiSurface } from "./cm-surface.tsx";
 import {
@@ -64,7 +73,7 @@ import {
 	parseMarkdownLinkTarget,
 	resolveRelativeMarkdownImagePath,
 } from "./contract.ts";
-import { EditorPane, editorPaneKey, editorPaneRoute, filePaneTarget } from "./contract.web.ts";
+import { EditorPane, type EditorPaneSpot, editorPaneKey, editorPaneRoute, filePaneTarget } from "./contract.web.ts";
 import { useCopilot } from "./copilot.web.tsx";
 import styles from "./editor.module.css";
 import { messages } from "./messages.ts";
@@ -871,7 +880,7 @@ export function EditorFileViewer({
 
 // A file can arrive as a segmented address or a single encoded agent spot. Compare
 // decoded routes (including machine and line), never just a filename or tab title.
-function editorTabs(tabs: SessionTabs, spot: EditorSpot | undefined) {
+function editorTabs(tabs: SessionTabs, spot: EditorPaneSpot | undefined) {
 	if (!spot)
 		return tabs.views
 			.filter((view) => view.closable && view.pane === `side:${EditorPane.part}`)
@@ -887,7 +896,48 @@ function editorTabs(tabs: SessionTabs, spot: EditorSpot | undefined) {
  * Companion splittable **Editor** side-pane (`~side/rcarmo.editor.pane[/<machine>/<path…>]`)
  * featuring workspace fuzzy file typeahead and full support for extensionless files.
  */
-export function EditorSidePane({ session, conversation, route }: SidePartProps<EditorSpot | undefined>) {
+const NO_DOCUMENT_IMAGE = async () => null;
+const NOTHING = () => {};
+const NO_DOCUMENT_COPILOT = [] as const;
+
+export function EditorDocumentEditor(
+	props: DocumentProviderProps & { readonly pane?: DocumentPaneBinding | undefined },
+) {
+	const { t } = useMessages(messages);
+	const prefs = useEditorPreferences();
+	return (
+		<DocumentThingEditor
+			{...props}
+			t={t}
+			fontSize={prefs.fontSize}
+			defaultMode={prefs.livePreview ? "live" : "source"}
+			renderSurface={(surface) => (
+				<CodeMirrorShikiSurface
+					collab={surface.binding}
+					copilot={NO_DOCUMENT_COPILOT}
+					initialValue={surface.initialValue}
+					valueRevision={0}
+					language="markdown"
+					label={surface.label}
+					writable={surface.writable}
+					vimMode={prefs.vimMode}
+					livePreview={surface.live}
+					loadImage={NO_DOCUMENT_IMAGE}
+					propertyLines={surface.propertyLines}
+					proseFont={prefs.proseFont}
+					fontSize={prefs.fontSize}
+					tabSize={prefs.tabSize}
+					showWhitespace={prefs.showWhitespace}
+					lineWrap={prefs.lineWrap}
+					onChange={NOTHING}
+					onSaveShortcut={surface.flush}
+				/>
+			)}
+		/>
+	);
+}
+
+export function EditorSidePane({ session, conversation, route }: SidePartProps<EditorPaneSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const hold = useHeld(EditorService, {}, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -897,15 +947,18 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 	const sessionMachine = convLoc.kind === "ready" ? (convLoc.chosen?.machine ?? undefined) : undefined;
 	const sessionFolder = convLoc.kind === "ready" ? (convLoc.chosen?.folder ?? undefined) : undefined;
 
-	const routePath = route.value?.path;
-	const routeMachine = route.value?.machine;
+	const routeFile = isThingSpot(route.value) ? undefined : route.value;
+	const routePath = routeFile?.path;
+	const routeMachine = routeFile?.machine;
+	const routeLine = routeFile?.line;
+	const routeKey = editorPaneKey(route.value);
 	const [pathInput, setPathInput] = useState(routePath ?? "");
-	const [localSpot, setLocalSpot] = useState<EditorSpot>();
-	const [checkedFile, setCheckedFile] = useState<EditorSpot>();
+	const [localSpot, setLocalSpot] = useState<EditorPaneSpot>();
+	const [checkedFile, setCheckedFile] = useState<{ key: string; spot: EditorSpot }>();
 	const [loadErr, setLoadErr] = useState<string>();
 	const [loadingFile, setLoadingFile] = useState(false);
 	const guard = useRef<(() => boolean) | undefined>(undefined);
-	const replacing = useRef<{ from: PaneId; to: EditorSpot } | null>(null);
+	const replacing = useRef<{ from: PaneId; to: EditorPaneSpot } | null>(null);
 	const onGuardChange = useCallback((next: (() => boolean) | undefined) => {
 		guard.current = next;
 	}, []);
@@ -921,26 +974,34 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 		setLoadingFile(status.kind === "loading");
 		setLoadErr(status.kind === "failed" ? status.text : undefined);
 	}, []);
-	const active = localSpot ?? route.value;
+	const openSpot = localSpot ?? route.value;
+	const activeDocument = isThingSpot<typeof DocumentKind>(openSpot) ? openSpot : undefined;
+	const localFile = isThingSpot(localSpot) ? undefined : localSpot;
+	const canonical = checkedFile?.key === routeKey ? checkedFile.spot : undefined;
+	const active = activeDocument ? undefined : (localFile ?? canonical ?? routeFile);
 	const effectiveMachine = active?.machine ?? sessionMachine;
 	const effectiveFolder = effectiveMachine === sessionMachine ? sessionFolder : undefined;
+	const routeFolder = routeMachine === sessionMachine ? sessionFolder : undefined;
+	const picker = useWorkspaceMachinePicker(session, effectiveMachine);
+	const finderFolder = picker.machine === sessionMachine ? sessionFolder : undefined;
 
 	useEffect(() => {
+		void routeKey;
 		setPathInput(routePath ?? "");
 		setLocalSpot(undefined);
 		setLoadErr(undefined);
-	}, [routePath]);
+	}, [routePath, routeKey]);
 
-	const resolvePath = useCallback(
-		async (path: string, context: Context) => {
+	const resolveAt = useCallback(
+		async (path: string, context: Context, machine: MachineId | undefined, folder: string | undefined) => {
 			if (!client) return;
 			setLoadErr(undefined);
 			try {
 				const target = await client.resolveMarkdownTarget(
 					{
 						workspace: session,
-						...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-						...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
+						...(machine !== undefined ? { machine } : {}),
+						...(folder !== undefined ? { folder } : {}),
 						path,
 					},
 					context,
@@ -955,7 +1016,11 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 				if (!context.abortSignal?.aborted) setLoadErr(err instanceof Error ? err.message : String(err));
 			}
 		},
-		[client, effectiveMachine, effectiveFolder, session, t],
+		[client, session, t],
+	);
+	const resolvePath = useCallback(
+		(path: string, context: Context) => resolveAt(path, context, picker.machine, finderFolder),
+		[finderFolder, picker.machine, resolveAt],
 	);
 
 	// Restored and agent-opened tabs bypass the picker. Check the target before
@@ -964,21 +1029,22 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 		if (!client || !routePath || !routeMachine || localSpot) return;
 		const controller = new AbortController();
 		setLoadingFile(true);
-		void resolvePath(routePath, withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).then((target) => {
-			if (controller.signal.aborted) return;
-			setLoadingFile(false);
-			if (target?.kind === "file") setCheckedFile({ machine: routeMachine, path: routePath });
-			if (target?.kind === "directory") {
-				const directory = target.path.endsWith("/") ? target.path : `${target.path}/`;
-				setPathInput((current) => (current === routePath ? directory : current));
-			}
-		});
+		void resolveAt(routePath, withAbortSignal(controller.signal, BACKGROUND_CONTEXT), routeMachine, routeFolder).then(
+			(target) => {
+				if (controller.signal.aborted) return;
+				setLoadingFile(false);
+				if (target?.kind === "file")
+					setCheckedFile({ key: routeKey, spot: { machine: target.machine, path: target.path, line: routeLine } });
+				if (target?.kind === "directory") {
+					const directory = target.path.endsWith("/") ? target.path : `${target.path}/`;
+					setPathInput((current) => (current === routePath ? directory : current));
+				}
+			},
+		);
 		return () => controller.abort();
-	}, [routePath, routeMachine, localSpot, client, resolvePath]);
+	}, [routePath, routeMachine, routeFolder, routeKey, routeLine, localSpot, client, resolveAt]);
 
-	const activePath =
-		localSpot?.path ??
-		(checkedFile?.machine === routeMachine && checkedFile?.path === routePath ? routePath : undefined);
+	const activePath = activeDocument ? undefined : (localFile?.path ?? canonical?.path);
 	const syntheticFile = useMemo(() => {
 		if (activePath === undefined || !client) return undefined;
 		return {
@@ -1002,37 +1068,50 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 		};
 	}, [activePath, client, effectiveFolder, effectiveMachine, session]);
 
+	const replaceTarget = useCallback(
+		(spot: EditorPaneSpot) => {
+			if (guard.current?.()) return;
+			setLoadErr(undefined);
+			setPathInput(isThingSpot(spot) ? "" : spot.path);
+			if (!side || !tabs) {
+				setLocalSpot(spot);
+				return;
+			}
+			const sources = editorTabs(tabs, route.value);
+			// Never guess which tab to retire if an address has two different encodings.
+			const from = sources.length === 1 ? sources[0] : undefined;
+			if (!from) return;
+			if (editorPaneKey(route.value) === editorPaneKey(spot)) {
+				if (!isThingSpot(spot)) setCheckedFile({ key: routeKey, spot });
+				return;
+			}
+			replacing.current = { from, to: spot };
+			const existing = editorTabs(tabs, spot)[0];
+			if (existing) tabs.show(existing);
+			else route.replace(spot);
+		},
+		[route, routeKey, side, tabs],
+	);
+
+	useEffect(() => {
+		// A saved name or non-canonical path can still be read through the server’s verified binding.
+		// Normalise the tab only if the existing dirty guard lets this clean tab be replaced.
+		if (!canonical || localSpot || (canonical.machine === routeMachine && canonical.path === routePath)) return;
+		replaceTarget(canonical);
+	}, [canonical, localSpot, replaceTarget, routeMachine, routePath]);
+
 	function replaceFile(path: string, machine = effectiveMachine, line?: number) {
-		if (!machine || guard.current?.()) return;
-		const spot = { machine, path, line };
-		setLoadErr(undefined);
-		setPathInput(path);
-		if (!side || !tabs) {
-			setLocalSpot(spot);
-			return;
-		}
-		const sources = editorTabs(tabs, route.value);
-		// Never guess which tab to retire if an address has two different encodings.
-		const from = sources.length === 1 ? sources[0] : undefined;
-		if (!from) return;
-		if (editorPaneKey(route.value) === editorPaneKey(spot)) {
-			setCheckedFile(spot);
-			return;
-		}
-		replacing.current = { from, to: spot };
-		const existing = editorTabs(tabs, spot)[0];
-		if (existing) tabs.show(existing);
-		else route.replace(spot);
+		if (machine) replaceTarget({ machine, path, line });
 	}
 
-	if (hold.kind === "loading") {
+	if (!activeDocument && hold.kind === "loading") {
 		return (
 			<div className={styles.view} data-editor-pane="loading">
 				<LoadingStatus label={t("loading")} />
 			</div>
 		);
 	}
-	if (hold.kind === "unavailable") {
+	if (!activeDocument && hold.kind === "unavailable") {
 		return (
 			<div className={styles.view} data-editor-pane="unavailable">
 				<NotAvailable />
@@ -1040,7 +1119,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			</div>
 		);
 	}
-	if (hold.kind === "failed") {
+	if (!activeDocument && hold.kind === "failed") {
 		return (
 			<div className={styles.view} data-editor-pane="failed">
 				<ErrorLine text={hold.error} />
@@ -1055,25 +1134,64 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 			data-coding-session={session as SessionId}
 			data-editor-pane="ready"
 		>
-			<WorkspacePathFinder
-				resolvePath={resolvePath}
-				findFiles={hold.held.plain.findFiles}
-				folder={effectiveFolder}
-				machine={effectiveMachine}
-				folderLabel={t("typeaheadFolder")}
-				noMatchesLabel={t("typeaheadNoMatches")}
-				openLabel={t("openFileButton")}
-				placeholder={t("pathPlaceholder")}
-				onChange={setPathInput}
-				onOpenFile={replaceFile}
-				value={pathInput}
+			<ThingEditorPicker
+				kind={DocumentKind}
 				workspace={session}
+				value={activeDocument?.thing}
+				input={{}}
+				labels={{
+					pick: t("documentPick"),
+					empty: t("documentEmpty"),
+					make: t("documentMake"),
+					name: t("documentName"),
+				}}
+				canSwitch={() => !guard.current?.()}
+				onPick={replaceTarget}
 			/>
+			{hold.kind === "ready" && (
+				<>
+					<WorkspaceMachinePicker
+						picker={picker}
+						sessionMachine={sessionMachine}
+						label={t("fileMachine")}
+						onChange={() => {
+							setPathInput("");
+							setLoadErr(undefined);
+						}}
+					/>
+					<WorkspacePathFinder
+						resolvePath={resolvePath}
+						findFiles={hold.held.plain.findFiles}
+						folder={finderFolder}
+						machine={picker.machine}
+						folderLabel={t("typeaheadFolder")}
+						noMatchesLabel={t("typeaheadNoMatches")}
+						openLabel={t("openFileButton")}
+						placeholder={t("pathPlaceholder")}
+						onChange={setPathInput}
+						onOpenFile={(path, machine) => replaceFile(path, machine ?? picker.machine)}
+						value={pathInput}
+						workspace={session}
+					/>
+				</>
+			)}
 
 			<ErrorLine text={loadErr} />
 			<LoadingStatus label={loadingFile ? t("loading") : undefined} />
 
-			{syntheticFile ? (
+			{activeDocument ? (
+				<EditorDocumentEditor
+					key={activeDocument.thing}
+					workspace={session}
+					thing={activeDocument.thing}
+					pane={{
+						part: EditorPane.part,
+						key: editorPaneKey(route.value),
+						sendTarget: { session, conversation },
+						onGuardChange,
+					}}
+				/>
+			) : syntheticFile ? (
 				<EditorFileViewer
 					explicitFolder={effectiveFolder}
 					explicitMachine={effectiveMachine}

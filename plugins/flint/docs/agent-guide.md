@@ -4,9 +4,13 @@ Flint shows Markdown notes beside the conversation with Obsidian-style live prev
 
 ## Open the right note
 
-Inspect `api("rcarmo__flint")` in Code Mode. For example, `rcarmo__flint__open({ path: "Notes/Project.md", line: 42 })` opens the note for everyone viewing the session, scrolled to line 42. Relative paths use the conversation's working folder. For another machine, pass its `machine` ID and an absolute path. Check the returned machine and path.
+Inspect `api("rcarmo__flint")` in Code Mode. For example, `rcarmo__flint__open({ path: "Notes/Project.md", line: 42 })` opens the note for everyone viewing the session, scrolled to line 42. Relative paths use the conversation's working folder. For another machine, pass its `machine` ID or unique name and an absolute or `~/` path. A relative path uses the conversation’s folder only on that same machine. Check the returned machine and path.
 
 Each viewer needs Read access to the machine and access to that path. Editing requires Use access and a UTF-8 Markdown note no larger than 4 MiB. Opening a pane does not grant access to the note or expose its contents to the agent.
+
+Use `rcarmo__flint__open({ document })` to open a native Markdown document by ID. This is separate from `path`, `line` and `machine`. The session's agent needs Read on the document; each viewer still needs their own access. Use `rcarmo__flint__close({ document })` to request closing tabs for that exact ID. The acknowledgement is `{ requested: true }`. Pending collaborative edits, property or comment forms, table input and Send previews can keep a tab open.
+
+Document creation in the pane, choosing the renderer in personal preferences, reviewing a selection and sending an anchored comment are person actions. Use the native document tools for admitted text reads and edits. The pane tools never return document text.
 
 ## Protect local drafts
 

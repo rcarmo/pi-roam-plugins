@@ -9,6 +9,7 @@ import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lin
 import { useCodeColors, useMessages, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef } from "react";
+import { attachCollab, type CollabBinding, collabExtension } from "../../shared/document-editor/collab.web.ts";
 import { bodyStart, propertyPrefix, replaceDocument } from "../../shared/markdown-properties/property-prefix.ts";
 import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
 import { markdownSource } from "../../shared/markdown-source/markdown-source.ts";
@@ -79,6 +80,8 @@ export interface FlintHandle {
 
 export interface FlintSurfaceProps {
 	readonly initialValue: string;
+	readonly shikiValue?: string | undefined;
+	readonly collab?: CollabBinding | undefined;
 	readonly valueRevision: number;
 	readonly label: string;
 	readonly writable: boolean;
@@ -123,6 +126,7 @@ function ensureVimWriteEx(): void {
 export function FlintSurface(props: FlintSurfaceProps) {
 	const {
 		initialValue,
+		collab,
 		valueRevision,
 		label,
 		writable,
@@ -203,7 +207,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 		writing: new Compartment(),
 	});
 
-	const parsedFm = parseMarkdownFrontmatter(initialValue.slice(0, 4096));
+	const parsedFm = parseMarkdownFrontmatter((props.shikiValue ?? initialValue).slice(0, 4096));
 	const shikiColors = useCodeColors(parsedFm?.rawBlock ?? "", parsedFm?.format, { from: 0, to: 200 });
 	const shikiRef = useRef(shikiColors);
 	shikiRef.current = shikiColors;
@@ -286,6 +290,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 		ensureVimWriteEx();
 		const c = compartments.current;
 		return [
+			collabExtension(collab),
 			EditorView.contentAttributes.of({ spellcheck: "true" }),
 			c.vim.of(vimMode ? vim() : []),
 			c.fontSize.of(EditorView.theme({ ".cm-scroller": { fontSize: `${fontSize}px` } })),
@@ -329,7 +334,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 				}),
 			),
 			EditorView.updateListener.of((update) => {
-				if (update.docChanged) {
+				if (update.docChanged && !collab) {
 					callbacks.current.onDirty?.();
 					if (syncTimer.current) clearTimeout(syncTimer.current);
 					syncTimer.current = setTimeout(() => {
@@ -347,11 +352,13 @@ export function FlintSurface(props: FlintSurfaceProps) {
 	}
 	function mount(view: EditorView) {
 		viewRef.current = view;
+		const detach = attachCollab(view, collab);
 		saveByView.set(view, () => callbacks.current.onSaveShortcut());
 		if (shikiRef.current.lines.length > 0) {
 			view.dispatch({ effects: setFrontmatterYamlColors.of(shikiRef.current) });
 		}
 		return () => {
+			detach?.();
 			if (syncTimer.current) {
 				clearTimeout(syncTimer.current);
 				syncTimer.current = null;
@@ -427,6 +434,7 @@ export function FlintSurface(props: FlintSurfaceProps) {
 			writable={writable}
 			initialValue={initialValue}
 			label={label}
+			focusableReadOnly={collab !== undefined}
 			lineWrap={lineWrap}
 			className={className}
 			data-flint-cm=""

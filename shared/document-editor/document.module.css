@@ -1,0 +1,39 @@
+.document {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-inline-size: 0;
+	min-block-size: 0;
+	block-size: 100%;
+	overflow: auto;
+}
+
+.tools {
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.quote {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	max-block-size: 8em;
+	overflow: auto;
+	color: var(--semantic-color-text-secondary);
+}
+
+.surface {
+	position: relative;
+	flex: 1 1 0;
+	min-block-size: 8em;
+}
+
+.surface > div {
+	position: absolute;
+	inset: 0;
+}
+
+.reading {
+	min-block-size: 0;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+}

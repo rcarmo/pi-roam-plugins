@@ -21,6 +21,8 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { DocumentId } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { type DocumentViewPreference, documentViewPreference } from "../../shared/document-editor/preference.ts";
 import {
 	FindFilesInputSchema,
 	FindFilesResultSchema,
@@ -356,7 +358,14 @@ export const EditorService = editorPlugin.remote("service", {
 });
 
 // A live request, not saved layout state. Reopening later cannot replay a close.
-export const EditorPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+export const EditorDocumentViewPreference = editorPlugin.preference<DocumentViewPreference>(
+	"document-view",
+	documentViewPreference,
+);
+
+const closeTarget = { target: opt(str({ min: 1, max: 2048 })), document: opt(DocumentId) };
+export const EditorPaneCloseTarget = obj(closeTarget);
+export const EditorPaneCloseEvent = obj({ id: int({ min: 1 }), ...closeTarget });
 
 export const EditorPaneClose = editorPlugin.remote("pane-close", {
 	version: 1,

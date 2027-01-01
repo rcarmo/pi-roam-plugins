@@ -11,6 +11,8 @@ const components = [
 	"decision-form",
 	"decision-request",
 	"system-map",
+	"thing-editor",
+	"document-editor",
 ];
 const files = components.flatMap((name) =>
 	readdirSync(join(shared, name), { recursive: true, encoding: "utf8" })

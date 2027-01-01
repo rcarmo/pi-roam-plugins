@@ -10,7 +10,7 @@
 
 ## Editable panes
 
-For editors with local drafts, set `keepMounted: true` on the side part. Call `usePaneCloseProtection(part, key, blocked)` from the editor, with a stable key derived from its tab route and `blocked` true for unsaved edits or an in-flight save. Filter the close match through `unprotectedSidePaneIds(tabs.area, ids, part, keyOfPiece)` using the same key. The guard stays local to the area and does not change manual host tab actions. Draw.io, Editor, Goals, Kanban, Mindmap, Plan, Syncthing and Scheduler use this guard. Treat a valid bare route separately from a route that failed to parse: an invalid route must not inherit the bare tab’s draft key.
+For editors with local drafts, set `keepMounted: true` on the side part. Call `usePaneCloseProtection(part, key, blocked)` from the editor, with a stable key derived from its tab route and `blocked` true for unsaved edits or an in-flight save. Use a live predicate for pending state held outside React. Filter the close match through `unprotectedSidePaneIds(tabs.area, ids, part, keyOfPiece)` using the same key. The guard stays local to the area and does not change manual host tab actions. Draw.io, Editor, Goals, Kanban, Mindmap, Plan, Syncthing and Scheduler use this guard. Treat a valid bare route separately from a route that failed to parse: an invalid route must not inherit the bare tab’s draft key.
 
 ## Consumers
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0] - 2027-01-01
+
+- Open or create a live Markdown document in the session pane. Edit with collaborators, update YAML properties and tables, and send anchored comments.
+- Choose the Markdown document view in personal preferences.
+- Choose an admitted machine in the file picker. Agent open accepts a machine ID or unique name and keeps paths on the selected machine.
+
 ## [1.1.2] - 2027-01-01
 
 - Keep hidden frontmatter and whole-body selections out of **Send to Agent** excerpts in **Live preview**. When editing a table cell, share only the selected cell text with its file line number.

@@ -1,3 +1,6 @@
+import { DocumentId, type DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
+import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
 // Web-only side-part token and route shape for `rcarmo.flint` (`~side/rcarmo.flint.pane[/<machine>/<path…>]`).
 
 import { checkValue, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
@@ -9,14 +12,16 @@ export { encodeFlintSpot } from "./contract.ts";
 
 const flintWeb = plugin("rcarmo.flint");
 
-export const FlintPane = flintWeb.sidePart<FlintSpot | undefined>("pane");
+export type FlintPaneSpot = FlintSpot | ThingEditorSpot<typeof DocumentKind>;
+
+export const FlintPane = flintWeb.sidePart<FlintPaneSpot | undefined>("pane");
 
 /**
  * Route shape for `FlintPane`:
  * - empty (`[]` or `[""]`): opens empty path bar ready to open any file on the session machine
  * - `[machine, ...segments]` (with optional trailing `:line` in a `"spot"` string from `Shows.showPart`): opens that file!
  */
-export const flintPaneRoute: RouteShape<FlintSpot | undefined> = {
+const flintFileRoute: RouteShape<FlintSpot | undefined> = {
 	parse: (segments) => {
 		if (segments.length === 0 || (segments.length === 1 && segments[0] === "")) {
 			return { value: undefined, inner: [] };
@@ -57,6 +62,9 @@ export const flintPaneRoute: RouteShape<FlintSpot | undefined> = {
 	},
 };
 
-export function flintPaneKey(spot: FlintSpot | undefined): string {
-	return spot ? encodeFlintSpot(spot) : "";
+export const flintPaneRoute = withThingRoute<typeof DocumentKind, FlintSpot | undefined>(flintFileRoute, DocumentId);
+
+export function flintPaneKey(spot: FlintPaneSpot | undefined): string {
+	if (isThingSpot(spot)) return thingSpotKey(spot);
+	return spot ? JSON.stringify(["file", encodeFlintSpot(spot)]) : "";
 }

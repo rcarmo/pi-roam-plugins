@@ -20,6 +20,7 @@ import {
 import { type ShownLines, useCodeColors, useMessages, useWarmCodeColors } from "@earendil-works/pi-roam/v1/web";
 import { CodeMirror, Vim, vim } from "@replit/codemirror-vim";
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { attachCollab, type CollabBinding, collabExtension } from "../../shared/document-editor/collab.web.ts";
 import { bodyStart, propertyPrefix, replaceDocument } from "../../shared/markdown-properties/property-prefix.ts";
 import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
 import { markdownSource } from "../../shared/markdown-source/markdown-source.ts";
@@ -59,6 +60,7 @@ export interface CodeMirrorHandle {
 export interface CodeMirrorSurfaceProps {
 	readonly copilot: Extension;
 	readonly initialValue: string;
+	readonly collab?: CollabBinding | undefined;
 	readonly valueRevision: number;
 	readonly language: string | undefined;
 	readonly label: string;
@@ -134,6 +136,7 @@ function livePreviewCompartmentExtension(
 export function CodeMirrorShikiSurface({
 	copilot,
 	initialValue,
+	collab,
 	valueRevision,
 	language,
 	label,
@@ -283,6 +286,7 @@ export function CodeMirrorShikiSurface({
 		ensureVimWriteEx();
 		const c = compartments.current;
 		return [
+			collabExtension(collab),
 			c.copilot.of(copilot),
 			c.vim.of(vimMode ? vim() : []),
 			c.tabSize.of(tabSizeExtension(tabSize)),
@@ -319,6 +323,7 @@ export function CodeMirrorShikiSurface({
 
 	function mount(view: EditorView) {
 		viewRef.current = view;
+		const detach = attachCollab(view, collab);
 		saveByView.set(view, () => onSaveRef.current());
 		syncViewport(view);
 
@@ -331,6 +336,7 @@ export function CodeMirrorShikiSurface({
 		}
 
 		return () => {
+			detach?.();
 			if (viewRef.current === view) viewRef.current = null;
 			saveByView.delete(view);
 		};
@@ -430,6 +436,7 @@ export function CodeMirrorShikiSurface({
 			initialValue={initialValue}
 			key={valueRevision}
 			label={label}
+			focusableReadOnly={collab !== undefined}
 			lineWrap={lineWrap}
 			onChange={(text) => {
 				setDocState({ rev: valueRevision, text });

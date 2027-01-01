@@ -3,7 +3,14 @@
 
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
+import {
+	DocumentViewPreferenceRow,
+	documentViewProvider,
+	registerDocumentViews,
+} from "../../shared/document-editor/registration.web.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
+import { ThingEditorTabName } from "../../shared/thing-editor/picker.web.tsx";
+import { isThingSpot } from "../../shared/thing-editor/target.ts";
 import "./files-host.css";
 import { Button, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
@@ -11,7 +18,6 @@ import {
 	defineFacet,
 	lastName,
 	PI_WORKSPACE,
-	type SessionId,
 	Translations,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -46,6 +52,7 @@ import {
 	type SessionPart,
 	SessionParts,
 	type SideCommandsProps,
+	type SideTabNameProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useLayoutEffect, useMemo, useState } from "react";
@@ -67,7 +74,6 @@ import {
 	type FlintProseFont,
 	FlintProseFontPreference,
 	FlintReadableLinePreference,
-	type FlintSpot,
 	FlintTemplateFolderPreference,
 	FlintTrashPreference,
 	FlintUpdateLinksPreference,
@@ -75,8 +81,8 @@ import {
 	FlintVimPreference,
 	FlintWikilinksPreference,
 } from "./contract.ts";
-import { FlintPane, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
-import { FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
+import { FlintPane, type FlintPaneSpot, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
+import { FlintDocumentEditor, FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
 import { FlintIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { flintPlugin } from "./plugin.ts";
@@ -88,11 +94,22 @@ const CURRENT = ["current"] as const;
 const CLOSE_READ = [] as const;
 const handledByArea = new WeakMap<object, { id: number; at: number }>();
 
-function matchesCloseTarget(piece: readonly string[], target: string): boolean {
-	return flintPaneRoute.parse(piece)?.value?.path === target;
+function matchesCloseTarget(
+	piece: readonly string[],
+	target: string | undefined,
+	document: string | undefined,
+): boolean {
+	const spot = flintPaneRoute.parse(piece)?.value;
+	return isThingSpot(spot) ? spot.thing === document : target !== undefined && spot?.path === target;
 }
 
-export function FlintPaneCloseWatcher({ session }: { readonly session: SessionId }) {
+export function FlintPaneCloseWatcher({
+	session,
+	value: spot,
+	onName,
+}: Pick<SideTabNameProps<FlintPaneSpot | undefined>, "session"> &
+	Partial<SideTabNameProps<FlintPaneSpot | undefined>>) {
+	const { t } = useMessages(messages);
 	const tabs = useSessionTabs();
 	const hold = useHeld(FlintPaneClose, tabs ? { session } : undefined, CLOSE_READ);
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
@@ -101,11 +118,13 @@ export function FlintPaneCloseWatcher({ session }: { readonly session: SessionId
 		const handled = handledByArea.get(tabs.area);
 		if (handled?.id === value.id && handled.at === at) return;
 		handledByArea.set(tabs.area, { id: value.id, at });
-		const { target } = value;
+		const { target, document } = value;
 		const ids = closableSidePaneIds(
 			tabs.views,
 			FlintPane.part,
-			target === undefined ? undefined : (piece) => matchesCloseTarget(piece, target),
+			target === undefined && document === undefined
+				? undefined
+				: (piece) => matchesCloseTarget(piece, target, document),
 		);
 		const clean = unprotectedSidePaneIds(tabs.area, ids, FlintPane.part, (piece) => {
 			const parsed = flintPaneRoute.parse(piece);
@@ -113,7 +132,9 @@ export function FlintPaneCloseWatcher({ session }: { readonly session: SessionId
 		});
 		if (clean.length > 0) tabs.close(clean);
 	});
-	return null;
+	return onName && isThingSpot(spot) ? (
+		<ThingEditorTabName workspace={session} spot={spot} onName={onName} fallback={t("documentName")} />
+	) : null;
 }
 
 export const FLINT_FILE_VIEWER: FileViewer = {
@@ -136,7 +157,7 @@ export const OpenFlintSettingsCommand: Command = {
 	icon: FlintIcon,
 };
 
-function FlintSessionCommands({ open }: SideCommandsProps<FlintSpot | undefined>) {
+function FlintSessionCommands({ open }: SideCommandsProps<FlintPaneSpot | undefined>) {
 	useCommand(OpenFlintPaneCommand, () => open(undefined));
 	return null;
 }
@@ -151,7 +172,7 @@ function makeFlintSidePart(inMenu: boolean): SessionPart {
 		route: flintPaneRoute,
 		tabs: "each",
 		keepMounted: true,
-		tabTitle: (spot) => (spot ? lastName(spot.path) || spot.path : undefined),
+		tabTitle: (spot) => (spot && !isThingSpot(spot) ? lastName(spot.path) || spot.path : undefined),
 		opens: inMenu ? "menu" : "open",
 		...(inMenu ? { commands: FlintSessionCommands } : {}),
 	});
@@ -162,6 +183,8 @@ const HIDDEN_PARTS: readonly SessionPart[] = [makeFlintSidePart(false)];
 
 export default defineFacet((host, self) => {
 	fileViewer(self, FLINT_FILE_VIEWER);
+	const { contribute: contributeViews, Election } = registerDocumentViews("flint");
+	contribute(host, flintPlugin.id("document-views"), contributeViews);
 
 	let setMenuVisible: ((inMenu: boolean) => void) | undefined;
 	contribute(host, flintPlugin.id("session-parts"), (contribSelf) => {
@@ -170,7 +193,12 @@ export default defineFacet((host, self) => {
 		contribSelf.contribute(SessionParts, partsCell);
 	});
 
-	const Hold = () => <FlintHold onMenuChange={(inMenu) => setMenuVisible?.(inMenu)} />;
+	const Hold = () => (
+		<>
+			<Election />
+			<FlintHold onMenuChange={(inMenu) => setMenuVisible?.(inMenu)} />
+		</>
+	);
 
 	self.contribute(Translations, messages.translations);
 	pageHold(self, Hold);
@@ -180,7 +208,7 @@ export default defineFacet((host, self) => {
 		name: "flint",
 		title: messages.message("sectionTitle"),
 		icon: FlintIcon,
-		component: FlintPreferenceSection,
+		component: documentViewProvider(FlintPreferenceSection, "flint", FlintDocumentEditor),
 	});
 });
 
@@ -336,6 +364,13 @@ function FlintPreferenceSection() {
 			<RowNote>{t("sectionLead")}</RowNote>
 			<VaultPreference />
 			<RowList>
+				<DocumentViewPreferenceRow
+					label={t("documentViewLabel")}
+					auto={t("documentViewAuto")}
+					builtin={t("documentViewBuiltin")}
+					editor={t("documentViewEditor")}
+					flint={t("documentViewFlint")}
+				/>
 				<CheckRow
 					checked={paneEnabled}
 					data={{ "data-flint-pane-checkbox": "" }}

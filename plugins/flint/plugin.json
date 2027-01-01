@@ -12,10 +12,12 @@
 		"pi.files",
 		"pi.harness",
 		"pi.layout",
+		"pi.markdown-documents",
 		"pi.preferences",
 		"pi.sessions",
+		"pi.things",
 		"pi.transcript"
 	],
 	"title": "Flint",
-	"version": "0.1.2"
+	"version": "0.2.0"
 }

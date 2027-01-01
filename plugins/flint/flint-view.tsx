@@ -16,6 +16,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
 	AddIcon,
@@ -54,6 +55,8 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type DocumentPaneBinding, DocumentThingEditor } from "../../shared/document-editor/document.web.tsx";
+import type { DocumentProviderProps } from "../../shared/document-editor/registration.web.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { applyFrontmatterEdit, type FrontmatterEdit } from "../../shared/markdown-properties/frontmatter-edit.ts";
 import {
@@ -66,7 +69,13 @@ import { mayShareExcerpt } from "../../shared/markdown-source/share-context.ts";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { ThingEditorPicker } from "../../shared/thing-editor/picker.web.tsx";
+import { isThingSpot } from "../../shared/thing-editor/target.ts";
 import { filePaneTarget } from "../../shared/workspace-finder/file-pane-target.web.ts";
+import {
+	useWorkspaceMachinePicker,
+	WorkspaceMachinePicker,
+} from "../../shared/workspace-finder/machine-picker.web.tsx";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { type FlintHandle, type FlintImageInsertion, FlintSurface } from "./cm-surface.tsx";
 import { collectTags } from "./commands.ts";
@@ -96,7 +105,7 @@ import {
 	resolveRelativeMarkdownImagePath,
 	slugifyMarkdownHeading,
 } from "./contract.ts";
-import { FlintPane, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
+import { FlintPane, type FlintPaneSpot, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
 import styles from "./flint.module.css";
 import type { FlintImageEditRequest, FlintLivePreviewHandlers } from "./live-preview.ts";
 import { messages } from "./messages.ts";
@@ -2408,7 +2417,7 @@ function CropDialog({
 	);
 }
 
-function flintTabs(tabs: SessionTabs, spot: FlintSpot | undefined) {
+function flintTabs(tabs: SessionTabs, spot: FlintPaneSpot | undefined) {
 	if (!spot)
 		return tabs.views
 			.filter((view) => view.closable && view.pane === `side:${FlintPane.part}`)
@@ -3017,7 +3026,59 @@ function useVaultInfo(
 	return result?.key === key ? result : undefined;
 }
 
-export function FlintSidePane({ session, conversation, route }: SidePartProps<FlintSpot | undefined>) {
+const NO_DOCUMENT_IMAGE = async () => null;
+const NOTHING = () => {};
+const DOCUMENT_COMMANDS = { wikilinks: false, sources: {} } as const;
+
+export function FlintDocumentEditor(
+	props: DocumentProviderProps & { readonly pane?: DocumentPaneBinding | undefined },
+) {
+	const { t } = useMessages(messages);
+	const prefs = useFlintPreferences();
+	return (
+		<DocumentThingEditor
+			{...props}
+			t={t}
+			fontSize={prefs.fontSize}
+			defaultMode={prefs.defaultMode}
+			renderSurface={(surface) => (
+				<FlintSurface
+					collab={surface.binding}
+					commandOptions={DOCUMENT_COMMANDS}
+					canInsertTable={() => surface.writable}
+					handlers={{ customCallouts: prefs.customCallouts }}
+					initialValue={surface.initialValue}
+					shikiValue={surface.markdown}
+					valueRevision={0}
+					label={surface.label}
+					writable={surface.writable}
+					vimMode={prefs.vimMode}
+					livePreview={surface.live}
+					readableLine={prefs.readableLine}
+					loadImage={NO_DOCUMENT_IMAGE}
+					propertyLines={surface.propertyLines}
+					proseFont={prefs.proseFont}
+					fontSize={prefs.fontSize}
+					lineWrap={prefs.lineWrap}
+					onChange={NOTHING}
+					onSaveShortcut={surface.flush}
+				/>
+			)}
+			renderReading={(markdown) => (
+				<div
+					data-flint-doc-reading=""
+					className={styles.documentReading}
+					style={{ fontSize: `${prefs.fontSize}px` }}
+					data-prose-font={prefs.proseFont}
+				>
+					<Markdown text={toReadingMarkdown(markdown)} />
+				</div>
+			)}
+		/>
+	);
+}
+
+export function FlintSidePane({ session, conversation, route }: SidePartProps<FlintPaneSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const prefs = useFlintPreferences();
 	const [manage, setManage] = useState(false);
@@ -3033,15 +3094,18 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 	const sessionMachine = convLoc.kind === "ready" ? (convLoc.chosen?.machine ?? undefined) : undefined;
 	const sessionFolder = convLoc.kind === "ready" ? (convLoc.chosen?.folder ?? undefined) : undefined;
 
-	const routePath = route.value?.path;
-	const routeMachine = route.value?.machine;
+	const routeFile = isThingSpot(route.value) ? undefined : route.value;
+	const routePath = routeFile?.path;
+	const routeMachine = routeFile?.machine;
+	const routeLine = routeFile?.line;
+	const routeKey = flintPaneKey(route.value);
 	const [pathInput, setPathInput] = useState(routePath ?? "");
-	const [localSpot, setLocalSpot] = useState<FlintSpot>();
-	const [checkedFile, setCheckedFile] = useState<FlintSpot>();
+	const [localSpot, setLocalSpot] = useState<FlintPaneSpot>();
+	const [checkedFile, setCheckedFile] = useState<{ key: string; spot: FlintSpot }>();
 	const [loadErr, setLoadErr] = useState<string>();
 	const [loadingFile, setLoadingFile] = useState(false);
 	const guard = useRef<(() => boolean) | undefined>(undefined);
-	const replacing = useRef<{ from: PaneId; to: FlintSpot } | null>(null);
+	const replacing = useRef<{ from: PaneId; to: FlintPaneSpot } | null>(null);
 	const onGuardChange = useCallback((next: (() => boolean) | undefined) => {
 		guard.current = next;
 	}, []);
@@ -3055,8 +3119,12 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		setLoadingFile(status.kind === "loading");
 		setLoadErr(status.kind === "failed" ? status.text : undefined);
 	}, []);
-	const active = localSpot ?? route.value;
-	const preferred = preference || undefined;
+	const openSpot = localSpot ?? route.value;
+	const activeDocument = isThingSpot<typeof DocumentKind>(openSpot) ? openSpot : undefined;
+	const localFile = isThingSpot(localSpot) ? undefined : localSpot;
+	const canonical = checkedFile?.key === routeKey ? checkedFile.spot : undefined;
+	const active = activeDocument ? undefined : (localFile ?? canonical ?? routeFile);
+	const preferred = activeDocument ? undefined : preference || undefined;
 	const effectiveMachine = active?.machine ?? preferred?.machine ?? sessionMachine;
 	// A note opened explicitly keeps its own location. A preferred plain vault
 	// also retains its siblings when opening one of its nested daily notes.
@@ -3069,7 +3137,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		inPreferred ? preferred.folder : effectiveMachine === sessionMachine ? sessionFolder : undefined,
 	);
 	const vault = useVaultInfo(
-		preference === undefined ? undefined : client,
+		activeDocument || preference === undefined ? undefined : client,
 		session,
 		effectiveMachine,
 		effectiveFolder,
@@ -3085,23 +3153,37 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		true,
 	);
 	const dailyInfo = preferred && active ? daily?.info : vaultInfo;
+	const routeFolder =
+		preferred && routeMachine === preferred.machine
+			? preferred.folder
+			: routeMachine === sessionMachine
+				? sessionFolder
+				: undefined;
+	const picker = useWorkspaceMachinePicker(session, effectiveMachine);
+	const finderFolder =
+		picker.machine === effectiveMachine
+			? (vaultInfo?.root ?? effectiveFolder)
+			: picker.machine === sessionMachine
+				? sessionFolder
+				: undefined;
 	useEffect(() => {
 		void routeMachine;
+		void routeKey;
 		setPathInput(routePath ?? "");
 		setLocalSpot(undefined);
 		setLoadErr(undefined);
-	}, [routePath, routeMachine]);
+	}, [routePath, routeMachine, routeKey]);
 
-	const resolvePath = useCallback(
-		async (path: string, context: Context) => {
+	const resolveAt = useCallback(
+		async (path: string, context: Context, machine: MachineId | undefined, folder: string | undefined) => {
 			if (!client) return;
 			setLoadErr(undefined);
 			try {
 				const target = await client.resolveTarget(
 					{
 						workspace: session,
-						...(effectiveMachine !== undefined ? { machine: effectiveMachine } : {}),
-						...(effectiveFolder !== undefined ? { folder: effectiveFolder } : {}),
+						...(machine !== undefined ? { machine } : {}),
+						...(folder !== undefined ? { folder } : {}),
 						path,
 					},
 					context,
@@ -3116,28 +3198,33 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				if (!context.abortSignal?.aborted) setLoadErr(err instanceof Error ? err.message : String(err));
 			}
 		},
-		[client, effectiveMachine, effectiveFolder, session, t],
+		[client, session, t],
+	);
+	const resolvePath = useCallback(
+		(path: string, context: Context) => resolveAt(path, context, picker.machine, finderFolder),
+		[finderFolder, picker.machine, resolveAt],
 	);
 
 	useEffect(() => {
 		if (!client || !routePath || !routeMachine || localSpot) return;
 		const controller = new AbortController();
 		setLoadingFile(true);
-		void resolvePath(routePath, withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).then((target) => {
-			if (controller.signal.aborted) return;
-			setLoadingFile(false);
-			if (target?.kind === "file") setCheckedFile({ machine: routeMachine, path: routePath });
-			if (target?.kind === "directory") {
-				const directory = target.path.endsWith("/") ? target.path : `${target.path}/`;
-				setPathInput((current) => (current === routePath ? directory : current));
-			}
-		});
+		void resolveAt(routePath, withAbortSignal(controller.signal, BACKGROUND_CONTEXT), routeMachine, routeFolder).then(
+			(target) => {
+				if (controller.signal.aborted) return;
+				setLoadingFile(false);
+				if (target?.kind === "file")
+					setCheckedFile({ key: routeKey, spot: { machine: target.machine, path: target.path, line: routeLine } });
+				if (target?.kind === "directory") {
+					const directory = target.path.endsWith("/") ? target.path : `${target.path}/`;
+					setPathInput((current) => (current === routePath ? directory : current));
+				}
+			},
+		);
 		return () => controller.abort();
-	}, [routePath, routeMachine, localSpot, client, resolvePath]);
+	}, [routePath, routeMachine, routeFolder, routeKey, routeLine, localSpot, client, resolveAt]);
 
-	const activePath =
-		localSpot?.path ??
-		(checkedFile?.machine === routeMachine && checkedFile?.path === routePath ? routePath : undefined);
+	const activePath = activeDocument ? undefined : (localFile?.path ?? canonical?.path);
 	const syntheticFile = useMemo(() => {
 		if (activePath === undefined || !client) return undefined;
 		return {
@@ -3161,26 +3248,39 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		};
 	}, [activePath, client, effectiveFolder, effectiveMachine, session]);
 
+	const replaceTarget = useCallback(
+		(spot: FlintPaneSpot) => {
+			if (guard.current?.()) return;
+			setLoadErr(undefined);
+			setPathInput(isThingSpot(spot) ? "" : spot.path);
+			if (!side || !tabs) {
+				setLocalSpot(spot);
+				return;
+			}
+			const sources = flintTabs(tabs, route.value);
+			const from = sources.length === 1 ? sources[0] : undefined;
+			if (!from) return;
+			if (flintPaneKey(route.value) === flintPaneKey(spot)) {
+				if (!isThingSpot(spot)) setCheckedFile({ key: routeKey, spot });
+				return;
+			}
+			replacing.current = { from, to: spot };
+			const existing = flintTabs(tabs, spot)[0];
+			if (existing) tabs.show(existing);
+			else route.replace(spot);
+		},
+		[route, routeKey, side, tabs],
+	);
+
+	useEffect(() => {
+		// A saved name or non-canonical path can still be read through the server’s verified binding.
+		// Normalise the tab only if the existing dirty guard lets this clean tab be replaced.
+		if (!canonical || localSpot || (canonical.machine === routeMachine && canonical.path === routePath)) return;
+		replaceTarget(canonical);
+	}, [canonical, localSpot, replaceTarget, routeMachine, routePath]);
+
 	function replaceFile(path: string, machine = effectiveMachine, line?: number) {
-		if (!machine || guard.current?.()) return;
-		const spot = { machine, path, line };
-		setLoadErr(undefined);
-		setPathInput(path);
-		if (!side || !tabs) {
-			setLocalSpot(spot);
-			return;
-		}
-		const sources = flintTabs(tabs, route.value);
-		const from = sources.length === 1 ? sources[0] : undefined;
-		if (!from) return;
-		if (flintPaneKey(route.value) === flintPaneKey(spot)) {
-			setCheckedFile(spot);
-			return;
-		}
-		replacing.current = { from, to: spot };
-		const existing = flintTabs(tabs, spot)[0];
-		if (existing) tabs.show(existing);
-		else route.replace(spot);
+		if (machine) replaceTarget({ machine, path, line });
 	}
 
 	const vaultFolder = vaultInfo?.root ?? effectiveFolder;
@@ -3239,14 +3339,14 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		}
 	};
 
-	if (hold.kind === "loading") {
+	if (!activeDocument && hold.kind === "loading") {
 		return (
 			<div className={styles.view} data-flint-pane="loading">
 				<LoadingStatus label={t("loading")} />
 			</div>
 		);
 	}
-	if (hold.kind === "unavailable") {
+	if (!activeDocument && hold.kind === "unavailable") {
 		return (
 			<div className={styles.view} data-flint-pane="unavailable">
 				<NotAvailable />
@@ -3254,7 +3354,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 			</div>
 		);
 	}
-	if (hold.kind === "failed") {
+	if (!activeDocument && hold.kind === "failed") {
 		return (
 			<div className={styles.view} data-flint-pane="failed">
 				<ErrorLine text={hold.error} />
@@ -3335,21 +3435,48 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 			data-coding-session={session as SessionId}
 			data-flint-pane="ready"
 		>
-			<WorkspacePathFinder
-				resolvePath={resolvePath}
-				findFiles={hold.held.plain.findFiles}
-				folder={vaultFolder}
-				machine={effectiveMachine}
-				folderLabel={t("typeaheadFolder")}
-				noMatchesLabel={t("typeaheadNoMatches")}
-				openLabel={t("openFileButton")}
-				placeholder={t("pathPlaceholder")}
-				onChange={setPathInput}
-				onOpenFile={replaceFile}
-				value={pathInput}
+			<ThingEditorPicker
+				kind={DocumentKind}
 				workspace={session}
+				value={activeDocument?.thing}
+				input={{}}
+				labels={{
+					pick: t("documentPick"),
+					empty: t("documentEmpty"),
+					make: t("documentMake"),
+					name: t("documentName"),
+				}}
+				canSwitch={() => !guard.current?.()}
+				onPick={replaceTarget}
 			/>
-			{!syntheticFile && (
+			{hold.kind === "ready" && (
+				<>
+					<WorkspaceMachinePicker
+						picker={picker}
+						sessionMachine={sessionMachine}
+						label={t("fileMachine")}
+						onChange={() => {
+							setPathInput("");
+							setLoadErr(undefined);
+						}}
+					/>
+					<WorkspacePathFinder
+						resolvePath={resolvePath}
+						findFiles={hold.held.plain.findFiles}
+						folder={finderFolder}
+						machine={picker.machine}
+						folderLabel={t("typeaheadFolder")}
+						noMatchesLabel={t("typeaheadNoMatches")}
+						openLabel={t("openFileButton")}
+						placeholder={t("pathPlaceholder")}
+						onChange={setPathInput}
+						onOpenFile={(path, machine) => replaceFile(path, machine ?? picker.machine)}
+						value={pathInput}
+						workspace={session}
+					/>
+				</>
+			)}
+			{!activeDocument && !syntheticFile && (
 				<header className={styles.bar} data-flint-bar="">
 					{vaultTools}
 					<span className={styles.headTools} />
@@ -3404,7 +3531,19 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				}
 			/>
 			<LoadingStatus label={loadingFile ? t("loading") : undefined} />
-			{syntheticFile ? (
+			{activeDocument ? (
+				<FlintDocumentEditor
+					key={activeDocument.thing}
+					workspace={session}
+					thing={activeDocument.thing}
+					pane={{
+						part: FlintPane.part,
+						key: flintPaneKey(route.value),
+						sendTarget: { session, conversation },
+						onGuardChange,
+					}}
+				/>
+			) : syntheticFile ? (
 				<FlintFileViewer
 					vaultTools={vaultTools}
 					vaultMenu={vaultMenu}

@@ -1,3 +1,6 @@
+import { DocumentId, type DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
+import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
 // Web-only side-part token and route shape for `rcarmo.editor` (`~side/rcarmo.editor.pane[/<machine>/<path…>]`).
 
 import { checkValue, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
@@ -12,14 +15,16 @@ export { encodeShowPartSpot } from "./contract.ts";
 
 const editorWeb = plugin("rcarmo.editor");
 
-export const EditorPane = editorWeb.sidePart<EditorSpot | undefined>("pane");
+export type EditorPaneSpot = EditorSpot | ThingEditorSpot<typeof DocumentKind>;
+
+export const EditorPane = editorWeb.sidePart<EditorPaneSpot | undefined>("pane");
 
 /**
  * Route shape for `EditorPane`:
  * - empty (`[]` or `[""]`): opens empty path bar ready to open any file on the session machine
  * - `[machine, ...segments]` (with optional trailing `:line` in a `"spot"` string from `Shows.showPart`): opens that file!
  */
-export const editorPaneRoute: RouteShape<EditorSpot | undefined> = {
+const editorFileRoute: RouteShape<EditorSpot | undefined> = {
 	parse: (segments) => {
 		if (segments.length === 0 || (segments.length === 1 && segments[0] === "")) {
 			return { value: undefined, inner: [] };
@@ -60,6 +65,9 @@ export const editorPaneRoute: RouteShape<EditorSpot | undefined> = {
 	},
 };
 
-export function editorPaneKey(spot: EditorSpot | undefined): string {
-	return spot ? encodeShowPartSpot(spot) : "";
+export const editorPaneRoute = withThingRoute<typeof DocumentKind, EditorSpot | undefined>(editorFileRoute, DocumentId);
+
+export function editorPaneKey(spot: EditorPaneSpot | undefined): string {
+	if (isThingSpot(spot)) return thingSpotKey(spot);
+	return spot ? JSON.stringify(["file", encodeShowPartSpot(spot)]) : "";
 }

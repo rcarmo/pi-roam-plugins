@@ -1,16 +1,6 @@
-import {
-	event,
-	type FacetHost,
-	lit,
-	method,
-	obj,
-	opt,
-	type PiRoamPrincipal,
-	type Static,
-	str,
-} from "@earendil-works/pi-roam/v1";
+import { event, type FacetHost, lit, method, obj, type PiRoamPrincipal, type Static } from "@earendil-works/pi-roam/v1";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
-import { FlintPaneClose, FlintPaneCloseEvent } from "./contract.ts";
+import { FlintPaneClose, FlintPaneCloseEvent, FlintPaneCloseTarget } from "./contract.ts";
 import { flintPlugin } from "./plugin.ts";
 
 export const FlintPaneCloseRequests = flintPlugin.local("pane-close-requests", {
@@ -18,7 +8,7 @@ export const FlintPaneCloseRequests = flintPlugin.local("pane-close-requests", {
 	params: {},
 	members: {
 		requested: event(FlintPaneCloseEvent),
-		close: method(obj({ target: opt(str({ min: 1, max: 2048 })) }), obj({ closed: lit(true) })),
+		close: method(FlintPaneCloseTarget, obj({ closed: lit(true) })),
 	},
 });
 

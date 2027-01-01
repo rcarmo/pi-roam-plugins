@@ -35,6 +35,8 @@ type Props = {
 	readonly triggerLabel?: string;
 	readonly expiresAt?: number;
 	readonly allowNote?: boolean;
+	/** Let a pane protect this user-owned preview from an agent close request. */
+	readonly onPreviewChange?: (open: boolean) => void;
 	readonly guard?: SendGuard;
 };
 type Sender = Access<typeof AgentConversation, "send">;
@@ -99,6 +101,12 @@ function SendPopup(props: Omit<Props, "target"> & Destination) {
 	const title = t("paneSendTitle");
 	const triggerLabel = props.triggerLabel ?? title;
 	const open = !disabled && popup.open;
+	const { onPreviewChange } = props;
+	useLayoutEffect(() => {
+		if (!open) return;
+		onPreviewChange?.(true);
+		return () => onPreviewChange?.(false);
+	}, [open, onPreviewChange]);
 	const onOpenChange: typeof popup.onOpenChange = (next, details) => {
 		if (next) {
 			if (expired(props.expiresAt)) {

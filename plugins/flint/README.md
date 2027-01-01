@@ -8,6 +8,14 @@ Flint edits the Markdown source directly. Live preview conceals syntax away from
 
 Choose the gear (**Flint preferences**) or **Your preferences → Flint**. Under **Default vault**, select a machine and choose the vault folder. Flint uses that exact folder on the selected machine. It is the starting location of new Flint panes and the destination of daily notes, even when you are editing a file in a different repository. Without a default, Flint uses the open note’s vault or the conversation folder. The setting does not move files or grant access.
 
+## Edit a Markdown document
+
+In the Flint session pane, choose **Choose a document** to open an existing Markdown document or **+ New document** to create one in this session. Changes are shared live. Live preview offers YAML properties and editable tables. **Comment on selection** sends an anchored comment to the document's owning session. **Send to Agent** in the pane offers a separate, reviewed excerpt to this pane's conversation.
+
+Choose the renderer under **Your preferences → Flint → Markdown document view**. **Automatic** uses Editor when active and otherwise uses the built-in view. Choose Flint explicitly when installed and enabled. A disabled or missing choice falls back to **Built-in** without changing the saved preference.
+
+Markdown documents do not use machine folders, vault indexing, disk image uploads or Copilot. For a filesystem target, choose **File machine** when the pane offers multiple machines, then find the file on that machine. Changing the search machine leaves the current file open.
+
 ## Write in three modes
 
 Open **Note actions** (**…**) to switch modes, search the vault, view backlinks, insert an image or table, save or revert. **Find** in the status bar searches the open note. In Reading, **Find in source** (`Mod+F`) switches to Source and opens Find.

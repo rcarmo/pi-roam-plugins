@@ -260,3 +260,11 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+
+.documentReading[data-prose-font="sans"] {
+	font-family: var(--semantic-typography-body-primary-font-family, sans-serif);
+}
+
+.documentReading[data-prose-font="serif"] {
+	font-family: var(--semantic-typography-prose-primary-font-family, serif);
+}
