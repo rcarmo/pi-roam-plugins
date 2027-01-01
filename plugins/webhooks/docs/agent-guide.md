@@ -25,7 +25,7 @@ There is no close tool for a webhook's own tab.
 
 - Set a webhook's own rate limit. Agents have no tool for it, and its tick is for people only.
 - Change the Pi-wide body size and rate limit in **Your preferences → Webhooks**. This needs a person at Admin of Pi.
-- Copy URLs and bookmarklets from the clipboard actions on the webhook's page.
+- Copy URLs and bookmarklets from the clipboard actions on the webhook’s page. **Copy redirecting bookmarklet** opens the response in a new tab. **Copy bookmarklet** sends in the background. Neither clipboard action invokes a webhook.
 - Use **Script starter** and **Load starter** to fill the local script and Test drafts. The picker never saves a setting or enables a method. Agents can pass their own script and samples to `test`.
 
 ## Handling tokens
@@ -45,4 +45,4 @@ A script is an async function body with `request` and the `crypto.*` helpers in 
 
 ## Requests
 
-`GET` and `POST` go to `/x/rcarmo.webhooks/<webhook id>` with `Authorization: Bearer <token>` or `?token=`. Successful JSON responses include `ok`, `sent`, `duplicate`, `invocationId` and `requestId`. Redirects answer `303` with a saved `Location`. A same-key retry repeats a redirect only if the original destination still matches the settings. Every missing or wrong token, and every unknown id, gets the same `401` unless the peer reached the failed-token limit. Rate limits answer `429` with `Retry-After` and `retryAfter`. See the [request status table](../README.md#requests) for other responses.
+`GET` and `POST` go to `/x/rcarmo.webhooks/<webhook id>` with `Authorization: Bearer <token>` or `?token=`. Successful JSON responses include `ok`, `sent`, `duplicate`, `invocationId` and `requestId`. Redirects answer `303` with a saved `Location`. A same-key retry repeats a redirect only if the original destination still matches the settings. Every missing or wrong token, and every unknown id, gets the same `401` unless the peer reached the failed-token limit. `HEAD` cannot invoke a webhook. Rate limits answer `429` with `Retry-After` and `retryAfter`. See the [request status table](../README.md#requests) for other responses.

@@ -519,6 +519,88 @@ test(
 	},
 );
 
+test("authenticated HEAD is refused before webhook work, history or rate admission", { timeout: 75_000 }, async () => {
+	const source = await stageWebhooks();
+	const server = await testServer({ plugins: [source] }, context);
+	try {
+		const admin = await server.client(await owner(server, context), context);
+		const session = await makeColdSession(admin);
+		const script = 'return { prompt: "A HEAD must not reach this script" };';
+		const redirects = { defaultUrl: "https://example.org/thanks", named: [] };
+		const webhook = await makeHook(admin, session, { redirects, script });
+		const origin = `http://127.0.0.1:${server.port}`;
+		const path = `/x/rcarmo.webhooks/${webhook}`;
+		await admin.root(async (call) => {
+			const list = await call.get(ThingsList, { workspace: PI_WORKSPACE, kind: WebhookLimitsKind.name, from: "" });
+			try {
+				const rows = await until(list.list, (value) => value.rows.length > 0, call);
+				const thing = idOf(WebhookLimitsKind, rows.rows[0]!) as WebhookLimitsId;
+				const limits = await call.get(WebhookLimitsKind.contract, { workspace: PI_WORKSPACE, thing });
+				try {
+					await limits.change!({ perMinute: 1 }, call);
+				} finally {
+					limits.release();
+				}
+			} finally {
+				list.release();
+			}
+		}, context);
+		await admin.root(async (call) => {
+			const ref = await getHook(call, session, webhook);
+			try {
+				const { token } = await ref.token!(call);
+				await ref.setRateLimit!({ perMinute: 1 }, call);
+				const head = (bearer?: string, at = path) =>
+					fetch(`${origin}${at}`, {
+						method: "HEAD",
+						redirect: "manual",
+						headers: bearer ? { authorization: `Bearer ${bearer}`, "x-pi-delivery-id": "same-key" } : {},
+					});
+				for (const response of [
+					await head(),
+					await head("wrong"),
+					await head(token, `/x/rcarmo.webhooks/${crypto.randomUUID()}`),
+				]) {
+					assert.equal(response.status, 401);
+					assert.equal(response.headers.get("location"), null);
+					assert.equal(response.headers.get("allow"), null);
+					assert.equal(await response.text(), "");
+				}
+				for (const methods of [["POST"], ["POST", "GET"], ["GET"]] satisfies WebhookMethod[][]) {
+					const configured = await ref.configure!({ methods }, call);
+					const response = await head(token);
+					assert.equal(response.status, 405, `HEAD with ${methods.join("/")} enabled`);
+					assert.equal(response.headers.get("location"), null);
+					assert.equal(response.headers.get("allow"), methods.join(", "));
+					assert.equal(await response.text(), "");
+					assert.deepEqual(await until(ref.settings!, () => true, call), configured);
+				}
+				await ref.configure!({ enabled: false }, call);
+				assert.equal((await head(token)).status, 403);
+				assert.equal((await head()).status, 401);
+				assert.deepEqual(await until(ref.history!, () => true, call), { rows: [], total: 0 });
+				assert.deepEqual(await server.workers(context), {});
+
+				// With both rate limits at one, the first real request must still admit the same key.
+				await ref.configure!({ enabled: true, script: "", methods: ["POST"] }, call);
+				const post = () =>
+					fetch(`${origin}${path}`, {
+						method: "POST",
+						redirect: "manual",
+						headers: { authorization: `Bearer ${token}`, "x-pi-delivery-id": "same-key" },
+					});
+				assert.equal((await post()).status, 303);
+				assert.equal((await post()).status, 429);
+			} finally {
+				ref.release();
+			}
+		}, context);
+	} finally {
+		await server.close(context);
+		await rm(source, { recursive: true, force: true });
+	}
+});
+
 test("version 1 settings survive apply, a version 2 update and a cold restart", { timeout: 90_000 }, async () => {
 	const source = await stageWebhooks();
 	const entry = join(source, "plugins", "webhooks", "server.ts");

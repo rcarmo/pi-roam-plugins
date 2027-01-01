@@ -135,6 +135,15 @@ function json(status: number, value: JsonValue): HttpResponse {
 	return { kind: "json", status, value, headers: RESPONSE_HEADERS };
 }
 
+function methodNotAllowed(method: string, accepted: readonly WebhookMethod[]): HttpResponse {
+	return {
+		kind: "json",
+		status: 405,
+		value: { ok: false, error: `${method} isn't accepted here.` },
+		headers: { ...RESPONSE_HEADERS, allow: accepted.join(", ") },
+	};
+}
+
 function errorText(error: unknown, clean = (text: string) => text): string {
 	return clean(error instanceof Error ? error.message : String(error)).slice(0, 2_000);
 }
@@ -603,7 +612,6 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	const handleHook = async (request: HttpRequest, ctx: Ctx<PiRoamPrincipal>): Promise<HttpResponse> => {
 		const server = runtime;
 		if (server === undefined) return json(503, { ok: false, error: "Webhooks are not ready." });
-		const method: WebhookMethod = request.method === "GET" ? "GET" : "POST";
 		const thing = (request.params.thing ?? "") as WebhookId;
 		const provided = requestToken(request.headers, request.query);
 		// No token, no script, no model: nothing past these checks runs without the webhook's token. Every refusal
@@ -649,8 +657,11 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 
 			const settings = (await storedValue<WebhookSettings>(root, Settings, thing)) ?? DEFAULT_WEBHOOK_SETTINGS;
 			if (!settings.enabled) return json(403, { ok: false, error: "The webhook is disabled." });
-			if (!settings.methods.includes(method))
-				return json(405, { ok: false, error: `${method} isn't accepted here.` });
+			// Chord routes HEAD through GET when no HEAD route exists. Check the actual method before any delivery work.
+			const method = request.method;
+			if ((method !== "GET" && method !== "POST") || !settings.methods.includes(method)) {
+				return methodNotAllowed(method, settings.methods);
+			}
 
 			const limits = await piLimits(root);
 			const body = await readBody(request, limits.maxPayloadBytes);
@@ -720,8 +731,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 						(await storedValue<WebhookSettings>(root, Settings, thing)) ?? DEFAULT_WEBHOOK_SETTINGS;
 					const active = await current();
 					if (!active.enabled) return json(403, { ok: false, error: "The webhook is disabled." });
-					if (!active.methods.includes(method))
-						return json(405, { ok: false, error: `${method} isn't accepted here.` });
+					if (!active.methods.includes(method)) return methodNotAllowed(method, active.methods);
 					const recheck = async () => {
 						if (
 							session !== (await sessionOf(root, await placeOf(root, thing))) ||

@@ -23,10 +23,10 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
-import { bookmarklet } from "./bookmarklet.ts";
+import { bookmarklet, redirectingBookmarklet } from "./bookmarklet.ts";
 import {
 	type Invocation,
 	type InvocationStatus,
@@ -84,6 +84,12 @@ export function WebhookSettingsPart({ held, workspace, thing, readOnly }: Settin
 	return <WebhookBody held={held} workspace={workspace} thing={thing} readOnly={readOnly} />;
 }
 
+type LoadedSample = {
+	readonly starter: Starter;
+	readonly request: WebhookTestRequest;
+	readonly revision: number;
+};
+
 function WebhookBody({
 	held,
 	workspace,
@@ -101,7 +107,7 @@ function WebhookBody({
 	const [draft, setDraft] = useState<string>();
 	const [scriptKey, setScriptKey] = useState(0);
 	const [selected, setSelected] = useState<StarterId>("quick");
-	const [loaded, setLoaded] = useState<{ starter: Starter; request: WebhookTestRequest; key: number }>();
+	const [loaded, setLoaded] = useState<LoadedSample>();
 	const [sampleEdited, setSampleEdited] = useState(false);
 	const [replace, setReplace] = useState<{ starter: Starter; request: WebhookTestRequest; script: boolean }>();
 	const saved = held.data.settings.script;
@@ -110,7 +116,11 @@ function WebhookBody({
 			setDraft(next.starter.script === saved ? undefined : next.starter.script);
 			setScriptKey((key) => key + 1);
 		}
-		setLoaded((current) => ({ starter: next.starter, request: next.request, key: (current?.key ?? 0) + 1 }));
+		setLoaded((current) => ({
+			starter: next.starter,
+			request: next.request,
+			revision: (current?.revision ?? 0) + 1,
+		}));
 		setSampleEdited(false);
 		setReplace(undefined);
 	};
@@ -159,7 +169,6 @@ function WebhookBody({
 					edit={edit}
 					draft={draft}
 					loaded={loaded}
-					key={`test:${loaded?.key ?? 0}`}
 					onEditSample={() => setSampleEdited(true)}
 					onLoadSample={(request) => loaded && requestLoad(loaded.starter, request, false)}
 				/>
@@ -222,6 +231,7 @@ function AddressSection({ held, edit }: { readonly held: Held; readonly edit: Ed
 				{t("addressHeading")}
 			</h3>
 			<RowNote>{t("addressLead")}</RowNote>
+			{edit !== undefined ? <RowNote>{t("redirectingBookmarkletLead")}</RowNote> : null}
 			{address.origins.length === 0 ? <RowNote>{t("noHosts")}</RowNote> : null}
 			<ul className={styles.urls}>
 				{origins.map((origin) => {
@@ -265,6 +275,24 @@ function AddressSection({ held, edit }: { readonly held: Held; readonly edit: Ed
 											type="button"
 										>
 											{copied === `bookmarklet:${origin}` ? t("copiedLabel") : t("copyBookmarkletButton")}
+										</Button>
+										<Button
+											data-webhook-copy-redirecting-bookmarklet=""
+											density="compact"
+											hierarchy="tertiary"
+											onClick={() =>
+												void withToken(`redirecting:${origin}`, (token) =>
+													redirectingBookmarklet(
+														webhookUrl(origin, address.path, token),
+														settings.methods,
+													),
+												)
+											}
+											type="button"
+										>
+											{copied === `redirecting:${origin}`
+												? t("copiedLabel")
+												: t("copyRedirectingBookmarkletButton")}
 										</Button>
 									</>
 								) : null}
@@ -559,6 +587,23 @@ function parseTestHeaders(text: string): NonNullable<WebhookTestRequest["headers
 	return headers;
 }
 
+function testFields(loaded: LoadedSample | undefined) {
+	const sample = loaded?.request;
+	return {
+		revision: loaded?.revision ?? 0,
+		picked: sample?.method,
+		query: sample?.query ?? "",
+		body: sample === undefined ? '{"type":"ping"}' : (sample.body ?? ""),
+		headerText: sample?.headers?.map(({ name, value }) => `${name}: ${value}`).join("\n") ?? "",
+	};
+}
+
+type TestFields = ReturnType<typeof testFields>;
+type TestResult =
+	| { readonly kind: "invalidHeaders" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "preview"; readonly outcome: ScriptOutcome; readonly ofDraft: boolean };
+
 function TestSection({
 	held,
 	edit,
@@ -570,47 +615,46 @@ function TestSection({
 	readonly held: Held;
 	readonly edit: Edit;
 	readonly draft: string | undefined;
-	readonly loaded: { readonly starter: Starter; readonly request: WebhookTestRequest } | undefined;
+	readonly loaded: LoadedSample | undefined;
 	readonly onEditSample: () => void;
 	readonly onLoadSample: (request: WebhookTestRequest) => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const methods = held.data.settings.methods;
-	const initial = loaded?.request;
-	const [picked, setMethod] = useState<WebhookMethod | undefined>(initial?.method);
-	const method = picked ?? (methods.includes("POST") ? "POST" : "GET");
-	const [query, setQuery] = useState(initial?.query ?? "");
-	const [body, setBody] = useState(initial === undefined ? '{"type":"ping"}' : (initial.body ?? ""));
-	const [headerText, setHeaders] = useState(
-		initial?.headers?.map(({ name, value }) => `${name}: ${value}`).join("\n") ?? "",
-	);
-	const [headerError, setHeaderError] = useState(false);
-	const [outcome, setOutcome] = useState<{
-		readonly result: ScriptOutcome;
-		readonly ofDraft: boolean;
+	const [fields, setFields] = useState(() => testFields(loaded));
+	// Keep the section, sample triggers and pending action mounted when a new sample replaces the fields.
+	if (fields.revision !== (loaded?.revision ?? 0)) setFields(testFields(loaded));
+	const method = fields.picked ?? (methods.includes("POST") ? "POST" : "GET");
+	const script = draft ?? held.data.settings.script;
+	const [answer, setAnswer] = useState<{
+		readonly fields: TestFields;
+		readonly method: WebhookMethod;
 		readonly script: string;
-	} | null>(null);
-	const sequence = useRef(0);
-	const editSample = <V,>(change: (value: V) => void, value: V) => {
-		change(value);
-		sequence.current++;
-		setOutcome(null);
+		readonly result: TestResult;
+	}>();
+	// A result for fields edited or replaced while a test was running belongs to the old sample.
+	const shown =
+		answer?.fields === fields && answer.method === method && answer.script === script ? answer.result : undefined;
+	const editSample = (patch: Partial<Omit<TestFields, "revision">>) => {
+		setFields((current) => ({ ...current, ...patch }));
 		onEditSample();
 	};
-	const script = draft ?? held.data.settings.script;
 	const run = async () => {
-		const stamp = ++sequence.current;
-		setOutcome(null);
-		const headers = parseTestHeaders(headerText);
-		setHeaderError(headers === null);
-		if (headers === null) return;
-		const request = { method, query, headers, body: method === "GET" ? "" : body };
+		if (action.pending) return;
+		setAnswer(undefined);
+		const show = (result: TestResult) => setAnswer({ fields, method, script, result });
+		const headers = parseTestHeaders(fields.headerText);
+		if (headers === null) {
+			show({ kind: "invalidHeaders" });
+			return;
+		}
+		const request = { method, query: fields.query, headers, body: method === "GET" ? "" : fields.body };
 		const result = await action.run((ctx) =>
 			edit.test(draft === undefined ? { request } : { request, script: draft }, ctx),
 		);
-		if (result.kind === "done" && sequence.current === stamp)
-			setOutcome({ result: result.value, ofDraft: draft !== undefined, script });
+		if (result.kind === "done") show({ kind: "preview", outcome: result.value, ofDraft: draft !== undefined });
+		else if (result.kind === "failed") show(result);
 	};
 	return (
 		<section className={styles.section} aria-labelledby="webhook-test" data-webhook-test="">
@@ -642,7 +686,7 @@ function TestSection({
 				<SegmentedControl.Root<WebhookMethod>
 					aria-label={t("testMethodLabel")}
 					density="compact"
-					onValueChange={([next]) => next && editSample(setMethod, next)}
+					onValueChange={([next]) => next && editSample({ picked: next })}
 					value={[method]}
 				>
 					<SegmentedControl.Item value="POST">{t("methodPost")}</SegmentedControl.Item>
@@ -652,9 +696,9 @@ function TestSection({
 					<Field.Label>{t("testQueryLabel")}</Field.Label>
 					<Input
 						maxLength={4_000}
-						onValueChange={(value) => editSample(setQuery, value)}
+						onValueChange={(query) => editSample({ query })}
 						placeholder="a=1&b=2"
-						value={query}
+						value={fields.query}
 					/>
 				</Field.Root>
 			</div>
@@ -665,13 +709,10 @@ function TestSection({
 					className={styles.code}
 					data-webhook-test-headers=""
 					maxLength={210_100}
-					onValueChange={(value) => {
-						setHeaderError(false);
-						editSample(setHeaders, value);
-					}}
+					onValueChange={(headerText) => editSample({ headerText })}
 					rows={2}
 					placeholder="content-type: application/json"
-					value={headerText}
+					value={fields.headerText}
 				/>
 			</Field.Root>
 			{method === "POST" ? (
@@ -681,9 +722,9 @@ function TestSection({
 						className={styles.code}
 						data-webhook-test-body=""
 						maxLength={PAYLOAD_MAX_BYTES}
-						onValueChange={(value) => editSample(setBody, value)}
+						onValueChange={(body) => editSample({ body })}
 						rows={4}
-						value={body}
+						value={fields.body}
 					/>
 				</Field.Root>
 			) : null}
@@ -700,8 +741,16 @@ function TestSection({
 					{t("testButton")}
 				</Button>
 			</div>
-			<ErrorLine text={headerError ? t("testHeadersInvalid") : action.error} />
-			{outcome?.script === script ? <TestOutcome outcome={outcome.result} ofDraft={outcome.ofDraft} /> : null}
+			<ErrorLine
+				text={
+					shown?.kind === "invalidHeaders"
+						? t("testHeadersInvalid")
+						: shown?.kind === "failed"
+							? shown.error
+							: undefined
+				}
+			/>
+			{shown?.kind === "preview" ? <TestOutcome outcome={shown.outcome} ofDraft={shown.ofDraft} /> : null}
 		</section>
 	);
 }

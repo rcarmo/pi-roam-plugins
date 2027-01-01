@@ -37,6 +37,9 @@ export const messages = webhooksPlugin.messages({
 		copyUrlButton: "Copy URL",
 		copyTokenUrlButton: "Copy URL with token",
 		copyBookmarkletButton: "Copy bookmarklet",
+		copyRedirectingBookmarkletButton: "Copy redirecting bookmarklet",
+		redirectingBookmarkletLead:
+			"A redirecting bookmarklet shares the current page address, title and any selected text (POST only), then opens the result in a new tab. Use it only on pages you want to share.",
 		copyTokenButton: "Copy token",
 		copiedLabel: "Copied",
 		rotateTokenButton: "Rotate token",
@@ -138,10 +141,10 @@ export const messages = webhooksPlugin.messages({
 			"Preview a GET that selects the default HTTPS destination without a prompt. Set a default and enable GET before using it live.",
 		starterBookmark: "Bookmark triage",
 		starterBookmarkHelp:
-			"Triage the URL, title and selection from Copy bookmarklet. The Test samples cover its POST and GET formats.",
+			"Triage a bookmark and redirect to the saved destination named bookmarks as soon as the prompt is queued. Use Copy redirecting bookmarklet to open the result in a new tab.",
 		starterForm: "Form intake → thank you",
 		starterFormHelp:
-			"Preview a form POST to a named destination called thanks. Edit the script to opt in to model triage.",
+			"Queue a prompt for the sample form topic, then redirect to the saved destination named thanks without waiting for the model.",
 		starterCi: "CI failure",
 		starterCiHelp:
 			"Verify the raw JSON against valid and invalid signatures. The key is public demo data; never use it to authenticate a real caller or replace Pi's token.",

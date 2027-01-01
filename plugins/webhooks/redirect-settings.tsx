@@ -1,6 +1,6 @@
 import { Button, Field, Input } from "@earendil-works/elanor-react";
 import { ErrorLine, RowNote, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
 	REDIRECT_NAME_MAX,
 	REDIRECT_NAMED_MAX,
@@ -20,9 +20,23 @@ export function RedirectSettings({ held, edit }: { readonly held: Held; readonly
 	const saved = held.data.settings.redirects;
 	const [draft, setDraft] = useState<{ base: WebhookRedirects; value: WebhookRedirects }>();
 	const value = draft?.value ?? saved;
+	const removeButtons = useRef<(HTMLButtonElement | null)[]>([]);
+	const addButton = useRef<HTMLButtonElement>(null);
+	const focusAfterRemove = useRef<number | "add" | null>(null);
+	useLayoutEffect(() => {
+		const target = focusAfterRemove.current;
+		focusAfterRemove.current = null;
+		if (target === "add") addButton.current?.focus();
+		else if (target !== null) removeButtons.current[target]?.focus();
+	});
 	const change = (next: WebhookRedirects) => setDraft((current) => ({ base: current?.base ?? saved, value: next }));
 	const changeNamed = (index: number, patch: { name?: string; url?: string }) => {
 		change({ ...value, named: value.named.map((row, i) => (i === index ? { ...row, ...patch } : row)) });
+	};
+	const remove = (index: number) => {
+		const named = value.named.filter((_, i) => i !== index);
+		focusAfterRemove.current = named.length === 0 ? "add" : Math.min(index, named.length - 1);
+		change({ ...value, named });
 	};
 	const save = async () => {
 		if (draft === undefined || edit === undefined) return;
@@ -95,7 +109,10 @@ export function RedirectSettings({ held, edit }: { readonly held: Held; readonly
 								type="button"
 								disabled={action.pending}
 								aria-label={t("redirectRemoveLabel", index + 1)}
-								onClick={() => change({ ...value, named: value.named.filter((_, i) => i !== index) })}
+								ref={(button) => {
+									removeButtons.current[index] = button;
+								}}
+								onClick={() => remove(index)}
 							>
 								{t("redirectRemove")}
 							</Button>
@@ -108,6 +125,7 @@ export function RedirectSettings({ held, edit }: { readonly held: Held; readonly
 							hierarchy="tertiary"
 							type="button"
 							disabled={action.pending || value.named.length >= REDIRECT_NAMED_MAX}
+							ref={addButton}
 							onClick={() => change({ ...value, named: [...value.named, { name: "", url: "" }] })}
 						>
 							{t("redirectAdd")}

@@ -26,9 +26,12 @@ Webhooks apply the chosen folder and model to the main conversation before submi
 **Address** lists the webhook's URL once for this page's address and once for each host name in **Public address**. **Copy URL** copies an address without the token. With Edit on the webhook you also get:
 
 - **Copy URL with token** adds `?token=` for clients that cannot set headers.
-- **Copy bookmarklet** copies a bookmarklet that sends the current page's address, title and selection. If the webhook only accepts `GET`, it sends the address and title. Paste it as a new bookmark's URL.
+- **Copy bookmarklet** sends the current page’s address, title and selection in the background. If the webhook only accepts `GET`, it sends just the address and title. It does not open a tab, even if the webhook redirects.
+- **Copy redirecting bookmarklet** sends the page data and opens the result in a new tab, leaving the source page open. With `POST` enabled, it sends a bounded URL-encoded form with the address, title and selection. With only `GET` enabled, it sends the address and title in the query string, without the selection.
 - **Copy token** copies the key alone. Send it as `Authorization: Bearer <token>`.
 - **Rotate token** issues a new token after you confirm. The old token, URLs and bookmarklets stop working at once.
+
+Paste the copied bookmarklet as a browser bookmark’s URL. Run it only on trusted pages whose address, title and selected text you want to share. A bookmarklet runs on that page with a URL that includes your webhook token. For a visible thank-you page, save a redirect destination and use **Copy redirecting bookmarklet**. A page’s content security policy, including `form-action`, or the browser’s popup policy may block it. The bookmarklet leaves those controls in place.
 
 Pi stores the token in its vault. Anyone with it can send prompts to the session, so share it only with trusted senders. Use a session with only the permissions the automation needs. Prefer the Bearer header: a token in a query string can appear in browser history and proxy logs. Clipboard access requires a secure browser context, such as HTTPS or localhost.
 
@@ -52,10 +55,12 @@ Send `GET` or `POST` to `/x/rcarmo.webhooks/<webhook id>`. Responses other than 
 | `400` | The request body could not be read. |
 | `401` | No token, a wrong token, or no such webhook. These look the same. |
 | `403` | The webhook is off. |
-| `405` | This webhook does not accept the requested `GET` or `POST`. |
+| `405` | The method is unsupported or disabled for this webhook. `Allow` lists its enabled methods. |
 | `413` | The body is larger than the Pi-wide maximum. |
 | `429` | A rate limit was reached. `Retry-After` gives the seconds to wait. |
 | `502` | The script failed, a selected destination is unavailable, or delivery could not proceed. |
+
+Only `GET` and `POST` can invoke a webhook. An authenticated `HEAD` on an enabled webhook returns `405` without running the script, adding history or taking a delivery rate slot.
 
 Requests without a valid token cannot run the script, reach a model or enter the history. After 30 refused token attempts from one peer in a minute, requests that supply a token receive `429`. Pi counts by the connection's peer address; clients behind the same reverse proxy can share that limit. Send `x-pi-delivery-id` or `Idempotency-Key` to recognise retries of a completed delivery while it is in history. After the same token, method and rate checks, a retry does not run the script or submit another prompt. It repeats a redirect only if the original name and exact destination are still configured and safe. Otherwise it returns `200` with `duplicate: true`.
 
@@ -84,10 +89,12 @@ Other keys beside `prompt` and `redirect` are appended to a prompt as JSON. Omit
 | --- | --- |
 | Quick test | Preview an acknowledgement prompt for a synthetic POST ping. |
 | Shortcut redirect | Preview a GET with the saved default destination and no prompt. |
-| Bookmark triage | Triage the URL, title and selection from the POST bookmarklet, or the URL and title from the GET bookmarklet. |
-| Form intake → thank you | Redirect a form POST to the named `thanks` destination. Triage is off unless you enable it in the script. |
+| Bookmark triage | Admit a prompt with the bookmark data, then redirect to the saved `bookmarks` destination. Accepts the redirecting form POST, the background JSON POST and the GET bookmarklet. |
+| Form intake → thank you | Admit a triage prompt for the synthetic form topic, then redirect to the saved `thanks` destination. |
 | CI failure | Verify a sample HMAC and prepare a prompt only for a completed failed run. Load the invalid signature sample to test the ignore path. |
 | Critical service alert | Prepare a prompt for a critical alert that is still firing. Ignore routine and resolved alerts. |
+
+For **Bookmark triage** and **Form intake → thank you**, Pi returns `303` as soon as the prompt is admitted. It does not wait for model output. If admission fails, Pi does not redirect.
 
 **Load starter** fills the local script draft and Test fields. It asks before replacing a nonempty or changed script or edited sample. **Run test** previews the prompt, redirect or ignore decision with the saved destinations. Test accepts both methods, even if a method is disabled in Delivery. An unconfigured destination is shown without a link. Test does not save settings, send a prompt, follow redirects or add history. Choose **Save script** separately to apply the draft.
 

@@ -154,6 +154,16 @@ async function key(browser: Browser, key: string, windowsVirtualKeyCode: number)
 	await browser.call("Input.dispatchKeyEvent", { ...args, type: "keyUp" });
 }
 
+async function focusText(browser: Browser, selector: string, label: string) {
+	await waitFor(
+		browser,
+		`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).some((el) => el.textContent.trim() === ${JSON.stringify(label)})`,
+	);
+	await browser.evaluate(
+		`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((el) => el.textContent.trim() === ${JSON.stringify(label)}).focus()`,
+	);
+}
+
 async function targetModel(harness: TestHarness): Promise<ModelChoice> {
 	const open = await harness.harness(context);
 	const model = await until(open.objects!.agent!.model, (value) => value !== null, context);
@@ -387,9 +397,52 @@ test(
 				}
 			}
 
-			await page.browser.click(starterPicker);
-			await clickText(page.browser, "[role=option]", "CI failure");
-			await page.browser.click(starterLoad);
+			// Keyboard removal must focus the next row, then the previous row, then Add.
+			const destinations = "[data-webhook-redirects]";
+			const remove = (number: number) => `${destinations} button[aria-label="Remove destination ${number}"]`;
+			for (const [index, name] of ["first", "middle", "last"].entries()) {
+				await clickText(page.browser, `${destinations} button`, "Add named destination");
+				await page.browser.evaluate(
+					`document.querySelectorAll('${destinations} input[placeholder="thanks"]')[${index}].focus()`,
+				);
+				await page.browser.call("Input.insertText", { text: name });
+			}
+			await page.browser.evaluate(`document.querySelector(${JSON.stringify(remove(2))}).focus()`);
+			await page.browser.enter();
+			await waitFor(
+				page.browser,
+				`document.activeElement?.matches(${JSON.stringify(remove(2))}) && document.querySelectorAll('${destinations} input[placeholder="thanks"]')[1]?.value === 'last'`,
+			);
+			await page.browser.enter();
+			await waitFor(
+				page.browser,
+				`document.activeElement?.matches(${JSON.stringify(remove(1))}) && document.querySelectorAll('${destinations} input[placeholder="thanks"]')[0]?.value === 'first'`,
+			);
+			await page.browser.enter();
+			await waitFor(
+				page.browser,
+				`document.activeElement?.textContent.trim() === 'Add named destination' && !document.querySelector(${JSON.stringify(remove(1))})`,
+			);
+
+			await page.browser.evaluate(`document.querySelector('${starterPicker}').focus()`);
+			await page.browser.enter();
+			await waitFor(page.browser, "document.querySelectorAll('[role=option]').length === 6");
+			for (let index = 0; index < 3; index++) await key(page.browser, "ArrowDown", 40);
+			await page.browser.enter();
+			await waitFor(page.browser, `document.querySelector('${starterPicker}').textContent.includes('CI failure')`);
+			if (
+				await page.browser.evaluate(
+					`document.querySelector('${starterPicker}').getAttribute('aria-expanded') === 'true'`,
+				)
+			) {
+				await page.browser.escape();
+			}
+			await waitFor(
+				page.browser,
+				`document.querySelector('${starterPicker}').getAttribute('aria-expanded') !== 'true'`,
+			);
+			await page.browser.evaluate(`document.querySelector('${starterLoad}').focus()`);
+			await page.browser.enter();
 			await clickText(page.browser, `${confirmStarter} button`, "Replace draft");
 			await waitFor(
 				page.browser,
@@ -400,7 +453,23 @@ test(
 				page.browser,
 				"document.querySelector('[data-webhook-test-outcome]')?.textContent.includes('failed CI run')",
 			);
-			await clickText(page.browser, "[data-webhook-test] button", "Load invalid signature sample");
+			const testButtons = "[data-webhook-test] button";
+			const alternate = "Load invalid signature sample";
+			await page.browser.type(testQuery, "keep=edited");
+			await focusText(page.browser, testButtons, alternate);
+			await page.browser.enter();
+			await clickText(page.browser, `${confirmStarter} button`, "Cancel");
+			await waitFor(
+				page.browser,
+				`document.activeElement?.textContent.trim() === '${alternate}' && document.querySelector('${testQuery}').value === 'keep=edited'`,
+			);
+			await page.browser.enter();
+			await focusText(page.browser, `${confirmStarter} button`, "Replace draft");
+			await page.browser.enter();
+			await waitFor(
+				page.browser,
+				`document.activeElement?.textContent.trim() === '${alternate}' && document.querySelector('${testQuery}').value === ''`,
+			);
 			await page.browser.click("[data-webhook-test-run]");
 			await waitFor(
 				page.browser,
@@ -413,7 +482,7 @@ test(
 					const settings = await until(ref.settings!, () => true, call);
 					assert.ok(settings.script.includes('"shared"'));
 					assert.deepEqual(settings.methods, ["POST"]);
-					assert.equal(settings.redirects.defaultUrl, "https://example.org/done");
+					assert.deepEqual(settings.redirects, { defaultUrl: "https://example.org/done", named: [] });
 				} finally {
 					ref.release();
 				}

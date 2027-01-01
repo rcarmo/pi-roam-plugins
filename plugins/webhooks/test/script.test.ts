@@ -97,16 +97,26 @@ test("all six starters produce their selected decisions in QuickJS in picker ord
 	assert.match((await runSample(quick.script, quick.request)).prompt ?? "", /test ping/);
 	const redirect = await runSample(shortcut.script, shortcut.request);
 	assert.deepEqual([redirect.ok, redirect.prompt, redirect.redirectTo], [true, null, "default"]);
-	for (const request of [bookmark.request, bookmark.alternative!.request]) {
+	const oldBookmark = {
+		method: "POST",
+		headers: [{ name: "content-type", value: "text/plain" }],
+		body: '{"url":"https://example.org/notes","title":"Reading notes","selection":"Example excerpt."}',
+	} as const;
+	for (const request of [
+		bookmark.request,
+		bookmark.alternative!.request,
+		{ ...oldBookmark, headers: [...oldBookmark.headers] },
+	]) {
 		const result = await runSample(bookmark.script, request);
+		assert.equal(result.redirectTo, "bookmarks");
 		assert.match(result.prompt ?? "", /untrusted/);
 		assert.match(result.prompt ?? "", /https:\/\/example\.org\/notes/);
+		assert.equal(JSON.parse(result.value ?? "null").selection, request.method === "POST" ? "Example excerpt." : "");
 	}
 	const formRedirect = await runSample(form.script, form.request);
-	assert.deepEqual([formRedirect.ok, formRedirect.prompt, formRedirect.redirectTo], [true, null, "thanks"]);
-	const triage = await runSample(form.script.replace("triage = false", "triage = true"), form.request);
-	assert.equal(triage.redirectTo, "thanks");
-	assert.match(triage.prompt ?? "", /Sample feature request/);
+	assert.equal(formRedirect.redirectTo, "thanks");
+	assert.match(formRedirect.prompt ?? "", /untrusted/);
+	assert.match(formRedirect.prompt ?? "", /Sample feature request/);
 	assert.match((await runSample(ci.script, ci.request)).prompt ?? "", /failed CI run/);
 	assert.match((await runSample(alert.script, alert.request)).prompt ?? "", /critical service alert/);
 	assert.equal(
