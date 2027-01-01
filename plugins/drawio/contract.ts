@@ -1,6 +1,8 @@
 import {
 	arr,
 	bool,
+	editor,
+	type IdOf,
 	int,
 	lit,
 	method,
@@ -14,9 +16,12 @@ import {
 	type Static,
 	str,
 	union,
+	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { thingCloseContract } from "../../shared/pane-close/thing-close.ts";
+import { messages } from "./messages.ts";
 import { drawioPlugin } from "./plugin.ts";
 
 export const MAX_DIAGRAM_BYTES = 2 * 1024 * 1024;
@@ -67,20 +72,57 @@ export const DiagramValidation = union([
 
 export const DiagramTarget = obj({ workspace: WorkspaceId, machine: MachineId, path: str({ min: 1, max: 4096 }) });
 export type DiagramTarget = Static<typeof DiagramTarget>;
-const revision = str({ min: 64, max: 64 });
+const revision = DiagramRevision;
+export const DiagramXml = str({ min: 1, max: MAX_DIAGRAM_BYTES });
+export const DiagramSummary = obj({ pages: int({ min: 1 }), nodes: int({ min: 0 }), edges: int({ min: 0 }) });
+export type DiagramSummary = Static<typeof DiagramSummary>;
 export const DiagramSnapshot = obj({
 	xml: str(),
 	revision,
 	writable: bool(),
 	frame: opt(str()),
 	setupError: opt(str()),
+	summary: opt(DiagramSummary),
 });
 export type DiagramSnapshot = Static<typeof DiagramSnapshot>;
-export const SaveResult = union([obj({ ok: lit(true), revision }), obj({ ok: lit(false), conflict: lit(true) })]);
+export const SaveResult = union([
+	obj({ ok: lit(true), revision, summary: opt(DiagramSummary) }),
+	obj({ ok: lit(false), conflict: lit(true) }),
+]);
 export type SaveResult = Static<typeof SaveResult>;
 
+export const DiagramThingValue = obj({ xml: DiagramXml, revision });
+export const DrawioDiagramKind = drawioPlugin.thing("diagram", {
+	version: 1,
+	make: { atLeast: editor },
+	input: obj({ xml: opt(DiagramXml) }),
+	state: { revision },
+	methods: {
+		openDiagram: method(obj({}), DiagramSnapshot),
+		inspectDiagram: method(obj({}), DiagramInspection),
+		saveDiagram: method(obj({ xml: DiagramXml, expectedRevision: revision }), SaveResult),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickRead"),
+			atLeast: viewer,
+			gives: ["revision", "inspectDiagram", "openDiagram"],
+		},
+		write: { label: messages.message("tickWrite"), atLeast: editor, gives: ["read", "saveDiagram"] },
+	},
+});
+export type DrawioDiagramId = IdOf<typeof DrawioDiagramKind>;
+export const DrawioDiagramId = str<DrawioDiagramId>();
+export const DrawioDiagramView = drawioPlugin.view("diagram");
+export const DrawioTabClose = thingCloseContract(drawioPlugin);
+
 // A live request, not saved layout state. Reopening later cannot replay a close.
-export const DrawioPaneCloseEvent = obj({ id: int({ min: 1 }), target: opt(str({ min: 1, max: 2048 })) });
+export const DrawioPaneCloseEvent = obj({
+	id: int({ min: 1 }),
+	target: opt(str({ min: 1, max: 4096 })),
+	machine: opt(MachineId),
+	diagram: opt(DrawioDiagramId),
+});
 
 export const DrawioPaneClose = drawioPlugin.remote("pane-close", {
 	version: 1,
@@ -100,9 +142,34 @@ export const DrawioService = drawioPlugin.remote("service", {
 	state: {},
 	methods: {
 		open: method(DiagramTarget, DiagramSnapshot),
+		resolve: method(DiagramTarget, obj({ path: str() })),
 		save: method(
 			obj({ target: DiagramTarget, content: str({ max: MAX_DIAGRAM_BYTES }), expected: revision }),
 			SaveResult,
+		),
+	},
+});
+
+const AgentFile = { machine: MachineId, path: str({ min: 1, max: 4096 }) };
+export const DrawioAgentFiles = drawioPlugin.remote("agent-files", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		inspect: method(obj(AgentFile), DiagramInspection),
+		open: method(obj(AgentFile), obj({ path: str() })),
+		closeTarget: method(obj(AgentFile), obj({ path: str() })),
+		write: method(
+			obj({
+				...AgentFile,
+				folder: opt(str({ max: 4096 })),
+				xml: DiagramXml,
+				expectedRevision: opt(revision),
+				overwrite: opt(bool()),
+			}),
+			obj({ path: str(), revision }),
 		),
 	},
 });

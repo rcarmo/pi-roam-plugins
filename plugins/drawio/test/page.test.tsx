@@ -14,11 +14,15 @@ import {
 	tabArea,
 } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
-import { fixturePage, type StandIn } from "../../../shared/test/component.ts";
+import { fixturePage, type StandIn, standIn, standInValue } from "../../../shared/test/component.ts";
+import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
 import {
 	type DiagramSnapshot,
 	type DiagramTarget,
+	type DrawioDiagramId,
+	DrawioDiagramKind,
 	DrawioPaneClose,
+	type DrawioPaneCloseEvent,
 	DrawioService,
 	FRAME_ROUTE,
 	MAX_EXPORT_BYTES,
@@ -94,6 +98,7 @@ function pageFor(
 	open: (target: DiagramTarget) => Promise<DiagramSnapshot>,
 	writes: { content: string; expected: string }[],
 	standIns: readonly StandIn[] = [],
+	diagram?: DrawioDiagramId,
 ) {
 	return fixturePage(
 		{
@@ -101,10 +106,27 @@ function pageFor(
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
-				children: [{ workspace, kind: ids.kind("pi.sessions.session"), name: "Draw.io" }],
+				children: [
+					{
+						workspace,
+						kind: ids.kind("pi.sessions.session"),
+						name: "Draw.io",
+						things: diagram
+							? [
+									{
+										thing: diagram,
+										name: "Fixture diagram",
+										kind: DrawioDiagramKind.name,
+										ticks: ["read", "write"],
+									},
+								]
+							: [],
+					},
+				],
 			},
 			serve: [
 				PI_KEYS,
+				machineDirectoryStandIn(),
 				...standIns,
 				{
 					serve: (host) => {
@@ -112,6 +134,7 @@ function pageFor(
 							DrawioService,
 							() => ({
 								open,
+								resolve: async ({ path }) => ({ path }),
 								save: async ({ content, expected }) => {
 									writes.push({ content, expected });
 									return writes.length === 1
@@ -608,6 +631,7 @@ it("closes the exact background Draw.io path carried in one encoded segment", as
 			},
 			serve: [
 				PI_KEYS,
+				machineDirectoryStandIn(),
 				{
 					session: workspace,
 					serve: (host) =>
@@ -637,5 +661,96 @@ it("closes the exact background Draw.io path carried in one encoded segment", as
 		assert.deepEqual(closePage.errors, []);
 	} finally {
 		await closePage.close(ctx);
+	}
+});
+
+it("protects a dirty Thing and an in-flight save, and shares only the committed revision and counts", async () => {
+	const diagram = ids.thing("fixture-diagram", DrawioDiagramKind);
+	const piece = drawioRoute.format({ kind: "thing", thing: diagram });
+	const id = sidePaneId(DrawioPane.part, piece);
+	const file = sidePaneId(DrawioPane.part, drawioRoute.format({ machine, path: "/workspace/review.drawio" }));
+	const { tabs, closed } = tabArea(file, [id]);
+	const saving = Promise.withResolvers<void>();
+	const nextRevision = "c".repeat(64);
+	const liveRevision = standInValue(revision);
+	const summary = { pages: 1, nodes: 0, edges: 0 };
+	let emit: ((value: import("@earendil-works/pi-roam/v1").Static<typeof DrawioPaneCloseEvent>) => void) | undefined;
+	const page = await pageFor(
+		async () => {
+			throw Error("A Thing is not a file");
+		},
+		[],
+		[
+			sendStandIn(workspace),
+			standIn(DrawioDiagramKind, ({ self }) => ({
+				revision: () => liveRevision.watch(self),
+				openDiagram: async () => ({ xml, revision, writable: true, frame, summary }),
+				inspectDiagram: async () => ({ revision, format: "mxGraphModel", pages: [], truncated: false }),
+				saveDiagram: async ({ expectedRevision }) => {
+					assert.equal(expectedRevision, revision);
+					await saving.promise;
+					liveRevision.set(nextRevision);
+					return { ok: true, revision: nextRevision, summary };
+				},
+			})),
+			{
+				session: workspace,
+				serve: (host) =>
+					host.serve(
+						DrawioPaneClose,
+						(_params, _principal, _admitted, self) => {
+							const event =
+								self.events<import("@earendil-works/pi-roam/v1").Static<typeof DrawioPaneCloseEvent>>();
+							emit = (value) => event.emit(value);
+							return { requested: () => event };
+						},
+						{ admit: () => constant(allow({ granted: ["read"] })) },
+					),
+			},
+		],
+		diagram,
+	);
+	try {
+		page.render(
+			<>
+				<TestSessionTabsProvider value={tabs}>
+					<SideDiagram piece={piece} />
+				</TestSessionTabsProvider>
+				<TabNameReporters part={DrawioPane.part} pieces={[piece]} session={workspace} tabs={tabs} />
+			</>,
+		);
+		const port = await connect();
+		try {
+			port.send({ event: "autosave", xml: "PRIVATE XML", piPage: { index: 0, name: "Private page name" } });
+			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="unsaved"]')));
+			await page.user.click(await page.screen.findByRole("button", { name: "Send to Agent" }));
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector("[data-pane-send-preview]")?.textContent,
+					`Diagram Thing: ${diagram}\nRevision: ${revision}\nPages: 1 · Nodes: 0 · Edges: 0`,
+				),
+			);
+			await page.user.keyboard("{Escape}");
+			await waitFor(() => assert.ok(!document.querySelector("[data-pane-send-preview]")));
+			await waitFor(() => assert.ok(emit));
+			emit?.({ id: 1, diagram });
+			emit?.({ id: 2, machine, target: "/workspace/review.drawio" });
+			await waitFor(() => assert.deepEqual(closed, [[file]]));
+			port.send({ event: "save", xml });
+			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="saving"]')));
+			emit?.({ id: 3, diagram });
+			emit?.({ id: 4, machine, target: "/workspace/review.drawio" });
+			await waitFor(() => assert.deepEqual(closed, [[file], [file]]));
+			saving.resolve();
+			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="saved"]')));
+			emit?.({ id: 5, diagram });
+			await waitFor(() => assert.deepEqual(closed, [[file], [file], [id]]));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			port.close();
+		}
+	} finally {
+		saving.resolve();
+		await page.close(ctx);
 	}
 });

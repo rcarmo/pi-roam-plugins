@@ -9,8 +9,9 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
-import { DrawioPaneClose, DrawioPaneCloseEvent } from "./contract.ts";
+import { DrawioDiagramId, DrawioPaneClose, DrawioPaneCloseEvent } from "./contract.ts";
 import { drawioPlugin } from "./plugin.ts";
 
 export const DrawioPaneCloseRequests = drawioPlugin.local("pane-close-requests", {
@@ -18,7 +19,10 @@ export const DrawioPaneCloseRequests = drawioPlugin.local("pane-close-requests",
 	params: {},
 	members: {
 		requested: event(DrawioPaneCloseEvent),
-		close: method(obj({ target: opt(str({ min: 1, max: 2048 })) }), obj({ closed: lit(true) })),
+		close: method(
+			obj({ target: opt(str({ min: 1, max: 4096 })), machine: opt(MachineId), diagram: opt(DrawioDiagramId) }),
+			obj({ closed: lit(true) }),
+		),
 	},
 });
 

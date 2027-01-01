@@ -1,10 +1,15 @@
+import type { Static } from "@earendil-works/pi-roam/v1";
 import { checkValue, isFullPath, type SessionId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
+import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
+import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
+import { DrawioDiagramId, type DrawioDiagramKind, type DrawioPaneCloseEvent } from "./contract.ts";
 
 export type DrawioSpot = { machine: MachineId; path: string };
-export const DrawioPane = plugin("rcarmo.drawio").sidePart<DrawioSpot | undefined>("pane");
-export const drawioRoute: RouteShape<DrawioSpot | undefined> = {
+export type DrawioPaneSpot = DrawioSpot | ThingEditorSpot<typeof DrawioDiagramKind>;
+export const DrawioPane = plugin("rcarmo.drawio").sidePart<DrawioPaneSpot | undefined>("pane");
+const fileRoute: RouteShape<DrawioSpot | undefined> = {
 	parse(segments) {
 		if (!segments.length) return { value: undefined, inner: [] };
 		const [value] = segments;
@@ -16,11 +21,31 @@ export const drawioRoute: RouteShape<DrawioSpot | undefined> = {
 	},
 	format: (spot) => (spot ? [`${spot.machine}:${spot.path}`] : []),
 };
+export const drawioRoute = withThingRoute<typeof DrawioDiagramKind, DrawioSpot | undefined>(fileRoute, DrawioDiagramId);
 
 export function paneTarget(session: SessionId, spot: DrawioSpot) {
 	return { workspace: session, ...spot };
 }
-
-export function drawioPaneKey(spot: DrawioSpot | undefined): string {
+export function drawioPaneKey(spot: DrawioPaneSpot | undefined): string {
+	if (isThingSpot(spot)) return thingSpotKey(spot);
 	return spot ? `${spot.machine}:${spot.path}` : "";
+}
+export function matchesDrawioClose(
+	piece: readonly string[],
+	target: Omit<Static<typeof DrawioPaneCloseEvent>, "id">,
+): boolean {
+	const spot = drawioRoute.parse(piece)?.value;
+	if (target.diagram !== undefined)
+		return (
+			target.target === undefined &&
+			target.machine === undefined &&
+			isThingSpot(spot) &&
+			spot.thing === target.diagram
+		);
+	return (
+		!!spot &&
+		!isThingSpot(spot) &&
+		spot.path === target.target &&
+		(target.machine === undefined || spot.machine === target.machine)
+	);
 }

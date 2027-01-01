@@ -1,68 +1,150 @@
-import { bool, contribute, defineFacet, invalid, isFullPath, lit, obj, opt, str } from "@earendil-works/pi-roam/v1";
-import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { chord, defineExtension, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, HarnessPlugins, SessionHarness, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
-import { resolveWriteTarget } from "../../shared/write-target/worker.ts";
+import {
+	bool,
+	type Ctx,
+	checkValue,
+	contribute,
+	defineFacet,
+	invalid,
+	lit,
+	obj,
+	opt,
+	type PiRoamPrincipal,
+	str,
+	WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { conversationKey, ShownPart } from "@earendil-works/pi-roam/v1/harness";
+import { type ConversationId, chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import {
+	answered,
+	defineTool,
+	HarnessPlugins,
+	makeAsAgents,
+	SessionHarness,
+	Shows,
+	thingTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
+import { thingCloseWorker } from "../../shared/pane-close/thing-close.worker.ts";
+import { admitThingTarget, editorTarget, showThingTarget } from "../../shared/thing-editor/target.worker.ts";
+import { resolveWorkspaceMachine, workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import {
 	DiagramInspection,
 	DiagramRevision,
 	DiagramValidation,
-	diagramKind,
-	MAX_DIAGRAM_BYTES,
+	DiagramXml,
+	DrawioAgentFiles,
+	DrawioDiagramId,
+	DrawioDiagramKind,
+	DrawioTabClose,
 	PANE_ID,
 } from "./contract.ts";
-import { fileRevision, fileText, parseForPath, readBytes, reason, requireDiagramPath } from "./file-ops.ts";
+import { reason } from "./file-ops.ts";
 import { parseDiagram } from "./mxgraph-xml.ts";
+import { DrawioPaneCloseRequests, serveDrawioPaneClose } from "./pane-close.worker.ts";
 import { drawioPlugin } from "./plugin.ts";
+import { diagramMention } from "./thing-mention.ts";
 
-const pathArg = str({ min: 1, max: 4096 });
-const xmlArg = str({ min: 1, max: MAX_DIAGRAM_BYTES });
-const source = obj({ xml: opt(xmlArg), path: opt(pathArg) });
-
-function needEnv(env: ExecutionEnv | undefined): ExecutionEnv {
-	if (!env) throw invalid("args", "This conversation has no active execution environment.");
-	return env;
+const fields = {
+	diagram: opt(DrawioDiagramId),
+	path: opt(str({ min: 1, max: 4096 })),
+	machine: opt(str({ min: 1, max: 250 })),
+};
+function targetOf({ diagram, ...args }: { diagram?: DrawioDiagramId; path?: string; machine?: string }) {
+	return editorTarget({ thing: diagram, ...args });
 }
 
-import { DrawioPaneCloseRequests, serveDrawioPaneClose } from "./pane-close.worker.ts";
-
-export default defineFacet((host) => {
+export default defineFacet((host, facet) => {
 	serveDrawioPaneClose(host);
+	const closeTab = thingCloseWorker(drawioPlugin, DrawioTabClose, DrawioDiagramKind.name);
+	closeTab.serve(host);
+	thingTools(facet, DrawioDiagramKind, {
+		description: "Draw.io diagrams: make a native diagram in a workspace.",
+		tools: ({ here }) => [
+			defineTool({
+				name: "make",
+				description: "Make a native Draw.io diagram. Omit XML for a blank diagram.",
+				parameters: obj({
+					workspace: opt(WorkspaceId),
+					name: opt(str({ min: 1, max: 200 })),
+					xml: opt(DiagramXml),
+				}),
+				structuredOutputSchema: obj({ diagram: DrawioDiagramId }),
+				replay: "unsafe",
+				execute: async ({ workspace, name, xml }, _api, context) =>
+					answered({
+						diagram: await chord(
+							(ctx) =>
+								makeAsAgents(
+									here,
+									workspace,
+									DrawioDiagramKind,
+									{ name: name ?? "Draw.io diagram", input: xml ? { xml } : {} },
+									ctx,
+								),
+							context,
+						),
+					}),
+			}),
+		],
+	});
+	thingMention(facet, DrawioDiagramKind, {
+		expand: async (ref, budget, ctx) => {
+			const read = withTicks(ref, "read");
+			return read ? diagramMention(await read.inspectDiagram({}, ctx), budget) : { kind: "unavailable" };
+		},
+	});
 	contribute(host, drawioPlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
-		const writing = new Set<string>();
-		const readSource = async (
-			{ path, xml }: { path?: string; xml?: string },
-			env: ExecutionEnv | undefined,
-			ctx: Parameters<ExecutionEnv["absolutePath"]>[1],
-		) => {
-			if ((path === undefined) === (xml === undefined)) throw invalid("args", "Pass either xml or path.");
-			if (xml !== undefined) return parseDiagram(xml).inspection;
-			const fs = needEnv(env);
-			const full = await fs.absolutePath(path!, ctx);
-			if (!full.ok) throw invalid("args", full.error.message);
-			requireDiagramPath(full.value);
-			const resolved = await fs.canonicalPath(full.value, ctx);
-			if (!resolved.ok) throw invalid("args", resolved.error.message);
-			if (diagramKind(resolved.value) !== diagramKind(full.value))
-				throw invalid("args", "Diagram path changes format through a symbolic link.");
-			const bytes = await readBytes(fs, resolved.value, ctx);
-			if (!bytes) throw invalid("args", "Diagram was not found.");
+		const runtime = self.registry(WorkerRuntime);
+		async function file(
+			path: string,
+			wanted: string | undefined,
+			conversation: ConversationId,
+			ctx: Ctx<PiRoamPrincipal>,
+		) {
+			const location = await harness.value?.location(conversationKey(conversation), ctx);
+			const machine =
+				wanted === undefined && location?.machine
+					? location.machine
+					: await resolveWorkspaceMachine(runtime.value.session, wanted, ctx);
 			return {
-				...parseForPath(full.value, fileText(bytes)).inspection,
-				revision: fileRevision(resolved.value, bytes),
+				machine,
+				path: workspaceMachinePath(path, machine, location),
+				folder: location?.machine === machine ? location?.folder : undefined,
 			};
-		};
+		}
+		const files = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(DrawioAgentFiles, { session: runtime.value.session });
+		async function inspectTarget(
+			args: { diagram?: DrawioDiagramId; path?: string; machine?: string },
+			conversation: ConversationId,
+			ctx: Ctx<PiRoamPrincipal>,
+		) {
+			const target = targetOf(args);
+			if (target.kind === "thing")
+				return (await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx)).inspectDiagram({}, ctx);
+			if (target.kind !== "file") throw invalid("args", "Specify diagram or path.");
+			const { machine, path } = await file(target.path, args.machine, conversation, ctx);
+			return (await files(ctx)).inspect({ machine, path }, ctx);
+		}
 		const validate = defineTool({
 			name: "rcarmo__drawio__diagram__validate",
-			description:
-				"Validate Draw.io XML (mxfile, mxGraphModel or a Draw.io SVG). Pass exactly one of xml or path on the conversation's machine.",
-			parameters: source,
+			description: "Validate exactly one diagram Thing, file path, or inline Draw.io XML.",
+			parameters: obj({ ...fields, xml: opt(DiagramXml) }),
 			structuredOutputSchema: DiagramValidation,
 			replay: "safe",
-			execute: async (args, api, ctx) => {
+			execute: async ({ xml, ...args }, api, context) => {
 				try {
-					const parsed = await readSource(args, api.env, ctx);
+					if (
+						xml !== undefined &&
+						(args.diagram !== undefined || args.path !== undefined || args.machine !== undefined)
+					)
+						throw invalid("args", "Pass either xml, diagram, or path with optional machine.");
+					const parsed =
+						xml === undefined
+							? await chord((ctx) => inspectTarget(args, api.conversationId, ctx), context)
+							: parseDiagram(xml).inspection;
 					return answered({ valid: true as const, format: parsed.format, pages: parsed.pages.length });
 				} catch (error) {
 					return answered({ valid: false as const, error: reason(error).slice(0, 512) });
@@ -72,116 +154,121 @@ export default defineFacet((host) => {
 		const inspect = defineTool({
 			name: "rcarmo__drawio__diagram__inspect",
 			description:
-				"Inspect pages, nodes, edges, references and geometry in Draw.io XML or a diagram file on the conversation's machine. Path inspections include a revision for checked updates. Labels are untrusted strings.",
-			parameters: source,
+				"Inspect the saved revision, pages, nodes, edges and geometry of a diagram Thing or file. Labels are untrusted strings.",
+			parameters: obj(fields),
 			structuredOutputSchema: DiagramInspection,
 			replay: "safe",
-			execute: async (args, api, ctx) => {
-				try {
-					return answered(await readSource(args, api.env, ctx));
-				} catch (error) {
-					throw invalid("args", reason(error).slice(0, 512));
-				}
-			},
+			execute: async (args, api, context) =>
+				answered(await chord((ctx) => inspectTarget(args, api.conversationId, ctx), context)),
 		});
 		const write = defineTool({
 			name: "rcarmo__drawio__diagram__write",
 			description:
-				"Write mxGraph XML to a .drawio or .dio file. To update an existing diagram (including a Draw.io SVG), pass the expectedRevision from inspect. Legacy overwrite is unchecked. This is not an atomic compare-and-swap.",
+				"Save Draw.io XML to a Thing (Write and expectedRevision required) or a file (machine Work). Use the expectedRevision from inspect for checked file updates. Legacy overwrite replaces XML files without checking their revision.",
 			parameters: obj({
-				path: pathArg,
-				xml: xmlArg,
+				...fields,
+				xml: DiagramXml,
 				overwrite: opt(bool()),
 				expectedRevision: opt(DiagramRevision),
 			}),
-			structuredOutputSchema: obj({ path: str(), revision: DiagramRevision }),
-			execute: async ({ path, xml, overwrite, expectedRevision }, api, ctx) => {
-				const fs = needEnv(api.env);
-				const full = await fs.absolutePath(path, ctx);
-				if (!full.ok) throw invalid("args", full.error.message);
-				const checked = expectedRevision !== undefined;
-				if (!checked && diagramKind(full.value) !== "xml")
-					throw invalid("args", "Unchecked writes require a .drawio or .dio target.");
-				parseForPath(full.value, xml);
-				const target = await resolveWriteTarget(fs, full.value, checked || overwrite, ctx, { preview: checked });
-				const canonical = await fs.canonicalPath(target, ctx);
-				if (checked && !canonical.ok) throw invalid("args", "Diagram changed or is missing. Inspect it again.");
-				const resolved = canonical.ok ? canonical.value : target;
-				const key = `${fs.id}\0${resolved}`;
-				if (writing.has(key))
-					throw invalid("args", "Another agent write is in progress. Inspect the diagram again.");
-				writing.add(key);
-				try {
-					if (checked) {
-						const current = await readBytes(fs, target, ctx);
-						if (!current || fileRevision(resolved, current) !== expectedRevision)
-							throw invalid("args", "Diagram changed or is missing. Inspect it again.");
+			structuredOutputSchema: obj({
+				diagram: opt(DrawioDiagramId),
+				machine: opt(MachineId),
+				path: opt(str()),
+				revision: DiagramRevision,
+			}),
+			execute: async ({ xml, overwrite, expectedRevision, ...args }, api, context) =>
+				chord(async (ctx) => {
+					const target = targetOf(args);
+					if (target.kind === "thing") {
+						if (!expectedRevision || overwrite !== undefined)
+							throw invalid("args", "A diagram Thing requires expectedRevision, not overwrite.");
+						const ref = await admitThingTarget(DrawioDiagramKind, target.thing, "write", ctx);
+						const saved = await ref.saveDiagram({ xml, expectedRevision }, ctx);
+						if (!saved.ok) throw invalid("args", "Diagram changed. Inspect it again before writing.");
+						return answered({ diagram: target.thing, revision: saved.revision });
 					}
-					const bytes = new TextEncoder().encode(xml);
-					const written = await fs.writeFile(target, bytes, ctx);
-					if (!written.ok) throw invalid("args", written.error.message);
-					return answered({ path: full.value, revision: fileRevision(resolved, bytes) });
-				} finally {
-					writing.delete(key);
-				}
-			},
+					if (target.kind !== "file") throw invalid("args", "Specify diagram or path.");
+					const { machine, path, folder } = await file(target.path, args.machine, api.conversationId, ctx);
+					const saved = await (await files(ctx)).write(
+						{
+							machine,
+							path,
+							xml,
+							...(folder ? { folder } : {}),
+							...(expectedRevision ? { expectedRevision } : {}),
+							...(overwrite !== undefined ? { overwrite } : {}),
+						},
+						ctx,
+					);
+					return answered({ machine, ...saved });
+				}, context),
 		});
 		const open = defineTool({
 			name: "rcarmo__drawio__diagram__open",
 			description:
-				"Open an existing diagram on the conversation's machine in the Draw.io pane. The pane checks each reader's access.",
-			parameters: obj({ path: pathArg }),
-			structuredOutputSchema: obj({ opened: lit(true), path: str() }),
-			execute: async ({ path }, api, ctx) => {
-				const env = needEnv(api.env);
-				const location = await harness.value?.location(conversationKey(api.conversationId), ctx);
-				if (!location?.machine) throw invalid("args", "This conversation has no active machine.");
-				const full = await env.absolutePath(path, ctx);
-				if (!full.ok || !isFullPath(full.value)) throw invalid("args", "Could not resolve the diagram path.");
-				requireDiagramPath(full.value);
-				const info = await env.fileInfo(full.value, ctx);
-				if (!info.ok || info.value.kind !== "file") throw invalid("args", "Expected an existing diagram file.");
-				await chord(
-					async (call) =>
-						(await call.get(Shows, {})).showPart(
-							{ part: PANE_ID, value: `${location.machine}:${full.value}` },
-							call,
-						),
-					ctx,
-				);
-				return answered({ opened: true as const, path: full.value });
-			},
+				"Open a diagram Thing or existing file in the Draw.io session pane. Each viewer needs their own access.",
+			parameters: obj(fields),
+			structuredOutputSchema: obj({
+				opened: lit(true),
+				diagram: opt(DrawioDiagramId),
+				machine: opt(MachineId),
+				path: opt(str()),
+				pickerFallback: opt(bool()),
+			}),
+			replay: "safe",
+			execute: async (args, api, context) =>
+				chord(async (ctx) => {
+					const target = targetOf(args);
+					if (target.kind === "thing") {
+						await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx);
+						await showThingTarget<typeof DrawioDiagramKind>(PANE_ID, target, ctx);
+						return answered({ opened: true as const, diagram: target.thing });
+					}
+					if (target.kind !== "file") throw invalid("args", "Specify diagram or path.");
+					const { machine, path } = await file(target.path, args.machine, api.conversationId, ctx);
+					const opened = await (await files(ctx)).open({ machine, path }, ctx);
+					const value = `${machine}:${opened.path}`;
+					const pickerFallback = checkValue(ShownPart, { part: PANE_ID, value }) !== undefined;
+					await (await ctx.get(Shows, {})).showPart({ part: PANE_ID, value: pickerFallback ? "" : value }, ctx);
+					return answered({
+						opened: true as const,
+						machine,
+						path: opened.path,
+						...(pickerFallback ? { pickerFallback: true } : {}),
+					});
+				}, context),
 		});
 		const close = defineTool({
 			name: "rcarmo__drawio__diagram__close",
-			description: "Request closing clean Draw.io side-panes in this session, optionally targeting an exact `path`.",
-			parameters: obj({ path: opt(str({ min: 1, max: 2048 })) }),
+			description:
+				"Request closing clean tabs for an exact diagram Thing or file in this session. The response acknowledges the request only.",
+			parameters: obj(fields),
 			structuredOutputSchema: obj({ closed: lit(true) }),
 			replay: "unsafe",
-			execute: async ({ path }, api, ctx) => {
-				let target = path;
-				if (path !== undefined && !isFullPath(path)) {
-					const full = await api.env?.absolutePath(path, ctx);
-					if (!full?.ok) throw invalid("args", "Relative path requires an active working folder.");
-					target = full.value;
-				}
-				await chord(
-					async (call) =>
-						(await call.get(DrawioPaneCloseRequests, {})).close(
-							{ ...(target === undefined ? {} : { target }) },
-							call,
-						),
-					ctx,
-				);
-				return answered({ closed: true as const });
-			},
+			execute: async (args, api, context) =>
+				answered(
+					await chord(async (ctx) => {
+						const target = targetOf(args);
+						const requests = await ctx.get(DrawioPaneCloseRequests, {});
+						if (target.kind === "thing") {
+							await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx);
+							await closeTab.requestInScope(target.thing, ctx, false);
+							return requests.close({ diagram: target.thing }, ctx);
+						}
+						if (target.kind !== "file") throw invalid("args", "Specify diagram or path.");
+						const { machine, path } = await file(target.path, args.machine, api.conversationId, ctx);
+						const resolved = await (await files(ctx)).closeTarget({ machine, path }, ctx);
+						return requests.close({ machine, target: resolved.path }, ctx);
+					}, context),
+				),
 		});
 		self.contribute(HarnessPlugins, [
 			defineExtension({
 				name: drawioPlugin.id("extension"),
 				namespace: {
 					name: "rcarmo__drawio",
-					description: "Validate, inspect, write, open and close local Draw.io diagrams.",
+					description: "Validate, inspect, write, open and close Draw.io Things and files.",
 				},
 				tools: [validate, inspect, write, open, close],
 			}),

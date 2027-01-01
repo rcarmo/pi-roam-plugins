@@ -44,3 +44,20 @@
 .drawio-status output:empty {
 	display: none;
 }
+.drawio-surface {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow: auto;
+}
+.drawio-surface > .drawio-view {
+	flex: 1 1 0;
+}
+.drawio-pickers {
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+.drawio-pickers form {
+	min-inline-size: 0;
+}

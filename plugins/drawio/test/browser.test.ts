@@ -12,9 +12,10 @@ import {
 	SIGN_IN_STORAGE,
 	ThingsList,
 	type ViewId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
@@ -29,7 +30,9 @@ import {
 	targetPath,
 	testHarness,
 } from "@earendil-works/pi-roam/v1/testing";
-import { MAX_PNG_SIDE } from "../contract.ts";
+import { makeFixtureMachine, stageRemoteMachine } from "../../../shared/test/remote-machine.node.ts";
+import { DrawioDiagramKind, MAX_PNG_SIDE } from "../contract.ts";
+import { DrawioPane } from "../contract.web.ts";
 import { parseDiagram } from "../mxgraph-xml.ts";
 import { stageDrawio } from "./stage.ts";
 
@@ -335,6 +338,195 @@ it(
 			}
 		} finally {
 			await opened.close(ctx);
+		}
+	},
+);
+
+it(
+	"uses native Make and the Thing picker, reloads a saved revision, and edits a remote file",
+	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	async () => {
+		const staged = await stageDrawio();
+		try {
+			const { fixture, remoteHome } = await stageRemoteMachine(staged.root);
+			const diagramXml = await readFile(new URL("fixtures/example.drawio", import.meta.url), "utf8");
+			const file = join(remoteHome, "tmp", "remote.drawio");
+			await writeFile(file, diagramXml);
+			const page = await openPage(
+				{ plugins: [staged.root, fixture, TEST_MODEL_PROVIDER, TEST_PLACES], as: owner, viewport: DESKTOP },
+				ctx,
+			);
+			try {
+				const { browser, server, as } = page;
+				const { pi, ordinary, admin } = await makeFixtureMachine(server, as);
+				const h = await testHarness(
+					server,
+					{
+						plugins: [staged.plugin, fixture, TEST_PLACES, builtInPlugin("environments")],
+						settings: "agent thing",
+						location: { machine: ordinary, folder: server.home as FolderPath },
+					},
+					ctx,
+				);
+				try {
+					const { workspace } = h;
+					const { thing } = await server.host.root(
+						async (c) =>
+							makeThing(
+								await c.get(Things, {}),
+								DrawioDiagramKind,
+								{
+									workspace,
+									name: "Fixture diagram",
+									by: { kind: "person", person: as.person },
+									input: { xml: diagramXml },
+								},
+								c,
+							),
+						ctx,
+					);
+					const waitFor = (selector: string) =>
+						browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
+					const ready = '[data-drawio-status="ready"]';
+					let frame = ".drawio-view iframe";
+					const sessionPath = targetPath([pi, workspace], { kind: "workspace", workspace });
+					await page.open(sessionPath);
+					await waitFor("[data-coding-add]");
+					await browser.click("[data-coding-add]");
+					await waitFor("[data-coding-add-new]");
+					await browser.click("[data-coding-add-new]");
+					await waitFor(`[data-things-make="${DrawioDiagramKind.name}"]`);
+					await browser.click(`[data-things-make="${DrawioDiagramKind.name}"]`);
+					await waitFor(ready);
+					await page.open(targetPath([pi, workspace], { kind: "thing", workspace, thing }));
+					await waitFor(ready);
+					const focusCanvas = async () => {
+						const box = await browser.box(frame);
+						for (const type of ["mousePressed", "mouseReleased"])
+							await browser.call("Input.dispatchMouseEvent", {
+								type,
+								x: box.x + box.width * 0.63,
+								y: box.y + box.height * 0.48,
+								button: "left",
+								clickCount: 1,
+							});
+					};
+					const key = async (key: string, code: string, windowsVirtualKeyCode: number, modifiers = 0) => {
+						for (const type of ["keyDown", "keyUp"])
+							await browser.call("Input.dispatchKeyEvent", {
+								type,
+								key,
+								code,
+								windowsVirtualKeyCode,
+								modifiers,
+							});
+					};
+					const clearPage = async () => {
+						await focusCanvas();
+						await key("a", "KeyA", 65, 2);
+						await key("Delete", "Delete", 46);
+						await waitFor(
+							`${frame.startsWith("[data-drawio-shown]") ? "[data-drawio-shown] " : ""}[data-drawio-status="unsaved"]`,
+						);
+					};
+					const saved = () =>
+						admin.root(
+							async (c) =>
+								withTicks(
+									await c.get(DrawioDiagramKind.contract, { workspace, thing }),
+									"read",
+								)!.inspectDiagram({}, c),
+							ctx,
+						);
+					await clearPage();
+					const initialFrame = await browser.evaluate<string>(
+						`document.querySelector(${JSON.stringify(frame)}).src`,
+					);
+					for (const [width, scheme] of [
+						[DESKTOP.width, "dark"],
+						[850, "dark"],
+						[850, "light"],
+						[DESKTOP.width, "light"],
+					] as const) {
+						await browser.colorScheme(scheme);
+						await browser.size({ width, height: 820, phone: false });
+						const currentFrame = await browser.evaluate<string>(
+							`document.querySelector(${JSON.stringify(frame)}).src`,
+						);
+						assert.equal(currentFrame, initialFrame);
+						await waitFor('[data-drawio-status="unsaved"]');
+					}
+					await browser.click(".drawio-save");
+					await waitFor('[data-drawio-status="saved"]');
+					const first = await saved();
+					assert.equal(first.pages[0]?.nodeCount, 0);
+					await admin.root(async (c) => {
+						const write = withTicks(await c.get(DrawioDiagramKind.contract, { workspace, thing }), "write")!;
+						assert.equal(
+							(
+								await write.saveDiagram(
+									{ xml: diagramXml.replace("Client", "Saved remotely"), expectedRevision: first.revision! },
+									c,
+								)
+							).ok,
+							true,
+						);
+					}, ctx);
+					await browser.wait(
+						`document.querySelector(${JSON.stringify(frame)})?.src !== ${JSON.stringify(initialFrame)} && document.querySelector(${JSON.stringify(ready)}) !== null`,
+					);
+					const downloadPath = join(server.home, "thing-downloads");
+					await mkdir(downloadPath);
+					await browser.call("Browser.setDownloadBehavior", {
+						behavior: "allow",
+						browserContextId: browser.context,
+						downloadPath,
+					});
+					await browser.click(".drawio-export-svg");
+					assert.match(
+						(await readDownload(join(downloadPath, "Fixture diagram-export.svg"))).toString("utf8"),
+						/Saved remotely/,
+					);
+					await browser.click(".drawio-export-png");
+					assert.ok(
+						(await readDownload(join(downloadPath, "Fixture diagram-export.png")))
+							.subarray(1, 4)
+							.equals(Buffer.from("PNG")),
+					);
+					const pickerPath = targetPath([pi, workspace], { kind: "workspace", workspace }, undefined, [
+						"~side",
+						DrawioPane.part,
+					]);
+					await page.open(pickerPath);
+					const pick = async (label: string, option: string) => {
+						const selector = `[data-drawio-shown] button[aria-label=${JSON.stringify(label)}]`;
+						await waitFor(selector);
+						await browser.click(selector);
+						const row = `Array.from(document.querySelectorAll('[role=option]')).find(e=>e.textContent?.trim()===${JSON.stringify(option)})`;
+						await browser.wait(`Boolean(${row})`);
+						await browser.evaluate(`${row}.click()`);
+					};
+					await pick("Pick a Draw.io diagram", "Fixture diagram");
+					await waitFor(`[data-drawio-shown] ${ready}`);
+					await page.open(pickerPath);
+					await pick("Machine", "tao");
+					await browser.type("[data-drawio-shown] [data-drawio-file-path]", "~/tmp/remote.drawio");
+					await browser.click("[data-drawio-shown] [data-drawio-open-file]");
+					await waitFor(`[data-drawio-shown] ${ready}`);
+					frame = "[data-drawio-shown] .drawio-view iframe";
+					await clearPage();
+					await browser.click("[data-drawio-shown] .drawio-save");
+					await waitFor('[data-drawio-shown] [data-drawio-status="saved"]');
+					assert.equal(parseDiagram(await readFile(file, "utf8")).inspection.pages[0]?.nodeCount, 0);
+					assert.equal((await saved()).pages[0]?.nodeCount, 2);
+				} finally {
+					await h.close(ctx);
+				}
+			} finally {
+				await page.close(ctx);
+			}
+		} finally {
+			await staged.close();
 		}
 	},
 );

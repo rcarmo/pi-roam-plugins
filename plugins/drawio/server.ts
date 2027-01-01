@@ -13,10 +13,20 @@ import {
 import { callerOfPrincipal, Http, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { serveAgentFiles } from "./agent-files.server.ts";
 import { CLIENT_ARCHIVE, loadClientArchive } from "./client-archive.ts";
 import { type DiagramTarget, DrawioService, FRAME_ROUTE } from "./contract.ts";
-import { fileRevision, fileText, parseForPath, readBytes, reason, requireDiagramPath } from "./file-ops.ts";
+import {
+	diagramFilePath,
+	fileRevision,
+	fileText,
+	parseForPath,
+	readBytes,
+	reason,
+	requireDiagramPath,
+} from "./file-ops.ts";
 import { makeFrames } from "./frame.ts";
+import { serveDiagramThings } from "./thing.server.ts";
 
 export default defineFacet((host, self) => {
 	const frames = makeFrames(() => loadClientArchive(pluginFile(CLIENT_ARCHIVE)));
@@ -26,6 +36,8 @@ export default defineFacet((host, self) => {
 	});
 	// Use one guard across service holds, even if they connect with different principals.
 	const saving = new Set<string>();
+	serveDiagramThings(host, frames);
+	serveAgentFiles(host, saving);
 	host.serve(
 		DrawioService,
 		(_params, _principal, _admitted, svc) => {
@@ -57,6 +69,19 @@ export default defineFacet((host, self) => {
 				return { env: at.env, path: resolved, writable: reach.kind === "use" };
 			}
 			return {
+				async resolve({ workspace, machine, path }, ctx) {
+					if (ctx.principal?.kind !== "person") throw forbidden("Draw.io requires a signed-in person.");
+					const caller = callerOfPrincipal(ctx.principal);
+					const reach = await placeReachNow(things, { workspace, machine }, caller, ctx);
+					if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
+					const at = await reachMachine(things, keep.value, workspace, machine, ctx);
+					if (!at) throw forbidden("Draw.io could not reach the requested machine.");
+					const full = diagramFilePath(path, at.home);
+					const found = await targetOf({ workspace, machine, path: full }, ctx);
+					const info = found && (await found.env.fileInfo(found.path, ctx));
+					if (!info?.ok || info.value.kind !== "file") throw invalid("args", "Expected an existing diagram file.");
+					return { path: full };
+				},
 				async open(target, ctx) {
 					const at = await targetOf(target, ctx);
 					if (!at) throw invalid("args", "Diagram was not found.");

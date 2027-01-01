@@ -1,11 +1,19 @@
 import { createHash } from "node:crypto";
-import { BACKGROUND_CONTEXT, type Context, invalid } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Context, invalid, isFullPath, resolvedPath } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import { diagramKind, MAX_DIAGRAM_BYTES } from "./contract.ts";
 import { decodeBytes, parseDiagram } from "./mxgraph-xml.ts";
 
 export function reason(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+export function diagramFilePath(path: string, home: string): string {
+	const resolved = path.startsWith("~/") ? resolvedPath(home, path.slice(2)) : resolvedPath(path, "");
+	if (!resolved || !isFullPath(resolved))
+		throw invalid("args", "Draw.io needs a full file path or ~/path on the target machine.");
+	requireDiagramPath(resolved);
+	return resolved;
 }
 
 export function requireDiagramPath(path: string) {

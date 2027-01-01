@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2027-01-01
+
+- Create and mention native Draw.io diagram Things. Edit them in a main tab or pick them in the Draw.io session pane. Saves check the revision; sharing sends only saved identifiers and counts.
+- Open diagram files by machine ID or name. The session pane has a machine and file path picker.
+- Use `validate` for inline XML. `inspect` and `close` take a saved diagram target.
+
 ## [0.1.14] - 2027-01-01
 
 - Path inspections include a revision. Use it to update a saved diagram without overwriting a version that has changed since inspection.
