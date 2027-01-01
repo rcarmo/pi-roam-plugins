@@ -8,6 +8,7 @@ import {
 	WEBHOOK_PROMPT_MAX_CHARS,
 	type WebhookMethod,
 } from "./contract.ts";
+import { isRedirectName } from "./redirect.ts";
 
 /** A fresh webhook token: 32 random bytes, base64url. */
 export function createWebhookToken(): string {
@@ -40,12 +41,36 @@ export type ScriptRequest = {
 	readonly headers: Record<string, string>;
 	readonly body: string;
 	readonly json: unknown;
+	/** True only when the body is unchanged UTF-8 (suitable for signing as UTF-8). */
+	readonly bodyIsUtf8: boolean;
+	readonly form: Record<string, string> | null;
 	readonly webhook: { readonly id: string; readonly name: string };
 	readonly receivedAt: string;
 };
 
 /** Headers a script never sees: they carry credentials. */
 const HIDDEN_HEADERS = new Set(["authorization", "cookie", "proxy-authorization"]);
+
+/** Bounded, strict decoding. Duplicate fields or a malformed escape leave no parsed form. */
+export function parseForm(body: string): Record<string, string> | null {
+	if (body.length > 8_192) return null;
+	const pairs = body === "" ? [] : body.split("&");
+	if (pairs.length > 32) return null;
+	const result: Record<string, string> = Object.create(null);
+	const decode = (part: string) => decodeURIComponent(part.replaceAll("+", " "));
+	try {
+		for (const pair of pairs) {
+			const eq = pair.indexOf("=");
+			const name = decode(eq < 0 ? pair : pair.slice(0, eq));
+			const value = eq < 0 ? "" : decode(pair.slice(eq + 1));
+			if (!name || name.length > 64 || value.length > 2_048 || Object.hasOwn(result, name)) return null;
+			result[name] = value;
+		}
+		return result;
+	} catch {
+		return null;
+	}
+}
 
 /** Builds what a script sees of a request. */
 export function scriptRequest(input: {
@@ -56,18 +81,25 @@ export function scriptRequest(input: {
 	readonly body: string;
 	readonly webhook: { readonly id: string; readonly name: string };
 	readonly receivedAtMs: number;
+	readonly bodyIsUtf8?: boolean;
+	readonly token?: string;
 }): ScriptRequest {
-	const query: Record<string, string> = {};
-	for (const [name, value] of input.query) if (name !== TOKEN_QUERY && !(name in query)) query[name] = value;
-	const headers: Record<string, string> = {};
+	const clean = (text: string) => (input.token ? text.replaceAll(input.token, "[redacted]") : text);
+	const query: Record<string, string> = Object.create(null);
+	for (const [name, value] of input.query) {
+		if (name.toLowerCase() !== TOKEN_QUERY && !Object.hasOwn(query, clean(name))) query[clean(name)] = clean(value);
+	}
+	const headers: Record<string, string> = Object.create(null);
 	for (const [name, value] of input.headers) {
 		const key = name.toLowerCase();
-		if (!HIDDEN_HEADERS.has(key)) headers[key] = value;
+		if (!HIDDEN_HEADERS.has(key) && !(input.token && name.includes(input.token))) headers[key] = clean(value);
 	}
+	const body = clean(input.body);
+	const bodyIsUtf8 = input.bodyIsUtf8 !== false && body === input.body;
 	let json: unknown = null;
-	if (input.body.trim() !== "") {
+	if (body.trim() !== "") {
 		try {
-			json = JSON.parse(input.body);
+			json = JSON.parse(body);
 		} catch {
 			json = null;
 		}
@@ -77,9 +109,16 @@ export function scriptRequest(input: {
 		path: input.path,
 		query,
 		headers,
-		body: input.body,
+		body,
 		json,
-		webhook: input.webhook,
+		bodyIsUtf8,
+		form:
+			input.method === "POST" &&
+			bodyIsUtf8 &&
+			headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "application/x-www-form-urlencoded"
+				? parseForm(body)
+				: null,
+		webhook: { id: input.webhook.id, name: clean(input.webhook.name) },
 		receivedAt: new Date(input.receivedAtMs).toISOString(),
 	};
 }
@@ -101,20 +140,38 @@ export function defaultPrompt(request: ScriptRequest): string {
 
 /** What a script's value means: a prompt to send, nothing to send, or a mistake. */
 export type ScriptDecision =
-	| { readonly kind: "prompt"; readonly prompt: string }
+	| { readonly kind: "prompt"; readonly prompt: string; readonly redirectTo?: string }
+	| { readonly kind: "redirect"; readonly to: string }
 	| { readonly kind: "ignore" }
 	| { readonly kind: "invalid"; readonly error: string };
 
-/**
- * Reads a script's value: an object with a non-empty string `prompt` is sent, its other keys appended as JSON for
- * the model; `null`, `undefined` or an object without `prompt` sends nothing; anything else is a mistake.
- */
+/** Reads the outcome once. A redirect is a configured destination name, never a URL. */
 export function decideScriptValue(value: unknown): ScriptDecision {
 	if (value === null || value === undefined) return { kind: "ignore" };
 	if (typeof value !== "object" || Array.isArray(value))
-		return { kind: "invalid", error: "The script must return an object with a `prompt` string, or null." };
-	const { prompt, ...rest } = value as Record<string, unknown>;
-	if (prompt === undefined || prompt === null || prompt === "") return { kind: "ignore" };
+		return {
+			kind: "invalid",
+			error: "The script must return an object with a `prompt` string, a `redirect`, or null.",
+		};
+	const { prompt, redirect, ...rest } = value as Record<string, unknown>;
+	let redirectTo: string | undefined;
+	if (redirect !== undefined && redirect !== null) {
+		if (
+			typeof redirect !== "object" ||
+			Array.isArray(redirect) ||
+			Object.keys(redirect).length !== 1 ||
+			!Object.hasOwn(redirect, "to") ||
+			!isRedirectName((redirect as { to?: unknown }).to)
+		) {
+			return {
+				kind: "invalid",
+				error: "Use `redirect: { to: 'default' }` or a configured destination name, not a URL.",
+			};
+		}
+		redirectTo = (redirect as { to: string }).to;
+	}
+	if (prompt === undefined || prompt === null || prompt === "")
+		return redirectTo === undefined ? { kind: "ignore" } : { kind: "redirect", to: redirectTo };
 	if (typeof prompt !== "string") return { kind: "invalid", error: "The script's `prompt` must be a string." };
 	const data = Object.keys(rest).length === 0 ? "" : JSON.stringify(rest, null, 2);
 	const whole = data === "" ? prompt : `${prompt}\n\nWebhook data:\n\`\`\`json\n${data}\n\`\`\``;
@@ -125,7 +182,7 @@ export function decideScriptValue(value: unknown): ScriptDecision {
 			error: `The script's prompt and data are ${whole.length} characters; at most ${WEBHOOK_PROMPT_MAX_CHARS}.`,
 		};
 	}
-	return { kind: "prompt", prompt: whole };
+	return { kind: "prompt", prompt: whole, ...(redirectTo !== undefined ? { redirectTo } : {}) };
 }
 
 /** A single-line preview of a request for the history. */

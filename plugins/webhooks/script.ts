@@ -4,7 +4,8 @@
 
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { CodemodeSandbox, type CodemodeSandboxBase } from "@earendil-works/pi-roam/v1/worker";
-import { type ScriptOutcome, WEBHOOK_SCRIPT_HEAP_BYTES, WEBHOOK_SCRIPT_TIMEOUT_MS } from "./contract.ts";
+import { WEBHOOK_SCRIPT_HEAP_BYTES, WEBHOOK_SCRIPT_TIMEOUT_MS } from "./contract.ts";
+import type { ScriptEvaluation } from "./own.ts";
 import { decideScriptValue } from "./policy.ts";
 
 const ALGORITHMS = new Set(["md5", "sha1", "sha256", "sha384", "sha512"]);
@@ -137,7 +138,7 @@ export async function runWebhookScript(
 	request: unknown,
 	fallback: string,
 	signal: AbortSignal | undefined,
-): Promise<ScriptOutcome> {
+): Promise<ScriptEvaluation> {
 	if (script.trim() === "") return { ok: true, prompt: fallback, value: null, output: [], error: null };
 	const result = await sandbox().execute(boundScript(script, request), signal === undefined ? {} : { signal });
 	const output = textLines(result.output);
@@ -149,7 +150,16 @@ export async function runWebhookScript(
 	const value = jsonText(result.value);
 	switch (decision.kind) {
 		case "prompt":
-			return { ok: true, prompt: decision.prompt, value, output, error: null };
+			return {
+				ok: true,
+				prompt: decision.prompt,
+				value,
+				output,
+				error: null,
+				...(decision.redirectTo === undefined ? {} : { redirectTo: decision.redirectTo }),
+			};
+		case "redirect":
+			return { ok: true, prompt: null, value, output, error: null, redirectTo: decision.to };
 		case "ignore":
 			return { ok: true, prompt: null, value, output, error: null };
 		case "invalid":

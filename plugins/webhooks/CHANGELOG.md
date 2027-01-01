@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Add default and named HTTPS redirect destinations. A script can select a destination, submit a prompt, do both, or ignore the request. Redirect-only deliveries do not access the target conversation.
+- Add six script starters with editable test samples, including GET, form and valid and invalid demo HMAC requests. Loading and testing use local drafts and never follow a redirect or submit a prompt.
+- Record redirects in invocation history and replay them on same-key retries only while the original destination is still configured.
+
 ## [0.1.1] - 2026-12-29
 
 - Mark the plugin experimental and say so at the top of its README. No behaviour change.

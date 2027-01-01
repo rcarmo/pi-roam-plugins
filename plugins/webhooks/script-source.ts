@@ -35,11 +35,3 @@ const highlighting = syntaxHighlighting(
 export function scriptSource(): Extension {
 	return [javascript(), highlighting];
 }
-
-/** A starting point for a new script. */
-export const SCRIPT_EXAMPLE = `// request: { method, path, query, headers, body, json, webhook, receivedAt }
-// Verify a signature, then return { prompt } to send it, or null to ignore the request.
-const expected = await crypto.hmac({ key: "shared-secret", data: request.body });
-if (request.headers["x-signature"] !== expected) return null;
-return { prompt: \`Summarise this event: \${request.body}\`, event: request.json?.type ?? null };
-`;

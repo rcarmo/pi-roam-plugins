@@ -3,10 +3,12 @@
 //   host name the Pi answers on, and its 30-day history (SQLite log);
 // - serves the seeded Pi-wide limits (request-body cap and rate limit);
 // - answers `GET|POST /x/rcarmo.webhooks/<webhook>`: no token, no script and no model. With the token (Bearer or
-//   `?token=`), within the limits, it runs the script in the webhook's session's worker and submits the prompt there.
+//   `?token=`), within the limits, it evaluates any script. It admits a prompt only when one is requested.
 
+import { isUtf8 } from "node:buffer";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import {
 	type Context,
 	type Ctx,
@@ -48,6 +50,7 @@ import { AgentKind, type AgentThingId, SessionWorkspace } from "@earendil-works/
 import {
 	DEFAULT_WEBHOOK_LIMITS,
 	DEFAULT_WEBHOOK_SETTINGS,
+	EMPTY_REDIRECTS,
 	type InvocationStatus,
 	messages,
 	type ScriptOutcome,
@@ -58,17 +61,20 @@ import {
 	WebhookLimitsKind,
 	WebhookLimitsValue,
 	type WebhookMethod,
+	type WebhookRedirects,
 	WebhookSettings,
 	type WebhookSettingsPatch,
 	type WebhookTestRequest,
 	webhookPath,
 } from "./contract.ts";
-import { SessionWebhooksBridge } from "./own.ts";
+import { executeDecision } from "./delivery.ts";
+import { type ScriptEvaluation, SessionWebhookScripts, SessionWebhooksBridge } from "./own.ts";
 import { webhooksPlugin } from "./plugin.ts";
 import {
 	createWebhookToken,
 	defaultPrompt,
 	deliveryId,
+	KeyedQueue,
 	MinuteWindow,
 	payloadPreview,
 	requestToken,
@@ -76,6 +82,7 @@ import {
 	scriptRequest,
 	tokensMatch,
 } from "./policy.ts";
+import { DEFAULT_REDIRECT, normalizeRedirects, redirectFingerprint, redirectUrl, replayRedirect } from "./redirect.ts";
 import { InvocationLog } from "./store.ts";
 
 const WORKER_READY_TIMEOUT_MS = 15_000;
@@ -102,7 +109,8 @@ const UNAUTHORIZED = json(401, { ok: false, error: "Unauthorized." });
 
 /** A webhook's settings, rate limit and vault handle: values of its thing. */
 const Settings = webhooksPlugin.thingValue(WebhookKind, "webhook-settings", {
-	version: 1,
+	version: 2,
+	migrate: (old) => ({ ...(old as Omit<WebhookSettings, "redirects">), redirects: EMPTY_REDIRECTS }),
 	schema: WebhookSettings,
 	empty: DEFAULT_WEBHOOK_SETTINGS,
 });
@@ -233,27 +241,74 @@ async function mainConversation(root: Ctx<PiRoamPrincipal>, session: SessionId):
 	}
 }
 
-/** Runs the bridge in `session`'s worker. */
-async function runInSession(
+/** Holds the server-only session bridge for one operation. */
+async function inWorker<T>(
 	root: Ctx<PiRoamPrincipal>,
 	session: SessionId,
-	args: Parameters<Reference<typeof SessionWebhooksBridge>["run"]>[0],
-): Promise<{ readonly outcome: ScriptOutcome; readonly sent: boolean }> {
+	run: (bridge: Reference<typeof SessionWebhooksBridge>) => Promise<T>,
+): Promise<T> {
 	const bridge = await root.get(SessionWebhooksBridge, { session }, { readyTimeout: WORKER_READY_TIMEOUT_MS });
 	try {
-		return await bridge.run(args, root);
+		return await run(bridge);
 	} finally {
 		bridge.release();
 	}
 }
 
+async function evaluate(
+	root: Ctx<PiRoamPrincipal>,
+	session: SessionId,
+	script: string,
+	request: ScriptRequest,
+	redirects: WebhookRedirects,
+): Promise<ScriptEvaluation> {
+	if (script.trim() === "") {
+		const blank = { ok: true, value: null, output: [], error: null };
+		return redirects.defaultUrl === null
+			? { ...blank, prompt: defaultPrompt(request) }
+			: { ...blank, prompt: null, redirectTo: DEFAULT_REDIRECT };
+	}
+	const bridge = await root.get(SessionWebhookScripts, { session }, { readyTimeout: WORKER_READY_TIMEOUT_MS });
+	try {
+		return await bridge.evaluate({ script, request }, root);
+	} finally {
+		bridge.release();
+	}
+}
+
+function checkRedirectSettings(redirects: WebhookRedirects, token?: string): WebhookRedirects {
+	try {
+		const checked = normalizeRedirects(redirects);
+		if (token !== undefined) {
+			const names = checked.named.map(({ name }) => name);
+			if (checked.defaultUrl !== null) names.push(DEFAULT_REDIRECT);
+			if (names.some((name) => redirectUrl(checked, name, token) === null)) {
+				throw new Error("A redirect destination cannot contain the webhook token.");
+			}
+		}
+		return checked;
+	} catch (error) {
+		throw invalid("args", `rcarmo.webhooks: ${errorText(error)}`);
+	}
+}
+
+function redirect(to: string): HttpResponse {
+	return { kind: "redirect", status: 303, to, headers: RESPONSE_HEADERS };
+}
+
+// Project current results to the exact v1 shape for existing Chord consumers.
+const previousSettings = ({ redirects: _redirects, ...settings }: WebhookSettings) => settings;
+const previousOutcome = ({ redirect: _redirect, ...outcome }: ScriptOutcome) => outcome;
+
 function testRequest(sample: WebhookTestRequest, webhook: { id: string; name: string }, path: string): ScriptRequest {
+	const body = sample.method === "GET" ? "" : (sample.body ?? "");
 	return scriptRequest({
 		method: sample.method,
 		path,
 		query: new URLSearchParams(sample.query ?? ""),
 		headers: (sample.headers ?? []).map(({ name, value }) => [name, value] as const),
-		body: sample.body ?? "",
+		body,
+		bodyIsUtf8: body.isWellFormed(),
 		webhook,
 		receivedAtMs: Date.now(),
 	});
@@ -262,8 +317,8 @@ function testRequest(sample: WebhookTestRequest, webhook: { id: string; name: st
 async function readBody(
 	request: HttpRequest,
 	limit: number,
-): Promise<{ ok: true; body: string } | { ok: false; status: number }> {
-	if (request.method === "GET") return { ok: true, body: "" };
+): Promise<{ ok: true; body: string; utf8: boolean } | { ok: false; status: number }> {
+	if (request.method === "GET") return { ok: true, body: "", utf8: true };
 	const chunks: Uint8Array[] = [];
 	try {
 		for await (const chunk of request.body(limit)) chunks.push(chunk);
@@ -271,7 +326,8 @@ async function readBody(
 		const status = (error as { status?: unknown }).status;
 		return { ok: false, status: status === 413 ? 413 : 400 };
 	}
-	return { ok: true, body: Buffer.concat(chunks).toString("utf8") };
+	const raw = Buffer.concat(chunks);
+	return { ok: true, body: raw.toString("utf8"), utf8: isUtf8(raw) };
 }
 
 export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
@@ -281,6 +337,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	const listeners = new Map<string, Set<() => void>>();
 	const windows = new MinuteWindow();
 	const failures = new MinuteWindow();
+	const retries = new KeyedQueue();
 
 	const openLog = (dataDir: string): InvocationLog => {
 		if (log === undefined || logDir !== dataDir) {
@@ -344,16 +401,36 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 	});
 
 	thingServer(host, WebhookKind, {
+		accepts: {
+			1: {
+				state: {
+					settings: previousSettings,
+					history: ({ rows, total }) => ({
+						total,
+						rows: rows.map(({ status, ...row }) => ({
+							...row,
+							status: status === "redirected" ? ("delivered" as const) : status,
+						})),
+					}),
+				},
+				methods: { configure: { args: (old) => old, result: previousSettings }, test: { result: previousOutcome } },
+			},
+		},
 		values: [Settings, Limit, TokenHandle],
 		making: async ({ thing, workspace, input }, ctx) => {
 			const server = requireRuntime();
-			const settings = { ...DEFAULT_WEBHOOK_SETTINGS, ...input };
+			const token = createWebhookToken();
+			const settings = {
+				...DEFAULT_WEBHOOK_SETTINGS,
+				...input,
+				redirects: checkRedirectSettings(input.redirects ?? EMPTY_REDIRECTS, token),
+			};
 			await server.host.root(async (root) => {
 				const session = await sessionOf(root, workspace);
 				await checkModel(root, session, settings.model);
 			}, ctx);
 			const secrets = await ctx.get(Secrets, {});
-			const handle = await putSecret(secrets, thing, new TextEncoder().encode(createWebhookToken()), ctx);
+			const handle = await putSecret(secrets, thing, new TextEncoder().encode(token), ctx);
 			await TokenHandle.start(thing, handle, ctx);
 			await Settings.start(thing, settings, ctx);
 		},
@@ -421,7 +498,24 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 							await checkModel(root, session, model);
 						}, ctx);
 					}
-					await settings.update((current) => ({ ...current, ...patch }), ctx);
+					const { expectedRedirects, redirects, ...changes } = patch;
+					const tokenForRedirects =
+						redirects !== undefined &&
+						(redirects.defaultUrl !== null || redirects.named.length > 0) &&
+						handle.value.value !== ""
+							? await readToken(ctx)
+							: undefined;
+					const checked =
+						redirects === undefined ? undefined : checkRedirectSettings(redirects, tokenForRedirects);
+					await settings.update((current) => {
+						if (expectedRedirects !== undefined && !isDeepStrictEqual(current.redirects, expectedRedirects)) {
+							throw invalid(
+								"args",
+								"Redirect destinations changed. Revert your draft to load the latest settings.",
+							);
+						}
+						return { ...current, ...changes, redirects: checked ?? current.redirects };
+					}, ctx);
 					return settings.value.value;
 				},
 				token: async (ctx) => ({ token: await readToken(ctx) }),
@@ -450,13 +544,19 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 					const sample = testRequest(request, { id: thing, name }, path);
 					return server.value.host.root(async (root) => {
 						const session = await sessionOf(root, await placeOf(root, thing));
-						const { outcome } = await runInSession(root, session, {
-							script: script ?? current.script,
-							request: sample as unknown as JsonValue,
-							fallback: defaultPrompt(sample),
-							send: null,
-						});
-						return outcome;
+						const { redirectTo, ...outcome } = await evaluate(
+							root,
+							session,
+							script ?? current.script,
+							sample,
+							current.redirects,
+						);
+						return redirectTo === undefined
+							? outcome
+							: {
+									...outcome,
+									redirect: { to: redirectTo, url: redirectUrl(current.redirects, redirectTo) },
+								};
 					}, ctx);
 				},
 				setRateLimit: async (next, ctx) => {
@@ -576,6 +676,8 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 				query: request.query,
 				headers: request.headers.entries(),
 				body: body.body,
+				bodyIsUtf8: body.utf8,
+				token: provided,
 				webhook: { id: thing, name },
 				receivedAtMs: Date.now(),
 			});
@@ -584,8 +686,15 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			const preview = payloadPreview(method, body.body, shaped.query, redact);
 			const given = deliveryId(request.headers, provided);
 			const requestId = given ?? `webhook-${uuidv7()}`;
-			const note = (status: InvocationStatus, error: string | null) =>
-				record(thing, { method, requestId, status, error, payloadPreview: preview });
+			const note = (status: InvocationStatus, error: string | null, redirectKey?: string) =>
+				record(thing, {
+					method,
+					requestId,
+					status,
+					error,
+					payloadPreview: preview,
+					...(redirectKey === undefined ? {} : { redirectKey }),
+				});
 
 			const own = (await storedValue<{ perMinute: number }>(root, Limit, thing))?.perMinute ?? 0;
 			// Both limits are checked before either counts the request: a refusal by one takes no slot of the other.
@@ -602,29 +711,75 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			}
 			windows.note(GLOBAL_WINDOW);
 			if (own > 0) windows.note(thing);
-			if (given !== undefined && openLog(server.dataDir).seen(thing, given)) {
-				const duplicate = note("duplicate", null);
-				return json(200, { ok: true, duplicate: true, sent: false, invocationId: duplicate.id, requestId });
-			}
-			try {
-				const session = await sessionOf(root, await placeOf(root, thing));
-				await checkModel(root, session, settings.model);
-				const conversation = await mainConversation(root, session);
-				const { outcome, sent } = await runInSession(root, session, {
-					script: settings.script,
-					request: shaped as unknown as JsonValue,
-					fallback: defaultPrompt(shaped),
-					send: { conversation, requestId, model: settings.model, location: settings.location },
-				});
-				if (!outcome.ok) throw new Error(outcome.error ?? "The script failed.");
-				const status: InvocationStatus = sent ? "delivered" : "ignored";
-				const done = note(status, null);
-				return json(sent ? 200 : 202, { ok: true, duplicate: false, sent, invocationId: done.id, requestId });
-			} catch (error) {
-				const message = errorText(error, redact);
-				const failed = note("failed", message);
-				return json(502, { ok: false, error: message, invocationId: failed.id, requestId });
-			}
+			const process = async () => {
+				let sent = false;
+				try {
+					ctx.abortSignal?.throwIfAborted();
+					const session = await sessionOf(root, await placeOf(root, thing));
+					const current = async () =>
+						(await storedValue<WebhookSettings>(root, Settings, thing)) ?? DEFAULT_WEBHOOK_SETTINGS;
+					const active = await current();
+					if (!active.enabled) return json(403, { ok: false, error: "The webhook is disabled." });
+					if (!active.methods.includes(method))
+						return json(405, { ok: false, error: `${method} isn't accepted here.` });
+					const recheck = async () => {
+						if (
+							session !== (await sessionOf(root, await placeOf(root, thing))) ||
+							!isDeepStrictEqual(active, await current())
+						) {
+							throw new Error("The webhook's settings or session changed during delivery.");
+						}
+					};
+					const completed = given === undefined ? undefined : openLog(server.dataDir).completed(thing, given);
+					if (completed !== undefined) {
+						const to =
+							completed.redirectKey === null
+								? null
+								: replayRedirect(active.redirects, completed.redirectKey, provided);
+						const duplicate = note("duplicate", null);
+						return to === null
+							? json(200, { ok: true, duplicate: true, sent: false, invocationId: duplicate.id, requestId })
+							: redirect(to);
+					}
+					const outcome = await evaluate(root, session, active.script, shaped, active.redirects);
+					const result = await executeDecision(outcome, {
+						findDestination: (name) => redirectUrl(active.redirects, name, provided),
+						checkCurrent: recheck,
+						submit: async (prompt) => {
+							await checkModel(root, session, active.model);
+							const conversation = await mainConversation(root, session);
+							await inWorker(root, session, (bridge) =>
+								bridge.deliver(
+									{
+										webhook: thing,
+										conversation,
+										requestId,
+										model: active.model,
+										location: active.location,
+										prompt,
+									},
+									root,
+								),
+							);
+						},
+					});
+					sent = result.sent;
+					if (result.kind === "failed") throw result.error;
+					if (result.kind === "redirect") {
+						note("redirected", null, redirectFingerprint(result.name, result.url));
+						return redirect(result.url);
+					}
+					const done = note(sent ? "delivered" : "ignored", null);
+					return json(sent ? 200 : 202, { ok: true, duplicate: false, sent, invocationId: done.id, requestId });
+				} catch (error) {
+					const message = errorText(error, redact);
+					// If admission succeeded before the redirect was withheld, a same-key retry must not resubmit it.
+					const failed = note(sent ? "delivered" : "failed", message);
+					return json(502, { ok: false, error: message, invocationId: failed.id, requestId });
+				}
+			};
+			// Only same-key requests serialize here. The worker separately orders turns per conversation.
+			return given === undefined ? process() : retries.run(`${thing}:${given}`, process);
 		}, ctx);
 	};
 

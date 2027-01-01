@@ -23,21 +23,26 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { LocationPicker } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { CodeMirrorSource } from "../../shared/markdown-source/code-mirror-source.tsx";
+import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { bookmarklet } from "./bookmarklet.ts";
 import {
 	type Invocation,
 	type InvocationStatus,
+	PAYLOAD_MAX_BYTES,
 	type ScriptOutcome,
 	type WebhookAddress,
 	type WebhookKind,
 	type WebhookMethod,
 	type WebhookSettingsPatch,
+	type WebhookTestRequest,
 	webhookUrl,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SCRIPT_EXAMPLE, scriptSource } from "./script-source.ts";
+import { RedirectSettings } from "./redirect-settings.tsx";
+import { scriptSource } from "./script-source.ts";
+import { STARTERS, type Starter, type StarterId } from "./starters.ts";
 import styles from "./webhooks.module.css";
 
 /** What the view reads. */
@@ -92,16 +97,83 @@ function WebhookBody({
 	const { t } = useMessages(messages);
 	const edit = readOnly ? undefined : held.can.edit;
 	const limit = readOnly ? undefined : held.can.limit;
-	// The script as typed and not saved yet (`undefined`: the editor shows the saved script).
+	// Shared local drafts: Test runs what is typed, and loading a starter never writes settings.
 	const [draft, setDraft] = useState<string>();
+	const [scriptKey, setScriptKey] = useState(0);
+	const [selected, setSelected] = useState<StarterId>("quick");
+	const [loaded, setLoaded] = useState<{ starter: Starter; request: WebhookTestRequest; key: number }>();
+	const [sampleEdited, setSampleEdited] = useState(false);
+	const [replace, setReplace] = useState<{ starter: Starter; request: WebhookTestRequest; script: boolean }>();
+	const saved = held.data.settings.script;
+	const load = (next: NonNullable<typeof replace>) => {
+		if (next.script) {
+			setDraft(next.starter.script === saved ? undefined : next.starter.script);
+			setScriptKey((key) => key + 1);
+		}
+		setLoaded((current) => ({ starter: next.starter, request: next.request, key: (current?.key ?? 0) + 1 }));
+		setSampleEdited(false);
+		setReplace(undefined);
+	};
+	const requestLoad = (starter: Starter, request: WebhookTestRequest, script: boolean) => {
+		const next = { starter, request, script };
+		if (sampleEdited || (script && (draft !== undefined || saved.trim() !== ""))) setReplace(next);
+		else load(next);
+	};
 	return (
 		<div className={styles.body}>
 			<Placement thing={thing} />
 			{edit === undefined ? <RowNote>{t("readOnly")}</RowNote> : null}
 			<AddressSection held={held} edit={edit} />
 			<DeliverySection held={held} workspace={workspace} edit={edit} limit={limit} />
-			<ScriptSection held={held} edit={edit} draft={draft} setDraft={setDraft} />
-			{edit !== undefined ? <TestSection held={held} edit={edit} draft={draft} /> : null}
+			<RedirectSettings held={held} edit={edit} />
+			<ScriptSection held={held} edit={edit} draft={draft} setDraft={setDraft} revision={scriptKey}>
+				{edit === undefined ? null : (
+					<>
+						<div className={styles.starterActions} data-webhook-starters="">
+							<TargetPicker
+								items={STARTERS.map(({ id }) => ({ value: id, label: t(starterMessages[id].label) }))}
+								label={t("starterPicker")}
+								value={selected}
+								onChange={setSelected}
+							/>
+							<Button
+								density="compact"
+								hierarchy="secondary"
+								type="button"
+								data-webhook-load-starter=""
+								onClick={() => {
+									const starter = STARTERS.find(({ id }) => id === selected);
+									if (starter) requestLoad(starter, starter.request, true);
+								}}
+							>
+								{t("starterLoad")}
+							</Button>
+						</div>
+						<RowNote>{t(starterMessages[selected].help)}</RowNote>
+					</>
+				)}
+			</ScriptSection>
+			{edit !== undefined ? (
+				<TestSection
+					held={held}
+					edit={edit}
+					draft={draft}
+					loaded={loaded}
+					key={`test:${loaded?.key ?? 0}`}
+					onEditSample={() => setSampleEdited(true)}
+					onLoadSample={(request) => loaded && requestLoad(loaded.starter, request, false)}
+				/>
+			) : null}
+			{replace !== undefined && edit !== undefined ? (
+				<ConfirmSheet
+					act={t("starterReplace")}
+					data={{ "data-webhook-replace-starter": "" }}
+					onClose={() => setReplace(undefined)}
+					onConfirm={async () => load(replace)}
+					text={t(replace.script ? "starterReplaceConsequence" : "sampleReplaceConsequence")}
+					title={t(replace.script ? "starterReplaceQuestion" : "sampleReplaceQuestion")}
+				/>
+			) : null}
 			{children}
 		</div>
 	);
@@ -376,32 +448,44 @@ function DeliverySection({
 	);
 }
 
+const starterMessages = {
+	quick: { label: "starterQuick", help: "starterQuickHelp" },
+	shortcut: { label: "starterShortcut", help: "starterShortcutHelp" },
+	bookmark: { label: "starterBookmark", help: "starterBookmarkHelp" },
+	form: { label: "starterForm", help: "starterFormHelp" },
+	ci: { label: "starterCi", help: "starterCiHelp" },
+	critical: { label: "starterCritical", help: "starterCriticalHelp" },
+} as const;
+
 function ScriptSection({
 	held,
 	edit,
 	draft,
 	setDraft,
+	revision,
+	children,
 }: {
 	readonly held: Held;
 	readonly edit: Edit | undefined;
 	readonly draft: string | undefined;
-	readonly setDraft: (draft: string | undefined) => void;
+	readonly setDraft: React.Dispatch<React.SetStateAction<string | undefined>>;
+	readonly revision: number;
+	readonly children?: React.ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const saved = held.data.settings.script;
 	const action = useAction(held);
-	// Phones wrap long lines; wider screens scroll them, as code editors do.
 	const narrow = useNarrowViewport();
-	// The editor's buffer: replaced (a new key) when the saved script changes under no draft, on Revert and on
-	// Insert example; never on a theme change.
-	const [buffer, setBuffer] = useState({ key: 0, text: saved });
-	if (draft === undefined && buffer.text !== saved) setBuffer({ key: buffer.key + 1, text: saved });
+	const [buffer, setBuffer] = useState({ key: 0, revision, text: draft ?? saved });
+	// Reset just the editor on a replacement. Keep the starter trigger mounted for focus return.
+	if (buffer.revision !== revision || (draft === undefined && buffer.text !== saved)) {
+		setBuffer({ key: buffer.key + 1, revision, text: draft ?? saved });
+	}
 	const save = useCallback(
 		async (text: string) => {
-			// The keyboard save follows the button: nothing to save without a change.
 			if (edit === undefined || text === saved) return;
 			const result = await action.run((ctx) => edit.configure({ script: text }, ctx));
-			if (result.kind === "done") setDraft(undefined);
+			if (result.kind === "done") setDraft((now) => (now === text ? undefined : now));
 		},
 		[action, edit, saved, setDraft],
 	);
@@ -412,6 +496,7 @@ function ScriptSection({
 				{t("scriptHeading")}
 			</h3>
 			<RowNote>{t("scriptLead")}</RowNote>
+			{children}
 			<CodeMirrorSource
 				className={styles.source}
 				data-webhook-script-editor=""
@@ -427,27 +512,13 @@ function ScriptSection({
 			{edit !== undefined ? (
 				<div className={styles.editorActions}>
 					{dirty ? <span className={styles.note}>{t("scriptUnsaved")}</span> : null}
-					{(draft ?? saved).trim() === "" ? (
-						<Button
-							data-webhook-script-example=""
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => {
-								setDraft(SCRIPT_EXAMPLE);
-								setBuffer({ key: buffer.key + 1, text: SCRIPT_EXAMPLE });
-							}}
-							type="button"
-						>
-							{t("scriptExample")}
-						</Button>
-					) : null}
 					<Button
 						density="compact"
 						disabled={!dirty}
 						hierarchy="tertiary"
 						onClick={() => {
 							setDraft(undefined);
-							setBuffer({ key: buffer.key + 1, text: saved });
+							setBuffer({ key: buffer.key + 1, revision, text: saved });
 						}}
 						type="button"
 					>
@@ -471,32 +542,75 @@ function ScriptSection({
 	);
 }
 
+function parseTestHeaders(text: string): NonNullable<WebhookTestRequest["headers"]> | null {
+	const headers = [];
+	const used = new Set<string>();
+	for (const line of text.split(/\r?\n/)) {
+		if (!line.trim()) continue;
+		const match = /^([!#$%&'*+.^_`|~0-9A-Za-z-]{1,200}):([^\r\n]*)$/.exec(line);
+		if (!match) return null;
+		const name = match[1]!.toLowerCase();
+		const value = match[2]!.trim();
+		if (used.has(name) || /\p{Cc}/u.test(value.replaceAll("\t", "")) || value.length > 4_000 || headers.length === 50)
+			return null;
+		used.add(name);
+		headers.push({ name, value });
+	}
+	return headers;
+}
+
 function TestSection({
 	held,
 	edit,
 	draft,
+	loaded,
+	onEditSample,
+	onLoadSample,
 }: {
 	readonly held: Held;
 	readonly edit: Edit;
 	readonly draft: string | undefined;
+	readonly loaded: { readonly starter: Starter; readonly request: WebhookTestRequest } | undefined;
+	readonly onEditSample: () => void;
+	readonly onLoadSample: (request: WebhookTestRequest) => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	const methods = held.data.settings.methods;
-	const [picked, setMethod] = useState<WebhookMethod>();
-	// A method no longer accepted (changed meanwhile) falls back to one that is.
-	const method: WebhookMethod =
-		picked !== undefined && methods.includes(picked) ? picked : methods.includes("POST") ? "POST" : "GET";
-	const [query, setQuery] = useState("");
-	const [body, setBody] = useState('{"type":"ping"}');
-	const [outcome, setOutcome] = useState<{ readonly result: ScriptOutcome; readonly ofDraft: boolean } | null>(null);
-	const run = async () => {
+	const initial = loaded?.request;
+	const [picked, setMethod] = useState<WebhookMethod | undefined>(initial?.method);
+	const method = picked ?? (methods.includes("POST") ? "POST" : "GET");
+	const [query, setQuery] = useState(initial?.query ?? "");
+	const [body, setBody] = useState(initial === undefined ? '{"type":"ping"}' : (initial.body ?? ""));
+	const [headerText, setHeaders] = useState(
+		initial?.headers?.map(({ name, value }) => `${name}: ${value}`).join("\n") ?? "",
+	);
+	const [headerError, setHeaderError] = useState(false);
+	const [outcome, setOutcome] = useState<{
+		readonly result: ScriptOutcome;
+		readonly ofDraft: boolean;
+		readonly script: string;
+	} | null>(null);
+	const sequence = useRef(0);
+	const editSample = <V,>(change: (value: V) => void, value: V) => {
+		change(value);
+		sequence.current++;
 		setOutcome(null);
-		const request = { method, query, body: method === "GET" ? "" : body };
+		onEditSample();
+	};
+	const script = draft ?? held.data.settings.script;
+	const run = async () => {
+		const stamp = ++sequence.current;
+		setOutcome(null);
+		const headers = parseTestHeaders(headerText);
+		setHeaderError(headers === null);
+		if (headers === null) return;
+		const request = { method, query, headers, body: method === "GET" ? "" : body };
 		const result = await action.run((ctx) =>
 			edit.test(draft === undefined ? { request } : { request, script: draft }, ctx),
 		);
-		if (result.kind === "done") setOutcome({ result: result.value, ofDraft: draft !== undefined });
+		if (result.kind === "done" && sequence.current === stamp)
+			setOutcome({ result: result.value, ofDraft: draft !== undefined, script });
 	};
 	return (
 		<section className={styles.section} aria-labelledby="webhook-test" data-webhook-test="">
@@ -504,32 +618,70 @@ function TestSection({
 				{t("testHeading")}
 			</h3>
 			<RowNote>{t("testLead")}</RowNote>
+			{loaded?.starter.alternative ? (
+				<div className={styles.starterActions}>
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						type="button"
+						onClick={() => onLoadSample(loaded.starter.request)}
+					>
+						{t("testOriginalSample")}
+					</Button>
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						type="button"
+						onClick={() => onLoadSample(loaded.starter.alternative!.request)}
+					>
+						{t(loaded.starter.alternative.label)}
+					</Button>
+				</div>
+			) : null}
 			<div className={styles.testGrid}>
 				<SegmentedControl.Root<WebhookMethod>
 					aria-label={t("testMethodLabel")}
 					density="compact"
-					onValueChange={([next]) => next && setMethod(next)}
+					onValueChange={([next]) => next && editSample(setMethod, next)}
 					value={[method]}
 				>
-					{methods.includes("POST") ? (
-						<SegmentedControl.Item value="POST">{t("methodPost")}</SegmentedControl.Item>
-					) : null}
-					{methods.includes("GET") ? (
-						<SegmentedControl.Item value="GET">{t("methodGet")}</SegmentedControl.Item>
-					) : null}
+					<SegmentedControl.Item value="POST">{t("methodPost")}</SegmentedControl.Item>
+					<SegmentedControl.Item value="GET">{t("methodGet")}</SegmentedControl.Item>
 				</SegmentedControl.Root>
 				<Field.Root>
 					<Field.Label>{t("testQueryLabel")}</Field.Label>
-					<Input onValueChange={setQuery} placeholder="a=1&b=2" value={query} />
+					<Input
+						maxLength={4_000}
+						onValueChange={(value) => editSample(setQuery, value)}
+						placeholder="a=1&b=2"
+						value={query}
+					/>
 				</Field.Root>
 			</div>
+			{methods.includes(method) ? null : <RowNote>{t("testMethodNotEnabled", method)}</RowNote>}
+			<Field.Root>
+				<Field.Label>{t("testHeadersLabel")}</Field.Label>
+				<TextArea
+					className={styles.code}
+					data-webhook-test-headers=""
+					maxLength={210_100}
+					onValueChange={(value) => {
+						setHeaderError(false);
+						editSample(setHeaders, value);
+					}}
+					rows={2}
+					placeholder="content-type: application/json"
+					value={headerText}
+				/>
+			</Field.Root>
 			{method === "POST" ? (
 				<Field.Root>
 					<Field.Label>{t("testBodyLabel")}</Field.Label>
 					<TextArea
 						className={styles.code}
 						data-webhook-test-body=""
-						onValueChange={setBody}
+						maxLength={PAYLOAD_MAX_BYTES}
+						onValueChange={(value) => editSample(setBody, value)}
 						rows={4}
 						value={body}
 					/>
@@ -548,8 +700,8 @@ function TestSection({
 					{t("testButton")}
 				</Button>
 			</div>
-			<ErrorLine text={action.error} />
-			{outcome ? <TestOutcome outcome={outcome.result} ofDraft={outcome.ofDraft} /> : null}
+			<ErrorLine text={headerError ? t("testHeadersInvalid") : action.error} />
+			{outcome?.script === script ? <TestOutcome outcome={outcome.result} ofDraft={outcome.ofDraft} /> : null}
 		</section>
 	);
 }
@@ -573,11 +725,23 @@ function TestOutcome({ outcome, ofDraft }: { readonly outcome: ScriptOutcome; re
 			<dt>{t("testPrompt")}</dt>
 			<dd>
 				{outcome.prompt === null ? (
-					<span className={styles.note}>{t("testNoPrompt")}</span>
+					<span className={styles.note}>
+						{t(outcome.ok && outcome.redirect === undefined ? "testIgnored" : "testNoPrompt")}
+					</span>
 				) : (
 					<pre className={styles.pre}>{outcome.prompt}</pre>
 				)}
 			</dd>
+			{outcome.redirect !== undefined ? (
+				<>
+					<dt>{t("testRedirect")}</dt>
+					<dd className={styles.pre} data-webhook-redirect-preview="">
+						{outcome.redirect.url === null
+							? t("testRedirectUnconfigured", outcome.redirect.to)
+							: t("testRedirectReady", outcome.redirect.url)}
+					</dd>
+				</>
+			) : null}
 			{outcome.value !== null ? (
 				<>
 					<dt>{t("testValue")}</dt>
@@ -598,12 +762,20 @@ function TestOutcome({ outcome, ofDraft }: { readonly outcome: ScriptOutcome; re
 	);
 }
 
-type StatusKey = "statusDelivered" | "statusIgnored" | "statusFailed" | "statusDuplicate" | "statusThrottled";
+type StatusKey =
+	| "statusRedirected"
+	| "statusDelivered"
+	| "statusIgnored"
+	| "statusFailed"
+	| "statusDuplicate"
+	| "statusThrottled";
 
 export function statusText(t: (key: StatusKey) => string, status: InvocationStatus): string {
 	switch (status) {
 		case "delivered":
 			return t("statusDelivered");
+		case "redirected":
+			return t("statusRedirected");
 		case "ignored":
 			return t("statusIgnored");
 		case "failed":
@@ -616,7 +788,11 @@ export function statusText(t: (key: StatusKey) => string, status: InvocationStat
 }
 
 export function statusClass(status: InvocationStatus): string | undefined {
-	return status === "delivered" ? styles.statusOk : status === "failed" ? styles.statusErr : styles.statusWarn;
+	return status === "delivered" || status === "redirected"
+		? styles.statusOk
+		: status === "failed"
+			? styles.statusErr
+			: styles.statusWarn;
 }
 
 function HistorySection({ held }: { readonly held: Props["held"] }) {

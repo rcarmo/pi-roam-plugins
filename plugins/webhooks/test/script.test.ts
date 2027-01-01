@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, test } from "node:test";
+import type { WebhookTestRequest } from "../contract.ts";
 import { scriptRequest } from "../policy.ts";
 import { runWebhookScript, webhookSandbox } from "../script.ts";
+import { STARTERS, type Starter } from "../starters.ts";
 
 const sandbox = webhookSandbox(undefined);
 after(() => sandbox.close());
@@ -59,4 +61,90 @@ test("null ignores the request; a thrown error or a bad value fails", async () =
 	const wrong = await run("return 42;");
 	assert.equal(wrong.ok, false);
 	assert.match(wrong.error ?? "", /must return an object/);
+});
+
+const runSample = (script: string, sample: WebhookTestRequest, bodyIsUtf8 = true) =>
+	runWebhookScript(
+		() => sandbox,
+		script,
+		scriptRequest({
+			method: sample.method,
+			path: "/",
+			query: new URLSearchParams(sample.query),
+			headers: (sample.headers ?? []).map(({ name, value }) => [name, value]),
+			body: sample.body ?? "",
+			bodyIsUtf8,
+			webhook: { id: "test", name: "Example" },
+			receivedAtMs: 0,
+		}),
+		"fallback",
+		undefined,
+	);
+
+test("all six starters produce their selected decisions in QuickJS in picker order", async () => {
+	assert.deepEqual(
+		STARTERS.map(({ id }) => id),
+		["quick", "shortcut", "bookmark", "form", "ci", "critical"],
+	);
+	const [quick, shortcut, bookmark, form, ci, alert] = STARTERS as [
+		Starter,
+		Starter,
+		Starter,
+		Starter,
+		Starter,
+		Starter,
+	];
+	assert.match((await runSample(quick.script, quick.request)).prompt ?? "", /test ping/);
+	const redirect = await runSample(shortcut.script, shortcut.request);
+	assert.deepEqual([redirect.ok, redirect.prompt, redirect.redirectTo], [true, null, "default"]);
+	for (const request of [bookmark.request, bookmark.alternative!.request]) {
+		const result = await runSample(bookmark.script, request);
+		assert.match(result.prompt ?? "", /untrusted/);
+		assert.match(result.prompt ?? "", /https:\/\/example\.org\/notes/);
+	}
+	const formRedirect = await runSample(form.script, form.request);
+	assert.deepEqual([formRedirect.ok, formRedirect.prompt, formRedirect.redirectTo], [true, null, "thanks"]);
+	const triage = await runSample(form.script.replace("triage = false", "triage = true"), form.request);
+	assert.equal(triage.redirectTo, "thanks");
+	assert.match(triage.prompt ?? "", /Sample feature request/);
+	assert.match((await runSample(ci.script, ci.request)).prompt ?? "", /failed CI run/);
+	assert.match((await runSample(alert.script, alert.request)).prompt ?? "", /critical service alert/);
+	assert.equal(
+		(await runSample(alert.script, { ...alert.request, body: alert.request.body?.replace('"firing"', '"resolved"') }))
+			.prompt,
+		null,
+	);
+});
+
+test("CI HMAC verifies exact signed UTF-8 bytes and only admits completed failures", async () => {
+	const ci = STARTERS.find(({ id }) => id === "ci")!;
+	const body = ci.request.body!;
+	const good = ci.request;
+	const sign = (raw: string) =>
+		`sha256=${createHmac("sha256", "pi-webhooks-public-demo-key").update(raw).digest("hex")}`;
+	const withSignature = (raw: string, signature: string) => ({
+		...good,
+		body: raw,
+		headers: good.headers?.map((row) => (row.name === "x-hub-signature-256" ? { ...row, value: signature } : row)),
+	});
+	assert.equal(good.headers?.find(({ name }) => name === "x-hub-signature-256")?.value, sign(body));
+	const unicode = `${body.replace("Build", "βuild")}\n`;
+	assert.match((await runSample(ci.script, withSignature(unicode, sign(unicode)))).prompt ?? "", /βuild/);
+	for (const sample of [
+		ci.alternative!.request,
+		{ ...good, body: ` ${body}` },
+		{ ...good, body: `${body}\r\n` },
+		withSignature(body, sign(body).slice(0, -1)),
+		withSignature(body, sign(body).replace(/.$/, "z")),
+		withSignature(body, `${sign(body)}\n`),
+		withSignature(body, `${sign(body)}, ${sign(body)}`),
+		withSignature(body, sign(body).slice(7)),
+		withSignature(body.replace("failure", "success"), sign(body.replace("failure", "success"))),
+	]) {
+		const result = await runSample(ci.script, sample);
+		assert.equal(result.ok, true);
+		assert.equal(result.prompt, null);
+		assert.equal(result.redirectTo, undefined);
+	}
+	assert.equal((await runSample(ci.script, good, false)).prompt, null);
 });

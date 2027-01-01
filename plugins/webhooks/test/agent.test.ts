@@ -26,13 +26,14 @@ test(
 					[
 						fauxToolCall("codemode", {
 							code: [
-								'const { webhook } = await tools.rcarmo__webhooks__webhook__make({ name: "Agent hook", methods: ["GET", "POST"] });',
+								'const { webhook } = await tools.rcarmo__webhooks__webhook__make({ name: "Agent hook", methods: ["GET", "POST"], redirects: { defaultUrl: "https://example.org/done", named: [] } });',
 								'await tools.rcarmo__webhooks__webhook__configure({ webhook, script: "return { prompt: request.query.q };" });',
 								"const seen = await tools.rcarmo__webhooks__webhook__inspect({ webhook });",
 								'const tried = await tools.rcarmo__webhooks__webhook__test({ webhook, request: { method: "GET", query: "q=hi" } });',
+								`const redirect = await tools.rcarmo__webhooks__webhook__test({ webhook, request: { method: "GET" }, script: 'return { redirect: { to: "default" } };' });`,
 								"const { token } = await tools.rcarmo__webhooks__webhook__token({ webhook });",
 								"const names = ALL_TOOLS.map((tool) => tool.name).filter((name) => name.startsWith('rcarmo__webhooks'));",
-								"return { webhook, methods: seen.settings.methods, rate: seen.rateLimit.perMinute, path: seen.address.path, prompt: tried.prompt, tokenLength: token.length, names };",
+								"return { webhook, methods: seen.settings.methods, rate: seen.rateLimit.perMinute, path: seen.address.path, prompt: tried.prompt, redirect: redirect.redirect, tokenLength: token.length, names };",
 							].join("\n"),
 						}),
 					],
@@ -47,6 +48,7 @@ test(
 			assert.equal(answer.rate, 0);
 			assert.equal(answer.path, `/x/rcarmo.webhooks/${encodeURIComponent(answer.webhook)}`);
 			assert.equal(answer.prompt, "hi");
+			assert.deepEqual(answer.redirect, { to: "default", url: "https://example.org/done" });
 			assert.equal(answer.tokenLength, 43);
 			assert.deepEqual([...answer.names].sort(), [
 				"rcarmo__webhooks__pane__close",

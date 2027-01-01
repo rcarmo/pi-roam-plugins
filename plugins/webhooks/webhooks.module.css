@@ -347,3 +347,35 @@
 		align-items: flex-start;
 	}
 }
+
+.starterActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.redirectRow {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	align-items: end;
+}
+
+.redirectDefinition {
+	display: contents;
+}
+
+.redirectDefinition dt {
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+	.redirectRow {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.redirectRow > button {
+		justify-self: start;
+	}
+}

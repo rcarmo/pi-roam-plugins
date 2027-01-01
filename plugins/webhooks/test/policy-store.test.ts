@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { bookmarklet } from "../bookmarklet.ts";
 import { WEBHOOK_RETENTION_MS } from "../contract.ts";
@@ -9,11 +13,19 @@ import {
 	deliveryId,
 	KeyedQueue,
 	MinuteWindow,
+	parseForm,
 	payloadPreview,
 	requestToken,
 	scriptRequest,
 	tokensMatch,
 } from "../policy.ts";
+import {
+	canonicalRedirectUrl,
+	normalizeRedirects,
+	redirectFingerprint,
+	redirectUrl,
+	replayRedirect,
+} from "../redirect.ts";
 import { InvocationLog } from "../store.ts";
 
 test("tokens come from a Bearer header or the token query parameter, and compare in constant time", () => {
@@ -41,8 +53,8 @@ test("the request a script sees leaves the token and credentials out", () => {
 		webhook: { id: "abc", name: "Deploys" },
 		receivedAtMs: 0,
 	});
-	assert.deepEqual(request.query, { page: "2" });
-	assert.deepEqual(request.headers, { "x-event": "push" });
+	assert.deepEqual({ ...request.query }, { page: "2" });
+	assert.deepEqual({ ...request.headers }, { "x-event": "push" });
 	assert.deepEqual(request.json, { ok: true });
 	assert.equal(request.receivedAt, "1970-01-01T00:00:00.000Z");
 	const prompt = defaultPrompt(request);
@@ -121,9 +133,9 @@ test("the invocation log keeps 30 days per webhook, spots retries and forgets de
 		});
 		log.record({ webhook: "a", method: "POST", requestId: "r2", status: "failed", error: "x", payloadPreview: "" });
 		log.record({ webhook: "b", method: "GET", requestId: "r3", status: "ignored", error: null, payloadPreview: "" });
-		assert.equal(log.seen("a", "r1"), true);
-		assert.equal(log.seen("a", "r2"), false);
-		assert.equal(log.seen("b", "r3"), true);
+		assert.equal(log.completed("a", "r1") !== undefined, true);
+		assert.equal(log.completed("a", "r2") !== undefined, false);
+		assert.equal(log.completed("b", "r3") !== undefined, true);
 		assert.deepEqual(
 			log.history("a").rows.map((row) => row.requestId),
 			["r2", "r1"],
@@ -166,4 +178,147 @@ test("a keyed queue runs one delivery at a time per conversation, in order, past
 	assert.deepEqual(order, ["a:start", "c", "a:end", "b"]);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(queue.size, 0);
+});
+
+test("redirect decisions accept a name only, keep prompt data and never inherit a configured redirect", () => {
+	assert.deepEqual(decideScriptValue({ redirect: { to: "default" } }), { kind: "redirect", to: "default" });
+	assert.deepEqual(decideScriptValue({ redirect: null }), { kind: "ignore" });
+	assert.deepEqual(decideScriptValue({ prompt: "Queue", redirect: null }), { kind: "prompt", prompt: "Queue" });
+	assert.deepEqual(decideScriptValue({ prompt: "Queue", redirect: { to: "thanks" } }), {
+		kind: "prompt",
+		prompt: "Queue",
+		redirectTo: "thanks",
+	});
+	for (const redirect of [
+		"default",
+		[],
+		{},
+		{ to: "https://example.org/" },
+		{ to: "DEFAULT" },
+		{ to: "x", url: "x" },
+	]) {
+		assert.equal(decideScriptValue({ prompt: "Never submit", redirect }).kind, "invalid");
+	}
+});
+
+test("redirect configuration only accepts exact canonical HTTPS destinations and replay checks the original name and URL", () => {
+	const named = [{ name: "thanks", url: "https://EXAMPLE.org:443/in/../thanks" }];
+	const set = normalizeRedirects({ defaultUrl: "HTTPS://EXAMPLE.org", named });
+	assert.deepEqual(set, {
+		defaultUrl: "https://example.org/",
+		named: [{ name: "thanks", url: "https://example.org/thanks" }],
+	});
+	assert.equal(redirectUrl(set, "default"), "https://example.org/");
+	const key = redirectFingerprint("thanks", "https://example.org/thanks");
+	assert.equal(replayRedirect(set, key, "token"), "https://example.org/thanks");
+	assert.equal(replayRedirect({ ...set, named: [] }, key, "token"), null);
+	assert.equal(
+		replayRedirect({ ...set, named: [{ name: "other", url: "https://example.org/thanks" }] }, key, "token"),
+		null,
+	);
+	assert.equal(redirectUrl({ ...set, defaultUrl: "https://example.org/my%74oken" }, "default", "mytoken"), null);
+	for (const url of [
+		"http://example.org",
+		"//example.org",
+		"https:example.org",
+		"https:///example.org",
+		"https://example.org\\@other.org",
+		"https://@example.org",
+		"https://user:pass@example.org",
+		"https://example.org/#",
+		"https://example.org/?",
+		"https://example.org/path?token=x",
+		"https://example.org/?next=https://other.org",
+		"https://example.org/with\nnewline",
+		" https://example.org/",
+		"https://example.org/%0a",
+		"https://example.org/%C2%85",
+		"https://example.org/%zz",
+		"https://example.org/x/rcarmo.webhooks",
+		"https://example.org/extra/../x/rcarmo.webhooks/id",
+		"https://example.org/%78/rcarmo%2Ewebhooks/id",
+		"https://example.org/x%2Frcarmo.webhooks/id",
+		"https://example.org/%2578/rcarmo.webhooks/id",
+		"https://example.org//x/rcarmo.webhooks/id",
+	])
+		assert.throws(() => canonicalRedirectUrl(url), /absolute HTTPS destination/, url);
+	assert.throws(() => normalizeRedirects({ defaultUrl: null, named: [...named, ...named] }), /unique lowercase/);
+	assert.throws(
+		() => normalizeRedirects({ defaultUrl: null, named: [{ name: "default", url: named[0]!.url }] }),
+		/reserved/,
+	);
+	assert.throws(() => normalizeRedirects({ defaultUrl: null, named: Array(9).fill(named[0]!) }), /Too many/);
+});
+
+test("form decoding is bounded and keeps data fields separate from the raw body", () => {
+	const raw = "topic=One+two%2B+three&bool=true";
+	assert.deepEqual({ ...parseForm(raw) }, { topic: "One two+ three", bool: "true" });
+	assert.equal(parseForm("topic=a&%74opic=b"), null);
+	assert.equal(parseForm("topic=%E0%09"), null);
+	assert.equal(parseForm(`topic=${"x".repeat(2_049)}`), null);
+	assert.equal(parseForm(`topic=${"x".repeat(8_193)}`), null);
+	assert.equal(parseForm(Array.from({ length: 33 }, (_, i) => `f${i}=1`).join("&")), null);
+	const shaped = scriptRequest({
+		method: "POST",
+		path: "/",
+		query: new URLSearchParams("TOKEN=hidden&echo=real-key"),
+		headers: [
+			["content-type", "application/x-www-form-urlencoded; charset=UTF-8"],
+			["x-copy", "real-key"],
+			["cookie", "real-key"],
+		],
+		body: raw,
+		webhook: { id: "h", name: "Example" },
+		receivedAtMs: 0,
+		token: "real-key",
+	});
+	assert.equal(shaped.body, raw);
+	assert.deepEqual({ ...shaped.form }, { topic: "One two+ three", bool: "true" });
+	assert.equal(shaped.bodyIsUtf8, true);
+	assert.doesNotMatch(JSON.stringify(shaped), /real-key|hidden/);
+});
+
+test("pre-redirect SQLite history opens intact and expires, while redirected retries remember the first completion", async () => {
+	const scratch = await mkdtemp(join(tmpdir(), "webhook-history-upgrade-"));
+	const path = join(scratch, "history.sqlite");
+	let log: InvocationLog | undefined;
+	try {
+		const db = new DatabaseSync(path);
+		try {
+			db.exec(`CREATE TABLE invocations (
+				id TEXT PRIMARY KEY, webhook TEXT NOT NULL, method TEXT NOT NULL, request_id TEXT NOT NULL,
+				status TEXT NOT NULL, error TEXT, payload_preview TEXT NOT NULL, timestamp_ms INTEGER NOT NULL
+			);
+			INSERT INTO invocations VALUES ('row', 'hook', 'POST', 'old', 'delivered', NULL, 'preview', 10)`);
+		} finally {
+			db.close();
+		}
+		let time = 11;
+		log = new InvocationLog(path, () => time);
+		assert.equal(log.completed("hook", "old")?.redirectKey, null);
+		assert.deepEqual(log.history("hook").rows[0], {
+			id: "row",
+			method: "POST",
+			requestId: "old",
+			status: "delivered",
+			error: null,
+			payloadPreview: "preview",
+			timestampMs: 10,
+		});
+		const row = { webhook: "hook", requestId: "redirect", method: "GET", error: null, payloadPreview: "" } as const;
+		const key = redirectFingerprint("default", "https://example.org/");
+		const redirected = log.record({ ...row, status: "redirected", redirectKey: key });
+		assert.ok(!("redirectKey" in redirected));
+		log.record({ ...row, status: "duplicate" });
+		assert.equal(log.completed("hook", "redirect")?.redirectKey, key);
+		log.close();
+		log = new InvocationLog(path, () => time);
+		assert.equal(log.completed("hook", "redirect")?.redirectKey, key);
+		time += WEBHOOK_RETENTION_MS + 1;
+		assert.equal(log.completed("hook", "redirect"), undefined, "lookup alone enforces expiry");
+		assert.equal(log.history("hook").total, 0);
+	} finally {
+		log?.close();
+		await rm(scratch, { recursive: true, force: true });
+	}
 });

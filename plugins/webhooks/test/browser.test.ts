@@ -134,6 +134,26 @@ async function waitFor(browser: Browser, expression: string, ms = 30_000) {
 	throw new Error(`Timed out waiting for ${expression}; the page shows:\n${String(shown)}`);
 }
 
+const starterPicker = '[aria-label="Script starter"]';
+const starterLoad = "[data-webhook-load-starter]";
+const confirmStarter = "[data-webhook-replace-starter]";
+
+async function clickText(browser: Browser, selector: string, label: string) {
+	await waitFor(
+		browser,
+		`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).some((el) => el.textContent.trim() === ${JSON.stringify(label)})`,
+	);
+	await browser.evaluate(
+		`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find((el) => el.textContent.trim() === ${JSON.stringify(label)}).click()`,
+	);
+}
+
+async function key(browser: Browser, key: string, windowsVirtualKeyCode: number) {
+	const args = { key, code: key, windowsVirtualKeyCode };
+	await browser.call("Input.dispatchKeyEvent", { ...args, type: "keyDown" });
+	await browser.call("Input.dispatchKeyEvent", { ...args, type: "keyUp" });
+}
+
 async function targetModel(harness: TestHarness): Promise<ModelChoice> {
 	const open = await harness.harness(context);
 	const model = await until(open.objects!.agent!.model, (value) => value !== null, context);
@@ -174,7 +194,7 @@ test(
 						name: "Deploy notices",
 						input: {
 							model,
-							methods: ["GET", "POST"],
+							methods: ["POST"],
 							script:
 								'const sig = await crypto.hmac({ key: "shared", data: request.body });\nif (request.headers["x-signature"] !== sig) return null;\nreturn { prompt: "Deploy " + (request.json?.ref ?? "main"), sha: request.json?.sha };',
 						},
@@ -284,6 +304,120 @@ test(
 				"document.querySelector('[data-webhook-address]')?.scrollIntoView({ block: 'start' })",
 			);
 			await everyLayout(page.browser, "webhook-address", "!!document.querySelector('[data-webhook-address]')");
+
+			// The six ranked starters appear in order. Select Shortcut with the keyboard.
+			await page.browser.size(DESKTOP);
+			await page.browser.evaluate(`document.querySelector('${starterPicker}').focus()`);
+			await page.browser.enter();
+			await waitFor(page.browser, "document.querySelectorAll('[role=option]').length === 6");
+			assert.deepEqual(
+				await page.browser.evaluate(
+					"Array.from(document.querySelectorAll('[role=option]')).map((el) => el.textContent.trim())",
+				),
+				[
+					"Quick test",
+					"Shortcut redirect",
+					"Bookmark triage",
+					"Form intake → thank you",
+					"CI failure",
+					"Critical service alert",
+				],
+			);
+			await key(page.browser, "ArrowDown", 40);
+			await page.browser.enter();
+			await waitFor(
+				page.browser,
+				`document.querySelector('${starterPicker}').textContent.includes('Shortcut redirect')`,
+			);
+			const testQuery = "[data-webhook-test] input";
+			await page.browser.type(testQuery, "keep=sample");
+			await page.browser.click(starterLoad);
+			await clickText(page.browser, `${confirmStarter} button`, "Cancel");
+			await waitFor(page.browser, `!document.querySelector('${confirmStarter}')`);
+			assert.equal(await page.browser.evaluate(`document.querySelector('${testQuery}').value`), "keep=sample");
+			assert.ok(await page.browser.evaluate(`(${editor}).textContent.includes('prompt: "Draft ')`));
+			await waitFor(page.browser, `document.activeElement?.matches('${starterLoad}')`);
+
+			await page.browser.click(starterLoad);
+			await clickText(page.browser, `${confirmStarter} button`, "Replace draft");
+			await waitFor(page.browser, `(${editor}).textContent.includes('to: "default"')`);
+			await waitFor(page.browser, `document.activeElement?.matches('${starterLoad}')`);
+			assert.ok(
+				await page.browser.evaluate(
+					"document.querySelector('[data-webhook-test]').textContent.includes('GET is available in Test')",
+				),
+			);
+			await waitFor(page.browser, "!document.querySelector('[data-webhook-test-body]')");
+			const pageUrl = await page.browser.evaluate("location.href");
+			await page.browser.click("[data-webhook-test-run]");
+			await waitFor(
+				page.browser,
+				"document.querySelector('[data-webhook-redirect-preview]')?.textContent.includes('not configured')",
+			);
+			await page.browser.type("[data-webhook-redirects] input", "https://example.org/done");
+			await clickText(page.browser, "[data-webhook-redirects] button", "Save destinations");
+			await waitFor(
+				page.browser,
+				"Array.from(document.querySelectorAll('[data-webhook-redirects] button')).find((el) => el.textContent.trim() === 'Save destinations')?.disabled",
+			);
+			await page.browser.click("[data-webhook-test-run]");
+			await waitFor(
+				page.browser,
+				"document.querySelector('[data-webhook-redirect-preview]')?.textContent.includes('303 → https://example.org/done')",
+			);
+			assert.equal(await page.browser.evaluate("location.href"), pageUrl);
+			assert.equal(await page.browser.evaluate("document.querySelectorAll('[data-invocation-status]').length"), 2);
+			for (const viewport of [DESKTOP, narrow]) {
+				await page.browser.size(viewport);
+				await page.browser.evaluate(`document.querySelector('${testQuery}').focus()`);
+				for (const scheme of ["dark", "light"] as const) {
+					await page.browser.colorScheme(scheme);
+					await page.browser.wait(`matchMedia('(prefers-color-scheme: ${scheme})').matches`);
+					await waitFor(page.browser, `document.activeElement?.matches('${testQuery}')`);
+					assert.ok(
+						await page.browser.evaluate(
+							"document.querySelector('[data-webhook-redirect-preview]')?.textContent.includes('303')",
+						),
+					);
+					const probe = (await page.browser.evaluate(
+						LAYOUT_PROBE("[data-webhook-starters], [data-webhook-redirects], [data-webhook-test]"),
+					)) as { over: number; worst: number; overflow: string; culprit: string };
+					assert.equal(probe.over, 0, probe.overflow);
+					assert.ok(probe.worst >= 4.5, probe.culprit);
+				}
+			}
+
+			await page.browser.click(starterPicker);
+			await clickText(page.browser, "[role=option]", "CI failure");
+			await page.browser.click(starterLoad);
+			await clickText(page.browser, `${confirmStarter} button`, "Replace draft");
+			await waitFor(
+				page.browser,
+				"document.querySelector('[data-webhook-test-headers]')?.value.includes('x-hub-signature-256: sha256=')",
+			);
+			await page.browser.click("[data-webhook-test-run]");
+			await waitFor(
+				page.browser,
+				"document.querySelector('[data-webhook-test-outcome]')?.textContent.includes('failed CI run')",
+			);
+			await clickText(page.browser, "[data-webhook-test] button", "Load invalid signature sample");
+			await page.browser.click("[data-webhook-test-run]");
+			await waitFor(
+				page.browser,
+				"document.querySelector('[data-webhook-test-outcome]')?.textContent.includes('would be ignored')",
+			);
+			assert.equal(await page.browser.evaluate("location.href"), pageUrl);
+			await admin.root(async (call) => {
+				const ref = await call.get(WebhookKind.contract, { workspace: session, thing: webhook });
+				try {
+					const settings = await until(ref.settings!, () => true, call);
+					assert.ok(settings.script.includes('"shared"'));
+					assert.deepEqual(settings.methods, ["POST"]);
+					assert.equal(settings.redirects.defaultUrl, "https://example.org/done");
+				} finally {
+					ref.release();
+				}
+			}, context);
 
 			// The session's Webhooks pane.
 			await page.open(

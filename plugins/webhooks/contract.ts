@@ -59,23 +59,41 @@ export const WebhookMethod = oneOf("GET", "POST");
 export type WebhookMethod = Static<typeof WebhookMethod>;
 
 /** A webhook's settings: what it accepts, the script it runs, and what it enforces on its session. */
-export const WebhookSettings = obj({
+const SettingsFields = {
 	methods: arr(WebhookMethod, { min: 1, max: 2 }),
 	script: str({ max: WEBHOOK_SCRIPT_MAX_CHARS }),
 	model: union([ModelChoice, nul()]),
 	location: union([Location, nul()]),
 	enabled: bool(),
-});
-export type WebhookSettings = Static<typeof WebhookSettings>;
+};
 
 /** A change of a webhook's settings: the fields given are replaced, the others kept. */
-export const WebhookSettingsPatch = obj({
+const SettingsPatchFields = {
 	methods: opt(arr(WebhookMethod, { min: 1, max: 2 })),
 	script: opt(str({ max: WEBHOOK_SCRIPT_MAX_CHARS })),
 	model: opt(union([ModelChoice, nul()])),
 	location: opt(union([Location, nul()])),
 	enabled: opt(bool()),
+};
+export const WebhookSettingsV1 = obj(SettingsFields);
+const WebhookSettingsPatchV1 = obj(SettingsPatchFields);
+
+export const REDIRECT_NAME_MAX = 32;
+export const REDIRECT_URL_MAX = 2_048;
+export const REDIRECT_NAMED_MAX = 8;
+export const RedirectName = str({ min: 1, max: REDIRECT_NAME_MAX });
+const RedirectUrl = str({ min: 1, max: REDIRECT_URL_MAX });
+export const WebhookRedirects = obj({
+	defaultUrl: union([RedirectUrl, nul()]),
+	named: arr(obj({ name: RedirectName, url: RedirectUrl }), { max: REDIRECT_NAMED_MAX }),
 });
+export type WebhookRedirects = Static<typeof WebhookRedirects>;
+export const EMPTY_REDIRECTS: WebhookRedirects = { defaultUrl: null, named: [] };
+
+export const WebhookSettings = obj({ ...SettingsFields, redirects: WebhookRedirects });
+export type WebhookSettings = Static<typeof WebhookSettings>;
+export const WebhookInputFields = { ...SettingsPatchFields, redirects: opt(WebhookRedirects) };
+export const WebhookSettingsPatch = obj({ ...WebhookInputFields, expectedRedirects: opt(WebhookRedirects) });
 export type WebhookSettingsPatch = Static<typeof WebhookSettingsPatch>;
 
 /** The settings a new webhook starts with. */
@@ -85,6 +103,7 @@ export const DEFAULT_WEBHOOK_SETTINGS: WebhookSettings = {
 	model: null,
 	location: null,
 	enabled: true,
+	redirects: EMPTY_REDIRECTS,
 };
 
 /** A webhook's own rate limit (0: only the Pi-wide limit applies). */
@@ -92,19 +111,20 @@ export const WebhookLimit = obj({ perMinute: int({ min: 0, max: RATE_MAX_PER_MIN
 export type WebhookLimit = Static<typeof WebhookLimit>;
 
 /** How an invocation ended. */
-export const InvocationStatus = oneOf("delivered", "ignored", "failed", "duplicate", "throttled");
+const InvocationStatusesV1 = ["delivered", "ignored", "failed", "duplicate", "throttled"] as const;
+export const InvocationStatus = oneOf(...InvocationStatusesV1, "redirected");
 export type InvocationStatus = Static<typeof InvocationStatus>;
 
 /** One recorded invocation, after the token was accepted. */
-export const Invocation = obj({
+const InvocationFields = {
 	id: str({ min: 1, max: 120 }),
 	method: WebhookMethod,
 	requestId: str({ max: 200 }),
-	status: InvocationStatus,
 	error: union([str({ max: 2_000 }), nul()]),
 	payloadPreview: str({ max: WEBHOOK_PREVIEW_MAX_CHARS }),
 	timestampMs: int({ min: 0 }),
-});
+};
+export const Invocation = obj({ ...InvocationFields, status: InvocationStatus });
 export type Invocation = Static<typeof Invocation>;
 
 /** A webhook's recent invocations and the 30-day count. */
@@ -128,13 +148,18 @@ export const WebhookTestRequest = obj({
 export type WebhookTestRequest = Static<typeof WebhookTestRequest>;
 
 /** What a script made of a request: the prompt it would send (`null`: none), its value, its console and its error. */
-export const ScriptOutcome = obj({
+export const ScriptOutcomeFields = {
 	ok: bool(),
 	prompt: union([str(), nul()]),
 	/** The script's value as JSON text (`null`: none). */
 	value: union([str(), nul()]),
 	output: arr(str()),
 	error: union([str(), nul()]),
+};
+const ScriptOutcomeV1 = obj(ScriptOutcomeFields);
+export const ScriptOutcome = obj({
+	...ScriptOutcomeFields,
+	redirect: opt(obj({ to: RedirectName, url: union([RedirectUrl, nul()]) })),
 });
 export type ScriptOutcome = Static<typeof ScriptOutcome>;
 
@@ -142,34 +167,30 @@ export type ScriptOutcome = Static<typeof ScriptOutcome>;
 export const WebhookView = webhooksPlugin.view("webhook");
 
 /** An incoming webhook: a URL that starts work in the session it lives in. */
-export const WebhookKind = webhooksPlugin.thing("webhook", {
+const TestArgs = obj({ request: WebhookTestRequest, script: opt(str({ max: WEBHOOK_SCRIPT_MAX_CHARS })) });
+
+export const WebhookKindV1 = webhooksPlugin.thing("webhook", {
 	version: 1,
 	make: { atLeast: editor },
-	input: obj({
-		methods: opt(arr(WebhookMethod, { min: 1, max: 2 })),
-		script: opt(str({ max: WEBHOOK_SCRIPT_MAX_CHARS })),
-		model: opt(union([ModelChoice, nul()])),
-		location: opt(union([Location, nul()])),
-		enabled: opt(bool()),
-	}),
+	input: WebhookSettingsPatchV1,
 	state: {
-		settings: WebhookSettings,
+		settings: WebhookSettingsV1,
 		rateLimit: WebhookLimit,
 		address: WebhookAddress,
-		history: WebhookHistory,
+		history: obj({
+			rows: arr(obj({ ...InvocationFields, status: oneOf(...InvocationStatusesV1) })),
+			total: int({ min: 0 }),
+		}),
 	},
 	methods: {
 		/** Changes the settings given; answers the settings then. */
-		configure: method(WebhookSettingsPatch, WebhookSettings),
+		configure: method(WebhookSettingsPatchV1, WebhookSettingsV1),
 		/** The token, read from Pi's vault. */
 		token: method(undefined, obj({ token: str() })),
 		/** Replaces the token: the old URL stops working at once. Answers the new token. */
 		rotateToken: method(undefined, obj({ token: str() })),
 		/** Runs the webhook's script (or `script`, a draft) on a sample request; sends nothing. */
-		test: method(
-			obj({ request: WebhookTestRequest, script: opt(str({ max: WEBHOOK_SCRIPT_MAX_CHARS })) }),
-			ScriptOutcome,
-		),
+		test: method(TestArgs, ScriptOutcomeV1),
 		/** Sets the webhook's own rate limit. */
 		setRateLimit: method(WebhookLimit, WebhookLimit),
 	},
@@ -187,6 +208,18 @@ export const WebhookKind = webhooksPlugin.thing("webhook", {
 		limit: { label: messages.message("tickLimit"), for: "people", gives: ["read", "setRateLimit"], atLeast: editor },
 	},
 });
+
+// Chord fingerprints optional fields too. Keep v1 for existing holders; extend the same ticks in v2.
+export const WebhookKind = WebhookKindV1.evolve(
+	(e) =>
+		e
+			.state("settings", WebhookSettings)
+			.state("history", WebhookHistory)
+			.args("configure", WebhookSettingsPatch)
+			.result("configure", WebhookSettings)
+			.result("test", ScriptOutcome),
+	{ input: obj(WebhookInputFields) },
+);
 
 /** A webhook's id. */
 export type WebhookId = IdOf<typeof WebhookKind>;

@@ -33,6 +33,8 @@ export type InvocationWrite = {
 	readonly status: InvocationStatus;
 	readonly error: string | null;
 	readonly payloadPreview: string;
+	/** Internal fingerprint of a completed redirect; absent from public history. */
+	readonly redirectKey?: string;
 };
 
 function invocationOf(row: InvocationRow): Invocation {
@@ -66,12 +68,21 @@ export class InvocationLog {
 				status TEXT NOT NULL,
 				error TEXT,
 				payload_preview TEXT NOT NULL,
-				timestamp_ms INTEGER NOT NULL
+				timestamp_ms INTEGER NOT NULL,
+				redirect_key TEXT
 			);
 			CREATE INDEX IF NOT EXISTS idx_invocations_webhook_ts ON invocations (webhook, timestamp_ms DESC, id DESC);
 			CREATE INDEX IF NOT EXISTS idx_invocations_request ON invocations (webhook, request_id);
 			CREATE INDEX IF NOT EXISTS idx_invocations_ts ON invocations (timestamp_ms);
 		`);
+		if (
+			!this.#db
+				.prepare("PRAGMA table_info(invocations)")
+				.all()
+				.some((column) => column.name === "redirect_key")
+		) {
+			this.#db.exec("ALTER TABLE invocations ADD COLUMN redirect_key TEXT");
+		}
 		this.prune();
 	}
 
@@ -91,10 +102,20 @@ export class InvocationLog {
 		const id = uuidv7();
 		this.#db
 			.prepare(
-				`INSERT INTO invocations (id, webhook, method, request_id, status, error, payload_preview, timestamp_ms)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO invocations (id, webhook, method, request_id, status, error, payload_preview, timestamp_ms, redirect_key)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			)
-			.run(id, input.webhook, input.method, input.requestId, input.status, input.error, input.payloadPreview, nowMs);
+			.run(
+				id,
+				input.webhook,
+				input.method,
+				input.requestId,
+				input.status,
+				input.error,
+				input.payloadPreview,
+				nowMs,
+				input.redirectKey ?? null,
+			);
 		this.prune(nowMs);
 		return {
 			id,
@@ -107,15 +128,14 @@ export class InvocationLog {
 		};
 	}
 
-	/** Whether `requestId` was delivered (or ignored by the script) for `webhook` already: a retry. */
-	seen(webhook: string, requestId: string): boolean {
-		const row = this.#db
-			.prepare(
-				`SELECT 1 AS hit FROM invocations
-				 WHERE webhook = ? AND request_id = ? AND status IN ('delivered', 'ignored', 'duplicate') LIMIT 1`,
-			)
-			.get(webhook, requestId);
-		return row !== undefined;
+	/** Original completion within retention, if any. Duplicate and failure rows never change the replay target. */
+	completed(webhook: string, requestId: string): { readonly redirectKey: string | null } | undefined {
+		return this.#db
+			.prepare(`SELECT redirect_key AS redirectKey FROM invocations
+			WHERE webhook = ? AND request_id = ? AND timestamp_ms >= ?
+			  AND status IN ('delivered', 'ignored', 'redirected')
+			ORDER BY timestamp_ms, id LIMIT 1`)
+			.get(webhook, requestId, this.#now() - WEBHOOK_RETENTION_MS) as { redirectKey: string | null } | undefined;
 	}
 
 	/** The newest invocations of `webhook` and its 30-day count. */

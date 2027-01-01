@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -13,6 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -22,7 +24,17 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type WebhookId, WebhookKind, type WebhookLimitsId, WebhookLimitsKind, webhookUrl } from "../contract.ts";
+import {
+	type WebhookId,
+	WebhookKind,
+	WebhookKindV1,
+	type WebhookLimitsId,
+	WebhookLimitsKind,
+	type WebhookMethod,
+	type WebhookSettingsPatch,
+	webhookUrl,
+} from "../contract.ts";
+import { STARTERS } from "../starters.ts";
 import { stageWebhooks } from "./source.ts";
 
 async function targetMachine(server: TestServer): Promise<MachineId> {
@@ -259,3 +271,297 @@ test(
 		}
 	},
 );
+
+test(
+	"redirects are authenticated, allowlisted, script-controlled and replayed without submitting twice",
+	{ timeout: 90_000 },
+	async () => {
+		const source = await stageWebhooks();
+		const server = await testServer({ plugins: [source, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+		let harness: TestHarness | undefined;
+		try {
+			harness = await testHarness(server, { plugins: [source, TEST_PLACES], settings: "agent thing" }, context);
+			const admin = await server.client(await owner(server, context), context);
+			const fallback = "https://example.org/done";
+			const thanks = "https://example.org/thanks";
+			const redirects = { defaultUrl: fallback, named: [{ name: "thanks", url: thanks }] };
+			const session = harness.workspace;
+			const webhook = await makeHook(admin, session, { redirects, methods: ["POST", "GET"] });
+			const hold = <T>(run: (ref: Awaited<ReturnType<typeof getHook>>, ctx: Call) => Promise<T>) =>
+				admin.root(async (ctx) => {
+					const ref = await getHook(ctx, session, webhook);
+					try {
+						return await run(ref, ctx);
+					} finally {
+						ref.release();
+					}
+				}, context);
+			const configure = (patch: WebhookSettingsPatch) => hold((ref, call) => ref.configure!(patch, call));
+			const token = await hold(async (ref, call) => (await ref.token!(call)).token);
+			const url = `http://127.0.0.1:${server.port}/x/rcarmo.webhooks/${webhook}`;
+			const invoke = (id: string, method: WebhookMethod = "POST", key: string | null = token) =>
+				fetch(`${url}?next=https://sender.example&v=1`, {
+					method,
+					redirect: "manual",
+					headers: {
+						...(key === null ? {} : { authorization: `Bearer ${key}` }),
+						"x-pi-delivery-id": id,
+						origin: "https://caller.example",
+						"x-data": "do not forward",
+					},
+					...(method === "POST" ? { body: "private request body" } : {}),
+				});
+			const expectRedirect = (response: Response, target: string) => {
+				assert.equal(response.status, 303);
+				assert.equal(response.headers.get("location"), target);
+				assert.equal(response.headers.get("cache-control"), "no-store");
+				assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+				assert.equal(response.headers.get("access-control-allow-origin"), null);
+			};
+			for (const request of [await invoke("first", "POST", "fake"), await invoke("first", "POST", null)]) {
+				assert.equal(request.status, 401);
+				assert.equal(request.headers.get("location"), null);
+			}
+			expectRedirect(await invoke("first"), fallback);
+			expectRedirect(await invoke("first"), fallback);
+			expectRedirect(await fetch(`${url}?token=${token}`, { redirect: "manual" }), fallback);
+			await assert.rejects(
+				configure({ redirects: { defaultUrl: `https://example.org/x/rcarmo.webhooks/${webhook}`, named: [] } }),
+				/webhook path/,
+			);
+			await assert.rejects(
+				configure({ redirects, expectedRedirects: { defaultUrl: null, named: [] } }),
+				/destinations changed/,
+			);
+
+			await configure({ script: 'return { redirect: { to: "thanks" } };' });
+			expectRedirect(await invoke("alias"), thanks);
+			const preview = await hold((ref, call) => ref.test!({ request: { method: "GET" } }, call));
+			assert.deepEqual([preview.ok, preview.prompt, preview.redirect], [true, null, { to: "thanks", url: thanks }]);
+			await configure({ script: "return null;" });
+			assert.equal((await invoke("ignore")).status, 202);
+			await configure({ redirects: { defaultUrl: fallback, named: [] } });
+			const noReplay = await invoke("alias");
+			assert.equal(noReplay.status, 200);
+			assert.equal(noReplay.headers.get("location"), null);
+			assert.equal((await noReplay.json()).duplicate, true);
+
+			await configure({ script: 'return { prompt: "No prompt may escape", redirect: { to: "thanks" } };' });
+			const unavailable = await invoke("unconfigured");
+			assert.equal(unavailable.status, 502);
+			assert.equal(unavailable.headers.get("location"), null);
+			const missing = await hold((ref, call) => ref.test!({ request: { method: "POST" } }, call));
+			assert.deepEqual(missing.redirect, { to: "thanks", url: null });
+			await configure({ script: "return { redirect: { to: request.query.next } };" });
+			assert.equal((await invoke("injection")).status, 502);
+			await assert.rejects(
+				configure({ redirects: { defaultUrl: `https://example.org/${token}`, named: [] } }),
+				(error: Error) =>
+					error.message.includes("cannot contain the webhook token") && !error.message.includes(token),
+			);
+
+			await configure({ redirects, script: 'return { prompt: "Admit this once", redirect: { to: "thanks" } };' });
+			const [a, b] = await Promise.all([invoke("pair"), invoke("pair")]);
+			expectRedirect(a, thanks);
+			expectRedirect(b, thanks);
+			const legacy = await admin.root(async (call) => {
+				const ref = await call.get(WebhookKindV1.contract, { workspace: session, thing: webhook });
+				try {
+					const settings = await ref.configure!({ script: 'return { redirect: { to: "default" } };' }, call);
+					assert.ok(!("redirects" in settings));
+					const preview = await ref.test!({ request: { method: "POST" } }, call);
+					assert.ok(!("redirect" in preview));
+					const history = await until(ref.history!, () => true, call);
+					return history.rows;
+				} finally {
+					ref.release();
+				}
+			}, context);
+			assert.equal(
+				legacy.find(({ requestId, status }) => requestId === "first" && status !== "duplicate")?.status,
+				"delivered",
+			);
+			assert.deepEqual((await hold((ref, call) => until(ref.settings!, () => true, call))).redirects, redirects);
+
+			// Run the shipped signature fixture through the real request body and sandbox.
+			const ci = STARTERS.find(({ id }) => id === "ci")!;
+			await configure({ script: ci.script });
+			const signed = (body: string, bearer?: string) =>
+				fetch(url, {
+					method: "POST",
+					redirect: "manual",
+					headers: Object.fromEntries(
+						[
+							...ci.request.headers!,
+							...(bearer ? [{ name: "authorization", value: `Bearer ${bearer}` }] : []),
+						].map(({ name, value }) => [name, value]),
+					),
+					body,
+				});
+			assert.equal((await signed(ci.request.body!)).status, 401);
+			assert.equal((await signed(`${ci.request.body}\n`, token)).status, 202);
+			assert.equal((await signed(ci.request.body!, token)).status, 200);
+
+			// If the folder move fails, the combined decision never returns Location or submits a prompt.
+			const machine = await targetMachine(server);
+			await configure({
+				script: 'return { prompt: "No submission", redirect: { to: "thanks" } };',
+				location: { machine, folder: `${server.home}/missing-${crypto.randomUUID()}` as FolderPath },
+			});
+			const folderFailure = await invoke("unavailable-folder");
+			assert.equal(folderFailure.status, 502, await folderFailure.clone().text());
+			assert.equal(folderFailure.headers.get("location"), null);
+			await configure({ script: 'return { redirect: { to: "default" } };' });
+			expectRedirect(await invoke("no-folder-access"), fallback);
+
+			await hold((ref, call) => ref.setRateLimit!({ perMinute: 1 }, call));
+			expectRedirect(await invoke("first-under-limit"), fallback);
+			const limited = await invoke("throttled");
+			assert.equal(limited.status, 429);
+			assert.equal(limited.headers.get("location"), null);
+			const history = await hold((ref, call) => until(ref.history!, () => true, call));
+			assert.equal(history.rows.filter((row) => row.requestId === "pair" && row.status === "redirected").length, 1);
+			assert.ok(!JSON.stringify(history).includes(token));
+		} finally {
+			if (harness) await harness.close(context);
+			await server.close(context);
+			await rm(source, { recursive: true, force: true });
+		}
+	},
+);
+
+type Admin = Awaited<ReturnType<TestServer["client"]>>;
+type Call = Parameters<Parameters<Admin["root"]>[0]>[0];
+
+const getHook = (call: Call, workspace: WorkspaceId, thing: WebhookId) =>
+	call.get(WebhookKind.contract, { workspace, thing });
+
+async function makeHook(admin: Admin, workspace: WorkspaceId, input: WebhookSettingsPatch): Promise<WebhookId> {
+	return admin.root(async (call) => {
+		const place = await call.get(Workspace, { workspace });
+		try {
+			await until(place.state, () => place.makeThing !== undefined, call);
+			return (await place.makeThing!({ kind: WebhookKind.name, name: "Redirect demo", input }, call))
+				.thing as WebhookId;
+		} finally {
+			place.release();
+		}
+	}, context);
+}
+
+async function makeColdSession(admin: Admin): Promise<WorkspaceId> {
+	return admin.root(async (call) => {
+		const place = await call.get(Workspace, { workspace: PI_WORKSPACE });
+		try {
+			await until(place.state, () => place.makeWorkspace !== undefined, call);
+			return (
+				await place.makeWorkspace!(
+					{ kind: SessionWorkspace.name, name: "Cold", input: { model: null, location: null } },
+					call,
+				)
+			).workspace;
+		} finally {
+			place.release();
+		}
+	}, context);
+}
+
+test(
+	"a scriptless redirect and a Test preview leave a cold session's worker stopped; archived scope cannot replay",
+	{ timeout: 75_000 },
+	async () => {
+		const source = await stageWebhooks();
+		const server = await testServer({ plugins: [source] }, context);
+		try {
+			const admin = await server.client(await owner(server, context), context);
+			const session = await makeColdSession(admin);
+			const webhook = await makeHook(admin, session, {
+				redirects: { defaultUrl: "https://example.org/thanks", named: [] },
+			});
+			const token = await admin.root(async (call) => {
+				const ref = await getHook(call, session, webhook);
+				try {
+					assert.deepEqual((await ref.test!({ request: { method: "GET" } }, call)).redirect, {
+						to: "default",
+						url: "https://example.org/thanks",
+					});
+					return (await ref.token!(call)).token;
+				} finally {
+					ref.release();
+				}
+			}, context);
+			const url = `http://127.0.0.1:${server.port}/x/rcarmo.webhooks/${webhook}`;
+			const invoke = () =>
+				fetch(url, {
+					method: "POST",
+					redirect: "manual",
+					headers: { authorization: `Bearer ${token}`, "idempotency-key": "retry" },
+				});
+			assert.equal((await invoke()).status, 303);
+			assert.deepEqual(await server.workers(context), {});
+			await admin.root(async (call) => {
+				const place = await call.get(Workspace, { workspace: PI_WORKSPACE });
+				try {
+					await until(place.state, () => place.archiveWorkspace !== undefined, call);
+					await place.archiveWorkspace!({ workspace: session, archived: true }, call);
+				} finally {
+					place.release();
+				}
+			}, context);
+			const replay = await invoke();
+			assert.notEqual(replay.status, 303);
+			assert.equal(replay.headers.get("location"), null);
+			assert.deepEqual(await server.workers(context), {});
+		} finally {
+			await server.close(context);
+			await rm(source, { recursive: true, force: true });
+		}
+	},
+);
+
+test("version 1 settings survive apply, a version 2 update and a cold restart", { timeout: 90_000 }, async () => {
+	const source = await stageWebhooks();
+	const entry = join(source, "plugins", "webhooks", "server.ts");
+	const version2 = await readFile(entry, "utf8");
+	await writeFile(entry, 'export { default } from "./test/fixtures/v1-settings-server.ts";\n');
+	let server: TestServer | undefined;
+	try {
+		server = await testServer({ plugins: [source] }, context);
+		const person = await owner(server, context);
+		const admin = await server.client(person, context);
+		const session = await makeColdSession(admin);
+		const previous = { methods: ["GET"] as const, script: 'return { prompt: "Legacy" };', enabled: false };
+		const webhook = await makeHook(admin, session, { ...previous, methods: [...previous.methods] });
+		await writeFile(entry, version2);
+		const applied = await server.apply(context);
+		const loaded = applied.steps
+			.find((step) => step.name === "server")
+			?.hosts.find((host) => host.kind === "reloaded");
+		assert.ok(loaded?.kind === "reloaded");
+		assert.deepEqual(loaded.report.failed, []);
+		const expected = { ...previous, model: null, location: null, redirects: { defaultUrl: null, named: [] } };
+		const redirects = { defaultUrl: "https://example.org/ready", named: [] };
+		await admin.root(async (call) => {
+			const ref = await getHook(call, session, webhook);
+			try {
+				assert.deepEqual(await until(ref.settings!, () => true, call), expected);
+				assert.deepEqual(await ref.configure!({ redirects }, call), { ...expected, redirects });
+			} finally {
+				ref.release();
+			}
+		}, context);
+		server = await server.restart(context);
+		const reopened = await server.client(person, context);
+		await reopened.root(async (call) => {
+			const ref = await getHook(call, session, webhook);
+			try {
+				assert.deepEqual(await until(ref.settings!, () => true, call), { ...expected, redirects });
+			} finally {
+				ref.release();
+			}
+		}, context);
+	} finally {
+		await server?.close(context);
+		await rm(source, { recursive: true, force: true });
+	}
+});

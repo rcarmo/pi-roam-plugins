@@ -1,13 +1,11 @@
 // Worker facet for `rcarmo.webhooks`:
-// - serves `SessionWebhooksBridge`, which runs a webhook's script in the code mode sandbox in the target session's
-//   worker and, unless testing, enforces the conversation's model and folder and submits the prompt;
+// - serves the server-only evaluation and delivery bridge; only delivery accesses the conversation;
 // - gives the session's agents `rcarmo__webhooks__webhook` tools, each opening the webhook with the tick it needs
 //   (Read to inspect, Edit to configure, reveal or rotate the token and test). The rate limit is people-only.
 
 import {
 	allow,
 	arr,
-	bool,
 	type Context,
 	type Ctx,
 	constant,
@@ -17,18 +15,17 @@ import {
 	type FacetHost,
 	int,
 	lit,
-	nul,
 	obj,
 	opt,
 	type PiRoamPrincipal,
 	str,
-	union,
+	ThingPlace,
 	until,
 	type Watchable,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId } from "@earendil-works/pi-roam/v1/harness";
 import { type CodemodeSandboxBase, chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -50,14 +47,16 @@ import {
 	WEBHOOK_SCRIPT_MAX_CHARS,
 	WebhookAddress,
 	WebhookId,
+	WebhookInputFields,
 	WebhookKind,
 	WebhookLimit,
-	WebhookMethod,
+	WebhookRedirects,
 	WebhookSettings,
 	WebhookTestRequest,
 	webhookUrl,
 } from "./contract.ts";
-import { SessionWebhooksBridge } from "./own.ts";
+import { admitPrompt } from "./delivery.ts";
+import { SessionWebhookScripts, SessionWebhooksBridge } from "./own.ts";
 import { serveWebhooksPaneClose, WebhooksPaneCloseRequests } from "./pane-close.worker.ts";
 import { webhooksPlugin } from "./plugin.ts";
 import { KeyedQueue } from "./policy.ts";
@@ -72,15 +71,28 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	const turns = new KeyedQueue();
 	const inTurn = <T>(conversation: string, run: () => Promise<T>): Promise<T> => turns.run(conversation, run);
 
+	const serverOnly = (_params: unknown, principal: PiRoamPrincipal | undefined) =>
+		principal?.kind === "server" ? constant(allow({})) : constant(deny("rcarmo.webhooks: the server's only"));
 	host.serve(
-		SessionWebhooksBridge,
+		SessionWebhookScripts,
 		(_params, _principal, _admitted, bridgeSelf) => {
 			const runtime = bridgeSelf.registry(WorkerRuntime);
-			const harness = bridgeSelf.registry(SessionHarness);
 			const makeSandbox = () => {
 				sandbox ??= webhookSandbox(runtime.value.codemode.worker);
 				return sandbox;
 			};
+			return {
+				evaluate: ({ script, request }, ctx) => runWebhookScript(makeSandbox, script, request, "", ctx.abortSignal),
+			};
+		},
+		{ admit: serverOnly },
+	);
+
+	host.serve(
+		SessionWebhooksBridge,
+		({ session }, _principal, _admitted, bridgeSelf) => {
+			const runtime = bridgeSelf.registry(WorkerRuntime);
+			const harness = bridgeSelf.registry(SessionHarness);
 
 			const requireOpen = async (ctx: Context): Promise<OpenHarness> => {
 				const open = await until(harness, (value) => value !== undefined, ctx);
@@ -89,64 +101,59 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 			};
 
 			return {
-				run: async ({ script, request, fallback, send }, ctx) => {
-					const outcome = await runWebhookScript(makeSandbox, script, request, fallback, ctx.abortSignal);
-					if (send === null || !outcome.ok || outcome.prompt === null) return { outcome, sent: false };
-					const prompt = outcome.prompt;
-					return inTurn(send.conversation, async () => {
-						try {
-							const open = await requireOpen(withAbortSignal(AbortSignal.timeout(HARNESS_OPEN_TIMEOUT_MS), ctx));
-							const conversation = await open.durable.conversation(conversationId(send.conversation), ctx);
-							if (!conversation) throw new Error(`Conversation "${send.conversation}" not found.`);
-							if (send.model !== null || send.location !== null) {
-								await open.ready(ctx);
-								const agent = open.objects?.agent;
-								// Both checked before either changes: then the folder (which can fail on the machine) before
-								// the model, so a failed move leaves the conversation's model as it was.
-								if (send.model !== null && !agent?.setModel)
-									throw new Error("The target agent's model settings are unavailable.");
-								if (send.location !== null && !agent?.moveLocation)
-									throw new Error("The target agent's folder settings are unavailable.");
-								if (send.location !== null) {
-									const moved = await agent!.moveLocation!(
-										{ conversation: send.conversation, location: send.location },
-										ctx,
-									);
-									if (!moved) throw new Error("The target agent's working folder could not be set.");
+				deliver: (send, ctx) =>
+					inTurn(send.conversation, async () => {
+						// Check admission at the turn's head, after waiting for earlier deliveries and the harness.
+						// ThingPlace denies moved-out, deleted and archived Things rather than returning an old scope.
+						const checkPlace = async (call: typeof ctx) => {
+							const place = await call.get(ThingPlace, { thing: send.webhook });
+							try {
+								if ((await until(place.workspace, () => true, call)) !== session) {
+									throw new Error("The webhook moved out of the target session.");
 								}
-								if (send.model !== null) {
-									await agent!.setModel!({ conversation: send.conversation, model: send.model }, ctx);
-								}
+							} finally {
+								place.release();
 							}
-							await open.submit(
-								send.conversation,
-								{
-									text: prompt,
-									author: { kind: "plugin", plugin: webhooksPlugin.name, name: "Webhooks" },
-									whenBusy: "followUp",
-									requestId: send.requestId,
-								},
-								ctx,
-							);
-							return { outcome, sent: true };
-						} catch (error) {
-							return {
-								outcome: {
-									...outcome,
-									ok: false,
-									error: error instanceof Error ? error.message : String(error),
-								},
-								sent: false,
-							};
-						}
-					});
-				},
+						};
+						const open = await requireOpen(withAbortSignal(AbortSignal.timeout(HARNESS_OPEN_TIMEOUT_MS), ctx));
+						const conversation = await open.durable.conversation(conversationId(send.conversation), ctx);
+						if (!conversation) throw new Error(`Conversation "${send.conversation}" not found.`);
+						const overrides = send.model !== null || send.location !== null;
+						if (overrides) await open.ready(ctx);
+						const agent = overrides ? open.objects?.agent : undefined;
+						const moveLocation = agent?.moveLocation;
+						const setModel = agent?.setModel;
+						return admitPrompt(send, {
+							checkPlace: () => checkPlace(ctx),
+							...(moveLocation
+								? {
+										moveLocation: async (location) =>
+											(await moveLocation({ conversation: send.conversation, location }, ctx)) !== null,
+									}
+								: {}),
+							...(setModel
+								? { setModel: (model) => setModel({ conversation: send.conversation, model }, ctx) }
+								: {}),
+							submit: (beforeWrite) =>
+								open.submit(
+									send.conversation,
+									{
+										text: send.prompt,
+										author: { kind: "plugin", plugin: webhooksPlugin.name, name: "Webhooks" },
+										whenBusy: "followUp",
+										requestId: send.requestId,
+										mentions: async () => {
+											await beforeWrite();
+											return { text: send.prompt, mentions: [] };
+										},
+									},
+									ctx,
+								),
+						});
+					}),
 			};
 		},
-		{
-			admit: (_params, principal) =>
-				principal?.kind === "server" ? constant(allow({})) : constant(deny("rcarmo.webhooks: the server's only")),
-		},
+		{ admit: serverOnly },
 	);
 
 	contribute(host, webhooksPlugin.id("sandbox"), (sandboxSelf) => {
@@ -176,7 +183,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, self) => {
 	thingTools(self, WebhookKind, {
 		description:
 			"Webhooks: incoming URLs (GET/POST, Bearer token or ?token=) that start work in the session they live in, " +
-			"optionally through a JavaScript script that returns { prompt }.",
+			"or redirect the caller to a configured HTTPS destination.",
 		tools: ({ here }) => [make(here), inspect(), configure(), token(), rotateToken(), test()],
 	});
 });
@@ -187,22 +194,17 @@ const WEBHOOK_FROM =
 
 const SCRIPT_NOTE =
 	"A script is an async function body run in the code mode sandbox with `request` ({ method, path, query, headers, " +
-	"body, json, webhook, receivedAt }; the token, Authorization and Cookie left out) and `crypto.hash`, `crypto.hmac`, " +
+	"body, bodyIsUtf8, json, form, webhook, receivedAt }; the token, Authorization and Cookie left out) and `crypto.hash`, `crypto.hmac`, " +
 	"`crypto.timingSafeEqual`, `crypto.randomUUID`, `crypto.randomBytes` and `crypto.encode`; no network, files or " +
-	"tools. Return { prompt, ...data } to send `prompt` (the other keys are appended as JSON) or null to send nothing.";
+	"tools. Return { prompt, ...data } to submit a prompt (extra keys are appended as JSON), " +
+	"{ redirect: { to: 'default' } } or a configured name to redirect without a prompt, or null to ignore. " +
+	"Returning both requires prompt admission before redirecting. A script never redirects implicitly. " +
+	"Without a script, a default destination redirects without a prompt; otherwise Pi submits the legacy framed prompt.";
 
 async function current<T>(member: Watchable<T> | undefined, ctx: Context): Promise<T> {
 	if (member === undefined) throw new Error("rcarmo.webhooks: that member isn't readable here");
 	return until(member, () => true, ctx);
 }
-
-const SettingsFields = {
-	methods: opt(arr(WebhookMethod, { min: 1, max: 2 })),
-	script: opt(str({ max: WEBHOOK_SCRIPT_MAX_CHARS })),
-	model: opt(union([ModelChoice, nul()])),
-	location: opt(union([Location, nul()])),
-	enabled: opt(bool()),
-};
 
 const Inspected = obj({
 	settings: WebhookSettings,
@@ -264,7 +266,7 @@ function make(here: SessionObjects["here"]) {
 			'session it lives in. `methods` defaults to ["POST"]; `model` (from the session\'s offered models) and ' +
 			"`location` are enforced on each delivery; null keeps the session's own. " +
 			`${SCRIPT_NOTE} Answers { webhook }. ${MAKER_NOTE}`,
-		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), ...SettingsFields }),
+		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), ...WebhookInputFields }),
 		structuredOutputSchema: obj({ webhook: WebhookId }),
 		execute: async ({ workspace, name, ...input }, _api, context) =>
 			answered({
@@ -307,8 +309,8 @@ function configure() {
 		name: "configure",
 		description:
 			`Changes a webhook you may edit (${WEBHOOK_FROM}): the fields given replace its own (methods, script, model, ` +
-			`location, enabled), the others stay. ${SCRIPT_NOTE} Its rate limit is set by people only. Answers its settings.`,
-		parameters: obj({ webhook: WebhookId, ...SettingsFields }),
+			`location, enabled, redirects), the others stay. ${SCRIPT_NOTE} Its rate limit is set by people only. Answers its settings.`,
+		parameters: obj({ webhook: WebhookId, ...WebhookInputFields, expectedRedirects: opt(WebhookRedirects) }),
 		structuredOutputSchema: WebhookSettings,
 		execute: async ({ webhook, ...patch }, _api, context) =>
 			answered(
@@ -368,7 +370,7 @@ function test() {
 		name: "test",
 		description:
 			`Runs a webhook's script, or \`script\` (a draft, not saved), on a sample request (${WEBHOOK_FROM}; needs Edit). ` +
-			"Sends nothing to any model. Answers { ok, prompt, value, output, error }.",
+			"Does not submit a prompt or navigate. Answers { ok, prompt, value, output, error, redirect? }, where redirect is { to, url } (null URL means unconfigured).",
 		parameters: obj({
 			webhook: WebhookId,
 			request: WebhookTestRequest,
