@@ -6,5 +6,5 @@
 	"name": "rcarmo.restic",
 	"requires": ["pi.environments", "pi.secrets", "pi.sessions", "pi.transcript"],
 	"title": "Restic",
-	"version": "0.4.0"
+	"version": "0.4.1"
 }

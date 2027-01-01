@@ -1,13 +1,19 @@
 // roam-test: server shared/test/scheme.node.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { fixturePage, standIn, standInValue } from "../../../shared/test/component.ts";
-import { RepositoryKind, type RepositorySummary, type ScheduleAudit, type ScheduleStatus } from "../contract.ts";
+import {
+	RepositoryKind,
+	type RepositorySummary,
+	ResticDraft,
+	type ScheduleAudit,
+	type ScheduleStatus,
+} from "../contract.ts";
 import web, { RepositorySettings } from "../web.tsx";
 
 const workspace = ids.workspace("schedule-preview");
@@ -31,10 +37,11 @@ const summary: RepositorySummary = {
 	history: [],
 };
 
-function SettingsFixture() {
+function SettingsFixture({ generation = 0 }: { generation?: number }) {
 	const hold = useThing(RepositoryKind, workspace, repository, ["summary", "schedule"] as const);
 	return hold.kind === "ready" ? (
 		<RepositorySettings
+			key={generation}
 			held={hold.held}
 			workspace={workspace}
 			thing={repository}
@@ -73,6 +80,12 @@ it("updates schedule Settings without losing the draft, and hides editing when E
 				],
 			},
 			serve: [
+				{
+					serve: (host) =>
+						host.serve(ResticDraft, () => ({ stageCredential: unexpected, dropCredential: unexpected }), {
+							admit: () => constant(allow({})),
+						}),
+				},
 				standIn(RepositoryKind, ({ self }) => ({
 					summary: () => sample.watch(self),
 					schedule: () => timing.watch(self),
@@ -101,7 +114,10 @@ it("updates schedule Settings without losing the draft, and hides editing when E
 							nextAt,
 							last: null,
 							running: false,
-							autoRotate: input.autoRotate,
+							autoRotate: input.rotation !== undefined,
+							...(input.rotation
+								? { rotationHost: input.rotation.host, rotationMaxDeletes: input.rotation.maxDeletes }
+								: {}),
 						});
 						return revision;
 					},
@@ -140,6 +156,19 @@ it("updates schedule Settings without losing the draft, and hides editing when E
 	assert.equal(rotate.getAttribute("aria-checked"), "false");
 	await page.user.click(rotate);
 	assert.equal(rotate.getAttribute("aria-checked"), "true");
+	const host = page.screen.getByRole("textbox", { name: "Exact snapshot host" });
+	await page.user.type(host, "build-box");
+	for (const viewport of [DESKTOP, PHONE]) {
+		for (const scheme of ["light", "dark"] as const) {
+			await page.behavior.setViewport(viewport, scheme);
+			assert.equal(document.activeElement === host, true);
+			assert.ok(document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+		}
+	}
+	assert.ok(page.screen.getAllByText("/srv/restic/projects").length);
+	assert.ok(page.screen.getAllByText("/srv/projects").length);
+	assert.ok(page.screen.getByText("Untagged"));
+	assert.ok(page.screen.getByText("32"));
 	await page.user.click(page.screen.getByRole("button", { name: "Enable backup schedule" }));
 	const pause = await page.screen.findByRole("button", { name: "Pause backup schedule" });
 	assert.deepEqual(submitted[0], {
@@ -147,12 +176,34 @@ it("updates schedule Settings without losing the draft, and hides editing when E
 		timezone: "UTC",
 		expectedRevision: 7,
 		expectedSchedule: null,
-		autoRotate: true,
+		rotation: { host: "build-box", maxDeletes: 32 },
 	});
 	await waitFor(() => assert.equal((pause as HTMLButtonElement).disabled, false));
 	await page.user.click(pause);
 	await page.screen.findByText("Not scheduled");
+	timing.set({
+		cron: "30 4 * * *",
+		timezone: "UTC",
+		revision: "a0b3de91-0f3a-4f0d-b0a8-e1a9c73f94a1",
+		configRevision: 7,
+		nextAt: null,
+		last: { at: nextAt, outcome: "rotation-failed" },
+		running: false,
+		autoRotate: false,
+		rotationDisarmed: "Deletion cap exceeded; rotation needs a fresh review.",
+	});
+	await page.screen.findByRole("alert");
+	assert.ok(page.screen.getByText("Deletion cap exceeded; rotation needs a fresh review."));
+	assert.equal((rotate as HTMLInputElement).getAttribute("aria-checked"), "true", "the stale form remains visible");
+	assert.ok(page.screen.getByText("Settings or schedule changed. Reopen Settings to review the saved configuration."));
+	fireEvent.click(page.screen.getByRole("button", { name: "Enable backup schedule" }));
+	assert.equal(submitted.length, 2, "the stale form cannot rearm rotation");
 	assert.deepEqual(submitted[1], { expectedSchedule: revision });
+	page.render(null);
+	await waitFor(() => assert.equal(page.screen.queryByRole("checkbox", { name: /Automated rotation/ }), null));
+	page.render(<SettingsFixture generation={1} />);
+	const reopened = await page.screen.findByRole("checkbox", { name: /Automated rotation/ });
+	assert.equal(reopened.getAttribute("aria-checked"), "false");
 	page.behavior.setTicks(repository, ["read"]);
 	await waitFor(() => assert.equal(page.screen.queryByRole("button", { name: "Enable backup schedule" }), null));
 	assert.ok(page.screen.getByText("Not scheduled"));

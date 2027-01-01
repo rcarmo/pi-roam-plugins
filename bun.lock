@@ -238,7 +238,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "dependencies": {
         "@e965/xlsx": "0.20.3",
         "chart.js": "4.6.4",
@@ -316,7 +316,7 @@
     },
     "plugins/restic": {
       "name": "@rcarmo/pi-roam-plugin-restic",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

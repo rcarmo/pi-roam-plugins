@@ -160,6 +160,89 @@ test("migrates unattributed scheduler history without assigning the current edit
 	}
 });
 
+test("journals a bounded rotation once and recovers pending apply as uncertain on restart", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "restic-rotation-journal-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const path = join(root, "schedules.sqlite");
+	const approval = { host: "fixture-host", maxDeletes: 32 };
+	const first = new ScheduleStore(path);
+	try {
+		first.save({ ...settings, rotation: approval }, null, stamp);
+		const claim = first.tick(stamp + minute, stamp, false).claim!;
+		assert.ok(first.begin(thing, workspace, claim.token));
+		const saved = first.claimed(thing, workspace, claim.token)!;
+		const ids = Array.from({ length: 32 }, (_, index) => index.toString(16).padStart(64, "0"));
+		assert.ok(first.journalRotation(claim, saved, ids, person, stamp + 2 * minute));
+		assert.equal(first.journalRotation(claim, saved, ids, person, stamp + 2 * minute), false);
+		assert.equal(first.hasRotationJournal(thing, claim.token), true);
+		assert.equal(first.journalRotation(claim, { ...saved, revision: "0".repeat(36) }, ids, person, stamp), false);
+	} finally {
+		first.close();
+	}
+	const restarted = new ScheduleStore(path);
+	try {
+		restarted.interrupt(stamp + 3 * minute);
+		const status = restarted.status(thing)!;
+		assert.equal(status.autoRotate, false);
+		assert.match(status.rotationDisarmed ?? "", /interrupted/);
+		const attempt = restarted.audit(thing).find((entry) => entry.outcome === "rotation-uncertain")!;
+		assert.ok(attempt);
+		assert.match(attempt.detail ?? "", /intended/);
+		assert.equal(restarted.hasRotationJournal(thing), false);
+		assert.deepEqual(restarted.interrupt(stamp + 4 * minute), []);
+	} finally {
+		restarted.close();
+	}
+});
+
+test("migrates v4 boolean rotation to backup-only and requires a fresh reviewed scope", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "restic-v4-schedule-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const path = join(root, "schedules.sqlite");
+	const legacy = new DatabaseSync(path);
+	try {
+		legacy.exec(`CREATE TABLE schedule (
+			thing TEXT PRIMARY KEY, workspace TEXT NOT NULL, person TEXT NOT NULL, configRevision INTEGER NOT NULL,
+			cron TEXT NOT NULL, timezone TEXT NOT NULL, revision TEXT NOT NULL, nextAt INTEGER,
+			token TEXT UNIQUE, begun INTEGER NOT NULL DEFAULT 0, claimedAt INTEGER,
+			autoRotate INTEGER NOT NULL DEFAULT 0, autoRotateBy TEXT
+		);`);
+		legacy
+			.prepare(`INSERT INTO schedule VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL, 1, ?)`)
+			.run(thing, workspace, person, 4, "0 3 * * *", "UTC", "a".repeat(36), stamp, person);
+	} finally {
+		legacy.close();
+	}
+	const migrated = new ScheduleStore(path);
+	try {
+		assert.equal(migrated.status(thing)?.autoRotate, false);
+		assert.match(migrated.status(thing)?.rotationDisarmed ?? "", /fresh reviewed host/);
+		assert.equal(migrated.status(thing)?.nextAt, stamp, "backup-only cron is retained");
+	} finally {
+		migrated.close();
+	}
+});
+
+test("disarming changes the schedule revision but retains the active claim for finish", () => {
+	const store = new ScheduleStore(":memory:");
+	try {
+		const old = store.save({ ...settings, rotation: { host: "fixture-host", maxDeletes: 32 } }, null, stamp);
+		const claim = store.tick(stamp + minute, stamp, false).claim!;
+		assert.ok(store.begin(thing, workspace, claim.token));
+		const revised = store.disarmRotation(thing, "unsafe rotation preview");
+		assert.notEqual(old, revised);
+		assert.equal(store.claimed(thing, workspace, claim.token)?.revision, revised);
+		assert.throws(() => store.save(settings, old, stamp), /schedule changed/);
+		store.finish(claim, stamp + minute, "succeeded");
+		assert.equal(store.status(thing)?.running, false);
+		assert.equal(store.status(thing)?.autoRotate, false);
+		assert.equal(store.status(thing)?.rotationDisarmed, "unsafe rotation preview");
+		assert.equal(store.status(thing)?.last?.outcome, "succeeded");
+	} finally {
+		store.close();
+	}
+});
+
 test("automated rotation is a separate opt-in, off by default, with an audit detail", () => {
 	const store = new ScheduleStore(":memory:");
 	try {
@@ -171,13 +254,21 @@ test("automated rotation is a separate opt-in, off by default, with an audit det
 		store.finish(claim, stamp + minute, "succeeded");
 
 		const second = "rotation-editor" as PersonId;
-		const opted = store.save({ ...settings, person: second, autoRotate: true }, revision, stamp + minute);
+		const opted = store.save(
+			{ ...settings, person: second, rotation: { host: "fixture-host", maxDeletes: 32 } },
+			revision,
+			stamp + minute,
+		);
 		assert.equal(store.status(thing)?.autoRotate, true);
 		const due = store.tick(stamp + 2 * minute, stamp, false).claim!;
 		assert.equal(store.claimed(thing, workspace, due.token)?.autoRotate, true);
 		assert.equal(store.claimed(thing, workspace, due.token)?.autoRotateBy, second);
 		const removed = "a".repeat(64);
-		store.recordRotation(thing, stamp + 2 * minute, "rotated", `removed ${removed} (opt-in by ${second})`);
+		assert.equal(
+			store.journalRotation(due, store.claimed(thing, workspace, due.token)!, [removed], second, stamp + minute),
+			true,
+		);
+		store.settleRotation(due, stamp + 2 * minute, "rotated", "automated rotation completed");
 		store.finish(due, stamp + 2 * minute, "succeeded");
 		assert.deepEqual(store.audit(thing)[0], {
 			at: stamp + 2 * minute,
@@ -188,7 +279,7 @@ test("automated rotation is a separate opt-in, off by default, with an audit det
 			at: stamp + 2 * minute,
 			outcome: "rotated",
 			authorizer: second,
-			detail: `removed ${removed} (opt-in by ${second})`,
+			detail: `intended ${removed}; automated rotation completed`,
 		});
 
 		// Saving again without the opt-in turns rotation back off.

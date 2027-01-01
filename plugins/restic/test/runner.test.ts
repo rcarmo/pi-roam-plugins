@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { parseProgress, parseSnapshots, pruneResticPreview, type ResticEnv, resticArgs, runRestic } from "../runner.ts";
+import {
+	parseProgress,
+	parseSnapshots,
+	pruneResticPreview,
+	type ResticEnv,
+	resticArgs,
+	runRestic,
+	verifySnapshotEvidence,
+} from "../runner.ts";
+import { effectiveBackupPaths } from "../validate.ts";
 
 const credential = { password: "correct horse battery", env: { AWS_SECRET_ACCESS_KEY: "shhh-secret" } };
 const input = { repository: "s3:server/bucket", credential, platform: "posix" as const };
@@ -326,6 +335,50 @@ it("bounds snapshot rows and strips short secrets from published metadata", () =
 	assert.equal(result.length, 200);
 	assert.equal(result[0]?.id, rows.at(-1)?.id);
 	assert.doesNotMatch(JSON.stringify(result), /xy/);
+});
+
+it("verifies complete lossless rotation evidence and rejects ambiguous or incomplete rows", () => {
+	const scope = { host: "fixture-host", paths: ["/srv/a", "/srv/b"], tags: ["daily", "offsite"] };
+	const row = (id: string, extra: object = {}) => ({
+		id,
+		hostname: scope.host,
+		paths: [...scope.paths],
+		tags: [...scope.tags],
+		...extra,
+	});
+	const first = row("1".repeat(64));
+	const fresh = row("a".repeat(64));
+	const evidence = verifySnapshotEvidence(JSON.stringify([first, fresh]), "a".repeat(16), scope);
+	assert.deepEqual(evidence, { freshId: fresh.id, inScopeIds: [first.id, fresh.id] });
+	assert.deepEqual(
+		verifySnapshotEvidence(JSON.stringify([row(fresh.id, { tags: undefined })]), fresh.id, { ...scope, tags: [] })
+			.freshId,
+		fresh.id,
+	);
+	for (const rows of [
+		[first, fresh, row("b".repeat(64), { tags: [...scope.tags, "extra"] }), row(first.id)],
+		[first, row(fresh.id, { paths: [scope.paths[0]] })],
+		[first, row(fresh.id, { tags: "daily" })],
+		[first, row(fresh.id, { hostname: "other" })],
+		[first, row(fresh.id, { id: fresh.id.slice(1) })],
+	])
+		assert.throws(() => verifySnapshotEvidence(JSON.stringify(rows), fresh.id, scope), /complete snapshot evidence/);
+	assert.throws(
+		() => verifySnapshotEvidence(JSON.stringify([first, fresh]), "abc", scope),
+		/complete snapshot evidence/,
+	);
+	assert.throws(
+		() => verifySnapshotEvidence(JSON.stringify([row("a".repeat(64)), row(`${"a".repeat(63)}b`)]), "a", scope),
+		/complete snapshot evidence/,
+	);
+	const display = parseSnapshots(JSON.stringify([row(fresh.id, { tags: [...scope.tags, "extra"] })]));
+	assert.equal(display[0]?.tags.length, 3, "the public display parser remains intentionally bounded and lossy");
+});
+
+it("normalizes and deduplicates only effective POSIX backup paths", () => {
+	assert.deepEqual(effectiveBackupPaths(["/srv/data/", "/srv//data", "/srv/other"]), ["/srv/data", "/srv/other"]);
+	assert.deepEqual(effectiveBackupPaths(["/srv/data", "/srv/data"]), ["/srv/data"]);
+	assert.throws(() => effectiveBackupPaths(["C:\\data"]), /POSIX/);
 });
 
 it("uses anchored, literal restore includes and passes exclude patterns and tags as values", async () => {

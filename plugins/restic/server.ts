@@ -66,6 +66,7 @@ import {
 	SnapshotRowSchema,
 } from "./contract.ts";
 import type { ScheduleAudit as ScheduleAuditV3, ScheduleStatus as ScheduleStatusV3 } from "./contract-v3.ts";
+import type { ScheduleAudit as ScheduleAuditV4, ScheduleStatus as ScheduleStatusV4 } from "./contract-v4.ts";
 import { RepositoryGate } from "./gate.ts";
 import { resticPlugin } from "./plugin.ts";
 import { PruneReviews } from "./prune-reviews.ts";
@@ -76,6 +77,7 @@ import { type FiringOutcome, ScheduledDelivery, scheduleLockName } from "./sched
 import { CredentialStaging, credentialBytes, parseCredentialBytes } from "./staging.ts";
 import {
 	EMPTY_RETENTION,
+	effectiveBackupPaths,
 	retentionKeepsSomething,
 	validateBackupOptions,
 	validateBackupPaths,
@@ -118,8 +120,8 @@ const EMPTY_RECORD: StoredRecord = {
 
 /** Keep valid pre-release settings and their existing vault binding; active runs and raw-derived caches do not migrate. */
 export function migrateRepositoryRecord(old: JsonValue, from = 1): StoredRecord {
-	// v3 already has backup options and a sanitized repository record. Trigger is optional for historical rows.
-	if (from === 3) return old as unknown as StoredRecord;
+	// v3 and v4 already have the same complete repository record. Keep all fields and the sealed token unchanged.
+	if (from === 3 || from === 4) return old as unknown as StoredRecord;
 	const stored = old as unknown as Omit<StoredRecord, "configRevision" | "excludes" | "tags"> & {
 		readonly configRevision?: number;
 	};
@@ -187,16 +189,42 @@ function toV1Summary(current: RepositorySummary): RepositorySummaryV1 {
 }
 
 // Rotation events did not exist in v3. Do not report them as backup outcomes.
-function toV3Schedule(current: ScheduleStatus | null): ScheduleStatusV3 | null {
+function toV4Schedule(current: ScheduleStatus | null): ScheduleStatusV4 | null {
 	if (!current) return null;
-	const { autoRotate: _autoRotate, last, ...status } = current;
+	const {
+		rotationHost: _rotationHost,
+		rotationMaxDeletes: _rotationMaxDeletes,
+		rotationDisarmed: _rotationDisarmed,
+		last,
+		...status
+	} = current;
+	if (!last) return { ...status, autoRotate: false, last: null };
+	const { at, outcome } = last;
+	return {
+		...status,
+		autoRotate: false,
+		last: outcome === "rotation-uncertain" ? { at, outcome: "rotation-failed" } : { at, outcome },
+	};
+}
+
+function toV4ScheduleAudit(current: ScheduleAudit): ScheduleAuditV4 {
+	return current.map(({ outcome, ...row }) => ({
+		...row,
+		outcome: outcome === "rotation-uncertain" ? "rotation-failed" : outcome,
+	}));
+}
+
+function toV3Schedule(current: ScheduleStatus | null): ScheduleStatusV3 | null {
+	const v4 = toV4Schedule(current);
+	if (!v4) return null;
+	const { autoRotate: _autoRotate, last, ...status } = v4;
 	if (!last) return { ...status, last: null };
 	const { at, outcome } = last;
 	return { ...status, last: outcome === "rotated" || outcome === "rotation-failed" ? null : { at, outcome } };
 }
 
 function toV3ScheduleAudit(current: ScheduleAudit): ScheduleAuditV3 {
-	return current.flatMap(({ at, outcome, authorizer }) =>
+	return toV4ScheduleAudit(current).flatMap(({ at, outcome, authorizer }) =>
 		outcome === "rotated" || outcome === "rotation-failed" ? [] : [{ at, outcome, authorizer }],
 	);
 }
@@ -485,7 +513,11 @@ export default defineFacet((host, self) => {
 			},
 			3: {
 				state: { schedule: toV3Schedule, scheduleAudit: toV3ScheduleAudit },
-				methods: { setSchedule: { args: (old) => ({ ...old, autoRotate: false }) } },
+				methods: { setSchedule: { args: (old) => old } },
+			},
+			4: {
+				state: { schedule: toV4Schedule, scheduleAudit: toV4ScheduleAudit },
+				methods: { setSchedule: { args: (old) => ({ ...old, autoRotate: undefined, rotation: undefined }) } },
 			},
 		},
 		making: async ({ thing, workspace, input, by }, ctx) => {
@@ -637,6 +669,8 @@ export default defineFacet((host, self) => {
 					/** Internal scope-check listing: no history or cache write. */
 					readonly internal?: boolean;
 					readonly snapshotScope?: SnapshotScope;
+					readonly snapshotVerification?: { readonly backupId: string; readonly scope: SnapshotScope };
+					readonly beforeExec?: () => Promise<void>;
 					readonly historySummary?: string;
 				} = {},
 			): Promise<RunOutcome & { readonly review?: PrunePreview; readonly selection?: RestoreSelection }> => {
@@ -773,6 +807,18 @@ export default defineFacet((host, self) => {
 										...(extra.snapshotScope
 											? { snapshotScope: extra.snapshotScope, snapshotLimit: 5000 }
 											: {}),
+										...(extra.snapshotVerification
+											? { snapshotVerification: extra.snapshotVerification, snapshotLimit: 5000 }
+											: {}),
+										beforeExec: extra.beforeExec
+											? async () => {
+													if (scheduled) {
+														await verifyAccess();
+														opCtx.abortSignal?.throwIfAborted();
+													}
+													await extra.beforeExec!();
+												}
+											: undefined,
 										protectedPaths: [...hostMachine.hidden, hostMachine.uploads],
 										machineRootPaths: [hostMachine.home, hostMachine.env.cwd],
 										onProgress,
@@ -891,10 +937,18 @@ export default defineFacet((host, self) => {
 				const scheduled = { ...saved, token, controller };
 				const base = { scheduled, held: true, expectedRevision: saved.configRevision } as const;
 				const optInBy = saved.autoRotateBy ?? saved.person;
+				const claim = { thing, workspace, token };
 				try {
 					const current = scheduleStore().claimed(thing, workspace, token);
-					if (!current?.autoRotate || current.revision !== saved.revision)
-						throw new ScheduleBlocked("restic: automated rotation opt-in changed");
+					if (
+						!current?.autoRotate ||
+						current.revision !== saved.revision ||
+						!current.rotationHost ||
+						current.rotationMaxDeletes !== 32 ||
+						current.rotationConfigRevision !== saved.configRevision ||
+						current.autoRotateBy !== optInBy
+					)
+						throw new ScheduleBlocked("restic: automated rotation approval changed");
 					const stored = await readStored(ctx);
 					if (stored.configRevision !== saved.configRevision)
 						throw new ScheduleBlocked("restic: settings changed; review the backup schedule again");
@@ -902,69 +956,81 @@ export default defineFacet((host, self) => {
 						throw new ResticRunError("restic: set a retention policy before enabling automated rotation");
 					if (!backup.snapshotId)
 						throw new ResticRunError("restic: could not identify the new snapshot for rotation");
-					const listed = await run("snapshots", ctx, { ...base, internal: true });
-					if (!listed.ok) throw new ResticRunError("restic: could not list snapshots for rotation");
-					const fresh = (listed.snapshots ?? []).filter((row) => row.id.startsWith(backup.snapshotId!));
-					if (fresh.length !== 1 || !fresh[0]!.hostname)
-						throw new ResticRunError("restic: could not verify the new snapshot for rotation");
 					const scope: SnapshotScope = {
-						host: fresh[0]!.hostname,
-						paths: [...stored.paths],
+						host: current.rotationHost,
+						paths: effectiveBackupPaths(stored.paths),
 						tags: [...stored.tags],
 					};
-					const sameSet = (left: readonly string[], right: readonly string[]) =>
-						left.length === right.length && [...left].sort().join("\n") === [...right].sort().join("\n");
-					const scoped = await run("snapshots", ctx, { ...base, internal: true, snapshotScope: scope });
-					if (!scoped.ok) throw new ResticRunError("restic: could not list snapshots for rotation");
-					const inScope = new Set(
-						(scoped.snapshots ?? [])
-							.filter(
-								(row) =>
-									row.hostname === scope.host &&
-									sameSet(row.paths, scope.paths) &&
-									sameSet(row.tags, scope.tags),
-							)
-							.map((row) => row.id),
-					);
-					if (!inScope.has(fresh[0]!.id))
-						throw new ResticRunError("restic: the new snapshot is outside the rotation scope");
-					const preview = await run("forget", ctx, {
+					const listed = await run("snapshots", ctx, {
 						...base,
-						prune: { kind: "preview", scope },
+						internal: true,
+						snapshotVerification: { backupId: backup.snapshotId, scope },
 					});
+					if (!listed.ok || !listed.rotationEvidence)
+						throw new ResticRunError("restic: could not verify complete snapshot evidence for rotation");
+					const { freshId, inScopeIds } = listed.rotationEvidence;
+					const inScope = new Set(inScopeIds);
+					const preview = await run("forget", ctx, { ...base, prune: { kind: "preview", scope } });
 					const ids = preview.pruneIds ?? [];
-					if (!preview.ok || ids.some((id) => !inScope.has(id) || id === fresh[0]!.id))
+					if (!preview.ok || ids.some((id) => !inScope.has(id) || id === freshId))
 						throw new ResticRunError("restic: rotation preview proposed snapshots outside its scope");
-					if (!ids.length) {
-						scheduleStore().recordRotation(
-							thing,
-							Date.now(),
-							"rotated",
-							`removed no snapshots (opt-in by ${optInBy})`,
+					if (ids.length > current.rotationMaxDeletes)
+						throw new ResticRunError(
+							`restic: rotation review proposed ${ids.length} deletions; the reviewed limit is ${current.rotationMaxDeletes}`,
 						);
-						publishSchedule(thing);
-						return true;
-					}
+					if (!ids.length) return true;
 					const short = ids.slice(0, 6).map((id) => id.slice(0, 8));
 					const applied = await run("forget", ctx, {
 						...base,
 						prune: { kind: "apply", snapshotIds: ids },
+						beforeExec: async () => {
+							const active = scheduleStore().claimed(thing, workspace, token);
+							if (
+								!active?.autoRotate ||
+								active.revision !== saved.revision ||
+								active.configRevision !== saved.configRevision ||
+								active.autoRotateBy !== optInBy ||
+								active.rotationHost !== scope.host ||
+								active.rotationMaxDeletes !== 32 ||
+								active.rotationConfigRevision !== saved.configRevision ||
+								controller.signal.aborted ||
+								!scheduleStore().journalRotation(claim, saved, ids, optInBy, Date.now())
+							)
+								throw new ScheduleBlocked("restic: automated rotation approval changed before apply");
+						},
 						historySummary: `rotation removed ${ids.length} snapshot(s): ${short.join(", ")}${ids.length > short.length ? ", …" : ""}`,
 					});
-					if (!applied.ok) throw new ResticRunError("restic: automated rotation could not prune");
-					scheduleStore().recordRotation(
-						thing,
-						Date.now(),
-						"rotated",
-						`removed ${ids.join(", ")} (opt-in by ${optInBy})`,
-					);
+					if (scheduleStore().hasRotationJournal(thing, token)) {
+						scheduleStore().settleRotation(
+							claim,
+							Date.now(),
+							applied.ok ? "rotated" : "rotation-uncertain",
+							applied.ok
+								? "automated rotation completed"
+								: "Restic returned a failure after apply began; outcome is uncertain",
+						);
+					}
 					publishSchedule(thing);
+					if (!applied.ok) return false;
 					return true;
 				} catch (error) {
+					const store = scheduleStore();
+					if (store.hasRotationJournal(thing, token)) {
+						store.settleRotation(
+							claim,
+							Date.now(),
+							"rotation-uncertain",
+							error instanceof Error ? error.message : "Automated rotation was interrupted after apply began",
+						);
+						publishSchedule(thing);
+						if (error instanceof ScheduleBlocked || controller.signal.reason instanceof ScheduleBlocked)
+							throw error;
+						return false;
+					}
 					if (error instanceof ScheduleBlocked || controller.signal.aborted) throw error;
 					const detail =
 						error instanceof ResticRunError ? error.message : "restic: automated rotation could not complete";
-					scheduleStore().recordRotation(thing, Date.now(), "rotation-failed", `${detail} (opt-in by ${optInBy})`);
+					store.refuseRotation(thing, Date.now(), detail, optInBy);
 					publishSchedule(thing);
 					return false;
 				}
@@ -1003,9 +1069,8 @@ export default defineFacet((host, self) => {
 						});
 						if (!ran.ok) return "failed" as const;
 						if (!saved.autoRotate) return "succeeded" as const;
-						return (await rotate(saved, token, controller, ran, ctx))
-							? ("succeeded" as const)
-							: ("failed" as const);
+						await rotate(saved, token, controller, ran, ctx);
+						return "succeeded" as const;
 					});
 				} catch (error) {
 					if (error instanceof Error && /already in progress/.test(error.message)) outcome = "busy";
@@ -1039,8 +1104,22 @@ export default defineFacet((host, self) => {
 						requireRepository(stored);
 						if (stored.secretToken === null)
 							throw invalid("args", "restic: set a repository credential before scheduling backups");
-						if (args.autoRotate && !retentionKeepsSomething(stored.retention))
+						if (args.rotation && !retentionKeepsSomething(stored.retention))
 							throw invalid("args", "restic: set a retention policy before enabling automated rotation");
+						if (args.rotation?.maxDeletes !== undefined && args.rotation.maxDeletes !== 32)
+							throw invalid("args", "restic: automated rotation is fixed at 32 deletions per firing");
+						if (args.rotation && args.rotation.host.trim() !== args.rotation.host)
+							throw invalid("args", "restic: confirm an exact rotation host without leading or trailing spaces");
+						if (args.rotation) {
+							try {
+								effectiveBackupPaths(stored.paths);
+							} catch (error) {
+								throw invalid(
+									"args",
+									error instanceof Error ? error.message : "restic: invalid rotation paths",
+								);
+							}
+						}
 						await checkScheduleAccess(
 							await ctx.get(Things, {}),
 							workspace,
@@ -1061,7 +1140,9 @@ export default defineFacet((host, self) => {
 									configRevision: stored.configRevision,
 									cron: args.cron.trim(),
 									timezone: args.timezone.trim(),
-									autoRotate: args.autoRotate === true,
+									rotation: args.rotation
+										? { host: args.rotation.host, maxDeletes: args.rotation.maxDeletes }
+										: undefined,
 								},
 								args.expectedSchedule,
 								Date.now(),

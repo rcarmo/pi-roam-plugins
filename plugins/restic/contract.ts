@@ -1,29 +1,16 @@
-// Restic v4: opt-in schedule rotation and agent snapshot inspection.
-import {
-	admin,
-	arr,
-	bool,
-	int,
-	nul,
-	obj,
-	oneOf,
-	opt,
-	PersonId,
-	type Static,
-	str,
-	union,
-} from "@earendil-works/pi-roam/v1";
-import { RepositoryKind as KindV3 } from "./contract-v3.ts";
-import { messages } from "./messages.ts";
-import { resticPlugin } from "./plugin.ts";
+// Restic v5: reviewed, bounded automated snapshot rotation.
+import { arr, bool, int, nul, obj, oneOf, opt, PersonId, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { RepositoryKind as KindV4 } from "./contract-v4.ts";
 
-export * from "./contract-v3.ts";
-export { RepositoryKind as RepositoryKindV3 } from "./contract-v3.ts";
+export * from "./contract-v4.ts";
+export { RepositoryKind as RepositoryKindV4 } from "./contract-v4.ts";
 
 const ConfigRevision = int({ min: 0 });
 
 const ScheduleRevision = str({ min: 36, max: 36 });
 const ScheduleTimestamp = int({ min: 0 });
+const RotationCap = int({ min: 32, max: 32 });
+const RotationApprovalSchema = obj({ host: str({ min: 1, max: 256 }), maxDeletes: RotationCap });
 const ScheduleOutcomeSchema = oneOf(
 	"missed",
 	"interrupted",
@@ -33,6 +20,7 @@ const ScheduleOutcomeSchema = oneOf(
 	"failed",
 	"rotated",
 	"rotation-failed",
+	"rotation-uncertain",
 );
 const ScheduleAuditSchema = arr(
 	obj({
@@ -51,35 +39,28 @@ export const ScheduleStatusSchema = obj({
 	configRevision: ConfigRevision,
 	nextAt: union([ScheduleTimestamp, nul()]),
 	running: bool(),
-	// Absent means off.
+	// Retained for read compatibility. Active v5 rotation also requires reviewed scope fields.
 	autoRotate: opt(bool()),
+	rotationHost: opt(str({ min: 1, max: 256 })),
+	rotationMaxDeletes: opt(RotationCap),
+	rotationDisarmed: opt(str({ max: 512 })),
 	last: union([obj({ at: ScheduleTimestamp, outcome: ScheduleOutcomeSchema }), nul()]),
 });
 export type ScheduleStatus = Static<typeof ScheduleStatusSchema>;
 
-export const SnapshotInspectorRole = resticPlugin.role("snapshotinspector", {
-	label: messages.message("roleSnapshotInspector"),
-});
-
-export const RepositoryKind = KindV3.evolve(
-	(e) =>
-		e
-			.state("schedule", union([ScheduleStatusSchema, nul()]))
-			.state("scheduleAudit", ScheduleAuditSchema)
-			.args(
-				"setSchedule",
-				obj({
-					expectedRevision: ConfigRevision,
-					expectedSchedule: union([ScheduleRevision, nul()]),
-					cron: str({ min: 1, max: 128 }),
-					timezone: str({ min: 1, max: 100 }),
-					// Separate opt-in for automated rotation; absent means off.
-					autoRotate: opt(bool()),
-				}),
-			)
-			.addTick("agentInspect", {
-				label: messages.message("tickAgentInspect"),
-				gives: ["read", "browseSnapshot", "diffSnapshots"],
+export const RepositoryKind = KindV4.evolve((e) =>
+	e
+		.state("schedule", union([ScheduleStatusSchema, nul()]))
+		.state("scheduleAudit", ScheduleAuditSchema)
+		.args(
+			"setSchedule",
+			obj({
+				expectedRevision: ConfigRevision,
+				expectedSchedule: union([ScheduleRevision, nul()]),
+				cron: str({ min: 1, max: 128 }),
+				timezone: str({ min: 1, max: 100 }),
+				// A concrete reviewed scope is required for recurring deletion.
+				rotation: opt(RotationApprovalSchema),
 			}),
-	{ for: { agentInspect: "agents" }, atLeast: { agentInspect: [admin, SnapshotInspectorRole] } },
+		),
 );

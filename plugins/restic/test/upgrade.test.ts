@@ -14,15 +14,18 @@ import {
 	RepositoryKindV1,
 	RepositoryKindV2,
 	RepositoryKindV3,
+	RepositoryKindV4,
 	type RepositorySummaryV2,
 	ResticDraft,
 } from "../contract.ts";
+import { migrateRepositoryRecord } from "../server.ts";
 
 // Fingerprint computed by importing the untouched contract.ts at merge f21917c (Restic 0.1.0).
 const RELEASED_FINGERPRINT = "2307606f30301114";
 // Fingerprint computed by importing the untouched contract.ts at c6c63a1 (Restic 0.2.0).
 const SNAPSHOT_TOOLS_FINGERPRINT = "8cf660e74af86f42";
 const SCHEDULE_FINGERPRINT = "7197899b03762924";
+const ROTATION_FINGERPRINT = "2b33232525898100";
 const password = "synthetic-restic-upgrade-317b9f";
 const retention = { keepLast: 1, keepDaily: 0, keepWeekly: 0, keepMonthly: 0 };
 
@@ -60,7 +63,7 @@ async function applyServer(server: TestServer) {
 	assert.deepEqual(loaded.report.failed, []);
 }
 
-test("keeps earlier wire fingerprints and evolves the same repository to version 4", () => {
+test("keeps earlier wire fingerprints and evolves the same repository to version 5", () => {
 	assert.equal(RepositoryKindV1.contract.version, 1);
 	assert.equal(RepositoryKindV1.contract.fingerprint, RELEASED_FINGERPRINT);
 	assert.equal(RepositoryKindV2.contract.version, 2);
@@ -70,7 +73,45 @@ test("keeps earlier wire fingerprints and evolves the same repository to version
 	assert.equal(RepositoryKindV3.contract.version, 3);
 	assert.equal(RepositoryKindV3.contract.fingerprint, SCHEDULE_FINGERPRINT);
 	assert.equal(RepositoryKind.contract.name, RepositoryKindV3.contract.name);
-	assert.equal(RepositoryKind.contract.version, 4);
+	assert.equal(RepositoryKindV4.contract.version, 4);
+	assert.equal(RepositoryKindV4.contract.fingerprint, ROTATION_FINGERPRINT);
+	assert.equal(RepositoryKind.contract.version, 5);
+});
+
+test("passes a populated v4 repository record through without losing data or its vault token", () => {
+	const populated = {
+		configRevision: 17,
+		repository: "/srv/restic/projects",
+		machine: "fixture-machine",
+		paths: ["/srv/projects/"],
+		retention,
+		excludes: ["*.tmp", "cache/**"],
+		tags: ["daily", "offsite"],
+		secretToken: "sealed-v4-token",
+		snapshots: [
+			{
+				id: "1".repeat(64),
+				shortId: "11111111",
+				time: "2026-12-31T00:00:00Z",
+				hostname: "build-box",
+				paths: ["/srv/projects"],
+				tags: ["daily"],
+			},
+		],
+		snapshotsAt: 1234,
+		history: [
+			{
+				kind: "backup",
+				trigger: "scheduled",
+				startedAt: 1000,
+				finishedAt: 1100,
+				ok: true,
+				exitCode: 0,
+				summary: "complete",
+			},
+		],
+	};
+	assert.deepEqual(migrateRepositoryRecord(populated, 4), populated);
 });
 
 test(
@@ -299,3 +340,68 @@ test(
 		assert.deepEqual(server.errors, []);
 	},
 );
+
+test("live apply preserves a populated v4 record and its sealed credential", { timeout: 120_000 }, async (t) => {
+	const root = await mkdtemp(join(await realpath(tmpdir()), "restic-v4-upgrade-"));
+	let server: TestServer | undefined;
+	t.after(async () => {
+		try {
+			await server?.close(context);
+		} finally {
+			await rm(root, { force: true, recursive: true });
+		}
+	});
+	const staged = join(root, "catalogue");
+	const plugin = await stagePlugin(staged, "restic");
+	await writeFile(join(plugin, "server.ts"), 'export { default } from "./test/fixtures/rotation-v4-server.ts";\n');
+	server = await testServer({ plugins: [staged] }, context);
+	const as = await owner(server, context);
+	const client = await server.client(as, context);
+	const source = join(root, "source");
+	await mkdir(source);
+	const { workspace, machine } = await server.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
+		return { workspace: await things.pi({}, ctx), machine: (await until(one.thing, Boolean, ctx)) as MachineId };
+	}, context);
+	const thing = await client.root(async (ctx) => {
+		const credential = await (await ctx.get(ResticDraft, {})).stageCredential({ password }, ctx);
+		const ws = await ctx.get(Workspace, { workspace });
+		return (
+			await ws.makeThing!(
+				{
+					kind: RepositoryKindV4.name,
+					name: "v4 record fixture",
+					input: {
+						...credential,
+						machine,
+						repository: "/srv/restic/projects",
+						paths: [source],
+						retention,
+						excludes: ["*.tmp"],
+						tags: ["daily"],
+					},
+				},
+				ctx,
+			)
+		).thing as RepositoryId;
+	}, context);
+	const params = { workspace, thing };
+	const old = await client.get(RepositoryKindV4.contract, params, context);
+	const before = await until(old.summary!, (value) => value.credentialConfigured, within("v4 sealed record", context));
+	assert.equal(before.configRevision, 17);
+	assert.deepEqual(before.excludes, ["*.tmp"]);
+	assert.deepEqual(before.tags, ["daily"]);
+	assert.equal(before.snapshots.length, 1);
+	assert.equal(before.history[0]?.trigger, "scheduled");
+	await stagePlugin(staged, "restic");
+	await applyServer(server);
+	const current = await client.get(RepositoryKind.contract, params, context);
+	const after = await until(
+		current.summary!,
+		(value) => value.credentialConfigured,
+		within("v5 retained record", context),
+	);
+	assert.deepEqual(after, before);
+	assert.ok(current.backup, "the retained sealed credential remains usable through the v5 server");
+});

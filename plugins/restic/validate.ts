@@ -147,6 +147,14 @@ export function validateBackupPaths(raw: readonly string[]): string[] {
 	return [...new Set(paths)];
 }
 
+/** One effective POSIX spelling for backup argv and reviewed rotation scope. Does not normalize evidence. */
+export function effectiveBackupPaths(raw: readonly string[]): string[] {
+	const paths = validateBackupPaths(raw);
+	if (paths.some((path) => path.includes("\\") || !path.startsWith("/")))
+		throw new Error("restic: rotation requires absolute POSIX backup paths without backslashes");
+	return [...new Set(paths.map((path) => path.replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/"))];
+}
+
 export function validateRetention(retention: Retention): Retention {
 	for (const key of ["keepLast", "keepDaily", "keepWeekly", "keepMonthly"] as const) {
 		const value = retention[key];

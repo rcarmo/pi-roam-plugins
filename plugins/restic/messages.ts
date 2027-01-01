@@ -54,7 +54,21 @@ export const messages = resticPlugin.messages({
 			"Runs the saved backup paths only. Pruning requires a separate review unless automated rotation is enabled below.",
 		scheduleAutoRotate: "Automated rotation after scheduled backups",
 		scheduleAutoRotateNote:
-			"Off by default. When on, a successful scheduled backup applies the saved retention policy to this repository’s own snapshots only (same host, backup paths and tags) and prunes the rest. Other snapshots in the repository are never removed. Set a retention policy first.",
+			"Off by default. To enable it, review the exact repository, machine, host, paths, tags and retention below. Set a retention policy first.",
+		scheduleAutoRotateConsequence:
+			"Approval covers all snapshots with this exact host, paths and tags in this repository. It does not prove which Thing created them. At most 32 snapshots may be deleted in one firing.",
+		scheduleRotationHost: "Exact snapshot host",
+		scheduleRotationPaths: "Exact backup paths",
+		scheduleRotationTags: "Exact backup tags",
+		scheduleRotationUntagged: "Untagged",
+		scheduleRotationCap: "Maximum deletions per firing",
+		scheduleRotationRetention: (retention: {
+			keepLast: number;
+			keepDaily: number;
+			keepWeekly: number;
+			keepMonthly: number;
+		}) =>
+			`last ${retention.keepLast} · daily ${retention.keepDaily} · weekly ${retention.keepWeekly} · monthly ${retention.keepMonthly}`,
 		scheduleNext: "Next backup",
 		scheduleLast: "Scheduled backup status",
 		scheduleCron: "Cron expression (five fields)",
@@ -70,7 +84,8 @@ export const messages = resticPlugin.messages({
 		scheduleMissed: "Missed; not replayed",
 		scheduleSucceeded: "Succeeded",
 		scheduleRotated: "Automated rotation",
-		scheduleRotationFailed: "Automated rotation failed",
+		scheduleRotationFailed: "Automated rotation disarmed",
+		scheduleRotationUncertain: "Automated rotation result uncertain; review again",
 		scheduleEnable: "Enable backup schedule",
 		schedulePause: "Pause backup schedule",
 		runCheck: "Check repository",

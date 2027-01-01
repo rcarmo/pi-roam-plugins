@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2027-01-01
+
+- Bind automated rotation to a person-reviewed repository, machine, host, path and tag scope, and a fixed 32-snapshot cap. Verify complete lossless snapshot evidence, journal exact intended IDs before `forget --prune`, disarm after refusals or uncertain apply and never replay interrupted deletion. Existing schedules remain backup-only until rotation is reviewed again.
+
 ## [0.4.0] - 2026-12-31
 
 - Add opt-in automated snapshot rotation after scheduled backups. It is a separate toggle in the schedule Settings, off by default, and requires a retention policy. After a successful scheduled backup it applies the retention policy (`forget` keep counts, then `prune`) only to this repository Thing's own snapshots — same host, exactly the configured backup paths and tags — removing by exact ID after a scoped dry run and audit-logging the removed IDs and the person who opted in. Failed, missed or skipped backups never rotate, missed rotations are not replayed, and manual exact-ID pruning is unchanged.
