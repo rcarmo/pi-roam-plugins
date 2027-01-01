@@ -7,6 +7,7 @@ import {
 	bool,
 	Caller,
 	checkValue,
+	editor,
 	type IdOf,
 	int,
 	isFullPath,
@@ -23,10 +24,12 @@ import {
 	type Static,
 	str,
 	union,
+	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+import { thingCloseContract } from "../../shared/pane-close/thing-close.ts";
 import {
 	FindFilesInputSchema,
 	FindFilesResultSchema,
@@ -599,6 +602,86 @@ export interface KanbanSpot {
 	readonly path: string;
 }
 
+export const KanbanThingSnapshot = obj({
+	markdown: str({ max: KANBAN_MAX_BYTES }),
+	revision: RevisionSchema,
+	mtimeMs: num(),
+});
+export type KanbanThingSnapshot = Static<typeof KanbanThingSnapshot>;
+const kanbanThingReadFields = {
+	revision: RevisionSchema,
+	size: int({ min: 0 }),
+	mtimeMs: num(),
+	editable: bool(),
+	unsupportedReason: opt(str()),
+	hasPreamble: bool(),
+	hasArchiveSection: bool(),
+	hasSettingsFooter: bool(),
+	lanes: arr(KanbanOutlineLaneSchema),
+	archive: arr(KanbanOutlineCardSchema),
+	views: arr(KanbanViewerSchema),
+};
+export const KanbanThingRead = obj(kanbanThingReadFields);
+export const KanbanThingReadTool = obj({ ...kanbanThingReadFields, board: str<IdOf<typeof KanbanBoardKind>>() });
+export const KanbanThingChange = union([
+	obj({
+		ok: lit(true),
+		revision: RevisionSchema,
+		previousRevision: RevisionSchema,
+		size: int({ min: 0 }),
+		mtimeMs: num(),
+		appliedCount: int({ min: 1 }),
+		summary: str(),
+		totalChanges: int({ min: 0 }),
+		items: arr(BoardChangeItemSchema),
+	}),
+	obj({ ok: lit(false), reason: lit("conflict"), error: str(), currentRevision: RevisionSchema, mtimeMs: num() }),
+]);
+const KanbanThingSave = union([
+	obj({ ok: lit(true), revision: RevisionSchema, size: int({ min: 0 }), mtimeMs: num() }),
+	obj({ ok: lit(false), reason: lit("conflict"), remote: KanbanThingSnapshot }),
+]);
+export const KanbanBoardKind = kanbanPlugin.thing("board", {
+	version: 1,
+	make: { atLeast: editor },
+	input: obj({ lanes: opt(StarterLanesSchema) }),
+	state: { content: KanbanThingSnapshot },
+	methods: {
+		readBoard: method(obj({}), KanbanThingRead),
+		readContent: method(obj({}), KanbanThingSnapshot),
+		saveBoard: method(
+			obj({ expectedRevision: RevisionSchema, markdown: str({ max: KANBAN_MAX_BYTES }) }),
+			KanbanThingSave,
+		),
+		changeBoard: method(
+			obj({
+				expectedRevision: RevisionSchema,
+				operations: arr(KanbanOperationSchema, { min: 1, max: MAX_KANBAN_BATCH_OPS }),
+			}),
+			KanbanThingChange,
+		),
+		guideBoard: method(KanbanGuideInputSchema, nul()),
+		sync: method(KanbanLookSchema, KanbanSyncResultSchema),
+		leave: method(obj({ tab: TabIdSchema }), nul()),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickReadThing"),
+			atLeast: viewer,
+			gives: ["content", "readBoard", "readContent", "sync", "leave"],
+		},
+		write: {
+			label: messages.message("tickWriteThing"),
+			atLeast: editor,
+			gives: ["read", "saveBoard", "changeBoard", "guideBoard"],
+		},
+	},
+});
+export type KanbanBoardId = IdOf<typeof KanbanBoardKind>;
+export const KanbanBoardId = str<KanbanBoardId>();
+export const KanbanBoardView = kanbanPlugin.view("board");
+export const KanbanTabClose = thingCloseContract(kanbanPlugin);
+
 export const KanbanCloseTargetSchema = obj({
 	machine: MachineId,
 	path: str({ min: 1, max: 4096 }),
@@ -609,6 +692,7 @@ export type KanbanCloseTarget = Static<typeof KanbanCloseTargetSchema>;
 export const KanbanPaneCloseEvent = obj({
 	id: int({ min: 1 }),
 	target: opt(KanbanCloseTargetSchema),
+	board: opt(KanbanBoardId),
 });
 
 export const KanbanPaneClose = kanbanPlugin.remote("pane-close", {

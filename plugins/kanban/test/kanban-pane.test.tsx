@@ -29,6 +29,7 @@ import {
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn, standIn, standInValue } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
+import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
 import {
 	encodeKanbanShowSpot,
 	KanbanBoardFeed,
@@ -235,6 +236,7 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 			builtIns: BUILT_INS,
 			facets: [{ name: "rcarmo.kanban", facet: kanbanWeb }],
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_FEED,
 				sendStandIn(session, (call) => {
@@ -601,6 +603,7 @@ it("handles read-only access, revoked Use on save, unsupported Markdown, failed 
 			builtIns: BUILT_INS,
 			facets: [{ name: "rcarmo.kanban", facet: kanbanWeb }],
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_FEED,
 				{
@@ -982,6 +985,7 @@ it("verifies canonical route formatting, folder-change immunity, form contention
 			builtIns: BUILT_INS,
 			facets: [{ name: "rcarmo.kanban", facet: kanbanWeb }],
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_FEED,
 				sendStandIn(session, (call) => {

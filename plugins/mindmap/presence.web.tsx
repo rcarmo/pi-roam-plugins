@@ -8,9 +8,11 @@ import {
 	useHeld,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
 	type MindmapChangeRecord,
+	type MindmapId,
+	MindmapKind,
 	type MindmapLook,
 	type MindmapPoint,
 	MindmapRoom,
@@ -18,9 +20,10 @@ import {
 	type MindmapViewer,
 } from "./contract.ts";
 
-export type MindmapRoomRead = Access<typeof MindmapRoom, "read">;
+export type MindmapRoomRead = Access<typeof MindmapRoom, "read"> | Access<typeof MindmapKind.contract, "read">;
 
 const ROOM_READ_FIELDS = ["snapshot", "here", "activity"] as const;
+const THING_READ_FIELDS = ["content", "here", "activity"] as const;
 const LOOK_MS = 250;
 const MOTION_MS = 33;
 const STALE_CURSOR_MS = 10_000;
@@ -37,12 +40,20 @@ export interface HeardMindmapCursor {
 export function useMindmapRoom(
 	params: { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly path: string } | undefined,
 	tabId: string,
+	thing?: { readonly workspace: WorkspaceId; readonly thing: MindmapId },
 ) {
 	const hold = useHeld(MindmapRoom, params, ROOM_READ_FIELDS);
-	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
-	const roomSnapshot: MindmapRoomStateSnapshot | undefined = hold.kind === "ready" ? read?.snapshot.value : undefined;
-	const here: readonly MindmapViewer[] = hold.kind === "ready" && read ? read.here.value : [];
-	const activity: readonly MindmapChangeRecord[] = hold.kind === "ready" && read ? read.activity.value : [];
+	const nativeHold = useHeld(MindmapKind.contract, thing, THING_READ_FIELDS);
+	const native = nativeHold.kind === "ready" ? nativeHold.held.can.read : undefined;
+	const file = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const revision = native?.content.value.revision;
+	const nativeSnapshot = useMemo(() => (revision ? { revision, valid: true } : undefined), [revision]);
+	const roomSnapshot: Pick<NonNullable<MindmapRoomStateSnapshot>, "revision" | "valid"> | null | undefined = thing
+		? (nativeSnapshot ?? (nativeHold.kind === "loading" ? undefined : null))
+		: file?.snapshot.value;
+	const read = native ?? file;
+	const here: readonly MindmapViewer[] = read?.here.value ?? [];
+	const activity: readonly MindmapChangeRecord[] = read?.activity.value ?? [];
 
 	const me = here.find((v) => v.tab === tabId);
 	const myIdentity = me ? callerKeyOf(me.by) : undefined;
@@ -85,8 +96,12 @@ export function useMindmapRoom(
 	}, []);
 
 	return {
-		holdKind: hold.kind,
-		canEdit: hold.kind === "ready" ? hold.held.can.edit !== undefined : undefined,
+		holdKind: thing ? nativeHold.kind : hold.kind,
+		canEdit: thing
+			? nativeHold.kind === "ready" && nativeHold.held.can.write !== undefined
+			: hold.kind === "ready"
+				? hold.held.can.edit !== undefined
+				: undefined,
 		read,
 		roomSnapshot,
 		here,

@@ -1,12 +1,20 @@
 # Work with Kanban boards
 
-Use the Kanban tools to inspect, edit or point out work in a session’s `.kanban.md` boards. Markdown is the source of truth. The tools do not see browser drafts.
+Use the Kanban tools to inspect, edit or point out work in a session’s `.kanban.md` boards. For file targets, Markdown on disk is the source of truth. The tools do not see browser drafts.
 
 A person opens an agent callout to locate an item and can return with **Back to previous position**. These controls do not edit the file.
 
+## Work with a native kanban board
+
+Use `rcarmo__kanban__board__make({ workspace?, name?, lanes? })` to make a Thing. Omit the starter fields for Backlog, In progress and Done. Make needs the native Make offer, not File editor. Find the workspace in `<where>`. Get a Thing ID from the native Things list, a mention, or the tool’s `{ board }` response.
+
+Pass `board` instead of `path` and `machine` to read, change, guide. Do not mix target fields. Thing reads need Read; changes and guidance need Write. The session’s applicable tool switches still apply. Read the current revision before changing or guiding. On conflict, read again and reconcile. Mentions use a bounded excerpt of saved source and do not read drafts.
+
+`rcarmo__kanban__board__open({ board })` opens the side pane. `rcarmo__kanban__board__close({ board })` requests closing matching side tabs and a local native tab. Use the native workspace open tool for the main view. Only people can review and send a selection; the native preview includes the saved Thing ID and revision and, if selected, a saved card.
+
 ## Read and open
 
-Inspect `api("rcarmo__kanban")` in Code Mode. Use `rcarmo__kanban__board__read({ path, machine? })` to get the canonical path, full revision, lanes, cards, links and active views. Relative paths resolve from the conversation’s working folder. For a different machine, pass its ID and a full path. The tools require Work on that machine, a path inside the session’s folders and an enabled switch. They refuse ordinary Markdown and symbolic links that escape those folders.
+Inspect `api("rcarmo__kanban")` in Code Mode. Use `rcarmo__kanban__board__read({ path, machine? })` to get the canonical path, full revision, lanes, cards, links and active views. Relative paths resolve from the conversation’s working folder. For a different machine, pass its ID or unique name and a full or `~/` path. The tools require Work on that machine, a path inside the session’s folders and an enabled switch. They refuse ordinary Markdown and symbolic links that escape those folders.
 
 `rcarmo__kanban__board__open({ path, machine? })` shows the board beside the conversation. If its `machine::path` exceeds Pi Roam’s 200-character route limit, it opens the picker and returns `pickerFallback: true`. Each person still needs their own access. `rcarmo__kanban__board__close({ path?, machine? })` requests closure; use the canonical path returned by `open` or `read`, or omit both inputs for all clean Kanban tabs in this session. `{ requested: true }` is not a closure confirmation. Unsaved drafts and open forms are protected.
 

@@ -3,15 +3,25 @@
 import { checkValue, isFullPath, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
-import { decodeKanbanShowSpot, encodeKanbanShowSpot, isKanbanBoardPath, type KanbanSpot } from "./contract.ts";
+import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
+import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
+import {
+	decodeKanbanShowSpot,
+	encodeKanbanShowSpot,
+	isKanbanBoardPath,
+	KanbanBoardId,
+	type KanbanBoardKind,
+	type KanbanSpot,
+} from "./contract.ts";
 
 export { decodeKanbanShowSpot, encodeKanbanShowSpot } from "./contract.ts";
 
 const kanbanWeb = plugin("rcarmo.kanban");
 
-export const KanbanPane = kanbanWeb.sidePart<KanbanSpot | undefined>("pane");
+export type KanbanPaneSpot = KanbanSpot | ThingEditorSpot<typeof KanbanBoardKind>;
+export const KanbanPane = kanbanWeb.sidePart<KanbanPaneSpot | undefined>("pane");
 
-export const kanbanPaneRoute: RouteShape<KanbanSpot | undefined> = {
+const fileRoute: RouteShape<KanbanSpot | undefined> = {
 	parse: (segments) => {
 		if (segments.length === 0 || (segments.length === 1 && segments[0] === "")) {
 			return { value: undefined, inner: [] };
@@ -43,6 +53,9 @@ export const kanbanPaneRoute: RouteShape<KanbanSpot | undefined> = {
 	},
 };
 
-export function kanbanPaneKey(spot: KanbanSpot | undefined): string {
+export const kanbanPaneRoute = withThingRoute<typeof KanbanBoardKind, KanbanSpot | undefined>(fileRoute, KanbanBoardId);
+
+export function kanbanPaneKey(spot: KanbanPaneSpot | undefined): string {
+	if (isThingSpot(spot)) return thingSpotKey(spot);
 	return spot ? encodeKanbanShowSpot(spot) : "";
 }

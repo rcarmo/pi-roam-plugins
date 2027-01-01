@@ -1,10 +1,16 @@
 # Kanban
 
-Open `.kanban.md` workspace files in a dedicated **Kanban** session pane to read lanes, edit cards and move work between columns while saving directly back to Markdown.
+Create a Kanban board in a Pi Roam workspace or open a `.kanban.md` file in the Kanban session pane. Edit cards and move them between lanes.
 
 [![Kanban side-pane showing Backlog, In Progress and Done lanes for sprint.kanban.md, with an Ops roadmap board link, a multiline card, a completed card and a collapsed Archive bar.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/kanban-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/kanban-pane.png)
 
-## Open a board without taking over plain Markdown
+## Work on a kanban board Thing
+
+In a session or project, choose **+ New → Kanban board**. A new board starts with Backlog, In progress and Done. Open the Thing in its main view or pick it in the **Kanban** session pane. Choose **New kanban board** in the pane to create a starter in that session. Native Things use Pi Roam’s **Read** and **Write** permissions, not machine access or the File editor grant.
+
+Board edits stay in your pane until you choose **Save**. A clean view loads new saved revisions. If you have an edit in progress, the editor keeps it instead of replacing it. Presence, guidance and recent activity are shared only with viewers of the same Thing through the same workspace. **Send to Agent** previews the saved Thing ID, revision and any selected saved card, not your draft.
+
+## Open a board file without taking over plain Markdown
 
 To try it, save this starter board as `sprint.kanban.md` in a workspace folder:
 
@@ -26,7 +32,7 @@ To try it, save this starter board as `sprint.kanban.md` in a workspace folder:
 - [x] Ship initial board
 ```
 
-Choose **Kanban** from a session’s `+` menu (or run **Open kanban board** from the command palette) and pick any `.kanban.md` file in the workspace finder. Drag a card to **In Progress**, or choose **Move to In Progress** from its `⋯` menu, then choose **Save**. Editing needs **Use** access to the machine; with **Read** access the board opens **Read-only**. Plain `.md` files keep their normal **Files** viewer.
+Choose **Kanban** from a session’s `+` menu (or run **Open kanban board** from the command palette) and pick any `.kanban.md` file in the workspace finder. Drag a card to **In Progress**, or choose **Move to In Progress** from its `⋯` menu, then choose **Save**. Editing a file needs **Use** access to the machine; with **Read** access the board opens **Read-only**. Plain `.md` files keep their normal **Files** viewer.
 
 To inspect the underlying text at any time:
 
@@ -35,12 +41,12 @@ To inspect the underlying text at any time:
 
 ## Edit lanes, cards and board links
 
-With **Use** access to the machine, changes stay in a local draft until you choose **Save** (or press `Cmd+S` / `Ctrl+S`). **Revert** restores the last opened or saved snapshot without rereading disk.
+With **Write** on a Thing or **Use** on a file’s machine, changes stay in a local draft until you choose **Save** (or press `Cmd+S` / `Ctrl+S`). **Revert** restores the last opened or saved snapshot without rereading disk.
 
 - **Lanes:** Choose **Add lane** to append a `## ` heading. Use a lane’s `⋯` menu to **Rename lane**, **Move lane left**, **Move lane right** or **Delete lane** (populated lanes ask for confirmation first).
 - **Cards:** Choose **Add card** at the bottom of a lane, tick a card’s checkbox to toggle `- [ ]` and `- [x]`, or open a card’s `⋯` menu for **Edit card**, **Move card up**, **Move card down**, **Move to `<Lane>`**, **Archive card** and **Delete card**. `Shift+Enter` adds indented continuation lines inside a card; `Enter` applies the edit and `Escape` cancels.
 - **Drag and keyboard movement:** Drag any card by its grip to reorder within a lane or drop into another lane. With focus on a card’s grip, press `Alt+ArrowUp` or `Alt+ArrowDown` to reorder within the lane, `Alt+ArrowLeft` or `Alt+ArrowRight` to move to an adjacent lane while keeping focus, and `e` or `F2` to edit.
-- **Board links:** Card text supports `[[board]]`, relative paths such as `[[../shared/backlog]]`, custom labels with `[[../shared/backlog|Shared backlog]]`, and relative Markdown links to `.kanban.md` files. Clicking a link resolves it in the current board’s workspace context and opens or focuses its **Kanban** tab, or reports an inline error when the target is missing or outside your folder access.
+- **Board file links:** When editing a file, card text supports `[[board]]`, relative paths such as `[[../shared/backlog]]`, custom labels with `[[../shared/backlog|Shared backlog]]`, and relative Markdown links to `.kanban.md` files. Clicking a link resolves it in the current board’s workspace context and opens or focuses its **Kanban** tab, or reports an inline error when the target is missing or outside your folder access.
 
 ## Preserve surrounding Markdown and handle conflicts
 
@@ -48,7 +54,7 @@ Kanban preserves UTF-8 byte-order marks, LF or CRLF line endings, leading YAML f
 
 ## How board reads and saves work
 
-Every read, link lookup and save checks your live machine and folder access on the server. Saving re-reads the regular file (`noFollow`) and verifies its path-bound SHA-256 revision before writing.
+For a file-backed board, every read, link lookup and save checks your live machine and folder access on the server. Saving re-reads the regular file (`noFollow`) and verifies its path-bound SHA-256 revision before writing.
 
 ```mermaid
 ---

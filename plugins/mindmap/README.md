@@ -1,10 +1,16 @@
 # Mindmap
 
-Sketch a plan or a topic as a tree of ideas and work on it with the people and agents in your session. Each map stays a plain YAML file in your workspace.
+Create a mind map in a Pi Roam workspace or open a YAML map in the Mindmap session pane. Edit nodes and cross-references, follow other viewers, or export the diagram.
 
 [![A release plan in Mindmap with node editing tools, the overview and zoom controls.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/mindmap-pane.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/mindmap-pane.png)
 
-## Open a mind map
+## Work on a mind map Thing
+
+In a session or project, choose **+ New → Mind map**. A new map starts with one node. Open the Thing in its main view or pick it in the **Mindmap** session pane. Choose **New mind map** in the pane to create a starter in that session. Native Things use Pi Roam’s **Read** and **Write** permissions, not machine access or the File editor grant.
+
+Map edits save automatically. A clean view loads new saved revisions. If you have an edit in progress, the editor keeps it instead of replacing it. Presence, guidance and recent activity are shared only with viewers of the same Thing through the same workspace. **Send to Agent** previews the saved Thing ID, revision and any selected saved node, not your draft.
+
+## Open a mind map file
 
 In Files, start by saving a file such as `trip.mindmap.yaml` in a workspace folder:
 
@@ -19,13 +25,13 @@ Agents with the session-local File editor grant and machine Work can use `rcarmo
 
 Choose **Mindmap** from a session pane’s **+** menu, run **Open mind map**, or enter a `.myaml`, `.mindmap.yaml` or `.mindmap.yml` path in the top bar. Opening a target that already has a **Mindmap** tab in the area focuses that tab instead of creating a duplicate.
 
-To try an edit, select **Stay** and choose **+ Node** (**Add child**), then press `Enter` to rename **New node** and `Enter` again to apply. Changes save automatically. Editing needs **Use** access to the machine; with **Read** access the map opens **Read-only**.
+To try an edit, select **Stay** and choose **+ Node** (**Add child**), then press `Enter` to rename **New node** and `Enter` again to apply. Changes save automatically. Editing a file needs **Use** access to the machine; with **Read** access the map opens **Read-only**.
 
 **Files** recognises the last extension. Use `.myaml` for a read-only diagram in Files. Pi Roam 1.12 supplies text up to 1 MiB (1,048,576 bytes, including any UTF-8 byte order mark). Choose **Source** to inspect that text even if the diagram fails. For larger maps up to 2 MiB, open the path directly in Mindmap. Files opens `.mindmap.yaml` and `.mindmap.yml` as general YAML. All three names work in Mindmap regardless of case. The format is the same. No rename is required.
 
 On Pi Roam 1.12, choose **Edit in Mindmap** in the Files preview to open a writable `.myaml` map. Enabling Mindmap adds the action. It checks the owning tab, machine, path and saved file again on click. If Files opened an alias or the preview cannot verify its tab, open the canonical path on the correct machine in **Mindmap** instead. The preview never opens an editor automatically.
 
-In Mindmap, **YAML source** shows the current YAML. **Open in Files** opens the underlying file. Selecting an unrelated file in the Mindmap path bar also opens it in Files.
+In Mindmap, **YAML source** shows the current YAML. For file-backed maps, **Open in Files** opens the underlying file. Selecting an unrelated file in the Mindmap path bar also opens it in Files.
 
 ## Navigate the map
 

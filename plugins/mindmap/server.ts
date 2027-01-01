@@ -47,6 +47,7 @@ import {
 	readRevisionText,
 } from "../../shared/file-revision/server.ts";
 import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
+import { resolveWorkspaceMachine } from "../../shared/workspace-finder/machine-target.ts";
 import {
 	applyMindmapOperations,
 	isMindmapPath,
@@ -276,7 +277,10 @@ async function recheckWrite(
 	ctx.abortSignal?.throwIfAborted();
 }
 
+import { serveMindmapThings } from "./thing.server.ts";
+
 export default defineFacet((host, self) => {
+	serveMindmapThings(host);
 	fileTypes(self, MINDMAP_FILE_TYPES);
 	// Single shared revision guard across ALL human `saveFile` and agent `changeMap` calls in this server process.
 	const saves = createFileRevisionGuard();
@@ -306,20 +310,22 @@ export default defineFacet((host, self) => {
 			const things = svc.get(Things, {});
 			const keep = svc.registry(MachineConnections);
 			return {
-				create: async ({ workspace, machine, path, title }, ctx) => {
+				create: async ({ workspace, machine, path: requested, title }, ctx) => {
 					if (ctx.principal?.kind !== "worker")
 						throw forbidden("Starter map creation uses the session agent tool.");
-					if (!isFullPath(path) || !isMindmapPath(path))
+					if ((!isFullPath(requested) && !requested.startsWith("~/")) || !isMindmapPath(requested))
 						throw invalid("args", "Expected a full Mindmap file path.");
+					const auth = await authorizeCallerMachine(things, keep.value, workspace, machine, ctx, {
+						requireWrite: true,
+					});
+					const path = expandPathAgainstRoot(requested, auth.host.home, auth.host.home);
 					if (path.includes("\0") || resolvedPath(path, "") !== path)
 						throw invalid("args", "Use a normalized Mindmap path.");
 					const parent = parentPath(path);
 					if (!parent || !title.trim()) throw invalid("args", "Give a title and an existing parent folder.");
 					const yaml = `id: root\ntitle: ${JSON.stringify(title.trim())}\n`;
 					if (!parseMindmapYaml(yaml).ok) throw invalid("args", "Invalid starter map title.");
-					const auth = await authorizeCallerMachine(things, keep.value, workspace, machine, ctx, {
-						requireWrite: true,
-					});
+
 					const { env } = auth.host;
 					const resolvedParent = await resolveBoardPath(auth.host, auth.reach, workspace, machine, parent, ctx);
 					if (resolvedParent !== parent)
@@ -361,13 +367,18 @@ export default defineFacet((host, self) => {
 			const keep = svc.registry(MachineConnections);
 
 			return {
-				openTarget: async ({ workspace, machine, path }, ctx) => {
-					if (ctx.principal?.kind !== "worker" || !isFullPath(path) || !isMindmapPath(path))
+				openTarget: async ({ workspace, machine, path: requested }, ctx) => {
+					if (
+						ctx.principal?.kind !== "worker" ||
+						(!isFullPath(requested) && !requested.startsWith("~/")) ||
+						!isMindmapPath(requested)
+					)
 						throw invalid("args", "Agent open requires a full mind map path.");
 					const first = await authorizeCallerMachine(things, keep.value, workspace, machine, ctx, {
 						requireWrite: false,
 						workerSwitch: "open",
 					});
+					const path = expandPathAgainstRoot(requested, first.host.home, first.host.home);
 					const canonical = await resolveBoardPath(first.host, first.reach, workspace, machine, path, ctx);
 					if (!isMindmapPath(canonical))
 						throw invalid("args", "Mind map path resolves through a symbolic link to a non-mindmap file.");
@@ -463,7 +474,11 @@ export default defineFacet((host, self) => {
 					return { machine, rootFolder: found.rootFolder, items, truncated: found.truncated };
 				},
 
-				resolveTarget: async ({ workspace, machine, folder, path, expectedCanonicalPath }, callCtx) => {
+				resolveTarget: async (
+					{ workspace, machine: requestedMachine, folder, path, expectedCanonicalPath },
+					callCtx,
+				) => {
+					const machine = await resolveWorkspaceMachine(workspace, requestedMachine, callCtx);
 					const { reach, host: machineHost } = await authorizeCallerMachine(
 						things,
 						keep.value,
@@ -795,11 +810,14 @@ export default defineFacet((host, self) => {
 					};
 				},
 
-				changeMap: async ({ workspace, machine, path, expectedRevision, operations, summary }, callCtx) => {
-					if (!isFullPath(path)) {
+				changeMap: async (
+					{ workspace, machine, path: requested, expectedRevision, operations, summary },
+					callCtx,
+				) => {
+					if (!isFullPath(requested) && !requested.startsWith("~/")) {
 						throw invalid("args", "Mindmap change requires a canonical full file path.");
 					}
-					if (!isMindmapPath(path)) {
+					if (!isMindmapPath(requested)) {
 						throw invalid("args", "Mindmap changes only .mindmap.yaml, .mindmap.yml and .myaml files.");
 					}
 
@@ -812,6 +830,7 @@ export default defineFacet((host, self) => {
 						{ requireWrite: true, workerSwitch: "change" },
 					);
 
+					const path = expandPathAgainstRoot(requested, machineHost.home, machineHost.home);
 					let resolvedPath: string;
 					try {
 						resolvedPath = await resolveBoardPath(machineHost, reach, workspace, machine, path, callCtx);

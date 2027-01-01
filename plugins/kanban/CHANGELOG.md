@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2027-01-01
+
+- Create, edit and mention workspace kanban board Things. Open them in the native view or select them from the session pane. Thing edits use Read and Write permissions and check the saved revision.
+- Accept an admitted machine ID or name when targeting files. Switch machines in the file picker without retargeting the open editor.
+
 ## [0.5.2] - 2027-01-01
 
 - Create a starter board in Code Mode using the same File editor grant as structured edits.

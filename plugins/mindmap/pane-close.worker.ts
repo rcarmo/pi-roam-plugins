@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
-import { MindmapPaneClose, MindmapPaneCloseEvent } from "./contract.ts";
+import { MindmapId, MindmapPaneClose, MindmapPaneCloseEvent } from "./contract.ts";
 import { mindmapPlugin } from "./plugin.ts";
 
 export const MindmapPaneCloseRequests = mindmapPlugin.local("pane-close-requests", {
@@ -22,6 +22,7 @@ export const MindmapPaneCloseRequests = mindmapPlugin.local("pane-close-requests
 		close: method(
 			obj({
 				machine: opt(MachineId),
+				map: opt(MindmapId),
 				path: opt(str({ min: 1, max: 2048 })),
 			}),
 			obj({ requested: lit(true) }),

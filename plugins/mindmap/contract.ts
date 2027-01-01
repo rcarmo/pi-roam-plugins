@@ -4,6 +4,8 @@ import {
 	bool,
 	Caller,
 	checkValue,
+	editor,
+	type IdOf,
 	int,
 	isFullPath,
 	lit,
@@ -21,10 +23,12 @@ import {
 	str,
 	union,
 	unknown,
+	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+import { thingCloseContract } from "../../shared/pane-close/thing-close.ts";
 import {
 	FindFilesInputSchema,
 	FindFilesResultSchema,
@@ -98,7 +102,7 @@ export const MindmapToolsKind = mindmapPlugin.thing("tools", {
 	},
 });
 
-const revisionSchema = str({ min: 64, max: 64 });
+const revisionSchema = str({ min: 64, max: 64, pattern: "^[0-9a-f]{64}$" });
 const nodeIdSchema = str({ min: 1, max: 256 });
 const coordSchema = num({ min: -MINDMAP_MAX_COORD, max: MINDMAP_MAX_COORD });
 const extentSchema = num({ min: 0.01, max: 2_000_000 });
@@ -513,8 +517,76 @@ export const MindmapService = mindmapPlugin.remote("service", {
 	},
 });
 
+export const MindmapThingSnapshot = obj({
+	content: str({ max: MINDMAP_MAX_BYTES }),
+	revision: revisionSchema,
+	mtimeMs: num(),
+});
+export type MindmapThingSnapshot = Static<typeof MindmapThingSnapshot>;
+const MindmapThingInput = obj({ yaml: opt(str({ max: MINDMAP_MAX_BYTES })), title: opt(str({ min: 1, max: 240 })) });
+const MindmapThingSave = union([
+	obj({ ok: lit(true), revision: revisionSchema, size: int({ min: 0 }), mtimeMs: num() }),
+	obj({ ok: lit(false), reason: lit("stale"), remote: MindmapThingSnapshot }),
+]);
+export const MindmapThingChange = union([
+	obj({
+		ok: lit(true),
+		revision: revisionSchema,
+		applied: int({ min: 1 }),
+		createdIds: arr(nodeIdSchema),
+		idRemaps: arr(obj({ from: nodeIdSchema, to: nodeIdSchema }), { max: 2_000 }),
+		touchedNodeIds: arr(nodeIdSchema),
+		removedNodeIds: arr(nodeIdSchema),
+		touchedLinks: arr(obj({ from: nodeIdSchema, to: nodeIdSchema })),
+	}),
+	obj({ ok: lit(false), conflict: lit(true), reason: lit("stale"), error: str(), currentRevision: revisionSchema }),
+]);
+export const MindmapKind = mindmapPlugin.thing("map", {
+	version: 1,
+	make: { atLeast: editor },
+	input: MindmapThingInput,
+	state: { content: MindmapThingSnapshot, here: arr(MindmapViewerSchema), activity: arr(MindmapChangeRecordSchema) },
+	events: { motion: MindmapMotionSchema },
+	methods: {
+		readMap: method(obj({}), MindmapThingSnapshot),
+		saveMap: method(
+			obj({ expectedRevision: revisionSchema, content: str({ max: MINDMAP_MAX_BYTES }) }),
+			MindmapThingSave,
+		),
+		changeMap: method(
+			obj({
+				expectedRevision: revisionSchema,
+				operations: arr(MindmapOperationSchema, { min: 1, max: MAX_MINDMAP_OPERATIONS }),
+				summary: opt(str({ max: 240 })),
+			}),
+			MindmapThingChange,
+		),
+		look: method(MindmapLookSchema, nul()),
+		leave: method(obj({ tab: MindmapTabIdSchema }), nul()),
+		point: method(MindmapPointInputSchema, nul()),
+		guide: method(MindmapGuideSchema, nul()),
+	},
+	ticks: {
+		read: {
+			label: messages.message("tickReadThing"),
+			atLeast: viewer,
+			gives: ["content", "here", "activity", "motion", "readMap", "look", "leave", "point"],
+		},
+		write: {
+			label: messages.message("tickWriteThing"),
+			atLeast: editor,
+			gives: ["read", "saveMap", "changeMap", "guide"],
+		},
+	},
+});
+export type MindmapId = IdOf<typeof MindmapKind>;
+export const MindmapId = str<MindmapId>();
+export const MindmapView = mindmapPlugin.view("map");
+export const MindmapTabClose = thingCloseContract(mindmapPlugin);
+
 export const MindmapPaneCloseEvent = obj({
 	id: int({ min: 1 }),
+	map: opt(MindmapId),
 	machine: opt(MachineId),
 	path: opt(str({ min: 1, max: 2048 })),
 });

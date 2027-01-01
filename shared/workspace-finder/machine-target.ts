@@ -16,7 +16,11 @@ export function availableWorkspaceMachine(row: WorkspaceMachineRow): boolean {
 }
 
 /** Resolve only names and IDs the native Machines list offers at this workspace. */
-export function selectWorkspaceMachine(rows: readonly WorkspaceMachineRow[], wanted?: string): MachineId {
+export function selectWorkspaceMachine(
+	rows: readonly WorkspaceMachineRow[],
+	wanted?: string,
+	allowUnlistedId = false,
+): MachineId {
 	if (wanted === undefined) {
 		const first = rows.find(availableWorkspaceMachine);
 		if (first) return first.machine;
@@ -27,6 +31,8 @@ export function selectWorkspaceMachine(rows: readonly WorkspaceMachineRow[], wan
 	const exact = rows.filter((row) => row.name === wanted);
 	const named = exact.length ? exact : rows.filter((row) => row.name.toLowerCase() === wanted.toLowerCase());
 	if (named.length === 1) return named[0]!.machine;
+	// A close only compares route identities; allow stale IDs without probing a machine.
+	if (!named.length && allowUnlistedId) return wanted as MachineId;
 	throw invalid(
 		"args",
 		named.length === 0
@@ -39,12 +45,13 @@ export async function resolveWorkspaceMachine(
 	workspace: WorkspaceId,
 	wanted: string | undefined,
 	ctx: Ctx<PiRoamPrincipal>,
+	allowUnlistedId = false,
 ): Promise<MachineId> {
 	const ref = await ctx.get(Machines, { workspace });
 	try {
 		const watch = await ref.machines.watch(ctx);
 		try {
-			return selectWorkspaceMachine(watch.value.rows, wanted);
+			return selectWorkspaceMachine(watch.value.rows, wanted, allowUnlistedId);
 		} finally {
 			await watch.stop();
 		}
@@ -62,5 +69,5 @@ export function workspaceMachinePath(
 	if (isFullPath(path)) return resolvedPath(path, "") ?? path;
 	if (path === "~" || path.startsWith("~/")) return path;
 	if (location?.machine === machine) return resolvedPath(location.folder, path) ?? path;
-	throw invalid("args", "Use a full path or ~/path on a machine other than the conversation's working machine.");
+	throw invalid("args", "Use a full path or ~/path on the target machine when it is not the working machine.");
 }

@@ -28,6 +28,7 @@ import {
 } from "../../../shared/pane-close/test/tabs.tsx";
 import { fixturePage, type StandIn, standIn, standInValue } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
+import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
 import { writePreference } from "../../../shared/test/preferences.node.ts";
 import {
 	MINDMAP_MAX_DEPTH,
@@ -171,6 +172,7 @@ it("edits nodes and cross-links safely, preserves Tab navigation, aborts pointer
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Mindmap" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				{
@@ -590,6 +592,7 @@ it("preserves zoom, selection, active draft, and keyboard focus across narrow/wi
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Theme test" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				{
@@ -932,6 +935,7 @@ it("handles diagnostics, read-only branch expansion, delayed missing routes, non
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Conflict test" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				{
@@ -1274,6 +1278,7 @@ it("serializes queued autosaves without self-conflict and keeps close protection
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Queue race test" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				{
@@ -1496,6 +1501,7 @@ it("does not reload, reset unsaved drafts, or retarget saves when live conversat
 				],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				standIn(AgentKind, ({ self }) => ({
@@ -1664,6 +1670,7 @@ it("freezes editor during pending reload, protects unfinished new-link drafts af
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Re-review test" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				{
@@ -1981,6 +1988,7 @@ it("handles '->' node IDs & reciprocal links, endpoint-bound link drafts with Di
 				],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				OFFLINE_ROOM,
 				standIn(AgentKind, () => ({
@@ -2819,6 +2827,7 @@ it("binds Edit to the Files area, machine and canonical snapshot, and drops late
 				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Preview" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				PI_KEYS,
 				{
 					serve: (host) =>

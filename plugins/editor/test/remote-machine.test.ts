@@ -1,24 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-	BACKGROUND_CONTEXT as ctx,
-	type FolderPath,
-	idOf,
-	pathSegments,
-	type ViewId,
-	Workspace,
-} from "@earendil-works/pi-roam/v1";
-import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { BACKGROUND_CONTEXT as ctx, type FolderPath, pathSegments, type ViewId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
 	builtInPlugin,
 	DESKTOP,
-	ids,
 	openPage,
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -31,8 +22,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { makeFixtureMachine, stageRemoteMachine } from "../../../shared/test/remote-machine.node.ts";
 import {
-	resolveWorkspaceMachine,
 	selectWorkspaceMachine,
 	type WorkspaceMachineRow,
 	workspaceMachinePath,
@@ -41,65 +32,14 @@ import { FlintAutosavePreference, FlintService } from "../../flint/contract.ts";
 import { EditorService } from "../contract.ts";
 import { editorClientPackages } from "./fixtures/document-packages.ts";
 
-const kind = ids.kind("rcarmo.editorfixture.machine");
 const labels = ["editor", "flint"] as const;
 const initial = "# Remote run\n\nOriginal text.\n";
 
-// A real native Machine interface and keeper, with a second isolated filesystem root at the adapter boundary.
 async function stageRemote(root: string) {
-	const remoteHome = join(root, "tao", "workspace");
-	const fixture = join(root, "fixture");
+	const { fixture, remoteHome } = await stageRemoteMachine(root);
 	const catalog = join(root, "catalog");
 	const paths = [join(remoteHome, "tmp", "run.md"), join(remoteHome, "tmp", "picker-run.md")] as const;
-	await mkdir(fixture);
-	await mkdir(join(remoteHome, "tmp"), { recursive: true });
 	for (const path of paths) await writeFile(path, initial);
-	await writeFile(
-		join(fixture, "plugin.json"),
-		JSON.stringify({
-			name: "rcarmo.editorfixture",
-			title: "Editor fixture",
-			description: "An isolated machine for editor tests.",
-			version: "0.0.1",
-			requires: ["pi.environments", "pi.harness"],
-			default: "off",
-		}),
-	);
-	await writeFile(
-		join(fixture, "contract.ts"),
-		`
-import { editor, obj, plugin } from "@earendil-works/pi-roam/v1";
-import { Machine } from "@earendil-works/pi-roam/v1/environments";
-export const fixture = plugin("rcarmo.editorfixture");
-export const Kind = fixture.thing("machine", { implements: Machine, version: 1, input: obj({}), ticks: {}, make: { atLeast: editor, for: "people" } });
-`,
-	);
-	await writeFile(
-		join(fixture, "worker.ts"),
-		`
-import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Kind } from "./contract.ts";
-export default defineFacet((_host, self) => thingHarness(self, Kind));
-`,
-	);
-	await writeFile(
-		join(fixture, "server.ts"),
-		`
-import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { MachineHosts, machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
-import { fixture, Kind } from "./contract.ts";
-const home = ${JSON.stringify(remoteHome)};
-export default defineFacet((host) => {
-	thingServer(host, Kind, { implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }), deleted: (machine, ctx) => machineGone(machine, ctx) });
-	contribute(host, fixture.id("connector"), (self) => self.contribute(MachineHosts, { kind: Kind.name, connect: async () => ({ host: {
-		env: new NodeExecutionEnv({ cwd: home }), home, hidden: [], platform: "posix", uploads: home + "/uploads",
-		fetch: () => Promise.reject(new Error("No network in the editor fixture")),
-	}, close: () => {} }) }));
-});
-`,
-	);
 	const editor = await stagePlugin(catalog, "editor", editorClientPackages);
 	const flint = await stagePlugin(catalog, "flint");
 	return {
@@ -110,22 +50,8 @@ export default defineFacet((host) => {
 	};
 }
 
-async function makeMachine(server: TestServer, as: Awaited<ReturnType<typeof owner>>) {
-	const pi = await server.host.root(async (c) => (await c.get(Things, {})).pi({}, c), ctx);
-	const admin = await server.client(as, ctx);
-	const { ordinary, tao } = await admin.root(async (c) => {
-		const ordinary = await resolveWorkspaceMachine(pi, "This device", c);
-		const root = await c.get(Workspace, { workspace: pi });
-		const { thing } = await root.makeThing!({ kind, name: "tao", input: {} }, c);
-		const tao = idOf(Machine, { thing, kind, implements: Machine.name });
-		assert.ok(tao);
-		return { ordinary, tao };
-	}, ctx);
-	return { admin, ordinary, pi, tao };
-}
-
 async function installMachine(server: TestServer, as: Awaited<ReturnType<typeof owner>>, plugins: readonly string[]) {
-	const { admin, ordinary, pi, tao } = await makeMachine(server, as);
+	const { admin, ordinary, pi, tao } = await makeFixtureMachine(server, as);
 	const harness = await testHarness(
 		server,
 		{ plugins, settings: "agent thing", location: { machine: ordinary, folder: server.home as FolderPath } },

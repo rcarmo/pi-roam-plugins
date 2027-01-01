@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.0] - 2027-01-01
+
+- Create, edit and mention workspace mind map Things. Open them in the native view or select them from the session pane. Thing edits use Read and Write permissions and check the saved revision.
+- Accept an admitted machine ID or name when targeting files. Switch machines in the file picker without retargeting the open editor.
+
 ## [0.6.2] - 2027-01-01
 
 - Create a starter map in Code Mode using the existing File editor grant. Ship a portable skill for editing and exporting saved maps.

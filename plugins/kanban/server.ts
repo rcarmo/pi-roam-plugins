@@ -46,6 +46,7 @@ import {
 	readRevisionText,
 } from "../../shared/file-revision/server.ts";
 import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
+import { resolveWorkspaceMachine } from "../../shared/workspace-finder/machine-target.ts";
 import { matchFuzzyPath, TYPEAHEAD_LIMIT_DEFAULT } from "../../shared/workspace-finder/typeahead.ts";
 import { serveAgent } from "./agent.server.ts";
 import { parseKanbanMarkdown } from "./board-format.ts";
@@ -142,10 +143,13 @@ async function reachableOrMissingPath(
 	}
 }
 
+import { serveBoardThings } from "./thing.server.ts";
+
 export default defineFacet((host) => {
 	const searchPool = new WorkspaceSearchPool();
 	const revisionGuard = createFileRevisionGuard();
 	const rooms = new Rooms();
+	serveBoardThings(host, rooms);
 	serveAgent(host, revisionGuard, rooms);
 	host.serve(
 		KanbanBoardFeed,
@@ -399,7 +403,8 @@ export default defineFacet((host) => {
 					);
 				},
 
-				resolveTarget: async ({ workspace, machine, folder, baseBoardPath, target }, ctx) => {
+				resolveTarget: async ({ workspace, machine: requestedMachine, folder, baseBoardPath, target }, ctx) => {
+					const machine = await resolveWorkspaceMachine(workspace, requestedMachine, ctx);
 					let base: string | undefined;
 					let candidate: string | undefined;
 					let checked: Awaited<ReturnType<typeof reachableOrMissingPath>> | undefined;

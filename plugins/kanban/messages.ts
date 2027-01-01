@@ -1,11 +1,20 @@
 // English strings for `rcarmo.kanban` (sentence case per Pi Roam `docs/names.md`).
 
-import { sendLabels } from "../../shared/send-to-agent/messages.ts";
+import { recipientLabels, sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { kanbanPlugin } from "./plugin.ts";
 
 export const messages = kanbanPlugin.messages({
 	en: {
+		pickMachine: "Machine",
+		shareThing: (id: string) => `Thing: ${id}`,
+		pickThing: "Pick a kanban board",
+		noThings: "No kanban boards here",
+		makeThing: "New kanban board",
+		kindTitle: "Kanban board",
+		tickReadThing: "View the board",
+		tickWriteThing: "Edit the board",
 		...sendLabels,
+		...recipientLabels,
 		paneTitle: "Kanban",
 		commandOpenPane: "Open kanban board",
 		roleFileEditor: "File editor",
@@ -99,6 +108,16 @@ export const messages = kanbanPlugin.messages({
 			`${who} updated this board (${summary}). Reload disk to discard your draft, or review Source.`,
 		statusStale: "This board file changed on disk since you opened it. Reload disk to load the latest version.",
 		reloadDiskButton: "Reload disk",
+		reloadThing: "Reload saved board",
+		reloadThingWarning: "Reloading replaces your draft with the latest saved board.",
+		statusThingConflict: "The saved board changed. Reload to discard your draft, or review Source.",
+		statusThingConflictActor: (who: string, summary: string) =>
+			`${who} updated this board (${summary}). Reload to discard your draft, or review Source.`,
+		statusThingStale: "The saved board changed. Reload to see the latest revision.",
+		thingRefreshed: "Loaded the latest saved board.",
+		thingUnavailable: "The board is unavailable. Any local draft is still here.",
+		boardLinksNeedFile: "Relative board links need a board file to resolve from.",
+		sourceThingReadOnlyNote: "Saved Markdown source (read-only).",
 		reloadConfirmTitle: "Discard local board edits?",
 		reloadConfirmText: "Reloading replaces your unsaved board changes with the newer file on disk.",
 		reloadConfirmAct: "Discard and reload",

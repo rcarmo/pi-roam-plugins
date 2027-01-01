@@ -14,3 +14,5 @@ const route = withThingRoute<typeof NoteKind, FileSpot | undefined>(fileRoute, N
 
 For file targets, see the [admitted machine resolver](../workspace-finder/README.md) for aliases and relative paths.
 Run `bun run test:shared` to check route compatibility, target validation and key separation.
+
+Mindmap and Kanban use [`revision.server.ts`](revision.server.ts) to check UTF-8 limits and issue a new revision for each committed generation. Compare the expected revision inside `thingValue.update`; no file access is needed. [`mention.worker.ts`](mention.worker.ts) bounds saved source excerpts by bytes and lines. [`send.web.tsx`](send.web.tsx) chooses a recipient unless the caller verifies a local session; the editor supplies a separate source and revision check.

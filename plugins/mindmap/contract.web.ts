@@ -1,13 +1,16 @@
 import { checkValue, pathSegments, segmentsPath } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
-import { decodeMindmapShowSpot, type MindmapSpot } from "./contract.ts";
+import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
+import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
+import { decodeMindmapShowSpot, MindmapId, type MindmapKind, type MindmapSpot } from "./contract.ts";
 
 export { decodeMindmapShowSpot, encodeMindmapShowSpot, type MindmapSpot } from "./contract.ts";
 
 const mindmapWeb = plugin("rcarmo.mindmap");
 
-export const MindmapPane = mindmapWeb.sidePart<MindmapSpot | undefined>("pane");
+export type MindmapPaneSpot = MindmapSpot | ThingEditorSpot<typeof MindmapKind>;
+export const MindmapPane = mindmapWeb.sidePart<MindmapPaneSpot | undefined>("pane");
 
 /**
  * Canonical route shape for `MindmapPane`:
@@ -16,7 +19,7 @@ export const MindmapPane = mindmapWeb.sidePart<MindmapSpot | undefined>("pane");
  * - `[`${machine}:${fullPath}`]`: accepted from `Shows.showPart` and normalized by `format` into `[machine, ...pathSegments(fullPath)]`
  *   so agent opens, UI opens, and URL restores always converge on one identical tab ID.
  */
-export const mindmapPaneRoute: RouteShape<MindmapSpot | undefined> = {
+const fileRoute: RouteShape<MindmapSpot | undefined> = {
 	parse(segments) {
 		if (segments.length === 0 || (segments.length === 1 && segments[0] === "")) {
 			return { value: undefined, inner: [] };
@@ -44,6 +47,9 @@ export const mindmapPaneRoute: RouteShape<MindmapSpot | undefined> = {
 	},
 };
 
-export function mindmapPaneKey(spot: MindmapSpot | undefined): string {
+export const mindmapPaneRoute = withThingRoute<typeof MindmapKind, MindmapSpot | undefined>(fileRoute, MindmapId);
+
+export function mindmapPaneKey(spot: MindmapPaneSpot | undefined): string {
+	if (isThingSpot(spot)) return thingSpotKey(spot);
 	return spot ? `${spot.machine}:${spot.path}` : "";
 }

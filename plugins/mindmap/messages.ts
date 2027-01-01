@@ -1,8 +1,16 @@
-import { sendLabels } from "../../shared/send-to-agent/messages.ts";
+import { recipientLabels, sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { mindmapPlugin } from "./plugin.ts";
 
 export const messages = mindmapPlugin.messages({
 	en: {
+		pickMachine: "Machine",
+		shareThing: (id: string) => `Thing: ${id}`,
+		pickThing: "Pick a mind map",
+		noThings: "No mind maps here",
+		makeThing: "New mind map",
+		kindTitle: "Mind map",
+		tickReadThing: "View the map",
+		tickWriteThing: "Edit the map",
 		preview: "Mind map preview",
 		previewLarge: "Files previews text up to 1 MiB. Open this path in Mindmap instead.",
 		previewFailed: "Cannot preview this map. Check the YAML in Source.",
@@ -20,6 +28,7 @@ export const messages = mindmapPlugin.messages({
 		expandAll: "Open every branch",
 
 		...sendLabels,
+		...recipientLabels,
 		paneTitle: "Mindmap",
 		toolsKindTitle: "Mindmap",
 		roleFileEditor: "File editor",
@@ -162,6 +171,12 @@ export const messages = mindmapPlugin.messages({
 		missingBanner: "This file was removed on disk. Your draft is retained in this tab.",
 		busyBanner: "Another save is in progress for this file. Your draft is retained.",
 		reloadDisk: "Reload from disk",
+		reloadThing: "Reload saved map",
+		reloadThingWarning: "Reloading replaces your draft with the latest saved map.",
+		overwriteThing: "Overwrite saved map",
+		conflictThing: "The saved map changed. Your draft is retained until you reload or overwrite.",
+		thingRefreshed: "Loaded the latest saved map.",
+		accessThingReadonly: "Viewing only. Editing requires Write on this map.",
 		reloadTitle: "Reload and discard unsaved edits?",
 		reloadWarning: "Your unsaved changes in this tab will be replaced by the file on disk.",
 		reloadConfirm: "Discard edits and reload",

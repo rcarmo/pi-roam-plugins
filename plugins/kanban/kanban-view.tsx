@@ -67,6 +67,13 @@ import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { ThingEditorPicker } from "../../shared/thing-editor/picker.web.tsx";
+import { SendThingSnapshot } from "../../shared/thing-editor/send.web.tsx";
+import { isThingSpot } from "../../shared/thing-editor/target.ts";
+import {
+	useWorkspaceMachinePicker,
+	WorkspaceMachinePicker,
+} from "../../shared/workspace-finder/machine-picker.web.tsx";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import {
 	addCard,
@@ -77,6 +84,8 @@ import {
 	deleteCard,
 	deleteLane,
 	type KanbanBoardDocument,
+	type KanbanBoardId,
+	KanbanBoardKind,
 	type KanbanBoardSnapshot,
 	type KanbanCard,
 	type KanbanLane,
@@ -88,15 +97,17 @@ import {
 	parseKanbanMarkdown,
 	renameLane,
 	restoreArchivedCard,
+	type SaveBoardResult,
 	serializeKanbanMarkdown,
 	toggleCardChecked,
 	tokenizeCardInline,
 	updateCardTitle,
 } from "./contract.ts";
-import { KanbanPane, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
+import { KanbanPane, type KanbanPaneSpot, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
 import styles from "./kanban.module.css";
 import {
 	Activity,
+	type BoardPresence,
 	boardItems,
 	locate,
 	NO_PEERS,
@@ -104,6 +115,7 @@ import {
 	presenceLook,
 	useBoardPresence,
 } from "./presence.web.tsx";
+import { KanbanThingSurface } from "./thing.web.tsx";
 
 const EMPTY_READ = [] as const;
 type KanbanClient = Held<typeof KanbanService, typeof EMPTY_READ>["plain"];
@@ -113,7 +125,8 @@ type ViewMode = "board" | "source";
 interface LoadedBoardState {
 	readonly epoch: number;
 	readonly workspace: WorkspaceId;
-	readonly snapshot: KanbanBoardSnapshot;
+	readonly snapshot: BoardSnapshot;
+	readonly key: string;
 	readonly initialBoard: KanbanBoardDocument;
 }
 
@@ -1130,6 +1143,45 @@ export interface KanbanBoardEditorProps {
 	readonly onOpenBoard: (spot: KanbanSpot) => void;
 }
 
+type BoardSnapshot = Pick<KanbanBoardSnapshot, "content" | "revision" | "mtimeMs" | "size" | "writable">;
+export type BoardEditorIO = {
+	readonly key: string;
+	readonly label: string;
+	readonly file?: (KanbanSpot & { client: KanbanClient }) | undefined;
+	readonly thing?: KanbanBoardId | undefined;
+	readonly read: (ctx: Context) => Promise<BoardSnapshot>;
+	readonly save: (content: string, revision: string, ctx: Context) => Promise<SaveBoardResult>;
+	readonly presence?: BoardPresence | undefined;
+};
+
+type EditorSurfaceProps = Omit<KanbanBoardEditorProps, "target" | "client" | "onOpenBoard"> & {
+	readonly io: BoardEditorIO;
+	readonly onOpenBoard?: KanbanBoardEditorProps["onOpenBoard"];
+	readonly session?: SessionId | undefined;
+	readonly onPreviewChange?: ((open: boolean) => void) | undefined;
+};
+
+export function KanbanBoardEditor({ target, client, workspace, ...props }: KanbanBoardEditorProps) {
+	const { machine, path } = target;
+	const io = useMemo<BoardEditorIO>(
+		() => ({
+			key: JSON.stringify([machine, path]),
+			label: path,
+			file: { machine, path, client },
+			read: async (ctx) => {
+				const snap = await client.openBoard({ workspace, machine, path, expectedCanonicalPath: path }, ctx);
+				if (snap.machine !== machine || snap.path !== path)
+					throw new Error("Board canonical target changed; refusing to retarget.");
+				return snap;
+			},
+			save: (content, expectedRevision, ctx) =>
+				client.saveBoard({ workspace, machine, path, content, expectedRevision }, ctx),
+		}),
+		[client, machine, path, workspace],
+	);
+	return <KanbanEditorSurface {...props} io={io} workspace={workspace} />;
+}
+
 function reconcileLocalIds(before: KanbanBoardDocument, after: KanbanBoardDocument): KanbanBoardDocument {
 	const unique = <T extends { readonly title: string }>(rows: readonly T[]) => {
 		const map = new Map<string, T | undefined>();
@@ -1156,16 +1208,17 @@ function reconcileLocalIds(before: KanbanBoardDocument, after: KanbanBoardDocume
 	};
 }
 
-export function KanbanBoardEditor({
+export function KanbanEditorSurface({
 	workspace,
-	target,
-	client,
+	io,
+	session,
+	onPreviewChange,
 	sendTarget,
 	closeKey,
 	onGuardChange,
 	beginNavigation,
 	onOpenBoard,
-}: KanbanBoardEditorProps) {
+}: EditorSurfaceProps) {
 	const { t } = useMessages(messages);
 	const tRef = useRef(t);
 	tRef.current = t;
@@ -1181,6 +1234,14 @@ export function KanbanBoardEditor({
 	const [remoteStatus, setRemoteStatus] = useState<{ key: string; text: string }>();
 	const [manualNavigation, setManualNavigation] = useState(0);
 
+	const [sendPreview, setSendPreview] = useState(false);
+	const previewChanged = useCallback(
+		(open: boolean) => {
+			setSendPreview(open);
+			onPreviewChange?.(open);
+		},
+		[onPreviewChange],
+	);
 	const [reloadSeq, setReloadSeq] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState<string | undefined>(undefined);
@@ -1225,10 +1286,7 @@ export function KanbanBoardEditor({
 		const controller = new AbortController();
 		const currentLoaded = loadedRef.current;
 		const isSameTargetReload =
-			currentLoaded !== null &&
-			currentLoaded.workspace === workspace &&
-			currentLoaded.snapshot.machine === target.machine &&
-			currentLoaded.snapshot.path === target.path;
+			currentLoaded !== null && currentLoaded.workspace === workspace && currentLoaded.key === io.key;
 
 		setLoading(true);
 		setLoadError(undefined);
@@ -1237,61 +1295,41 @@ export function KanbanBoardEditor({
 			setConflict(null);
 		}
 
-		void client
-			.openBoard(
-				{
-					workspace,
-					machine: target.machine,
-					path: target.path,
-					expectedCanonicalPath: target.path,
-				},
-				withAbortSignal(controller.signal, BACKGROUND_CONTEXT),
-			)
-			.then(
-				(snap) => {
-					if (controller.signal.aborted) return;
-					if (snap.machine !== target.machine || snap.path !== target.path) {
-						const mismatch = "Board canonical target changed; refusing to retarget.";
-						if (loadedRef.current !== null) {
-							setActionError(mismatch);
-						} else {
-							setLoadError(mismatch);
-						}
-						setLoading(false);
-						return;
-					}
-					const initialBoard = parseKanbanMarkdown(snap.content);
-					setLoaded({ epoch, workspace, snapshot: snap, initialBoard });
-					setBoard(initialBoard);
-					setFeedError(undefined);
-					setRemoteStatus(undefined);
-					setConflict(null);
-					setEditingCard(null);
-					setAddingCard(null);
-					setAddingLane(null);
-					setRenamingLane(null);
-					setConfirmDeleteLaneId(null);
-					setSelectedCard(null);
-					setActionError(undefined);
-					setLoadError(undefined);
-					setJustSaved(false);
-					setLoading(false);
-				},
-				(err) => {
-					if (controller.signal.aborted) return;
-					const msg = errorMessage(err);
-					if (loadedRef.current !== null) {
-						// Keep existing board, unsaved draft and conflict banner intact when a reload fails!
-						setActionError(msg);
-					} else {
-						setLoadError(msg);
-					}
-					setLoading(false);
-				},
-			);
+		void io.read(withAbortSignal(controller.signal, BACKGROUND_CONTEXT)).then(
+			(snap) => {
+				if (controller.signal.aborted) return;
+				const initialBoard = parseKanbanMarkdown(snap.content);
+				setLoaded({ epoch, workspace, key: io.key, snapshot: snap, initialBoard });
+				setBoard(initialBoard);
+				setFeedError(undefined);
+				setRemoteStatus(undefined);
+				setConflict(null);
+				setEditingCard(null);
+				setAddingCard(null);
+				setAddingLane(null);
+				setRenamingLane(null);
+				setConfirmDeleteLaneId(null);
+				setSelectedCard(null);
+				setActionError(undefined);
+				setLoadError(undefined);
+				setJustSaved(false);
+				setLoading(false);
+			},
+			(err) => {
+				if (controller.signal.aborted) return;
+				const msg = errorMessage(err);
+				if (loadedRef.current !== null) {
+					// Keep existing board, unsaved draft and conflict banner intact when a reload fails!
+					setActionError(msg);
+				} else {
+					setLoadError(msg);
+				}
+				setLoading(false);
+			},
+		);
 
 		return () => controller.abort();
-	}, [client, workspace, target.machine, target.path, reloadSeq]);
+	}, [io, workspace, reloadSeq]);
 
 	useLayoutEffect(() => {
 		const selector = pendingFocusSelectorRef.current;
@@ -1329,9 +1367,7 @@ export function KanbanBoardEditor({
 	const status = useRef({ dirty, hasOpenForm, saving, loading });
 	status.current = { dirty, hasOpenForm, saving, loading };
 	const { state: live, tab: liveTab } = useBoardPresence(
-		loaded
-			? { workspace: loaded.workspace, machine: loaded.snapshot.machine, path: loaded.snapshot.path }
-			: undefined,
+		loaded && io.file ? { workspace: loaded.workspace, machine: io.file.machine, path: io.file.path } : undefined,
 		shown,
 		loaded?.snapshot.revision,
 		() =>
@@ -1368,7 +1404,11 @@ export function KanbanBoardEditor({
 				return;
 			}
 			const guarded = () =>
-				status.current.dirty || status.current.hasOpenForm || status.current.saving || status.current.loading;
+				Boolean(dragStateRef.current) ||
+				status.current.dirty ||
+				status.current.hasOpenForm ||
+				status.current.saving ||
+				status.current.loading;
 			const notice = (remoteRevision: string, remoteMtimeMs: number) =>
 				setConflict((old) => (old?.remoteRevision === remoteRevision ? old : { remoteRevision, remoteMtimeMs }));
 			if (!baseReported && guarded()) {
@@ -1376,25 +1416,14 @@ export function KanbanBoardEditor({
 				notice(next.revision, next.activity[0]?.at ?? 0);
 				return;
 			}
-			const snap = await client.openBoard(
-				{
-					workspace: current.workspace,
-					machine: current.snapshot.machine,
-					path: current.snapshot.path,
-					expectedCanonicalPath: current.snapshot.path,
-				},
-				context,
-			);
+			const snap = await io.read(context);
 			if (
 				context.abortSignal?.aborted ||
 				loadedRef.current?.snapshot.revision !== current.snapshot.revision ||
 				loadedRef.current?.epoch !== current.epoch
 			)
 				return;
-			if (snap.path !== current.snapshot.path || snap.machine !== current.snapshot.machine) {
-				setFeedError("unavailable");
-				return;
-			}
+
 			if (guarded()) {
 				if (!status.current.saving && !status.current.loading) {
 					confirmAccess(snap.writable);
@@ -1419,7 +1448,7 @@ export function KanbanBoardEditor({
 								change.actorName ?? tRef.current("externalSourceLabel"),
 								change.summary,
 							)
-						: tRef.current("remoteRefreshed"),
+						: tRef.current(io.thing ? "thingRefreshed" : "remoteRefreshed"),
 			});
 			const initialBoard = reconcileLocalIds(current.initialBoard, parseKanbanMarkdown(snap.content));
 			dragStateRef.current = null;
@@ -1433,6 +1462,7 @@ export function KanbanBoardEditor({
 					: null,
 			);
 		},
+		io.presence,
 	);
 	const reveal = useCallback(
 		(id: string) => {
@@ -1458,8 +1488,13 @@ export function KanbanBoardEditor({
 
 	// Protect dirty drafts, open forms and active loads/saves against agent close requests and picker navigation.
 	// A clean reverted tab (even with a stale-disk conflict notice) remains closable so the person is never trapped.
-	const protectedFromClose = dirty || hasOpenForm || saving || loading;
-	usePaneCloseProtection(KanbanPane.part, closeKey, protectedFromClose);
+	const protectedFromClose = dirty || hasOpenForm || saving || loading || sendPreview;
+	const checkClose = useCallback(
+		() => Boolean(dragStateRef.current) || Object.values(status.current).some(Boolean),
+		[],
+	);
+	usePaneCloseProtection(KanbanPane.part, closeKey, checkClose);
+	usePaneCloseProtection(KanbanPane.part, closeKey, sendPreview);
 
 	const focusOpenFormControl = useCallback(() => {
 		const el = rootRef.current?.querySelector<HTMLElement>(
@@ -1475,13 +1510,14 @@ export function KanbanBoardEditor({
 		return true;
 	}, [focusOpenFormControl, hasOpenForm, t]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!onGuardChange) return;
-		if (!protectedFromClose) {
+		if (!protectedFromClose && !io.thing) {
 			onGuardChange(undefined);
 			return;
 		}
 		onGuardChange(() => {
+			if (!checkClose() && !sendPreview) return false;
 			if (saving || loading) {
 				setActionError(tRef.current("finishSaveBeforeOpen"));
 				return true;
@@ -1494,7 +1530,17 @@ export function KanbanBoardEditor({
 			setActionError(tRef.current("discardBeforeOpen"));
 			return true;
 		});
-	}, [focusOpenFormControl, hasOpenForm, loading, onGuardChange, protectedFromClose, saving]);
+	}, [
+		checkClose,
+		focusOpenFormControl,
+		hasOpenForm,
+		io.thing,
+		loading,
+		onGuardChange,
+		protectedFromClose,
+		saving,
+		sendPreview,
+	]);
 
 	const applyBoardMutation = useCallback((next: KanbanBoardDocument) => {
 		setBoard(next);
@@ -1514,11 +1560,7 @@ export function KanbanBoardEditor({
 			conflict
 		)
 			return;
-		if (
-			loaded.workspace !== workspace ||
-			loaded.snapshot.machine !== target.machine ||
-			loaded.snapshot.path !== target.path
-		) {
+		if (loaded.workspace !== workspace || loaded.key !== io.key) {
 			setActionError("Board target changed; reload before saving.");
 			return;
 		}
@@ -1534,18 +1576,9 @@ export function KanbanBoardEditor({
 		setSaving(true);
 		setActionError(undefined);
 		try {
-			const res = await client.saveBoard(
-				{
-					workspace: loaded.workspace,
-					machine: loaded.snapshot.machine,
-					path: loaded.snapshot.path,
-					content: nextMarkdown,
-					expectedRevision: loaded.snapshot.revision,
-				},
-				BACKGROUND_CONTEXT,
-			);
+			const res = await io.save(nextMarkdown, loaded.snapshot.revision, BACKGROUND_CONTEXT);
 			if (res.ok) {
-				const nextSnapshot: KanbanBoardSnapshot = {
+				const nextSnapshot: BoardSnapshot = {
 					...loaded.snapshot,
 					content: nextMarkdown,
 					size: res.size,
@@ -1555,6 +1588,7 @@ export function KanbanBoardEditor({
 				setLoaded({
 					epoch: loaded.epoch,
 					workspace: loaded.workspace,
+					key: loaded.key,
 					snapshot: nextSnapshot,
 					initialBoard: board,
 				});
@@ -1586,7 +1620,7 @@ export function KanbanBoardEditor({
 		} finally {
 			setSaving(false);
 		}
-	}, [board, client, conflict, feedError, loaded, loading, saving, target.machine, target.path, workspace]);
+	}, [board, io, conflict, feedError, loaded, loading, saving, workspace]);
 
 	const handleRevert = useCallback(() => {
 		if (!loaded || loading || saving) return;
@@ -1610,6 +1644,11 @@ export function KanbanBoardEditor({
 	const handleFollowBoardLink = useCallback(
 		async (rawLinkTarget: string) => {
 			if (!loaded) return;
+			if (!io.file || !onOpenBoard) {
+				setActionError(tRef.current("boardLinksNeedFile"));
+				return;
+			}
+			const file = io.file;
 			const slot: NavigationSlot = beginNavigation
 				? beginNavigation(false)
 				: (() => {
@@ -1639,11 +1678,11 @@ export function KanbanBoardEditor({
 
 			setActionError(undefined);
 			try {
-				const res = await client.resolveTarget(
+				const res = await file.client.resolveTarget(
 					{
 						workspace: loaded.workspace,
-						machine: loaded.snapshot.machine,
-						baseBoardPath: loaded.snapshot.path,
+						machine: file.machine,
+						baseBoardPath: file.path,
 						target: rawLinkTarget,
 					},
 					withAbortSignal(slot.signal, BACKGROUND_CONTEXT),
@@ -1668,7 +1707,7 @@ export function KanbanBoardEditor({
 				slot.finish();
 			}
 		},
-		[beginNavigation, client, loaded, onOpenBoard],
+		[beginNavigation, io.file, loaded, onOpenBoard],
 	);
 
 	const focusAdjacentAfterCardRemoval = useCallback((lane: KanbanLane, removedIndex: number) => {
@@ -1691,12 +1730,59 @@ export function KanbanBoardEditor({
 		return null;
 	}
 
-	const fileName = lastName(loaded.snapshot.path) || loaded.snapshot.path;
+	const fileName = lastName(io.label) || io.label;
+	const file = io.file;
+	const share = {
+		compact: true,
+		t,
+		source: t("paneTitle"),
+		onPreviewChange: previewChanged,
+		disabled: !shown || Boolean(feedError),
+		context: () => {
+			const lines: string[] = [
+				io.thing ? t("shareThing", io.thing) : t("shareFile", io.label),
+				t("shareRevision", loaded.snapshot.revision),
+			];
+			if (!io.thing)
+				lines.push(
+					t(
+						"shareSummary",
+						loaded.initialBoard.lanes.length,
+						loaded.initialBoard.lanes.reduce((n, lane) => n + lane.cards.length, 0),
+						loaded.initialBoard.lanes.reduce(
+							(n, lane) => n + lane.cards.filter((card) => card.checked).length,
+							0,
+						),
+					),
+				);
+			if (selectedCard) {
+				const lane = loaded.initialBoard.lanes.find((candidate) => candidate.id === selectedCard.laneId);
+				const card = lane?.cards.find((candidate) => candidate.id === selectedCard.cardId);
+				if (lane && card) {
+					lines.push(t("shareSelectedCard", lane.title, cardSummary(card.title)));
+					const id = items?.byLocal.get(card.id)?.id;
+					if (id) lines.push(t("shareItemId", id));
+				}
+			}
+			if (!io.thing && dirty) lines.push(t("shareDraft"));
+			return lines.join("\n");
+		},
+		guard: {
+			denied: t("shareStaleRevision"),
+			authorize: async (ctx: Context) => {
+				try {
+					return (await io.read(ctx)).revision === loaded.snapshot.revision;
+				} catch {
+					return false;
+				}
+			},
+		},
+	};
 
 	return (
 		<div
 			className={styles.editorRoot}
-			data-kanban-board={loaded.snapshot.path}
+			data-kanban-board={io.label}
 			data-kanban-editable={canEdit ? "true" : "false"}
 			onPointerMove={(event) => {
 				mouse.current = { x: event.clientX, y: event.clientY };
@@ -1786,7 +1872,7 @@ export function KanbanBoardEditor({
 						</Button>
 					) : null}
 
-					{side ? (
+					{side && file ? (
 						<Button
 							aria-label={t("openInFilesAria", fileName)}
 							data-kanban-open-files=""
@@ -1795,8 +1881,8 @@ export function KanbanBoardEditor({
 							iconStart={<DescriptionIcon />}
 							onClick={() => {
 								side.open(FilePane, {
-									machine: loaded.snapshot.machine,
-									path: loaded.snapshot.path,
+									machine: file.machine,
+									path: file.path,
 								});
 							}}
 						>
@@ -1804,64 +1890,14 @@ export function KanbanBoardEditor({
 						</Button>
 					) : null}
 
-					{sendTarget ? (
-						<SendToAgent
-							compact
-							context={() => {
-								const lines: string[] = [
-									t("shareFile", loaded.snapshot.path),
-									t("shareRevision", loaded.snapshot.revision),
-									t(
-										"shareSummary",
-										loaded.initialBoard.lanes.length,
-										loaded.initialBoard.lanes.reduce((n, l) => n + l.cards.length, 0),
-										loaded.initialBoard.lanes.reduce(
-											(n, l) => n + l.cards.filter((c) => c.checked).length,
-											0,
-										),
-									),
-								];
-								if (selectedCard) {
-									const selLane = loaded.initialBoard.lanes.find((l) => l.id === selectedCard.laneId);
-									const selCard = selLane?.cards.find((c) => c.id === selectedCard.cardId);
-									if (selLane && selCard) {
-										lines.push(t("shareSelectedCard", selLane.title, cardSummary(selCard.title)));
-										const id = items?.byLocal.get(selCard.id)?.id;
-										if (id) lines.push(t("shareItemId", id));
-									}
-								}
-								if (dirty) lines.push(t("shareDraft"));
-								return lines.join("\n");
-							}}
-							disabled={!shown || Boolean(feedError)}
-							guard={{
-								denied: t("shareStaleRevision"),
-								authorize: async (guardCtx) => {
-									try {
-										const res = await client.openBoard(
-											{
-												workspace: loaded.workspace,
-												machine: loaded.snapshot.machine,
-												path: loaded.snapshot.path,
-												expectedCanonicalPath: loaded.snapshot.path,
-											},
-											guardCtx,
-										);
-										return (
-											res.path === loaded.snapshot.path &&
-											res.revision === loaded.snapshot.revision &&
-											res.machine === loaded.snapshot.machine
-										);
-									} catch {
-										return false;
-									}
-								},
-							}}
-							key={`${loaded.workspace}\0${loaded.snapshot.machine}\0${loaded.snapshot.path}`}
-							source={t("paneTitle")}
-							t={t}
-							target={sendTarget}
-						/>
+					{io.thing ? (
+						sendTarget ? (
+							<SendToAgent {...share} target={sendTarget} />
+						) : (
+							<SendThingSnapshot {...share} session={session} />
+						)
+					) : sendTarget ? (
+						<SendToAgent {...share} target={sendTarget} />
 					) : null}
 
 					{(!loaded.snapshot.writable || feedError) && conflict === null ? (
@@ -1869,7 +1905,7 @@ export function KanbanBoardEditor({
 							<ConfirmPopover
 								act={t("reloadConfirmAct")}
 								onConfirm={async () => handleReloadDisk()}
-								text={t("reloadConfirmText")}
+								text={t(io.thing ? "reloadThingWarning" : "reloadConfirmText")}
 								title={t("reloadConfirmTitle")}
 								trigger={
 									<Button
@@ -1880,7 +1916,7 @@ export function KanbanBoardEditor({
 										iconStart={<RefreshIcon />}
 										pending={loading}
 									>
-										{t("reloadDiskButton")}
+										{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 									</Button>
 								}
 							/>
@@ -1894,7 +1930,7 @@ export function KanbanBoardEditor({
 								onClick={handleReloadDisk}
 								pending={loading}
 							>
-								{t("reloadDiskButton")}
+								{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 							</Button>
 						)
 					) : null}
@@ -1947,7 +1983,13 @@ export function KanbanBoardEditor({
 
 			<LoadingStatus label={loading ? t("loading") : undefined} />
 			<ErrorLine
-				text={feedError === "access" ? t("boardAccessLost") : feedError ? t("boardUnavailable") : actionError}
+				text={
+					feedError === "access"
+						? t("boardAccessLost")
+						: feedError
+							? t(io.thing ? "thingUnavailable" : "boardUnavailable")
+							: actionError
+				}
 			/>
 			<output className={styles.srStatus} aria-atomic="true" data-kanban-remote-status="">
 				{remoteStatus ? <span key={remoteStatus.key}>{remoteStatus.text}</span> : null}
@@ -1958,7 +2000,7 @@ export function KanbanBoardEditor({
 					items={items ?? undefined}
 					views={live.revision === loaded.snapshot.revision ? live.here : NO_PEERS}
 					tab={liveTab}
-					scope={JSON.stringify([loaded.workspace, loaded.snapshot.machine, loaded.snapshot.path])}
+					scope={JSON.stringify([loaded.workspace, loaded.key])}
 					editing={hasOpenForm}
 					revision={loaded.snapshot.revision}
 					onLocate={reveal}
@@ -1980,16 +2022,20 @@ export function KanbanBoardEditor({
 					<span>
 						{dirty || hasOpenForm
 							? live?.activity[0]?.revision === conflict.remoteRevision && live.activity[0].actorName
-								? t("statusConflictActor", live.activity[0].actorName, live.activity[0].summary)
-								: t("statusConflict")
-							: t("statusStale")}
+								? t(
+										io.thing ? "statusThingConflictActor" : "statusConflictActor",
+										live.activity[0].actorName,
+										live.activity[0].summary,
+									)
+								: t(io.thing ? "statusThingConflict" : "statusConflict")
+							: t(io.thing ? "statusThingStale" : "statusStale")}
 					</span>
 					<div className={styles.noticeActions}>
 						{dirty || hasOpenForm ? (
 							<ConfirmPopover
 								act={t("reloadConfirmAct")}
 								onConfirm={async () => handleReloadDisk()}
-								text={t("reloadConfirmText")}
+								text={t(io.thing ? "reloadThingWarning" : "reloadConfirmText")}
 								title={t("reloadConfirmTitle")}
 								trigger={
 									<Button
@@ -1999,7 +2045,7 @@ export function KanbanBoardEditor({
 										hierarchy="secondary"
 										pending={loading}
 									>
-										{t("reloadDiskButton")}
+										{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 									</Button>
 								}
 							/>
@@ -2012,7 +2058,7 @@ export function KanbanBoardEditor({
 								onClick={handleReloadDisk}
 								pending={loading}
 							>
-								{t("reloadDiskButton")}
+								{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 							</Button>
 						)}
 					</div>
@@ -2021,7 +2067,7 @@ export function KanbanBoardEditor({
 
 			{feedError && !dirty && !hasOpenForm ? null : viewMode === "source" ? (
 				<div className={styles.sourceContainer} data-kanban-source-view="">
-					<RowNote>{t("sourceReadOnlyNote")}</RowNote>
+					<RowNote>{t(io.thing ? "sourceThingReadOnlyNote" : "sourceReadOnlyNote")}</RowNote>
 					<pre className={styles.sourcePre} data-kanban-source="" data-selectable="">
 						{serializedDraft}
 					</pre>
@@ -2302,7 +2348,38 @@ function kanbanTabs(tabs: SessionTabs, spot: KanbanSpot | undefined) {
 	});
 }
 
-export function KanbanSidePane({ session, conversation, route }: SidePartProps<KanbanSpot | undefined>) {
+export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>) {
+	const { session, conversation, route } = props;
+	const side = useSessionSide();
+	const { t } = useMessages(messages);
+	const spot = route.value;
+	if (isThingSpot<typeof KanbanBoardKind>(spot))
+		return (
+			<section className={styles.pane} data-kanban-thing-pane="">
+				<div className={styles.finderWrap}>
+					<ThingEditorPicker
+						kind={KanbanBoardKind}
+						workspace={session}
+						value={spot.thing}
+						input={{}}
+						labels={{ pick: t("pickThing"), empty: t("noThings"), make: t("makeThing"), name: t("kindTitle") }}
+						canSwitch={() => Boolean(side)}
+						onPick={(next) => side?.open(KanbanPane, next)}
+					/>
+				</div>
+				<KanbanThingSurface
+					key={spot.thing}
+					workspace={session}
+					board={spot.thing}
+					closeKey={kanbanPaneKey(spot)}
+					sendTarget={{ session, conversation }}
+				/>
+			</section>
+		);
+	return <KanbanFilePane {...props} />;
+}
+
+function KanbanFilePane({ session, conversation, route }: SidePartProps<KanbanPaneSpot | undefined>) {
 	const { t } = useMessages(messages);
 	const tRef = useRef(t);
 	tRef.current = t;
@@ -2314,7 +2391,7 @@ export function KanbanSidePane({ session, conversation, route }: SidePartProps<K
 	const sessionMachine = convLoc.kind === "ready" ? (convLoc.chosen?.machine ?? undefined) : undefined;
 	const sessionFolder = convLoc.kind === "ready" ? (convLoc.chosen?.folder ?? undefined) : undefined;
 
-	const routeSpot = route.value;
+	const routeSpot = isThingSpot(route.value) ? undefined : (route.value as KanbanSpot | undefined);
 	const routePath = routeSpot?.path;
 	const routeMachine = routeSpot?.machine;
 	const routeKey = kanbanPaneKey(routeSpot);
@@ -2404,7 +2481,8 @@ export function KanbanSidePane({ session, conversation, route }: SidePartProps<K
 	}, [tabs]);
 
 	const activeSpot = localSpot ?? routeSpot;
-	const effectiveMachine = activeSpot?.machine ?? sessionMachine;
+	const picker = useWorkspaceMachinePicker(session, activeSpot?.machine ?? sessionMachine);
+	const effectiveMachine = picker.machine;
 	// Never pass a session folder that belongs to a different machine!
 	const effectiveFolder =
 		effectiveMachine !== undefined && effectiveMachine === sessionMachine ? sessionFolder : undefined;
@@ -2762,6 +2840,20 @@ export function KanbanSidePane({ session, conversation, route }: SidePartProps<K
 			data-kanban-pane="ready"
 		>
 			<div className={styles.finderWrap}>
+				<ThingEditorPicker
+					kind={KanbanBoardKind}
+					workspace={session}
+					input={{}}
+					labels={{ pick: t("pickThing"), empty: t("noThings"), make: t("makeThing"), name: t("kindTitle") }}
+					canSwitch={() => Boolean(side) || !guardRef.current?.()}
+					onPick={(next) => (side ? side.open(KanbanPane, next) : route.go(next))}
+				/>
+				<WorkspaceMachinePicker
+					picker={picker}
+					sessionMachine={sessionMachine}
+					label={t("pickMachine")}
+					onChange={cancelPendingNav}
+				/>
 				<WorkspacePathFinder
 					findFiles={effectiveMachine ? hold.held.plain.findFiles : undefined}
 					folder={effectiveFolder}

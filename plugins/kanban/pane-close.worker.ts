@@ -9,7 +9,7 @@ import {
 	type Static,
 } from "@earendil-works/pi-roam/v1";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
-import { KanbanCloseTargetSchema, KanbanPaneClose, KanbanPaneCloseEvent } from "./contract.ts";
+import { KanbanBoardId, KanbanCloseTargetSchema, KanbanPaneClose, KanbanPaneCloseEvent } from "./contract.ts";
 import { kanbanPlugin } from "./plugin.ts";
 
 export const KanbanPaneCloseRequests = kanbanPlugin.local("pane-close-requests", {
@@ -17,7 +17,10 @@ export const KanbanPaneCloseRequests = kanbanPlugin.local("pane-close-requests",
 	params: {},
 	members: {
 		requested: event(KanbanPaneCloseEvent),
-		close: method(obj({ target: opt(KanbanCloseTargetSchema) }), obj({ requested: lit(true) })),
+		close: method(
+			obj({ target: opt(KanbanCloseTargetSchema), board: opt(KanbanBoardId) }),
+			obj({ requested: lit(true) }),
+		),
 	},
 });
 

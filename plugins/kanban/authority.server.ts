@@ -76,19 +76,22 @@ export async function authorizeAgent<T = undefined>(
 						throw forbidden("Kanban requires Work on this machine.");
 					if (write && !withTicks(ref, "use", "changeFiles")) throw forbidden(noEdit);
 				}
-				const { machine, path } = spot;
+				const { machine, path: requested } = spot;
+				const reach = await placeReachNow(things, { workspace, machine }, caller, ctx);
+				if (reach.kind !== "use") throw forbidden("Kanban requires Work on this machine.");
+				check();
+				const host = await reachMachine(things, keep, workspace, machine, ctx);
+				if (!host) throw forbidden("Cannot reach board machine.");
+				const path = requested.startsWith("~/")
+					? (appendedPath(host.home, requested.slice(2)) ?? requested)
+					: requested;
 				if (!isFullPath(path) || !isKanbanBoardPath(path))
 					throw invalid("args", "Expected a full .kanban.md path.");
 				if (forCreate && (path.includes("\0") || resolvedPath(path, "") !== path))
 					throw invalid("args", "Use a normalized board path.");
-				const reach = await placeReachNow(things, { workspace, machine }, caller, ctx);
-				if (reach.kind !== "use") throw forbidden("Kanban requires Work on this machine.");
-				check();
 				const place = await ctx.get(PlaceFoldersOf, { workspace, machine });
 				const folders = await foldersNow(place, ctx).finally(() => place.release());
 				if (!inFolders(folders, path)) throw outsideFolders(path);
-				const host = await reachMachine(things, keep, workspace, machine, ctx);
-				if (!host) throw forbidden("Cannot reach board machine.");
 				const lookup = forCreate ? parentPath(path) : path;
 				if (!lookup) throw invalid("args", "The board needs an existing parent folder.");
 				const resolved = await reachablePath(host, { kind: "read", folders }, workspace, lookup, ctx);

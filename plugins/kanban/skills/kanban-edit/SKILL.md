@@ -5,6 +5,10 @@ description: Create a starter Kanban board or safely update lanes and cards whil
 
 # Edit a shared Kanban board
 
+For native Things, use `board__make` for a new starter or pass `board` to `board__read`. Use the returned revision and IDs for edits and guidance. Native edits need Write but not File editor. Do not mix `board` with `path` or `machine`.
+
+For files, follow the steps below.
+
 Read `rcarmo.kanban:agent-guide` and discover available tools. Confirm the machine and `.kanban.md` path. If the session lacks the local File editor grant or Change board is off, ask a person to enable it; do not write around the refusal.
 
 1. For a new board, use `board__create` with the intended empty lanes and an unused path in an existing folder. For an existing board, start with `board__read`.

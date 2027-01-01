@@ -1,5 +1,12 @@
 import { Button } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, callerKeyOf, uuidv7, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	callerKeyOf,
+	uuidv7,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { Popover, useHeld, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGuidedNavigation } from "../../shared/guided-navigation/guide-bar.tsx";
@@ -94,6 +101,11 @@ const samePresence = (a: KanbanSyncResult | undefined, b: KanbanSyncResult) => {
 	});
 };
 
+export type BoardPresence = {
+	readonly sync: (look: KanbanLook, ctx: Context) => Promise<KanbanSyncResult>;
+	readonly leave: (params: { tab: string }, ctx: Context) => Promise<unknown>;
+};
+
 export function useBoardPresence(
 	scope: (KanbanSpot & { workspace: WorkspaceId }) | undefined,
 	shown: boolean,
@@ -104,6 +116,7 @@ export function useBoardPresence(
 		context: ReturnType<typeof withAbortSignal>,
 		error?: unknown,
 	) => Promise<void>,
+	thingClient?: BoardPresence,
 ) {
 	const { workspace, machine, path } = scope ?? {};
 	const hold = useHeld(
@@ -111,7 +124,7 @@ export function useBoardPresence(
 		shown && workspace && machine && path ? { workspace, machine, path } : undefined,
 		NOTHING,
 	);
-	const client = hold.kind === "ready" ? hold.held.plain : undefined;
+	const client = thingClient ?? (hold.kind === "ready" ? hold.held.plain : undefined);
 	const capture = useRef({ revision, look, onSync });
 	capture.current = { revision, look, onSync };
 	const tabRef = useRef<string>(undefined);

@@ -1,5 +1,6 @@
 import {
 	type Context,
+	type Ctx,
 	event,
 	type FacetHost,
 	forbidden,
@@ -47,25 +48,29 @@ export function thingCloseWorker<const P extends string>(
 				{ admit: admitBySessionAccess(remote) },
 			);
 		},
+		async requestInScope(thing: ThingId, ctx: Ctx<PiRoamPrincipal>, required = true) {
+			return requestInScope(thing, ctx, required);
+		},
 		async request(thing: ThingId, context: Context) {
-			await chord(async (ctx) => {
-				const principal = ctx.principal;
-				const refused = () => forbidden("You need read access to a Thing of this kind that lives in this session.");
-				if (principal?.kind !== "worker") throw refused();
-				const location = (await ctx.get(Locate, { ...NOT_ASKED, workspace: principal.session, thing })).located
-					.value;
-				if (
-					location.kind !== "ready" ||
-					location.placement !== "here" ||
-					!location.row.letIn ||
-					location.row.kind !== kind ||
-					!location.row.ticks.includes("read")
-				)
-					throw refused();
-				await (await ctx.get(requests, {})).request({ thing }, ctx);
-			}, context);
-			// An event has no acknowledgement from a page. Report only that it was emitted.
+			await chord((ctx) => requestInScope(thing, ctx, true), context);
 			return { requested: true as const };
 		},
 	};
+	async function requestInScope(thing: ThingId, ctx: Ctx<PiRoamPrincipal>, required: boolean) {
+		const principal = ctx.principal;
+		const refused = () => forbidden("You need read access to a Thing of this kind that lives in this session.");
+		if (principal?.kind !== "worker") throw refused();
+		const location = (await ctx.get(Locate, { ...NOT_ASKED, workspace: principal.session, thing })).located.value;
+		if (
+			location.kind !== "ready" ||
+			location.placement !== "here" ||
+			!location.row.letIn ||
+			location.row.kind !== kind ||
+			!location.row.ticks.includes("read")
+		) {
+			if (required) throw refused();
+			return;
+		}
+		await (await ctx.get(requests, {})).request({ thing }, ctx);
+	}
 }

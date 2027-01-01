@@ -83,7 +83,7 @@ const GUIDE_TAB = "guide";
 const STAGE_PREFIX = "guide-";
 const STAGE_TTL_MS = 30_000;
 
-function createMotionBudget(): (who: Caller) => boolean {
+export function createMotionBudget(): (who: Caller) => boolean {
 	const spent = new Map<string, { second: number; count: number }>();
 	return (who) => {
 		const nowSec = Math.floor(Date.now() / 1000);

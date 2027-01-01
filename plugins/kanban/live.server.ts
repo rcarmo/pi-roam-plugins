@@ -16,6 +16,7 @@ import {
 	type BoardDiffSummary,
 	diffKanbanBoards,
 	type KanbanActivityEntry,
+	type KanbanBoardId,
 	type KanbanGuideInput,
 	type KanbanLook,
 	type KanbanViewer,
@@ -23,7 +24,13 @@ import {
 } from "./contract.ts";
 
 type Source = { revision: string; content: string };
-export type Scope = { workspace: WorkspaceId; machine: MachineId; path: string };
+export type Scope =
+	| { workspace: WorkspaceId; machine: MachineId; path: string }
+	| { workspace: WorkspaceId; board: KanbanBoardId };
+const roomKey = (scope: Scope) =>
+	"board" in scope
+		? JSON.stringify(["thing", scope.workspace, scope.board])
+		: JSON.stringify([scope.workspace, scope.machine, scope.path]);
 export function actor(p: PiRoamPrincipal) {
 	return { by: callerOfPrincipal(p), name: p.kind === "person" ? p.name.slice(0, 200) : "Agent" };
 }
@@ -42,11 +49,11 @@ export class Rooms {
 			this.counters.set(key, { second, spent: 1 });
 		} else if (++old.spent > limit) throw invalid("args", "Too many board requests. Try again shortly.");
 	}
-	find({ workspace, machine, path }: Scope) {
-		return this.rooms.get(JSON.stringify([workspace, machine, path]));
+	find(scope: Scope) {
+		return this.rooms.get(roomKey(scope));
 	}
-	at({ workspace, machine, path }: Scope) {
-		const key = JSON.stringify([workspace, machine, path]);
+	at(scope: Scope) {
+		const key = roomKey(scope);
 		let room = this.rooms.get(key);
 		if (room) this.rooms.delete(key);
 		else {

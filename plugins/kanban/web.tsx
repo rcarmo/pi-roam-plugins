@@ -3,9 +3,21 @@
 // Does NOT register a generic `.md` FileViewer so plain Markdown keeps its native Files viewer.
 
 import { contribute, defineFacet, lastName, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, type Command, command, useCommand, useEvents, useHeld } from "@earendil-works/pi-roam/v1/web";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	CheckRow,
+	type Command,
+	command,
+	Recommended,
+	thingPage,
+	useCommand,
+	useEvents,
+	useHeld,
+} from "@earendil-works/pi-roam/v1/web";
 import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	type SessionPart,
 	SessionParts,
@@ -14,18 +26,22 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
+import { ThingEditorTabName } from "../../shared/thing-editor/picker.web.tsx";
+import { isThingSpot } from "../../shared/thing-editor/target.ts";
 import {
 	KANBAN_SWITCHES,
+	KanbanBoardKind,
+	KanbanBoardView,
 	type KanbanCloseTarget,
 	KanbanPaneClose,
-	type KanbanSpot,
 	KanbanToolsKind,
 	messages,
 } from "./contract.ts";
-import { KanbanPane, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
+import { KanbanPane, type KanbanPaneSpot, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
 import { KanbanIcon } from "./icon.tsx";
 import { KanbanSidePane } from "./kanban-view.tsx";
 import { kanbanPlugin } from "./plugin.ts";
+import { KANBAN_THING_READ, KanbanThingScreen } from "./thing.web.tsx";
 
 export { KanbanIcon } from "./icon.tsx";
 export { KanbanBoardEditor, KanbanSidePane } from "./kanban-view.tsx";
@@ -35,10 +51,18 @@ const handledByArea = new WeakMap<object, { id: number; at: number }>();
 
 function matchesCloseTarget(piece: readonly string[], target: KanbanCloseTarget): boolean {
 	const spot = kanbanPaneRoute.parse(piece)?.value;
-	return Boolean(spot && spot.machine === target.machine && spot.path === target.path);
+	return Boolean(spot && !isThingSpot(spot) && spot.machine === target.machine && spot.path === target.path);
 }
 
-export function KanbanPaneCloseWatcher({ session }: { readonly session: SessionId }) {
+export function KanbanPaneCloseWatcher({
+	session,
+	value: spot,
+	onName,
+}: {
+	readonly session: SessionId;
+	readonly value?: KanbanPaneSpot;
+	readonly onName?: (name: string | undefined) => void;
+}) {
 	const tabs = useSessionTabs();
 	const hold = useHeld(KanbanPaneClose, tabs ? { session } : undefined, CLOSE_READ);
 	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
@@ -47,11 +71,18 @@ export function KanbanPaneCloseWatcher({ session }: { readonly session: SessionI
 		const handled = handledByArea.get(tabs.area);
 		if (handled?.id === value.id && handled.at === at) return;
 		handledByArea.set(tabs.area, { id: value.id, at });
-		const { target } = value;
+		const { target, board } = value;
 		const ids = closableSidePaneIds(
 			tabs.views,
 			KanbanPane.part,
-			target === undefined ? undefined : (piece) => matchesCloseTarget(piece, target),
+			board !== undefined
+				? (piece) => {
+						const spot = kanbanPaneRoute.parse(piece)?.value;
+						return isThingSpot(spot) && spot.thing === board;
+					}
+				: target === undefined
+					? undefined
+					: (piece) => matchesCloseTarget(piece, target),
 		);
 		const clean = unprotectedSidePaneIds(tabs.area, ids, KanbanPane.part, (piece) => {
 			const parsed = kanbanPaneRoute.parse(piece);
@@ -59,7 +90,9 @@ export function KanbanPaneCloseWatcher({ session }: { readonly session: SessionI
 		});
 		if (clean.length > 0) tabs.close(clean);
 	});
-	return null;
+	return isThingSpot(spot) && onName ? (
+		<ThingEditorTabName fallback="Kanban board" workspace={session} spot={spot} onName={onName} />
+	) : null;
 }
 
 export const OpenKanbanPaneCommand: Command = {
@@ -68,7 +101,7 @@ export const OpenKanbanPaneCommand: Command = {
 	icon: KanbanIcon,
 };
 
-function KanbanSessionCommands({ open }: SideCommandsProps<KanbanSpot | undefined>) {
+function KanbanSessionCommands({ open }: SideCommandsProps<KanbanPaneSpot | undefined>) {
 	useCommand(OpenKanbanPaneCommand, () => open(undefined));
 	return null;
 }
@@ -82,13 +115,32 @@ const KANBAN_PART: SessionPart = sidePart({
 	route: kanbanPaneRoute,
 	tabs: "each",
 	keepMounted: true,
-	tabTitle: (spot) => (spot ? lastName(spot.path) || spot.path : undefined),
+	tabTitle: (spot) => (spot && !isThingSpot(spot) ? lastName(spot.path) || spot.path : undefined),
 	opens: "menu",
 	commands: KanbanSessionCommands,
 });
 
 export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
+	thingPage(self, KanbanBoardKind, {
+		title: messages.message("kindTitle"),
+		icon: KanbanIcon,
+		views: [
+			{
+				id: KanbanBoardView,
+				area: "main",
+				title: messages.message("kindTitle"),
+				component: KanbanThingScreen,
+				read: KANBAN_THING_READ,
+				keepMounted: true,
+			},
+		],
+	});
+	thingMention(self, KanbanBoardKind, { title: messages.message("kindTitle"), icon: KanbanIcon });
+	self.contribute(Recommended, [
+		{ place: SessionWorkspace, kinds: [KanbanBoardKind] },
+		{ place: Project, kinds: [KanbanBoardKind] },
+	]);
 	contribute(host, kanbanPlugin.id("session-parts"), (partSelf) => {
 		partSelf.contribute(SessionParts, [KANBAN_PART]);
 	});

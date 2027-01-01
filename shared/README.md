@@ -47,7 +47,7 @@ Mark the visible content with `data-selectable` and enable both `user-select: te
 - [Decision request](decision-request/README.md): raise a native chat and Inbox request, keep drafts private and send replies to the exact asking conversation. Used by [Decision requests](../plugins/decisions/).
 - [Loading status](loading-status/README.md): pair the host working mark with a translated loading label.
 - [Target picker](target-picker/README.md): choose an inline target with a compact Elanor dropdown.
-- [Thing editor targets](thing-editor/README.md): route, pick and admit a workspace Thing beside a file target. Editor and Flint use it for Markdown documents.
+- [Thing editor targets](thing-editor/README.md): route, pick and admit a workspace Thing beside a file target. Editor and Flint use it for Markdown documents; Mindmap and Kanban use it for revisioned Things.
 - [Collaborative document editor](document-editor/README.md): connect Editor and Flint to native live Markdown documents and coordinate their document-view preference.
 - [Workspace file finder](workspace-finder/README.md): complete a path or select a matching file without changing the consumer’s navigation rules.
 - [Resource dashboard](resource-dashboard/README.md): combine resource cards, filters, freshness and refresh controls.

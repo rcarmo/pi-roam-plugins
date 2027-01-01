@@ -21,6 +21,7 @@ import { sidePaneId, TestSessionTabsProvider, tabArea } from "../../../shared/pa
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
+import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
 import {
 	EditorCopilotPreference,
 	EditorFontSizePreference,
@@ -142,6 +143,7 @@ it("registers FileViewer, toggles Wrap & Vim inline in the toolbar, detects conc
 				[EditorWhitespacePreference, true],
 			],
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve: (host) => {
 						host.serve(
@@ -323,6 +325,7 @@ it("debounces workspace file typeahead, caches LRU queries, opens selected files
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Typeahead demo" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				sendStandIn(testSession),
 				{
 					session: testSession,
@@ -537,6 +540,7 @@ it("falls back to Read-only mode when machine Use tick is absent and renders Edi
 				[EditorCopilotPreference, true],
 			],
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve: (host) => {
 						host.serve(
@@ -636,6 +640,7 @@ function openEditorPreferences() {
 			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
 			preferences: [[EditorProseFontPreference, "sans"]],
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve: (host) =>
 						host.serve(
@@ -782,6 +787,7 @@ it("switches one buffer between Source and Live preview, with editable propertie
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Markdown demo" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve: (host) => {
 						host.serve(
@@ -986,6 +992,7 @@ it("resolves relative workspace links, #anchor headings, and relative embedded i
 				[EditorWhitespacePreference, false],
 			],
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve: (host) => {
 						host.serve(
@@ -1121,6 +1128,7 @@ it("closes exact Editor paths once per area for each event ID and timestamp", as
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Close Editor" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					session: testSession,
 					serve: (host) =>
@@ -1225,6 +1233,7 @@ async function openMarkdownEditor(
 				children: [{ workspace: testSession, kind: ids.kind("pi.sessions.session"), name: "Frontmatter demo" }],
 			},
 			serve: [
+				machineDirectoryStandIn(),
 				...(onSend ? [sendStandIn(testSession, onSend)] : []),
 				{
 					session: testSession,
@@ -2078,6 +2087,7 @@ for (const surface of ["Files", "Editor"])
 				},
 				preferences: [[EditorCopilotPreference, true]],
 				serve: [
+					machineDirectoryStandIn(),
 					sendStandIn(testSession),
 					{
 						serve(host) {
@@ -2298,6 +2308,7 @@ it("binds identical Files paths to their own machine and workspace, never to a s
 			facets: [{ name: "rcarmo.editor", facet: editorWeb }],
 			address: "/",
 			serve: [
+				machineDirectoryStandIn(),
 				{
 					serve(host) {
 						const unused = async () => {

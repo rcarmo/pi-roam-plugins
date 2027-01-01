@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.kanban",
-	"version": "0.5.2",
+	"version": "0.6.0",
 	"title": "Kanban",
-	"description": "Open .kanban.md boards, edit cards, and move work between lanes while saving directly to Markdown.",
+	"description": "Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance.",
 	"icon": "view_column_2",
 	"requires": [
 		"pi.coding",
@@ -12,6 +12,7 @@
 		"pi.files",
 		"pi.harness",
 		"pi.layout",
+		"pi.mentions",
 		"pi.sessions",
 		"pi.transcript"
 	],

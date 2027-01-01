@@ -5,6 +5,10 @@ description: Create a starter Mindmap, change its saved nodes with revision chec
 
 # Work with a saved mind map
 
+For native Things, use `map__make` for a new starter or pass `map` to `map__read`. Use the returned revision and IDs for edits and guidance. Native edits need Write but not File editor. Do not mix `map` with `path` or `machine`.
+
+For files, follow the steps below.
+
 Read `rcarmo.mindmap:agent-guide`. Confirm the machine and file. A local File editor grant and the change switch are required to save. Never switch to a raw file write after a permission or format refusal.
 
 1. For a new map, call `map__create` with the intended title and an unused path in an existing session folder. Then use `map__read` to get the root ID, revision and diagnostics.
