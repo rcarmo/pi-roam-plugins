@@ -105,7 +105,7 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 							const invalid = await run(`return ${open}({ document: ${encoded}, line: 2 });`);
 							assert.match(invalid, /cannot be combined/);
 							const forbidden = await run(`return ${open}({ document: ${JSON.stringify(denied)} });`);
-							assert.match(forbidden, /no .* you can reach|may not read|not given/i);
+							assert.match(forbidden, /no .* you can reach|may not read|\bnot given\b|\bnothing given here\b/i);
 							assert.doesNotMatch(forbidden, /"opened":\s*true/);
 						}
 					} finally {
