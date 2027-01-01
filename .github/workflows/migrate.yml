@@ -1,0 +1,30 @@
+name: Migrate phase 0
+on:
+  pull_request:
+    paths:
+      - 'tools/migrate/**'
+      - '.github/workflows/migrate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/migrate/**'
+      - '.github/workflows/migrate.yml'
+
+permissions: {}
+
+jobs:
+  migrate-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: NODE_VERSION
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+      - name: Run migrate phase 0 tests
+        run: node --test tools/migrate/tests/migrate.test.ts
