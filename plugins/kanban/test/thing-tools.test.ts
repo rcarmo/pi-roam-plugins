@@ -74,7 +74,9 @@ const board = ${JSON.stringify(value.board)};
 const saved = await tools.rcarmo__kanban__board__read({board});
 let changedHidden = false;
 try { await tools.rcarmo__kanban__board__change({}); } catch (err) { changedHidden = String(err).includes("does not exist"); }
-return { changedHidden, revision: saved.revision };`,
+let makeRefused = false;
+try { await tools.rcarmo__kanban__board__make({}); } catch (err) { makeRefused = String(err).includes("switched off"); }
+return { changedHidden, makeRefused, revision: saved.revision };`,
 						}),
 						{ stopReason: "toolUse" },
 					),
@@ -83,6 +85,7 @@ return { changedHidden, revision: saved.revision };`,
 				assert.equal((await h.ask("Check the native change switch", context)).status, "done");
 				const switched = h.results().at(-1)?.text ?? "";
 				assert.match(switched, /"changedHidden":true/);
+				assert.match(switched, /"makeRefused":true/);
 				assert.ok(switched.includes(value.changed.revision));
 			} finally {
 				await h.close(context);

@@ -3113,7 +3113,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 		const move = replacing.current;
 		if (!tabs || !move || tabs.shown === move.from) return;
 		replacing.current = null;
-		if (!guard.current && flintTabs(tabs, move.to).includes(tabs.shown)) tabs.close([move.from]);
+		if (!guard.current?.() && flintTabs(tabs, move.to).includes(tabs.shown)) tabs.close([move.from]);
 	}, [tabs]);
 	const onStatus = useCallback((status: Parameters<FileViewerProps["onStatus"]>[0]) => {
 		setLoadingFile(status.kind === "loading");

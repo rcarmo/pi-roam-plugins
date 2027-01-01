@@ -6,11 +6,11 @@ A person opens an agent callout to locate an item and can return with **Back to 
 
 ## Work with a native kanban board
 
-Use `rcarmo__kanban__board__make({ workspace?, name?, lanes? })` to make a Thing. Omit the starter fields for Backlog, In progress and Done. Make needs the native Make offer, not File editor. Find the workspace in `<where>`. Get a Thing ID from the native Things list, a mention, or the tool’s `{ board }` response.
+Use `rcarmo__kanban__board__make({ workspace?, name?, lanes? })` to make a Thing. Omit the starter fields for Backlog, In progress and Done. Make needs the native Make offer and honours the active **change** switch. It does not need File editor. Find the workspace in `<where>`. Get a Thing ID from the native Things list, a mention, or the tool’s `{ board }` response.
 
 Pass `board` instead of `path` and `machine` to read, change, guide. Do not mix target fields. Thing reads need Read; changes and guidance need Write. The session’s applicable tool switches still apply. Read the current revision before changing or guiding. On conflict, read again and reconcile. Mentions use a bounded excerpt of saved source and do not read drafts.
 
-`rcarmo__kanban__board__open({ board })` opens the side pane. `rcarmo__kanban__board__close({ board })` requests closing matching side tabs and a local native tab. Use the native workspace open tool for the main view. Only people can review and send a selection; the native preview includes the saved Thing ID and revision and, if selected, a saved card.
+`rcarmo__kanban__board__open({ board })` opens the side pane. `rcarmo__kanban__board__close({ board })` requests closing matching side tabs and a local native tab. The side-pane tools need Read through this session. Use the native workspace open tool for the main view. Only people can review and send a selection; the native preview includes the saved Thing ID and revision and, if selected, a saved card.
 
 ## Read and open
 

@@ -730,12 +730,23 @@ it("protects a dirty Thing and an in-flight save, and shares only the committed 
 					`Diagram Thing: ${diagram}\nRevision: ${revision}\nPages: 1 · Nodes: 0 · Edges: 0`,
 				),
 			);
-			await page.user.keyboard("{Escape}");
-			await waitFor(() => assert.ok(!document.querySelector("[data-pane-send-preview]")));
+			const iframe = document.querySelector(".drawio-view iframe");
+			page.behavior.setTicks(diagram, ["read"]);
+			await waitFor(() => {
+				assert.ok(!document.querySelector(".drawio-save"));
+				assert.ok(!document.querySelector("[data-pane-send-preview]"));
+				assert.ok(document.querySelector(".drawio-view[inert] iframe") === iframe);
+			});
+			page.behavior.setTicks(diagram, []);
+			await page.screen.findByText("Not available");
 			await waitFor(() => assert.ok(emit));
-			emit?.({ id: 1, diagram });
-			emit?.({ id: 2, machine, target: "/workspace/review.drawio" });
+			emit?.({ id: 1 });
 			await waitFor(() => assert.deepEqual(closed, [[file]]));
+			page.behavior.setTicks(diagram, ["read", "write"]);
+			await waitFor(() => {
+				assert.ok(document.querySelector('[data-drawio-status="unsaved"] iframe') === iframe);
+				assert.ok(document.querySelector(".drawio-save"));
+			});
 			port.send({ event: "save", xml });
 			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="saving"]')));
 			emit?.({ id: 3, diagram });

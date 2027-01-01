@@ -6,8 +6,10 @@ import {
 	type IdOf,
 	invalid,
 	type PiRoamPrincipal,
+	type Reference,
 	type TickName,
 	type Watchable,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ShownPart } from "@earendil-works/pi-roam/v1/harness";
 import { getThingWith, inEffectAt, type SessionObjects, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -26,6 +28,14 @@ export function admitThingTarget<K extends AnyKind, const T extends TickName<K["
 	ctx: Ctx<PiRoamPrincipal>,
 ) {
 	return getThingWith(kind, id, tick, ctx);
+}
+
+/** Pane routes address the session's workspace, not a Thing in another reachable workspace. */
+export async function admitPaneThing<K extends AnyKind>(kind: K, id: IdOf<K>, ctx: Ctx<PiRoamPrincipal>) {
+	const principal = ctx.principal;
+	if (principal?.kind !== "worker") throw forbidden("A session worker is required.");
+	const ref = (await ctx.get(kind.contract, { workspace: principal.session, thing: id })) as Reference<K["contract"]>;
+	if (!withTicks(ref, "read" as TickName<K["contract"]>)) throw forbidden("Thing Read is required in this session.");
 }
 
 export async function showThingTarget<K extends AnyKind>(

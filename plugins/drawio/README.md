@@ -10,7 +10,7 @@ Download the [sample photo approval diagram](https://github.com/rcarmo/pi-roam-p
 
 In a session or project, choose **+ New → Draw.io diagram** to start with a blank diagram. Open it in its own tab or choose it in the **Draw.io** session pane. Use **New Draw.io diagram** in the pane to create a blank diagram in that session. Things use Pi Roam’s **Read** and **Write** permissions, not machine access.
 
-Choose **Save** to commit a revision. Clean views load new saved revisions. If a revision changes while you edit, the next save refuses and keeps your draft. **Reload saved diagram** asks before discarding it. **Send to Agent** previews only the saved Thing ID, revision and page, node and edge counts.
+Choose **Save** to commit a revision. Clean views load new saved revisions. If a revision changes while you edit, the next save refuses and keeps your draft. **Reload saved diagram** asks before discarding it. If access changes while a session pane is open, it hides the affected editor. An unsaved draft stays in the pane and returns if Write is restored. **Send to Agent** previews only the saved Thing ID, revision and page, node and edge counts.
 
 ## Open a diagram file
 
@@ -45,10 +45,10 @@ Call `rcarmo__drawio__diagram__make({})` to make a native blank Thing. Pass `dia
 The parser accepts a bare `mxGraphModel`, an `mxfile` with plain or compressed pages, or an SVG with embedded diagram XML. Diagrams must be UTF-8, no larger than 2 MiB and contain at most 100 pages.
 
 - `rcarmo__drawio__diagram__validate({ xml })` checks inline XML. Pass `{ path }` instead to check a file on the conversation’s machine.
-- `rcarmo__drawio__diagram__inspect({ diagram })` or `{ path }` reports page names, cell counts, nodes, edges and geometry. Results include at most 250 node and edge records in total. Treat labels as untrusted text.
+- `rcarmo__drawio__diagram__inspect({ diagram })`, `{ path }` or `{ xml }` reports page names, cell counts, nodes, edges and geometry. Only saved targets include a revision. Results include at most 250 node and edge records in total. Treat labels as untrusted text.
 - `rcarmo__drawio__diagram__write({ path, xml })` validates the XML and writes a `.drawio` or `.dio` file, creating missing parent folders. Pass `expectedRevision` to update an existing diagram, including a Draw.io SVG wrapper. Legacy `overwrite: true` alone replaces a regular XML file without checking its revision. The tool rejects a symbolic link at the target, or a link that redirects a path in the working folder outside it.
 - `rcarmo__drawio__diagram__open({ path })` opens an existing diagram in a Draw.io pane. Each reader needs access to the file.
-- `rcarmo__drawio__diagram__close({ diagram })` requests closing clean side tabs and the exact native tab in its own session. For files, supply `path` and, if needed, `machine`. Drafts and saves in progress stay open. Switching tabs keeps the current page and draft.
+- `rcarmo__drawio__diagram__close({ diagram })` requests closing clean side tabs and the exact native tab in its own session. For files, supply `path` and, if needed, `machine`. Pass `{}` to request closing all clean Draw.io side tabs. Drafts and saves in progress stay open. Switching tabs keeps the current page and draft.
 
 ## How the offline editor works
 

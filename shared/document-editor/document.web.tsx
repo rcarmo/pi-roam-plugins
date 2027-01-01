@@ -77,6 +77,7 @@ interface Props {
 	readonly renderSurface: (props: DocumentSurfaceProps) => ReactNode;
 	readonly renderReading?: ((markdown: string) => ReactNode) | undefined;
 	readonly pane?: DocumentPaneBinding | undefined;
+	readonly onGuardChange?: (guard: (() => boolean) | undefined) => void;
 }
 
 export function DocumentThingEditor(props: Props) {
@@ -130,6 +131,7 @@ function OpenDocument({
 	renderSurface,
 	renderReading,
 	pane,
+	onGuardChange: onProviderGuardChange,
 }: Props & {
 	readonly name: string;
 	readonly read: Reader;
@@ -162,7 +164,7 @@ function OpenDocument({
 	const sendAction = useAction();
 	const errorText = useErrorText();
 	const propertyOpen = writable && property !== undefined;
-	const blocked = pending || propertyOpen || comment !== undefined || previewOpen || sendAction.pending;
+	const blocked = pending || property !== undefined || comment !== undefined || previewOpen || sendAction.pending;
 	const blockClose = useCallback(
 		() => Boolean(blocked || session.pending || view.current?.root.activeElement?.closest("[data-table-editor]")),
 		[blocked, session],
@@ -171,8 +173,12 @@ function OpenDocument({
 	const onGuardChange = pane?.onGuardChange;
 	useLayoutEffect(() => {
 		onGuardChange?.(blockClose);
-		return () => onGuardChange?.(undefined);
-	}, [blockClose, onGuardChange]);
+		onProviderGuardChange?.(blockClose);
+		return () => {
+			onGuardChange?.(undefined);
+			onProviderGuardChange?.(undefined);
+		};
+	}, [blockClose, onGuardChange, onProviderGuardChange]);
 	const currentRead = useRef<Reader | undefined>(undefined);
 	const currentCommentRead = useRef<Reader | undefined>(undefined);
 	useLayoutEffect(() => {
@@ -183,10 +189,6 @@ function OpenDocument({
 			currentCommentRead.current = undefined;
 		};
 	}, [commentRead, read]);
-	useLayoutEffect(() => {
-		if (writable) return;
-		setProperty(undefined);
-	}, [writable]);
 	const onView = useCallback((next: EditorView | undefined) => {
 		view.current = next;
 	}, []);

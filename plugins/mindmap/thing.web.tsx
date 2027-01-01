@@ -98,6 +98,7 @@ export function MindmapThingSurface({
 		<section className={styles.pane} data-mindmap-native="" ref={pane}>
 			<MindmapEditorHost
 				paneRef={pane}
+				access={{ readable: access?.read !== undefined, writable: access?.write !== undefined }}
 				io={io}
 				closeKey={closeKey}
 				session={tab?.session}

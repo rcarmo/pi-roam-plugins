@@ -12,6 +12,13 @@ export function withThingRoute<K extends AnyKind, F>(
 			const value = decodeThingSpot(segments, idSchema);
 			return value && { value, inner: [] };
 		},
-		format: (value) => (isThingSpot<K>(value) ? [encodeThingSpot(value)] : fileRoute.format(value)),
+		format(value: F | ThingEditorSpot<K> | string) {
+			// Coding passes Shows values straight to format, before it parses the resulting piece.
+			if (typeof value === "string" && hasThingSegment([value])) {
+				if (!decodeThingSpot([value], idSchema)) throw new TypeError("Invalid Thing pane route");
+				return [value];
+			}
+			return isThingSpot<K>(value) ? [encodeThingSpot(value)] : fileRoute.format(value as F);
+		},
 	};
 }

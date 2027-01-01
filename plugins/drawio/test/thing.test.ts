@@ -102,13 +102,19 @@ const makeApi=await api("rcarmo__drawio__diagram__make");
 const valid=await tools.rcarmo__drawio__diagram__validate({diagram});
 const opened=await tools.rcarmo__drawio__diagram__open({diagram});
 const closed=await tools.rcarmo__drawio__diagram__close({diagram});
+const untargetedClose=await tools.rcarmo__drawio__diagram__close({});
+const inline=await tools.rcarmo__drawio__diagram__inspect({xml});
+const inlineValid=await tools.rcarmo__drawio__diagram__validate({xml});
+const mixedValid=await tools.rcarmo__drawio__diagram__validate({diagram,xml});
 let refused=0;
 for(const run of [()=>write({diagram,xml,expectedRevision:before.revision}), ()=>write({diagram,xml}),
   ()=>tools.rcarmo__drawio__diagram__inspect({diagram,path:"/tmp/demo.drawio"}),
+  ()=>tools.rcarmo__drawio__diagram__inspect({diagram,xml}),
+  ()=>tools.rcarmo__drawio__diagram__close({machine:"unused"}),
   ()=>tools.rcarmo__drawio__diagram__inspect({diagram:${JSON.stringify(hidden)}})]){
   try { await run(); } catch { refused++; }
 }
-return {diagram,before,saved,names,makeApi,valid,opened,closed,refused};`);
+return {diagram,before,saved,names,makeApi,valid,opened,closed,untargetedClose,inline,inlineValid,mixedValid,refused};`);
 					diagram = result.diagram;
 					revision = result.saved.revision;
 					assert.match(harness.sections().get("where") ?? "", /rcarmo__drawio__diagram__make/);
@@ -118,11 +124,33 @@ return {diagram,before,saved,names,makeApi,valid,opened,closed,refused};`);
 					assert.equal(result.before.pages[0].nodeCount, 0);
 					assert.match(revision, /^[0-9a-f]{64}$/);
 					assert.notEqual(revision, result.before.revision);
-					assert.equal(result.refused, 4);
+					assert.equal(result.refused, 6);
 					assert.equal(result.valid.valid, true);
 					assert.equal(result.opened.diagram, diagram);
 					assert.deepEqual(result.closed, { closed: true });
+					assert.deepEqual(result.untargetedClose, { closed: true });
+					assert.equal(result.inline.revision, undefined);
+					assert.equal(result.inline.pages[0].nodeCount, 2);
+					assert.equal(result.inlineValid.valid, true);
+					assert.equal(result.mixedValid.valid, false);
 					const admin = await server.client(as, ctx);
+					await admin.root(async (c) => {
+						const w = await c.get(Workspace, { workspace: other.workspace });
+						await w.setRole!(
+							{ thing: hidden, party: { kind: "agent", session: harness.session }, role: "viewer" },
+							c,
+						);
+					}, ctx);
+					const outside = await script(`
+const diagram=${JSON.stringify(hidden)};
+const readable=await tools.rcarmo__drawio__diagram__inspect({diagram});
+const refused=[];
+for (const name of ["open", "close"]) {
+  try { await tools["rcarmo__drawio__diagram__" + name]({diagram}); } catch { refused.push(name); }
+}
+return {revision: readable.revision, refused};`);
+					assert.match(outside.revision, /^[0-9a-f]{64}$/);
+					assert.deepEqual(outside.refused, ["open", "close"]);
 					await admin.root(async (c) => {
 						const w = await c.get(Workspace, { workspace });
 						await w.setRole!(

@@ -36,6 +36,7 @@ import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { thingCloseWorker } from "../../shared/pane-close/thing-close.worker.ts";
 import { sourceMention } from "../../shared/thing-editor/mention.worker.ts";
 import {
+	admitPaneThing,
 	admitThingTarget,
 	assertThingEditorSwitch,
 	editorTarget,
@@ -99,17 +100,16 @@ export default defineFacet((host, self) => {
 				replay: "unsafe",
 				execute: async ({ workspace, name, lanes }, _api, context) =>
 					answered({
-						board: await chord(
-							(ctx) =>
-								makeAsAgents(
-									here,
-									workspace,
-									KanbanBoardKind,
-									{ name: name ?? "Kanban board", input: lanes ? { lanes } : {} },
-									ctx,
-								),
-							context,
-						),
+						board: await chord(async (ctx) => {
+							await assertThingEditorSwitch(here, KanbanToolsKind, "change", ctx);
+							return makeAsAgents(
+								here,
+								workspace,
+								KanbanBoardKind,
+								{ name: name ?? "Kanban board", input: lanes ? { lanes } : {} },
+								ctx,
+							);
+						}, context),
 					}),
 			}),
 		],
@@ -160,7 +160,7 @@ export default defineFacet((host, self) => {
 						const target = targetOf(args);
 						if (target.kind === "thing") {
 							await check("open", ctx);
-							await admitThingTarget(KanbanBoardKind, target.thing, "read", ctx);
+							await admitPaneThing(KanbanBoardKind, target.thing, ctx);
 							await showThingTarget<typeof KanbanBoardKind>(
 								KANBAN_PANE_ID,
 								{ kind: "thing", thing: target.thing },
@@ -197,7 +197,7 @@ export default defineFacet((host, self) => {
 							const target = targetOf(args, true);
 							await assertThingEditorSwitch(here, KanbanToolsKind, "close", ctx, target.kind !== "thing");
 							if (target.kind === "thing") {
-								await admitThingTarget(KanbanBoardKind, target.thing, "read", ctx);
+								await admitPaneThing(KanbanBoardKind, target.thing, ctx);
 								await closeTab.requestInScope(target.thing, ctx, false);
 								return (await ctx.get(KanbanPaneCloseRequests, {})).close({ board: target.thing }, ctx);
 							}

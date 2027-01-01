@@ -968,7 +968,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 		const move = replacing.current;
 		if (!tabs || !move || tabs.shown === move.from) return;
 		replacing.current = null;
-		if (!guard.current && editorTabs(tabs, move.to).includes(tabs.shown)) tabs.close([move.from]);
+		if (!guard.current?.() && editorTabs(tabs, move.to).includes(tabs.shown)) tabs.close([move.from]);
 	}, [tabs]);
 	const onStatus = useCallback((status: Parameters<FileViewerProps["onStatus"]>[0]) => {
 		setLoadingFile(status.kind === "loading");

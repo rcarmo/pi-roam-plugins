@@ -31,7 +31,18 @@ import {
 } from "@earendil-works/pi-roam/v1/web/kit";
 import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
-import { type ComponentProps, type ComponentType, createContext, useContext, useLayoutEffect } from "react";
+import {
+	type ComponentProps,
+	type ComponentType,
+	createContext,
+	useCallback,
+	useContext,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import styles from "./document.module.css";
 import {
 	DOCUMENT_PROVIDERS,
 	type DocumentProvider,
@@ -43,7 +54,12 @@ import {
 	resolveDocumentView,
 } from "./preference.ts";
 
-export type DocumentProviderProps = { readonly workspace: WorkspaceId; readonly thing: DocumentId };
+type DocumentGuard = (() => boolean) | undefined;
+export type DocumentProviderProps = {
+	readonly workspace: WorkspaceId;
+	readonly thing: DocumentId;
+	readonly onGuardChange?: (guard: DocumentGuard) => void;
+};
 type Descriptor = {
 	readonly version: 1;
 	readonly id: DocumentProvider;
@@ -151,18 +167,125 @@ type ViewProps = {
 };
 const OriginalDocument = createContext<ComponentType<ViewProps> | undefined>(undefined);
 
+type Provider = Exclude<DocumentViewChoice, "auto">;
+type ActiveDocument = { readonly current: Provider; readonly visited: readonly Provider[] };
+
+// The built-in renderer has no guard prop. Its edit, composer and unsent comment surfaces
+// are identifiable in its own layer. Do not retain or inspect their contents.
+const BUILTIN_BUSY =
+	"[data-markdown-documents-editing], [data-markdown-documents-comment-form], [data-markdown-documents-comments]";
+
 function DispatchDocument(props: ViewProps) {
-	const original = useContext(OriginalDocument);
+	return <DocumentHost key={JSON.stringify([props.workspace, props.thing])} {...props} />;
+}
+
+function DocumentHost(props: ViewProps) {
+	const Builtin = useContext(OriginalDocument);
 	const providers = useProviders();
 	const { selected } = useDocumentPreference();
-	const resolution = resolveDocumentView(selected.choice, new Set(providers.keys()));
-	const Render = resolution === "builtin" ? undefined : providers.get(resolution)?.render;
-	const Builtin = original;
-	return Render ? (
-		<Render workspace={props.workspace} thing={props.thing as DocumentId} />
-	) : Builtin ? (
-		<Builtin {...props} />
-	) : null;
+	const requested = resolveDocumentView(selected.choice, new Set(providers.keys()));
+	const [active, setActive] = useState<ActiveDocument>(() => ({ current: requested, visited: [requested] }));
+	const host = useRef<HTMLDivElement>(null);
+	const guards = useRef(new Map<Provider, DocumentGuard>());
+	const selections = useRef(new Map<Provider, Range>());
+	const restore = useRef<Provider>(undefined);
+	const reevaluate = useRef<() => void>(undefined);
+	const register = useMemo(() => {
+		const bind = (id: DocumentProvider) => (guard: DocumentGuard) => {
+			guards.current.set(id, guard);
+			// Effects update the guard only after committing the form/pending state.
+			queueMicrotask(() => reevaluate.current?.());
+		};
+		return { editor: bind("editor"), flint: bind("flint") };
+	}, []);
+	const layer = useCallback(
+		(provider: Provider) => host.current?.querySelector(`[data-document-provider="${provider}"]`),
+		[],
+	);
+	useLayoutEffect(() => {
+		if (restore.current !== active.current) return;
+		restore.current = undefined;
+		const range = selections.current.get(active.current);
+		const showing = layer(active.current);
+		const selection = showing?.ownerDocument.getSelection();
+		if (selection && range && showing?.contains(range.commonAncestorContainer) && selection.isCollapsed) {
+			selection.removeAllRanges();
+			selection.addRange(range);
+		}
+	}, [active.current, layer]);
+	useLayoutEffect(() => {
+		if (active.current === requested) return;
+		const current = layer(active.current);
+		const apply = () => {
+			if (
+				guards.current.get(active.current)?.() ||
+				(active.current === "builtin" && current?.querySelector(BUILTIN_BUSY))
+			)
+				return;
+			const selection = current?.ownerDocument.getSelection();
+			if (
+				selection?.rangeCount &&
+				!selection.isCollapsed &&
+				current?.contains(selection.anchorNode) &&
+				current.contains(selection.focusNode)
+			) {
+				selections.current.set(active.current, selection.getRangeAt(0).cloneRange());
+			} else {
+				selections.current.delete(active.current);
+			}
+			restore.current = requested;
+			setActive((old) =>
+				old.current === requested
+					? old
+					: {
+							current: requested,
+							visited: old.visited.includes(requested) ? old.visited : [...old.visited, requested],
+						},
+			);
+		};
+		reevaluate.current = apply;
+		apply();
+		if (!current)
+			return () => {
+				reevaluate.current = undefined;
+			};
+		// Watch only the layer being left, only while a provider change is requested.
+		const observation = active.current === "builtin" ? new MutationObserver(apply) : undefined;
+		observation?.observe(current, { childList: true, subtree: true });
+		const onFocusOut = () => queueMicrotask(() => reevaluate.current?.());
+		current.addEventListener("focusout", onFocusOut);
+		return () => {
+			reevaluate.current = undefined;
+			observation?.disconnect();
+			current.removeEventListener("focusout", onFocusOut);
+		};
+	}, [active.current, requested, layer]);
+	return (
+		<div className={styles.providerHost} data-document-provider-requested={requested} ref={host}>
+			{active.visited.map((id) => {
+				const Render = id === "builtin" ? undefined : providers.get(id)?.render;
+				return (
+					<div
+						key={id}
+						className={styles.providerLayer}
+						data-document-provider={id}
+						hidden={id !== active.current}
+						inert={id !== active.current}
+					>
+						{Render ? (
+							<Render
+								workspace={props.workspace}
+								thing={props.thing as DocumentId}
+								onGuardChange={register[id as DocumentProvider]}
+							/>
+						) : id === "builtin" && Builtin ? (
+							<Builtin {...props} />
+						) : null}
+					</div>
+				);
+			})}
+		</div>
+	);
 }
 
 function HostedDocument({

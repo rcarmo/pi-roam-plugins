@@ -8,7 +8,7 @@ Inspect `api("rcarmo__flint")` in Code Mode. For example, `rcarmo__flint__open({
 
 Each viewer needs Read access to the machine and access to that path. Editing requires Use access and a UTF-8 Markdown note no larger than 4 MiB. Opening a pane does not grant access to the note or expose its contents to the agent.
 
-Use `rcarmo__flint__open({ document })` to open a native Markdown document by ID. This is separate from `path`, `line` and `machine`. The session's agent needs Read on the document; each viewer still needs their own access. Use `rcarmo__flint__close({ document })` to request closing tabs for that exact ID. The acknowledgement is `{ requested: true }`. Pending collaborative edits, property or comment forms, table input and Send previews can keep a tab open.
+Use `rcarmo__flint__open({ document })` to open a native Markdown document by ID. This is separate from `path`, `line` and `machine`. The agent needs Read on the document through this session; each viewer still needs their own access. Use `rcarmo__flint__close({ document })` to request closing tabs for that exact ID. The acknowledgement is `{ requested: true }`. Pending collaborative edits, property or comment forms, table input and Send previews can keep a tab open.
 
 Document creation in the pane, choosing the renderer in personal preferences, reviewing a selection and sending an anchored comment are person actions. Use the native document tools for admitted text reads and edits. The pane tools never return document text.
 

@@ -1156,6 +1156,7 @@ export type BoardEditorIO = {
 
 type EditorSurfaceProps = Omit<KanbanBoardEditorProps, "target" | "client" | "onOpenBoard"> & {
 	readonly io: BoardEditorIO;
+	readonly access?: { readonly readable: boolean; readonly writable: boolean };
 	readonly onOpenBoard?: KanbanBoardEditorProps["onOpenBoard"];
 	readonly session?: SessionId | undefined;
 	readonly onPreviewChange?: ((open: boolean) => void) | undefined;
@@ -1211,6 +1212,7 @@ function reconcileLocalIds(before: KanbanBoardDocument, after: KanbanBoardDocume
 export function KanbanEditorSurface({
 	workspace,
 	io,
+	access,
 	session,
 	onPreviewChange,
 	sendTarget,
@@ -1225,7 +1227,9 @@ export function KanbanEditorSurface({
 	const onGuardChangeRef = useRef(onGuardChange);
 	onGuardChangeRef.current = onGuardChange;
 	const side = useSessionSide();
-	const shown = usePaneShown();
+	const readable = access?.readable ?? true;
+	const nativeThing = access !== undefined;
+	const shown = usePaneShown() && readable;
 	const rootRef = useRef<HTMLDivElement>(null);
 	const mouse = useRef<{ x: number; y: number } | null>(null);
 	const pendingReveal = useRef<string>(undefined);
@@ -1285,6 +1289,14 @@ export function KanbanEditorSurface({
 		const epoch = reloadSeq;
 		const controller = new AbortController();
 		const currentLoaded = loadedRef.current;
+		if (
+			!readable ||
+			(nativeThing &&
+				currentLoaded?.key === io.key &&
+				currentLoaded.workspace === workspace &&
+				currentLoaded.epoch === epoch)
+		)
+			return;
 		const isSameTargetReload =
 			currentLoaded !== null && currentLoaded.workspace === workspace && currentLoaded.key === io.key;
 
@@ -1329,7 +1341,7 @@ export function KanbanEditorSurface({
 		);
 
 		return () => controller.abort();
-	}, [io, workspace, reloadSeq]);
+	}, [io, workspace, reloadSeq, readable, nativeThing]);
 
 	useLayoutEffect(() => {
 		const selector = pendingFocusSelectorRef.current;
@@ -1358,7 +1370,8 @@ export function KanbanEditorSurface({
 
 	const dirty = Boolean(loaded && board && board.editable && serializedDraft !== loaded.snapshot.content);
 	const hasOpenForm = Boolean(editingCard || addingCard || addingLane || renamingLane);
-	const canEdit = Boolean(loaded?.snapshot.writable && board?.editable && !saving && !loading && !feedError);
+	const hasWrite = access ? access.readable && access.writable : loaded?.snapshot.writable;
+	const canEdit = Boolean(hasWrite && board?.editable && !saving && !loading && !feedError);
 	const canMutate = canEdit && !hasOpenForm;
 
 	const initial = loaded?.initialBoard,
@@ -1375,7 +1388,7 @@ export function KanbanEditorSurface({
 				rootRef.current,
 				items ?? undefined,
 				viewMode === "board" ? mouse.current : null,
-				editingCard?.cardId ?? renamingLane?.laneId ?? addingCard?.laneId,
+				hasWrite ? (editingCard?.cardId ?? renamingLane?.laneId ?? addingCard?.laneId) : undefined,
 			),
 		async (next, context, error) => {
 			const current = loadedRef.current;
@@ -1720,6 +1733,7 @@ export function KanbanEditorSurface({
 		pendingFocusSelectorRef.current = `[data-kanban-add-card="${CSS.escape(lane.id)}"]`;
 	}, []);
 
+	if (!readable) return <NotAvailable />;
 	if (loading && !loaded) {
 		return <LoadingStatus label={t("loading")} />;
 	}
@@ -1830,7 +1844,7 @@ export function KanbanEditorSurface({
 						}}
 					/>
 				) : null}
-				{!loaded.snapshot.writable || feedError ? (
+				{!hasWrite || feedError ? (
 					<Chip.Root data-kanban-readonly="">
 						<Chip.Label>{t("readOnlyBadge")}</Chip.Label>
 					</Chip.Root>
@@ -2074,7 +2088,7 @@ export function KanbanEditorSurface({
 				</div>
 			) : (
 				<div className={styles.boardViewport} data-kanban-viewport="">
-					{board.lanes.length === 0 && !addingLane ? (
+					{board.lanes.length === 0 && (!addingLane || !hasWrite) ? (
 						<EmptyState.Root data-kanban-empty-board="">
 							<EmptyState.Body>
 								<EmptyState.Copy>
@@ -2086,13 +2100,13 @@ export function KanbanEditorSurface({
 						<div className={styles.lanesScroller} data-kanban-lanes="">
 							{board.lanes.map((lane, laneIndex) => (
 								<KanbanLaneColumn
-									addingCardDraft={addingCard?.laneId === lane.id ? addingCard.draft : undefined}
+									addingCardDraft={hasWrite && addingCard?.laneId === lane.id ? addingCard.draft : undefined}
 									board={board}
 									canEdit={canEdit}
 									canMutate={canMutate}
-									confirmDeleteOpen={confirmDeleteLaneId === lane.id}
+									confirmDeleteOpen={!!hasWrite && confirmDeleteLaneId === lane.id}
 									dragStateRef={dragStateRef}
-									editingCard={editingCard}
+									editingCard={hasWrite ? editingCard : null}
 									key={lane.id}
 									lane={lane}
 									laneDeletable={canDeleteLane(board, lane.id)}
@@ -2216,12 +2230,12 @@ export function KanbanEditorSurface({
 										if (guardOpenForm()) return;
 										applyBoardMutation(toggleCardChecked(board, lane.id, cardId));
 									}}
-									renamingDraft={renamingLane?.laneId === lane.id ? renamingLane.draft : undefined}
+									renamingDraft={hasWrite && renamingLane?.laneId === lane.id ? renamingLane.draft : undefined}
 									selectedCard={selectedCard}
 								/>
 							))}
 
-							{addingLane ? (
+							{hasWrite && addingLane ? (
 								<form
 									className={`${styles.addLaneCard} ${styles.inlineForm}`}
 									data-kanban-add-lane-form=""

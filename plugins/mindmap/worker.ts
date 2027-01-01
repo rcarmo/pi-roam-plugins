@@ -51,6 +51,7 @@ import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { thingCloseWorker } from "../../shared/pane-close/thing-close.worker.ts";
 import { sourceMention } from "../../shared/thing-editor/mention.worker.ts";
 import {
+	admitPaneThing,
 	admitThingTarget,
 	assertThingEditorSwitch,
 	editorTarget,
@@ -223,20 +224,19 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facetSelf) => {
 				replay: "unsafe",
 				execute: async ({ workspace, name, title, yaml }, _api, context) =>
 					answered({
-						map: await chord(
-							(ctx) =>
-								makeAsAgents(
-									here,
-									workspace,
-									MindmapKind,
-									{
-										name: name ?? "Mind map",
-										input: { ...(yaml !== undefined ? { yaml } : {}), ...(title ? { title } : {}) },
-									},
-									ctx,
-								),
-							context,
-						),
+						map: await chord(async (ctx) => {
+							await assertThingEditorSwitch(here, MindmapToolsKind, "change", ctx);
+							return makeAsAgents(
+								here,
+								workspace,
+								MindmapKind,
+								{
+									name: name ?? "Mind map",
+									input: { ...(yaml !== undefined ? { yaml } : {}), ...(title ? { title } : {}) },
+								},
+								ctx,
+							);
+						}, context),
 					}),
 			}),
 		],
@@ -329,7 +329,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facetSelf) => {
 					targetOf({ map, path, machine: explicitMachine });
 					await chord(async (ctx) => {
 						await nativeSwitch("open", ctx);
-						await admitThingTarget(MindmapKind, map, "read", ctx);
+						await admitPaneThing(MindmapKind, map, ctx);
 						await showThingTarget<typeof MindmapKind>(MINDMAP_PANE_ID, { kind: "thing", thing: map }, ctx);
 					}, context);
 					return answered({ opened: true as const, map });
@@ -416,7 +416,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>, facetSelf) => {
 					return answered(
 						await chord(async (ctx) => {
 							await nativeSwitch("close", ctx);
-							await admitThingTarget(MindmapKind, map, "read", ctx);
+							await admitPaneThing(MindmapKind, map, ctx);
 							return (await ctx.get(MindmapPaneCloseRequests, {})).close({ map }, ctx);
 						}, context),
 					);

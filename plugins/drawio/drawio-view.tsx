@@ -7,7 +7,14 @@ import {
 	type SessionId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { ConfirmPopover, ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ConfirmPopover,
+	ErrorLine,
+	type Held,
+	NotAvailable,
+	useHeld,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
 import type { FileViewerProps, ViewedFile, ViewerStatus } from "@earendil-works/pi-roam/v1/web/files";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import {
@@ -78,7 +85,9 @@ type EditorSurfaceProps = {
 	readonly onStatus?: ReportStatus | undefined;
 	readonly fallback?: ReactNode;
 	readonly thingShare?: ThingShare | undefined;
-	readonly watch?: { readonly revision: string | undefined; readonly writable: boolean } | undefined;
+	readonly watch?:
+		| { readonly readable: boolean; readonly revision: string | undefined; readonly writable: boolean }
+		| undefined;
 };
 type ReportStatus = (status: ViewerStatus) => void;
 function errorText(err: unknown) {
@@ -263,6 +272,7 @@ export function DrawioEditorSurface({
 	const [baseRevision, setBaseRevision] = useState<string>();
 	const [blocked, setBlocked] = useState(false);
 	const frameGuard = useRef<CloseGuard | undefined>(undefined);
+	const canRead = watch?.readable ?? true;
 	const watchRevision = watch?.revision;
 	const watchWritable = watch?.writable;
 	const watcher = useRef(watchRevision);
@@ -279,6 +289,13 @@ export function DrawioEditorSurface({
 		setReload((count) => count + 1);
 	}, []);
 	useEffect(() => {
+		if (!canRead) {
+			if (!frameGuard.current?.()) setLoaded(undefined);
+			return;
+		}
+		// A still-mounted editor owns the draft in its opaque iframe. Re-admission
+		// resumes that exact frame, rather than reopening the saved revision over it.
+		if (frameGuard.current?.()) return;
 		const abort = new AbortController();
 		promptedRevision.current = watcher.current;
 		report.current?.({ kind: "shown" });
@@ -293,15 +310,25 @@ export function DrawioEditorSurface({
 			},
 		);
 		return () => abort.abort();
-	}, [source, reload]);
+	}, [source, reload, canRead]);
 	useEffect(() => {
-		if (!shown || !watchRevision || !loaded || loaded.epoch !== reload || blocked || frameGuard.current?.()) return;
+		if (
+			!canRead ||
+			!shown ||
+			!watchRevision ||
+			!loaded ||
+			loaded.epoch !== reload ||
+			blocked ||
+			frameGuard.current?.()
+		)
+			return;
 		if (
 			(watchRevision !== baseRevision && watchRevision !== promptedRevision.current) ||
 			("snapshot" in loaded && watchWritable !== loaded.snapshot.writable)
 		)
 			reloadContent();
-	}, [shown, watchRevision, watchWritable, loaded, reload, blocked, baseRevision, reloadContent]);
+	}, [canRead, shown, watchRevision, watchWritable, loaded, reload, blocked, baseRevision, reloadContent]);
+	if (!canRead && (!loaded || "error" in loaded || !blocked)) return <NotAvailable />;
 	if (!loaded || loaded.epoch !== reload) return <LoadingStatus className="drawio-note" label={t("loading")} />;
 	if ("error" in loaded)
 		return (
@@ -328,7 +355,7 @@ export function DrawioEditorSurface({
 			closeKey={closeKey}
 			thingShare={thingShare}
 			canWrite={watch?.writable}
-			canShare={watch === undefined || watchRevision !== undefined}
+			canRead={canRead}
 			onBlocked={setBlocked}
 			frameGuard={frameGuard}
 			onSaved={setBaseRevision}
@@ -349,7 +376,7 @@ export function DrawioFrame({
 	onReload,
 	thingShare,
 	canWrite,
-	canShare = true,
+	canRead = true,
 	onBlocked,
 	frameGuard,
 	onSaved,
@@ -362,7 +389,7 @@ export function DrawioFrame({
 	onReload: () => void;
 	thingShare?: ThingShare | undefined;
 	canWrite?: boolean | undefined;
-	canShare?: boolean;
+	canRead?: boolean;
 	onBlocked?: ((blocked: boolean) => void) | undefined;
 	frameGuard?: RefObject<CloseGuard | undefined> | undefined;
 	onSaved?: ((revision: string) => void) | undefined;
@@ -370,6 +397,11 @@ export function DrawioFrame({
 	const pathRef = useRef(path);
 	pathRef.current = path;
 	const isThing = thingShare !== undefined;
+	// The frame's editor/viewer mode is fixed at creation. Never show a writable
+	// frame to a reader. A dirty frame stays parked until Write is restored.
+	const suspended = !canRead || (snapshot.writable && canWrite === false);
+	const access = useRef({ read: canRead, active: !suspended, write: canWrite !== false });
+	access.current = { read: canRead, active: !suspended, write: canWrite !== false };
 	const ref = useRef<HTMLIFrameElement>(null);
 	const saveRef = useRef(save);
 	const requestSave = useRef<() => void>(undefined);
@@ -442,7 +474,7 @@ export function DrawioFrame({
 			const path = frameAssetPath(data.path);
 			const reply = (message: Record<string, unknown>, transfer: Transferable[] = []) =>
 				assets?.postMessage(message, transfer);
-			if (!path) {
+			if (!path || !access.current.read) {
 				reply({ id, ok: false, status: 404 });
 				return;
 			}
@@ -469,7 +501,8 @@ export function DrawioFrame({
 			void pending.then(
 				({ type, body }) => {
 					const copy = body.slice(0);
-					reply({ id, ok: true, type, body: copy }, [copy]);
+					if (access.current.read) reply({ id, ok: true, type, body: copy }, [copy]);
+					else reply({ id, ok: false, status: 404 });
 				},
 				() => reply({ id, ok: false, status: 502 }),
 			);
@@ -489,7 +522,7 @@ export function DrawioFrame({
 		const setupTimer = setTimeout(() => setFrameFailed(true), 20_000);
 		const send = (message: Record<string, unknown>) => port?.postMessage(JSON.stringify(message));
 		async function commit(content: string, savingAt: number) {
-			if (saving || conflict || closed) return;
+			if (saving || conflict || closed || !access.current.active || !access.current.write) return;
 			saving = true;
 			updateStatus("saving");
 			setActionError(undefined);
@@ -526,6 +559,7 @@ export function DrawioFrame({
 					imagePending = undefined;
 					setExportingImage(false);
 					try {
+						if (!access.current.active) return;
 						if (image) downloadImage(pathRef.current, format, image);
 						else setActionError(translate.current("exportImageFailed"));
 					} catch {
@@ -536,7 +570,7 @@ export function DrawioFrame({
 			}
 			const msg = protocolObject(event.data);
 			if (!msg) return;
-			if (msg.event === "init" && !initialized) {
+			if (msg.event === "init" && !initialized && access.current.read) {
 				initialized = true;
 				send({
 					action: "load",
@@ -550,7 +584,7 @@ export function DrawioFrame({
 				loaded = true;
 				clearTimeout(setupTimer);
 				requestImage.current = (format) => {
-					if (imagePending || closed) return;
+					if (imagePending || closed || !access.current.active) return;
 					const id = ++imageId;
 					setActionError(undefined);
 					setExportingImage(true);
@@ -565,13 +599,18 @@ export function DrawioFrame({
 					};
 					send({ action: "drawio-export-image", id, format });
 				};
-				if (snapshot.writable) requestSave.current = () => send({ action: "invokeAction", actionName: "save" });
+				if (snapshot.writable)
+					requestSave.current = () => {
+						if (access.current.active && access.current.write)
+							send({ action: "invokeAction", actionName: "save" });
+					};
 				else {
 					const list = framePages(msg);
 					pageCount = list?.names.length ?? 0;
 					setPages(list);
 					selectPage.current = (index) => {
-						if (framePageIndex(index, pageCount) !== undefined) send({ action: "drawio-select-page", index });
+						if (access.current.active && framePageIndex(index, pageCount) !== undefined)
+							send({ action: "drawio-select-page", index });
 					};
 				}
 				activePage.current = framePage(msg.piPage) ?? { index: 0, name: "" };
@@ -603,7 +642,7 @@ export function DrawioFrame({
 				if (!saving && !svgSavePending && !conflict) updateStatus("unsaved");
 				return;
 			}
-			if (conflict) return;
+			if (conflict || !access.current.active || !access.current.write) return;
 			if (
 				msg.event === "save" &&
 				typeof msg.xml === "string" &&
@@ -674,7 +713,7 @@ export function DrawioFrame({
 		source: t("drawio"),
 		t,
 		onPreviewChange: updatePreview,
-		disabled: !shown || !canShare,
+		disabled: !shown || suspended,
 		context: [
 			t("shareThing", thingShare.diagram),
 			t("shareRevision", saved.revision),
@@ -682,8 +721,8 @@ export function DrawioFrame({
 		].join("\n"),
 		guard: { denied: t("shareRefused"), authorize: (ctx: Context) => thingShare.authorize(saved.revision, ctx) },
 	};
-	return (
-		<div className="drawio-view" data-drawio-status={status}>
+	const toolbar = !suspended && (
+		<>
 			{status === "loading" && !frameFailed ? <LoadingStatus className="drawio-note" label={t("loading")} /> : null}
 			{frameFailed && (
 				<p className="drawio-note" role="alert">
@@ -800,9 +839,27 @@ export function DrawioFrame({
 									: null}
 				</output>
 			</div>
-			{src && (
-				<iframe ref={ref} title={t("drawio")} sandbox="allow-scripts" referrerPolicy="no-referrer" src={src} />
-			)}
-		</div>
+		</>
+	);
+	return (
+		<>
+			{suspended &&
+				(canRead ? (
+					<output className="drawio-note">{t(unsaved ? "writePaused" : "readOnly")}</output>
+				) : (
+					<NotAvailable />
+				))}
+			<div
+				className="drawio-view"
+				data-drawio-status={suspended ? undefined : status}
+				inert={suspended}
+				style={suspended ? { display: "none" } : undefined}
+			>
+				{toolbar}
+				{src && (
+					<iframe ref={ref} title={t("drawio")} sandbox="allow-scripts" referrerPolicy="no-referrer" src={src} />
+				)}
+			</div>
+		</>
 	);
 }

@@ -84,7 +84,11 @@ export function DrawioThingSurface({
 			closeKey={closeKey}
 			sendTarget={sendTarget}
 			onGuard={registerGuard}
-			watch={{ revision: access?.read ? held?.data.revision : undefined, writable: access?.write !== undefined }}
+			watch={{
+				readable: access?.read !== undefined,
+				revision: held?.data.revision,
+				writable: access?.write !== undefined,
+			}}
 			thingShare={{
 				diagram,
 				session: tab?.session,

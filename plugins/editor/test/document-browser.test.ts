@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, type Rung, type ViewId, Workspace } from "@earendil-works/pi-roam/v1";
-import { DocumentKind, DocumentView } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { type DocumentId, DocumentKind, DocumentView } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -20,7 +20,12 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
-import { type DocumentProvider, documentPreferenceKey } from "../../../shared/document-editor/preference.ts";
+import {
+	type DocumentProvider,
+	type DocumentViewChoice,
+	documentPreferenceKey,
+} from "../../../shared/document-editor/preference.ts";
+import { paneAgentScript } from "../../../shared/test/pane-agent-script.node.ts";
 import { encodeThingSpot } from "../../../shared/thing-editor/target.ts";
 import { editorClientPackages } from "./fixtures/document-packages.ts";
 
@@ -28,14 +33,17 @@ const seed =
 	"---\ntitle: Workshop\n---\n\n# Agenda\n\n| Part | Owner |\n| --- | --- |\n| Review | Alex |\n\nShared paragraph.";
 const pick = "[data-document-view-preference]";
 const query = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
-const editorSelector = (slug: string) => `[data-collab-document] [data-${slug}-cm]`;
-const editorText = (slug: string) => `${query(editorSelector(slug))}?.shadowRoot?.querySelector('.cm-content')`;
-const builtIn = "[data-markdown-documents-view]";
+const editorSelector = (slug: string) => `[data-collab-document] [data-${slug}-cm]:not([hidden] *)`;
+const visibleElement = (selector: string) =>
+	`Array.from(document.querySelectorAll(${JSON.stringify(selector)})).find(e => e.getBoundingClientRect().width > 0)`;
+const activeEditor = (slug: string) => visibleElement(editorSelector(slug));
+const editorText = (slug: string) => `${activeEditor(slug)}?.shadowRoot?.querySelector('.cm-content')`;
+const builtIn = "[data-markdown-documents-view]:not([hidden] *)";
 
 for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "editor"]] as const) {
 	test(
 		`loads ${slugs.join(" then ")} in Chromium with one native document-view owner`,
-		{ skip: BROWSER_SKIP, timeout: 160_000 },
+		{ skip: BROWSER_SKIP, timeout: 220_000 },
 		async () => {
 			const root = await mkdtemp(join(tmpdir(), "document-page-test-"));
 			try {
@@ -60,7 +68,7 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 						const ownerClient = await server.client(admin, ctx);
 						const client = await server.client(as, ctx);
 						const party = { kind: "person", person: as.person } as const;
-						const { pi, thing } = await server.host.root(async (c) => {
+						const { pi, thing, another } = await server.host.root(async (c) => {
 							const things = await c.get(Things, {});
 							const pi = await things.pi({}, c);
 							const by = { kind: "person", person: admin.person } as const;
@@ -70,7 +78,13 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 								{ workspace, name: "Workshop agenda", input: { markdown: seed }, by },
 								c,
 							);
-							return { pi, thing };
+							const { thing: another } = await makeThing(
+								things,
+								DocumentKind,
+								{ workspace, name: "Another agenda", input: { markdown: "# Other" }, by },
+								c,
+							);
+							return { pi, thing, another };
 						}, ctx);
 						const setRole = (role: Rung, document = false) =>
 							ownerClient.root(
@@ -116,8 +130,7 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 						const two = slugs.length === 2;
 						const initial = (slugs as readonly string[]).includes("editor") ? "editor" : "builtin";
 						const view = (slug: string) => (slug === "builtin" ? builtIn : editorSelector(slug));
-						const visible = (selector: string) =>
-							browser.wait(`${query(selector)}?.getBoundingClientRect().width > 0`);
+						const visible = (selector: string) => browser.wait(`Boolean(${visibleElement(selector)})`);
 						const assertView = (slug: string) => visible(view(slug));
 						const selectPreference = async (choice: string) => {
 							const trigger = `${pick} button`;
@@ -155,7 +168,9 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 									{ kind: "app", app: "pi.coding.app" as ViewId },
 									["~side", `rcarmo.${slug}.pane`, encodeThingSpot({ kind: "thing", thing })],
 								);
-							const modeButton = (mode: string) => `[data-document-mode="${mode}"]`;
+							const modeButton = (mode: string) => `[data-document-mode="${mode}"]:not([hidden] *)`;
+							const tab = (slug: string, id: DocumentId) =>
+								`[data-pane-tab=${JSON.stringify(`side:rcarmo.${slug}.pane/${encodeURIComponent(encodeThingSpot({ kind: "thing", thing: id }))}`)}]`;
 							const paneScope = (slug: string) => `[data-${slug}-pane="ready"]`;
 							const clickMode = async (slug: string, mode: string) =>
 								browser.click(`${paneScope(slug)} ${modeButton(mode)}`);
@@ -236,15 +251,42 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 								await browser.wait(`${editorText(slug)}?.getAttribute('contenteditable') === 'false'`);
 								await setRole("editor", true);
 								await browser.wait(`${editorText(slug)}?.getAttribute('contenteditable') === 'true'`);
+								await browser.size(DESKTOP);
+								await browser.click(`${paneScope(slug)} button[aria-label="Choose a document"]`);
+								const other = `Array.from(document.querySelectorAll('[role=option]')).find(e=>e.textContent?.trim()==='Another agenda')`;
+								await browser.wait(`Boolean(${other})`);
+								await browser.evaluate(`${other}.click()`);
+								await browser.wait(
+									`${query(tab(slug, another))} !== null && ${query(tab(slug, thing))} === null`,
+								);
+							}
+							await browser.wait(
+								`document.body.innerText.split('\\n').filter(line => line === 'ok').length === ${slugs.length}`,
+							);
+							const agent = await paneAgentScript(
+								server,
+								workspace,
+								slugs.map(
+									(slug) =>
+										`return await tools.rcarmo__${slug}__open({ document: ${JSON.stringify(thing)} });`,
+								),
+								ctx,
+								slugs.length,
+							);
+							for (const [index, slug] of slugs.entries()) {
+								await agent(index);
+								await visible(tab(slug, thing));
+								await browser.click(tab(slug, thing));
+								await visible(`${paneScope(slug)} [data-collab-document="${thing}"]`);
 							}
 							await browser.size(DESKTOP);
 							await page.open(`${side("editor")}&modal=pi.chrome.me/editor`);
 							await assertView("editor");
-							await browser.evaluate(`void (window.documentPaneWitness = ${query(editorSelector("editor"))})`);
+							await browser.evaluate(`void (window.documentPaneWitness = ${activeEditor("editor")})`);
 							for (const label of ["Flint", "Built-in", "Editor"]) {
 								await selectPreference(label);
 								assert.equal(
-									await browser.evaluate(`${query(editorSelector("editor"))} === window.documentPaneWitness`),
+									await browser.evaluate(`${activeEditor("editor")} === window.documentPaneWitness`),
 									true,
 								);
 							}
@@ -262,14 +304,17 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 								assert.fail(`Document edit did not commit: ${value}`);
 							};
 							await waitForCommit("Editor page edit");
-							const chooseFlint = () =>
-								client.root(async (c) => {
-									const old = await current("editor");
-									const generation = (old.value as { generation: number }).generation + 1;
-									const ref = await c.get(MyPreferences, { key: documentPreferenceKey("flint") });
-									await ref.set({ version: 1, value: { choice: "flint", generation } }, c);
+							const choose = async (choice: DocumentViewChoice) => {
+								const old = await Promise.all([current("editor"), current("flint")]);
+								const generation =
+									Math.max(...old.map((pref) => (pref.value as { generation: number }).generation)) + 1;
+								await client.root(async (c) => {
+									const ref = await c.get(MyPreferences, { key: documentPreferenceKey("editor") });
+									await ref.set({ version: 1, value: { choice, generation } }, c);
 								}, ctx);
-							await chooseFlint();
+								await browser.wait(`${query(`[data-document-provider-requested="${choice}"]`)} !== null`);
+							};
+							await choose("flint");
 							const hosted = targetPath(
 								[pi, workspace],
 								{ kind: "thing", workspace, thing },
@@ -283,6 +328,88 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 							await browser.wait(`${editorText("flint")}?.textContent.includes('Updated agenda')`);
 							await waitForCommit("Flint hosted edit");
 							assert.match(await read(), /Editor page edit[\s\S]*Flint hosted edit/);
+							await remote(
+								"Flint hosted edit",
+								`Flint hosted edit${Array.from({ length: 60 }, (_, i) => `\n\nLine ${i + 1}`).join("")}`,
+							);
+							for (const address of [path, hosted]) {
+								await page.open(address);
+								await choose("editor");
+								await assertView("editor");
+								await browser.click(`[data-document-provider="editor"] ${modeButton("live")}`);
+								const editorLayer = '[data-document-provider="editor"]';
+								const field = `${editorLayer} [data-editor-frontmatter-input="scalar"]`;
+								const icon = `${editorLayer} [data-editor-frontmatter-icon="title"]`;
+								await visible(icon);
+								await browser.click(icon);
+								await browser.wait(`document.activeElement === ${query(field)}`);
+								await browser.evaluate(`${query(field)}.select()`);
+								await browser.call("Input.insertText", { text: "Private property" });
+								const scroller = `${activeEditor("editor")}.shadowRoot.querySelector('.cm-scroller')`;
+								await browser.evaluate(
+									`void (window.nativeEditorWitness = ${activeEditor("editor")}); ${scroller}.scrollTop = 100`,
+								);
+								await browser.wait(`${scroller}.scrollTop >= 100`);
+								await choose("flint");
+								assert.equal(
+									await browser.evaluate(
+										`document.activeElement === ${query(field)} && ${query(field)}.value === 'Private property'`,
+									),
+									true,
+								);
+								const button = (scope: string, label: string) =>
+									`Array.from(document.querySelectorAll(${JSON.stringify(`${scope} button`)})).find(e=>e.textContent?.trim()===${JSON.stringify(label)})`;
+								await browser.click(`${editorLayer} [data-editor-frontmatter-cancel]`);
+								await assertView("flint");
+								const flintLayer = '[data-document-provider="flint"]';
+								await browser.click(`${flintLayer} ${modeButton("source")}`);
+								await browser.evaluate(`${editorText("flint")}.focus()`);
+								await key("End", "End", 35, 2);
+								await key("Home", "Home", 36, 8);
+								const comment = button(flintLayer, "Comment on selection");
+								await browser.wait(`${comment}?.disabled === false`);
+								await browser.evaluate(`${comment}.click()`);
+								const commentField = `${flintLayer} textarea[aria-label="Comment for the document’s agent"]`;
+								await browser.wait(`document.activeElement === ${query(commentField)}`);
+								await browser.call("Input.insertText", { text: "Private Flint comment" });
+								await choose("builtin");
+								assert.equal(
+									await browser.evaluate(
+										`document.activeElement === ${query(commentField)} && ${query(commentField)}.value === 'Private Flint comment'`,
+									),
+									true,
+								);
+								await browser.evaluate(`${button(flintLayer, "Cancel")}.click()`);
+								await assertView("builtin");
+								await browser.evaluate(
+									`(() => { const heading = ${query(`${builtIn} h1`)}; const range = document.createRange(); range.selectNodeContents(heading.firstChild); const s = getSelection(); s.removeAllRanges(); s.addRange(range); })()`,
+								);
+								await visible("[data-markdown-documents-comment]");
+								await browser.click("[data-markdown-documents-comment]");
+								const builtinField = "[data-markdown-documents-comment-text]";
+								await visible(builtinField);
+								await browser.click(builtinField);
+								await browser.call("Input.insertText", { text: "Private built-in comment" });
+								await choose("editor");
+								assert.equal(
+									await browser.evaluate(
+										`document.activeElement === ${query(builtinField)} && ${query(builtinField)}.value === 'Private built-in comment'`,
+									),
+									true,
+								);
+								await browser.evaluate(`${button("[data-markdown-documents-comment-form]", "Cancel")}.click()`);
+								await assertView("editor");
+								assert.equal(
+									await browser.evaluate(
+										`${activeEditor("editor")} === window.nativeEditorWitness && ${scroller}.scrollTop >= 100`,
+									),
+									true,
+								);
+							}
+							assert.doesNotMatch(
+								await read(),
+								/Private property|Private Flint comment|Private built-in comment/,
+							);
 						}
 						assert.deepEqual(browser.errors, []);
 						assert.deepEqual(server.errors, []);

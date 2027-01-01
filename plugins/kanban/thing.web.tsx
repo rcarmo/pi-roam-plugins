@@ -102,6 +102,7 @@ export function KanbanThingSurface({
 	return (
 		<KanbanEditorSurface
 			io={io}
+			access={{ readable: access?.read !== undefined, writable: access?.write !== undefined }}
 			workspace={workspace}
 			closeKey={closeKey}
 			session={tab?.session}

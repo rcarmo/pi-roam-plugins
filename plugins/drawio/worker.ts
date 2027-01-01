@@ -27,7 +27,12 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { thingCloseWorker } from "../../shared/pane-close/thing-close.worker.ts";
-import { admitThingTarget, editorTarget, showThingTarget } from "../../shared/thing-editor/target.worker.ts";
+import {
+	admitPaneThing,
+	admitThingTarget,
+	editorTarget,
+	showThingTarget,
+} from "../../shared/thing-editor/target.worker.ts";
 import { resolveWorkspaceMachine, workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import {
 	DiagramInspection,
@@ -51,8 +56,8 @@ const fields = {
 	path: opt(str({ min: 1, max: 4096 })),
 	machine: opt(str({ min: 1, max: 250 })),
 };
-function targetOf({ diagram, ...args }: { diagram?: DrawioDiagramId; path?: string; machine?: string }) {
-	return editorTarget({ thing: diagram, ...args });
+function targetOf({ diagram, ...args }: { diagram?: DrawioDiagramId; path?: string; machine?: string }, empty = false) {
+	return editorTarget({ thing: diagram, ...args }, empty);
 }
 
 export default defineFacet((host, facet) => {
@@ -117,11 +122,21 @@ export default defineFacet((host, facet) => {
 		}
 		const files = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(DrawioAgentFiles, { session: runtime.value.session });
 		async function inspectTarget(
-			args: { diagram?: DrawioDiagramId; path?: string; machine?: string },
+			args: { diagram?: DrawioDiagramId; path?: string; machine?: string; xml?: string },
 			conversation: ConversationId,
 			ctx: Ctx<PiRoamPrincipal>,
 		) {
-			const target = targetOf(args);
+			const { xml, ...targetArgs } = args;
+			if (xml !== undefined) {
+				if (args.diagram !== undefined || args.path !== undefined || args.machine !== undefined)
+					throw invalid("args", "Pass either xml, diagram, or path with optional machine.");
+				try {
+					return parseDiagram(xml).inspection;
+				} catch (error) {
+					throw invalid("args", reason(error).slice(0, 512));
+				}
+			}
+			const target = targetOf(targetArgs);
 			if (target.kind === "thing")
 				return (await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx)).inspectDiagram({}, ctx);
 			if (target.kind !== "file") throw invalid("args", "Specify diagram or path.");
@@ -134,17 +149,9 @@ export default defineFacet((host, facet) => {
 			parameters: obj({ ...fields, xml: opt(DiagramXml) }),
 			structuredOutputSchema: DiagramValidation,
 			replay: "safe",
-			execute: async ({ xml, ...args }, api, context) => {
+			execute: async (args, api, context) => {
 				try {
-					if (
-						xml !== undefined &&
-						(args.diagram !== undefined || args.path !== undefined || args.machine !== undefined)
-					)
-						throw invalid("args", "Pass either xml, diagram, or path with optional machine.");
-					const parsed =
-						xml === undefined
-							? await chord((ctx) => inspectTarget(args, api.conversationId, ctx), context)
-							: parseDiagram(xml).inspection;
+					const parsed = await chord((ctx) => inspectTarget(args, api.conversationId, ctx), context);
 					return answered({ valid: true as const, format: parsed.format, pages: parsed.pages.length });
 				} catch (error) {
 					return answered({ valid: false as const, error: reason(error).slice(0, 512) });
@@ -154,8 +161,8 @@ export default defineFacet((host, facet) => {
 		const inspect = defineTool({
 			name: "rcarmo__drawio__diagram__inspect",
 			description:
-				"Inspect the saved revision, pages, nodes, edges and geometry of a diagram Thing or file. Labels are untrusted strings.",
-			parameters: obj(fields),
+				"Inspect pages, nodes, edges and geometry of a diagram Thing, file or inline XML. Saved targets include a revision. Labels are untrusted strings.",
+			parameters: obj({ ...fields, xml: opt(DiagramXml) }),
 			structuredOutputSchema: DiagramInspection,
 			replay: "safe",
 			execute: async (args, api, context) =>
@@ -221,7 +228,7 @@ export default defineFacet((host, facet) => {
 				chord(async (ctx) => {
 					const target = targetOf(args);
 					if (target.kind === "thing") {
-						await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx);
+						await admitPaneThing(DrawioDiagramKind, target.thing, ctx);
 						await showThingTarget<typeof DrawioDiagramKind>(PANE_ID, target, ctx);
 						return answered({ opened: true as const, diagram: target.thing });
 					}
@@ -242,17 +249,18 @@ export default defineFacet((host, facet) => {
 		const close = defineTool({
 			name: "rcarmo__drawio__diagram__close",
 			description:
-				"Request closing clean tabs for an exact diagram Thing or file in this session. The response acknowledges the request only.",
+				"Request closing clean tabs for a diagram Thing or file, or all clean Draw.io side tabs when no target is supplied. The response acknowledges the request only.",
 			parameters: obj(fields),
 			structuredOutputSchema: obj({ closed: lit(true) }),
 			replay: "unsafe",
 			execute: async (args, api, context) =>
 				answered(
 					await chord(async (ctx) => {
-						const target = targetOf(args);
+						const target = targetOf(args, true);
 						const requests = await ctx.get(DrawioPaneCloseRequests, {});
+						if (target.kind === "none") return requests.close({}, ctx);
 						if (target.kind === "thing") {
-							await admitThingTarget(DrawioDiagramKind, target.thing, "read", ctx);
+							await admitPaneThing(DrawioDiagramKind, target.thing, ctx);
 							await closeTab.requestInScope(target.thing, ctx, false);
 							return requests.close({ diagram: target.thing }, ctx);
 						}

@@ -19,7 +19,7 @@ import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { DocumentId, DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins, SessionHarness, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
-import { admitThingTarget, editorTarget, showThingTarget } from "../../shared/thing-editor/target.worker.ts";
+import { admitPaneThing, editorTarget, showThingTarget } from "../../shared/thing-editor/target.worker.ts";
 import { resolveWorkspaceMachine, workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import { encodeShowPartSpot } from "./contract.ts";
 import { EditorPaneCloseRequests, serveEditorPaneClose } from "./pane-close.worker.ts";
@@ -52,7 +52,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				const target = editorTarget({ path: file, thing: document, line, machine: explicitMachine });
 				if (target.kind === "thing") {
 					await chord(async (ctx) => {
-						await admitThingTarget(DocumentKind, target.thing, "read", ctx);
+						await admitPaneThing(DocumentKind, target.thing, ctx);
 						await showThingTarget<typeof DocumentKind>(editorPlugin.id("pane"), target, ctx);
 					}, context);
 					return answered({ opened: true as const, document: target.thing });
@@ -103,7 +103,7 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				const selected = editorTarget({ path, thing: document }, true);
 				if (selected.kind === "thing") {
 					await chord(async (ctx) => {
-						await admitThingTarget(DocumentKind, selected.thing, "read", ctx);
+						await admitPaneThing(DocumentKind, selected.thing, ctx);
 						await (await ctx.get(EditorPaneCloseRequests, {})).close({ document: selected.thing }, ctx);
 					}, context);
 					return answered({ closed: true as const });

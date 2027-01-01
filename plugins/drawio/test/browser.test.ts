@@ -30,7 +30,9 @@ import {
 	targetPath,
 	testHarness,
 } from "@earendil-works/pi-roam/v1/testing";
+import { paneAgentScript } from "../../../shared/test/pane-agent-script.node.ts";
 import { makeFixtureMachine, stageRemoteMachine } from "../../../shared/test/remote-machine.node.ts";
+import { encodeThingSpot } from "../../../shared/thing-editor/target.ts";
 import { DrawioDiagramKind, MAX_PNG_SIDE } from "../contract.ts";
 import { DrawioPane } from "../contract.web.ts";
 import { parseDiagram } from "../mxgraph-xml.ts";
@@ -344,7 +346,7 @@ it(
 
 it(
 	"uses native Make and the Thing picker, reloads a saved revision, and edits a remote file",
-	{ skip: BROWSER_SKIP, timeout: 150_000 },
+	{ skip: BROWSER_SKIP, timeout: 200_000 },
 	async () => {
 		const staged = await stageDrawio();
 		try {
@@ -358,7 +360,7 @@ it(
 			);
 			try {
 				const { browser, server, as } = page;
-				const { pi, ordinary, admin } = await makeFixtureMachine(server, as);
+				const { pi, ordinary, admin, tao } = await makeFixtureMachine(server, as);
 				const h = await testHarness(
 					server,
 					{
@@ -519,6 +521,32 @@ it(
 					await waitFor('[data-drawio-shown] [data-drawio-status="saved"]');
 					assert.equal(parseDiagram(await readFile(file, "utf8")).inspection.pages[0]?.nodeCount, 0);
 					assert.equal((await saved()).pages[0]?.nodeCount, 2);
+					const agent = await paneAgentScript(
+						server,
+						workspace,
+						[
+							`return await tools.rcarmo__drawio__diagram__close({});`,
+							`return await tools.rcarmo__drawio__diagram__open({ diagram: ${JSON.stringify(thing)} });`,
+							`return await tools.rcarmo__drawio__diagram__open({ machine: "tao", path: "~/tmp/remote.drawio" });`,
+						],
+						ctx,
+					);
+					const tab = (segment: string) =>
+						`[data-pane-tab=${JSON.stringify(`side:${DrawioPane.part}/${encodeURIComponent(segment)}`)}]`;
+					const thingTab = tab(encodeThingSpot({ kind: "thing", thing }));
+					const fileTab = tab(`${tao}:${file}`);
+					await agent(0);
+					await browser.wait(
+						`!document.querySelector(${JSON.stringify(fileTab)}) && !document.querySelector(${JSON.stringify(thingTab)})`,
+					);
+					await agent(1);
+					await waitFor(thingTab);
+					await browser.click(thingTab);
+					await waitFor(`[data-drawio-shown] ${ready}`);
+					await agent(2);
+					await waitFor(fileTab);
+					await browser.click(fileTab);
+					await waitFor(`[data-drawio-shown] ${ready}`);
 				} finally {
 					await h.close(ctx);
 				}

@@ -36,6 +36,7 @@ export const messages = drawioPlugin.messages({
 		noFile: "Open a diagram from Files or use the Draw.io open tool.",
 		wrongFileLink: "Could not identify this file’s workspace and machine. Open the diagram from a Files pane.",
 		readOnly: "Read only",
+		writePaused: "Editing access was removed. Your draft will be available when it returns.",
 		page: "Page",
 		pageNumber: (number: number) => `Page ${number}`,
 		save: "Save",

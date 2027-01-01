@@ -19,7 +19,10 @@ const fileRoute: RouteShape<DrawioSpot | undefined> = {
 		if (checkValue(MachineId, machine) || !isFullPath(path)) return;
 		return { value: { machine: machine as MachineId, path }, inner: [] };
 	},
-	format: (spot) => (spot ? [`${spot.machine}:${spot.path}`] : []),
+	format: (spot) => {
+		if (!spot) return [];
+		return [typeof spot === "string" ? spot : `${spot.machine}:${spot.path}`];
+	},
 };
 export const drawioRoute = withThingRoute<typeof DrawioDiagramKind, DrawioSpot | undefined>(fileRoute, DrawioDiagramId);
 

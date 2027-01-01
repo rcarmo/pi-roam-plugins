@@ -1005,6 +1005,7 @@ export type MindmapEditorIO = {
 	readonly save: (content: string, revision: string, ctx: Context) => Promise<MapSaved>;
 };
 type EditorHostProps = {
+	readonly access?: { readonly readable: boolean; readonly writable: boolean };
 	readonly paneRef: RefObject<HTMLElement | null>;
 	readonly closeKey?: string | undefined;
 	readonly sendTarget?: SendTarget | undefined;
@@ -1060,16 +1061,20 @@ export function MindmapEditorHost({ io, ...props }: EditorHostProps & { readonly
 	const hostIO = useRef(io);
 	hostIO.current = io;
 	const targetKey = io.key;
+	const readable = props.access?.readable ?? true;
+	const loadedTarget = useRef<string>(undefined);
 
 	useEffect(() => {
 		mountedRef.current = true;
 		let active = true;
+		if (!readable || loadedTarget.current === targetKey) return;
 		setLoaded(undefined);
 		setInitialError(undefined);
 		setReloadError(undefined);
 		void hostIO.current.read(BACKGROUND_CONTEXT).then(
 			(snapshot) => {
 				if (!active || hostIO.current.key !== targetKey) return;
+				loadedTarget.current = targetKey;
 				setLoaded({ snapshot, epoch: 0 });
 			},
 			(err) => {
@@ -1082,7 +1087,7 @@ export function MindmapEditorHost({ io, ...props }: EditorHostProps & { readonly
 			active = false;
 			mountedRef.current = false;
 		};
-	}, [targetKey]);
+	}, [targetKey, readable]);
 
 	// Non-destructive reload: keeps the current editor and local draft mounted until `readFile` succeeds
 	// AND matches the frozen canonical `(machine, path)` target.
@@ -1113,6 +1118,7 @@ export function MindmapEditorHost({ io, ...props }: EditorHostProps & { readonly
 	}, [io, props.onUnsavedChange, reloading]);
 
 	if (!loaded) {
+		if (!readable) return <NotAvailable />;
 		if (initialError !== undefined) {
 			return <ErrorLine text={initialError} />;
 		}
@@ -1121,7 +1127,7 @@ export function MindmapEditorHost({ io, ...props }: EditorHostProps & { readonly
 
 	return (
 		<>
-			<ErrorLine text={reloadError} />
+			{readable && <ErrorLine text={reloadError} />}
 			<MindmapEditorSurface
 				{...props}
 				io={io}
@@ -1162,6 +1168,7 @@ function MindmapEditorSurface({
 	}, [side, io.file]);
 
 	if (!snapshot.valid || !initialParsed.ok || !initialSerialized?.ok) {
+		if (props.access?.readable === false) return <NotAvailable />;
 		const diagnostics = !initialParsed.ok
 			? initialParsed.diagnostics
 			: snapshot.diagnostics.length > 0
@@ -1341,6 +1348,7 @@ function wireIdentity(local: MindmapDocument, persisted: MindmapDocument) {
 }
 
 function MindmapValidCanvas({
+	access,
 	paneRef,
 	io,
 	snapshot,
@@ -1371,7 +1379,10 @@ function MindmapValidCanvas({
 	const { t } = useMessages(messages);
 	const tRef = useRef(t);
 	tRef.current = t;
-	const shown = usePaneShown();
+	const readable = access?.readable ?? true;
+	const currentRead = useRef(readable);
+	currentRead.current = readable;
+	const shown = usePaneShown() && readable;
 	const connection = useRegistry(PageConnection);
 
 	const baseRevisionRef = useRef(snapshot.revision);
@@ -1484,7 +1495,10 @@ function MindmapValidCanvas({
 	const fileUnavailable =
 		hasSeenRoomFile.current && (room.roomSnapshot === null || room.roomSnapshot?.valid === false);
 	const writable =
-		!liveReadError && !fileUnavailable && (room.canEdit ?? (!previouslyAdmitted.current && snapshotWritable));
+		readable &&
+		!liveReadError &&
+		!fileUnavailable &&
+		(access?.writable ?? room.canEdit ?? (!previouslyAdmitted.current && snapshotWritable));
 	const writableRef = useRef(writable);
 	writableRef.current = writable;
 	const displayDoc = useMemo(
@@ -2386,6 +2400,7 @@ function MindmapValidCanvas({
 	);
 
 	const handleExportSvg = useCallback(() => {
+		if (!currentRead.current) return;
 		setExportError(undefined);
 		try {
 			const exported = renderMindmapExportSvg(displayDoc, layoutResult, {
@@ -2401,6 +2416,7 @@ function MindmapValidCanvas({
 	}, [displayDoc, exportPopup, layoutResult, scheme, selectedNodeId, io.label, t]);
 
 	const handleExportPng = useCallback(async () => {
+		if (!currentRead.current) return;
 		setExportError(undefined);
 		try {
 			const exported = renderMindmapExportSvg(displayDoc, layoutResult, {
@@ -2408,6 +2424,7 @@ function MindmapValidCanvas({
 				selectedNodeId,
 			});
 			const pngBlob = await rasterizeMindmapSvgToPng(exported, 2);
+			if (!currentRead.current) return;
 			downloadBlob(io.label, "png", pngBlob);
 			exportPopup.onOpenChange(false);
 		} catch (err) {
@@ -3483,6 +3500,7 @@ function MindmapValidCanvas({
 		},
 	};
 
+	if (!readable) return <NotAvailable />;
 	return (
 		<div
 			onFocusCapture={(e) =>
@@ -4313,7 +4331,7 @@ function MindmapValidCanvas({
 							>
 								{painted.nodes.map((item) => {
 									const isSelected = selectedNodeId === item.id || !!selection?.has(item.id);
-									const isEditing = editingNodeId === item.id;
+									const isEditing = (access?.writable ?? true) && editingNodeId === item.id;
 									const isRoot = item.depth === 0;
 									const hasChildren = item.node.children.length > 0;
 									const isDropTarget = dragOverlay?.kind === "node" && dragOverlay.hoverTargetId === item.id;
