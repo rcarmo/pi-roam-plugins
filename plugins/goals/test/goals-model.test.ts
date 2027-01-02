@@ -4,10 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	ThingsList,
+	until,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	builtInPlugin,
 	ids,
@@ -22,10 +31,12 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, configure, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { MAX_PLAN_ITEMS, SessionPlan } from "../../plan/contract.ts";
 import { SessionPlanDoc } from "../../plan/worker.ts";
 import { formatGoalModelLabel, GoalsService, SessionGoal } from "../contract.ts";
+import { goalsPlugin } from "../plugin.ts";
 import { SessionGoalDoc, selectContinuationModel } from "../worker.ts";
 
 const faux = ids.model("faux-1");
@@ -413,6 +424,129 @@ it("admits on idle activate/resume and continues after a length ending", async (
 	}
 });
 
+it("uses the promoted main and publishes non-main usage without counting turns or dispatching", async (test) => {
+	const isolated = await mkdtemp(join(tmpdir(), "goals-branch-"));
+	try {
+		const plugin = await stagePlugin(isolated, "goals");
+		const server = await testServer({ plugins: [isolated, TEST_MODEL_PROVIDER, TEST_PLACES] }, context);
+		try {
+			const harness = await testHarness(
+				server,
+				{ plugins: [plugin, TEST_PLACES], settings: "agent thing" },
+				context,
+			);
+			try {
+				const ctx = withAbortSignal(AbortSignal.any([test.signal, AbortSignal.timeout(20_000)]), context);
+				const open = await harness.harness(ctx);
+				const root = await open.durable.root(ctx);
+				const model = (await root.agent(ctx)).model;
+				assert.ok(model);
+				const branch = await open.durable.createConversation(
+					{ ownership: { kind: "ownerless" }, agent: { model } },
+					ctx,
+				);
+				const other = await open.durable.createConversation(
+					{ ownership: { kind: "ownerless" }, agent: { model } },
+					ctx,
+				);
+				const mainKey = conversationKey(branch.id);
+				const admin = await server.client(await owner(server, ctx), ctx);
+				await admin.root(async (call) => {
+					const things = await call.get(ThingsList, {
+						workspace: harness.workspace,
+						kind: AgentKind.name,
+						from: "",
+					});
+					const [row] = (await until(things.list, (list) => list.rows.length === 1, call)).rows;
+					const agent = withTicks(
+						await call.get(AgentKind.contract, {
+							workspace: harness.workspace,
+							thing: idOf(AgentKind, row!)!,
+						}),
+						"configure",
+					)!;
+					await agent.setMain({ conversation: mainKey }, call);
+				}, ctx);
+				const settings = await harness.host.registry(SessionSettings, ctx);
+				await until(settings, (value) => value?.known === true && value.main === mainKey, ctx);
+
+				let requests = 0;
+				harness.respond(
+					Array.from({ length: 5 }, () => () => {
+						requests += 1;
+						return fauxAssistantMessage("Counted the files.");
+					}),
+				);
+				await open.durable.commit(async (tx) => {
+					const doc = await tx.doc(SessionGoalDoc);
+					doc.status = "active";
+					doc.objective = "Track usage while main is idle";
+					doc.startedAtMs = Date.now();
+					doc.revision = 1;
+					doc.budgets.maxTokens = 100_000;
+				}, ctx);
+				const run = async (convId: typeof root.id, text: string) => {
+					const id = await open.submit(
+						conversationKey(convId),
+						{
+							text,
+							requestId: text,
+							author: { kind: "plugin", plugin: goalsPlugin.name, name: "Fixture" },
+						},
+						ctx,
+					);
+					assert.equal((await (await open.durable.submission(id, ctx))!.wait(ctx)).status, "done");
+				};
+				await harness.host.root(async (call) => {
+					const goal = await call.get(SessionGoal, { session: harness.session });
+					assert.ok(goal.goal && goal.setGoal);
+					const watch = await goal.goal.watch(call);
+					try {
+						await until(goal.goal, (value) => value.revision === 1, call);
+						await run(root.id, "Count files in the former root");
+						const below = await until(goal.goal, (value) => value.tokensUsed > 0, call);
+						assert.equal(below.status, "active");
+						assert.equal(below.revision, 1, "usage alone cannot stale a main admission");
+						assert.equal(below.turnsUsed, 0);
+						assert.equal(below.consecutiveNoProgress, 0);
+						await open.durable.commit(async (tx) => {
+							(await tx.doc(SessionGoalDoc)).budgets.maxTokens = below.tokensUsed + 1;
+						}, ctx);
+						await run(other.id, "Count files in another branch");
+						const exhausted = await until(goal.goal, (value) => value.status === "budget_limited", call);
+						assert.ok(exhausted.tokensUsed > below.tokensUsed);
+						assert.equal(exhausted.revision, 2);
+						assert.equal(exhausted.turnsUsed, 0);
+						assert.equal(exhausted.consecutiveNoProgress, 0);
+						assert.equal(requests, 2, "non-main boundaries did not dispatch a continuation");
+
+						await goal.setGoal({ objective: "Continue on promoted main", maxTokens: null, maxTurns: 2 }, call);
+						const ended = await until(
+							goal.goal,
+							(value) => value.status === "budget_limited" && value.turnsUsed === 2,
+							call,
+						);
+						assert.equal(ended.consecutiveNoProgress, 2);
+						assert.equal(requests, 4);
+					} finally {
+						await watch.stop();
+					}
+				}, ctx);
+				const transcript = async (conv: typeof root) => JSON.stringify((await conv.context(ctx)).messages);
+				assert.match(await transcript(branch), /Autonomous Goal Continuation.*Continue on promoted main/);
+				assert.doesNotMatch(await transcript(root), /Autonomous Goal Continuation/);
+				assert.doesNotMatch(await transcript(other), /Autonomous Goal Continuation/);
+			} finally {
+				await harness.close(context);
+			}
+		} finally {
+			await server.close(context);
+		}
+	} finally {
+		await rm(isolated, { recursive: true, force: true });
+	}
+});
+
 it("stops a goal if the main run fails before a model request", async (test) => {
 	const isolated = await mkdtemp(join(tmpdir(), "goals-no-request-"));
 	try {
@@ -465,15 +599,66 @@ it("uses the Plan worker’s real checklist to complete a goal", async (test) =>
 		try {
 			const harness = await testHarness(server, { plugins: [goals, plan, TEST_PLACES] }, context);
 			try {
+				const savePlan = (status: "pending" | "completed") =>
+					harness.host.root(async (call) => {
+						const linked = await call.get(SessionPlan, { session: harness.session });
+						assert.ok(linked.update);
+						const saved = await linked.update({ plan: [{ step: "Verify output", status }] }, call);
+						assert.equal(saved.ok, true);
+					}, context);
+				// The unadopted template proves there is no saved checklist. A Plan created and completed
+				// in the first turn can finish the goal without an earlier read of its pending steps.
+				harness.respond([
+					async () => {
+						await savePlan("completed");
+						return fauxAssistantMessage("Created and finished a checklist in this turn.");
+					},
+				]);
 				await harness.host.root(async (call) => {
-					const linked = await call.get(SessionPlan, { session: harness.session });
-					assert.ok(linked.update);
-					const saved = await linked.update({ plan: [{ step: "Verify output", status: "completed" }] }, call);
-					assert.equal(saved.ok, true);
+					const goal = await call.get(SessionGoal, { session: harness.session });
+					assert.ok(goal.goal && goal.setGoal);
+					const watch = await goal.goal.watch(call);
+					try {
+						await goal.setGoal({ objective: "Adopt a checklist", maxTurns: 1 }, call);
+						const signal = AbortSignal.any([test.signal, AbortSignal.timeout(15_000)]);
+						const finished = await until(
+							goal.goal,
+							(value) => value.turnsUsed === 1,
+							withAbortSignal(signal, call),
+						);
+						assert.equal(finished.status, "complete");
+					} finally {
+						await watch.stop();
+					}
 				}, context);
+
+				let oldPrompt = "";
+				harness.respond([
+					async (request) => {
+						oldPrompt = JSON.stringify(
+							request.messages.findLast((message) =>
+								JSON.stringify(message).includes("Autonomous Goal Continuation"),
+							),
+						);
+						await savePlan("completed"); // Same text, newer Plan revision.
+						return fauxAssistantMessage("Resaved the old finished plan.");
+					},
+				]);
+				await harness.host.root(async (call) => {
+					const goal = await call.get(SessionGoal, { session: harness.session });
+					assert.ok(goal.setGoal);
+					await goal.setGoal({ objective: "Do not use old checklist evidence", maxTurns: 1 }, call);
+				}, context);
+				await waitForBudget(harness, test.signal);
+				assert.match(oldPrompt, /Do not use old checklist evidence/);
+				assert.doesNotMatch(oldPrompt, /Session Plan progress/);
+
+				await savePlan("pending");
 				let requests = 0;
 				harness.respond([
-					() => {
+					async () => {
+						// The step is finished while the goal runs; one finished earlier would not complete it.
+						await savePlan("completed");
 						requests += 1;
 						return fauxAssistantMessage("Checked the output.");
 					},

@@ -103,7 +103,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "1.1.2",
+      "version": "1.2.1",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -168,7 +168,7 @@
     },
     "plugins/goals": {
       "name": "@rcarmo/pi-roam-plugin-goals",
-      "version": "0.2.10",
+      "version": "0.2.11",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -276,7 +276,7 @@
     },
     "plugins/portainer": {
       "name": "@rcarmo/pi-roam-plugin-portainer",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -316,7 +316,7 @@
     },
     "plugins/restic": {
       "name": "@rcarmo/pi-roam-plugin-restic",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.11] - 2027-01-01
+
+- A finished checklist cannot complete the goal until Goals has seen an unfinished or empty Plan for that goal. Re-saving an old completed checklist does not count as progress.
+- Count turns and send follow-ups only in the session’s selected main conversation, including after a main switch. Other conversations still contribute tokens and can stop an idle goal when they reach its budget.
+
 ## [0.2.10] - 2027-01-01
 
 - Ship a portable skill for choosing and safely combining Goals, Plan and Scheduler.

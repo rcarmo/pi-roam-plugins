@@ -246,19 +246,20 @@ export const PORTAINER_WORKFLOW_CAPABILITIES: Readonly<Record<PortainerWorkflowN
 	},
 	"container.upgrade": {
 		category: "container",
-		summary: "Upgrade one standalone container in place with automatic rollback if the replacement fails to start.",
+		summary: "Upgrade a standalone container, verifying its mounts and readiness before removing the original.",
 		requiredFields: ["endpoint_id"],
 		optionalFields: ["container_id", "name", "image", "timeout_sec", "force"],
 		mutating: true,
 		recommendedFor: ["refreshing standalone containers safely"],
 		guidance: [
 			"Prefer stack.pull_and_update for Compose stack-managed workloads.",
-			"Passing force=true also deletes anonymous volumes when removing the backup container and requires Allow destructive workflows.",
+			"If the outcome is needs_review, inspect the exact containers and intended backup name before retrying. The workflow has not confirmed backup removal.",
+			"Upgrades never force removal or delete volumes. The legacy force flag still requires Allow destructive workflows.",
 		],
 	},
 	"container.upgrade_many": {
 		category: "container",
-		summary: "Upgrade multiple standalone containers sequentially with per-container rollback.",
+		summary: "Upgrade multiple standalone containers in order, stopping the batch if an upgrade needs review.",
 		requiredFields: ["endpoint_id", "names"],
 		optionalFields: ["image", "timeout_sec", "force"],
 		mutating: true,

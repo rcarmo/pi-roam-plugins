@@ -77,6 +77,7 @@ import { EditorPane, type EditorPaneSpot, editorPaneKey, editorPaneRoute, filePa
 import { useCopilot } from "./copilot.web.tsx";
 import styles from "./editor.module.css";
 import { messages } from "./messages.ts";
+import { saveInParts } from "./save-parts.ts";
 
 export { FrontmatterProperties } from "../../shared/markdown-properties/frontmatter-dom.tsx";
 
@@ -558,7 +559,8 @@ export function EditorFileViewer({
 			setError(undefined);
 			try {
 				const workspace = fileWorkspace;
-				const res = await client.saveFile(
+				const res = await saveInParts(
+					client,
 					{
 						workspace,
 						machine: loaded.machine,

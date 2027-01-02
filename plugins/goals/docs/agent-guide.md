@@ -10,9 +10,9 @@ Confirm before replacing the objective or starting further turns. `rcarmo__goals
 
 ## Record progress and stop
 
-- Use `rcarmo__goals__goal__checkpoint({ note, status })` with `active`, `blocked` or `complete`. Cite evidence. Completing every step of an adopted Plan can also finish the goal.
+- Use `rcarmo__goals__goal__checkpoint({ note, status })` with `active`, `blocked` or `complete`. Cite evidence. An adopted Plan can also finish the goal after Goals has seen unfinished work or confirmed there was no saved checklist. A finished checklist carried over from earlier work, or first seen finished after an unavailable read, does not complete the goal even if it is saved again.
 - Three consecutive turns without progress can block a goal. Only a new high in completed Plan steps clears strikes during work. Checkpoint notes alone cannot do this.
-- Limits apply between turns. `rcarmo__goals__goal__pause({})` and `rcarmo__goals__goal__stop({})` prevent follow-ups but leave queued or running work intact. Agent `goal__resume` retains strikes and counters.
+- Only the session’s selected main conversation counts turns and receives automatic follow-ups. Other conversations still contribute tokens and can exhaust the budget at the end of a run without starting a turn. Limits apply between runs. `rcarmo__goals__goal__pause({})` and `rcarmo__goals__goal__stop({})` prevent follow-ups but leave queued or running work intact. Agent `goal__resume` retains strikes and counters.
 
 People with session Send access use the Goals pane to raise or clear limits, reset counters or reactivate a terminal goal. Read access lets people follow progress.
 
