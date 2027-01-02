@@ -2,7 +2,7 @@
 
 Use the Kanban tools to inspect, edit or point out work in a session’s `.kanban.md` boards. For file targets, Markdown on disk is the source of truth. The tools do not see browser drafts.
 
-A person opens an agent callout to locate an item and can return with **Back to previous position**. These controls do not edit the file.
+A person opens an agent callout to locate an item and can return with **Back to previous position**. **Keyboard shortcuts** (opened from the toolbar or with `?` on the focused board, lane or card) and Pi command remapping in **Preferences → Keyboard shortcuts** are person-only UI controls; opening or closing the reference never edits the board or sends anything. These controls do not edit the file.
 
 ## Work with a native kanban board
 
@@ -49,7 +49,7 @@ await tools.rcarmo__kanban__board__change({
 
 Call `rcarmo__kanban__board__guide({ machine, path, guide })` with the canonical target and `guide.revision` from `read`. Use item IDs for `focusTargetId`, `highlights` and `callouts: [{ targetId, text }]`. A `point` has `kind` (`lane`, `card` or `archive`), `targetId`, and item-relative `rx` and `ry` from `0` to `1`. Use `clear: true` to remove your guidance. It expires after five minutes or when the revision changes. Dismissing a guide hides it in that person’s tab until you send new guidance. Keep callouts short and free of private information.
 
-A person still chooses **Save**, **Revert**, **Reload disk**, **Send to Agent** and whether to follow a cursor in the pane. **Send to Agent** verifies that the board is still accessible and its saved revision still matches the preview. It shares a path, revision, counts and an optional saved card summary and ID, not the draft. The session’s **Activity** list is temporary. Writes outside that session’s Kanban controls appear as disk updates without an author. A batch has one saved result, not intermediate previews or individual undo steps.
+Valid native Thing and file edits autosave after a short idle delay. A person can still choose **Save** for an immediate write, or **Revert**, **Reload disk**, **Send to Agent** and whether to follow a cursor in the pane. Conflicts, access loss and save refusals stop autosave and retain the private draft. **Send to Agent** verifies that the board is still accessible and its saved revision still matches the preview. It shares a path, revision, counts and an optional saved card summary and ID, not the draft. The session’s **Activity** list is temporary. Writes outside that session’s Kanban controls appear as disk updates without an author. A batch has one saved result, not intermediate previews or individual undo steps.
 
 ## Portable skill
 

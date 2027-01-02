@@ -51,9 +51,14 @@ const scopes = {
 
 export function convertVSCodeTheme(
 	file: RecordValue,
-): { mode: ThemeMode; name: string; palette: ThemePalette; dropped: string[] } | { error: string } {
+):
+	| { mode: ThemeMode; name: string; palette: ThemePalette; dropped: string[] }
+	| { error: string; reason: "external" | "vscode-colours" } {
 	if ("include" in file || typeof file.tokenColors === "string") {
-		return { error: "VS Code import needs a self-contained theme; merge its include or external token file first" };
+		return {
+			reason: "external",
+			error: "VS Code import needs a self-contained theme; merge its include or external token file first",
+		};
 	}
 	const colors = record(file.colors) ?? {};
 	const tokens = Array.isArray(file.tokenColors) ? file.tokenColors : [];
@@ -69,7 +74,7 @@ export function convertVSCodeTheme(
 				: undefined;
 	const sourceBackground = hex(colors["editor.background"]) ?? hex(global?.background);
 	if (!sourceBackground && (!declared || (Object.keys(colors).length === 0 && tokens.length === 0))) {
-		return { error: "VS Code import needs an editor background or explicit theme type" };
+		return { reason: "vscode-colours", error: "VS Code import needs an editor background or explicit theme type" };
 	}
 	const mode =
 		declared ??

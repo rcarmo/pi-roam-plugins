@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-syncthing",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon.",
 	"type": "module",
 	"license": "MIT",

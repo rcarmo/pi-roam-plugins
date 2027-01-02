@@ -1150,7 +1150,7 @@ export function EditorSidePane({ session, conversation, route }: SidePartProps<E
 				canSwitch={() => !guard.current?.()}
 				onPick={replaceTarget}
 			/>
-			{hold.kind === "ready" && (
+			{!activeDocument && hold.kind === "ready" && (
 				<>
 					<WorkspaceMachinePicker
 						picker={picker}

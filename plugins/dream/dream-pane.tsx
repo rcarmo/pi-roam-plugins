@@ -27,6 +27,7 @@ import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.
 import { DraftSearch } from "../../shared/draft-keys/draft-search.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { PaneReadCache, pendingOnly } from "../../shared/pane-read-cache/cache.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
@@ -228,7 +229,7 @@ export function DreamViewerPanel({
 		<section aria-label={t("paneTitle")} className={styles.view} data-dream-pane="ready">
 			<header className={styles.bar}>
 				<span className={styles.summaryText} data-dream-coverage="">
-					{status ? `${status.filesIndexed} files · ${status.chunksIndexed} chunks` : "…"}
+					{status ? t("indexCoverage", status.filesIndexed, status.chunksIndexed) : "…"}
 				</span>
 
 				<div className={styles.headTools}>
@@ -249,6 +250,14 @@ export function DreamViewerPanel({
 						</SegmentedControl.Item>
 					</SegmentedControl.Root>
 
+					<span data-dream-refresh="" style={{ display: "contents" }}>
+						<RefreshAction
+							label={t("refreshButton")}
+							onClick={() => void loadStatus(true)}
+							busy={busy}
+							disabled={searching}
+						/>
+					</span>
 					<span data-dream-open-settings="" style={{ display: "contents" }}>
 						<IconButton
 							aria-label={t("commandOpenSettings")}
@@ -258,18 +267,6 @@ export function DreamViewerPanel({
 							title={t("commandOpenSettings")}
 						>
 							<SettingsIcon />
-						</IconButton>
-					</span>
-					<span data-dream-refresh="" style={{ display: "contents" }}>
-						<IconButton
-							aria-label={t("refreshButton")}
-							density="compact"
-							disabled={busy || searching}
-							hierarchy="tertiary"
-							onClick={() => void loadStatus(true)}
-							title={t("refreshButton")}
-						>
-							<RefreshIcon />
 						</IconButton>
 					</span>
 				</div>
@@ -473,7 +470,7 @@ export function DreamConnectedSettings({
 		try {
 			const next = await client.rebuildIndex({}, BACKGROUND_CONTEXT);
 			setStatus(next);
-			setActionFeedback(`Rebuilt FTS5 index (${next.filesIndexed} files · ${next.chunksIndexed} chunks).`);
+			setActionFeedback(t("indexRebuilt", next.filesIndexed, next.chunksIndexed));
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
@@ -565,9 +562,7 @@ export function DreamConnectedSettings({
 		<div className={styles.settingsWrap} data-dream-settings-panel="ready">
 			<header className={styles.bar}>
 				<span className={styles.summaryText} data-dream-summary="">
-					{status
-						? `${status.filesIndexed} files · ${status.chunksIndexed} chunks · ${status.pendingSignals} pending`
-						: "…"}
+					{status ? t("indexStatus", status.filesIndexed, status.chunksIndexed, status.pendingSignals) : "…"}
 				</span>
 
 				<div className={styles.headTools}>

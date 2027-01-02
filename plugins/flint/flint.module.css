@@ -50,6 +50,8 @@
 
 .headTools {
 	min-inline-size: 0;
+	max-inline-size: 100%;
+	justify-content: flex-end;
 	margin-inline-start: auto;
 }
 

@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-gitea",
-	"version": "1.3.2",
+	"version": "1.3.3",
 	"description": "Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories.",
 	"type": "module",
 	"license": "MIT",

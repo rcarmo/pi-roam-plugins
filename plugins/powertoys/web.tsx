@@ -59,6 +59,7 @@ import {
 	ActiveAgentsPreference,
 	ComposerResizePreference,
 	FocusTitlePreference,
+	HandoffRequestPreference,
 	HideInvitePreference,
 	HorizontalTerminalTabsPreference,
 	IPadScribblePreference,
@@ -75,6 +76,7 @@ import {
 	VoiceDictationPreference,
 } from "./contract.ts";
 import { TimingPane, timingPaneRoute } from "./contract.web.ts";
+import { contributeHandoffRequest } from "./handoff-request.tsx";
 import { PowertoysIcon } from "./icon.tsx";
 import { LinkPreviews } from "./link-previews.tsx";
 import { messages } from "./messages.ts";
@@ -195,6 +197,7 @@ export default defineFacet((host, self) => {
 	]);
 	pageHold(self, PowertoysPageHold);
 	contributeQuestionReminder(host, self);
+	contributeHandoffRequest(host, self);
 	contributeDictation(host, self);
 	for (const each of [
 		OpenPowertoysCommand,
@@ -574,6 +577,8 @@ function PowertoysPreferenceSection() {
 	const activeAgentsAction = useAction();
 	const [questionReminderEnabled, setQuestionReminderEnabled] = usePreference(QuestionReminderPreference);
 	const questionReminderAction = useAction();
+	const [handoffRequestEnabled, setHandoffRequestEnabled] = usePreference(HandoffRequestPreference);
+	const handoffRequestAction = useAction();
 	const [resizeEnabled, setResizeEnabled] = usePreference(ComposerResizePreference);
 	const [dictationEnabled, setDictationEnabled] = usePreference(VoiceDictationPreference);
 	const [scribbleEnabled, setScribbleEnabled] = usePreference(IPadScribblePreference);
@@ -604,6 +609,7 @@ function PowertoysPreferenceSection() {
 		systemMetersAction.error ??
 		activeAgentsAction.error ??
 		questionReminderAction.error ??
+		handoffRequestAction.error ??
 		resizeAction.error ??
 		dictationAction.error ??
 		scribbleAction.error ??
@@ -652,6 +658,13 @@ function PowertoysPreferenceSection() {
 					disabled={questionReminderAction.pending}
 					label={t("questionReminderLabel")}
 					onChange={(next) => void questionReminderAction.run((ctx) => setQuestionReminderEnabled(next, ctx))}
+				/>
+				<CheckRow
+					checked={handoffRequestEnabled}
+					description={t("handoffRequestDescription")}
+					disabled={handoffRequestAction.pending}
+					label={t("handoffRequestLabel")}
+					onChange={(next) => void handoffRequestAction.run((ctx) => setHandoffRequestEnabled(next, ctx))}
 				/>
 				{me?.kind === "person" && me.owner ? (
 					<CheckRow

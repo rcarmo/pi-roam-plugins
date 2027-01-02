@@ -21,7 +21,7 @@ Use `ZoomStrip` for zoom, fit and reset actions on a diagram, document or timeli
 />
 ```
 
-Import [`ZoomStrip`](zoom-strip.tsx) and [`OverviewMap`](overview-map.tsx) separately. The strip takes a formatted scale and does not import a camera. The caller implements bounds, step size, reset, fit semantics and command shortcuts. Only supply a fit-selection label for a surface with this feature. Undefined selection action disables it.
+Import [`ZoomStrip`](zoom-strip.tsx) and [`OverviewMap`](overview-map.tsx) separately. The strip takes a formatted scale and does not import a camera. The caller implements bounds, step size, reset, fit semantics and command shortcuts. Pass `canZoomIn` or `canZoomOut` as false at the corresponding bound to disable that direction. Set `focusableAtBounds` on a compact strip to keep keyboard focus when a step reaches a limit. Only supply a fit-selection label for a surface with this feature. Undefined selection action disables it.
 
 The overview uses world-space boxes from the same layout as the diagram. Press or drag on it to move the viewport without zooming. When it has keyboard focus, arrows move by a quarter of the viewport, and Enter or Space recentres on the content. Describe those keys in `instructions`. Since the overview includes both content and the current view, a reader can get back from empty space. A drag uses the projection at capture until release.
 

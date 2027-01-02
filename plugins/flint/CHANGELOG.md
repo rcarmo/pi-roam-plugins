@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2027-01-02
+
+- Add a read-only vault graph with global and local views, saved-link search, groups, modified-time playback and an accessible list. Add graph-only pane tools and bounded saved note neighbours for agents with machine Work.
+
+## [0.2.1] - 2027-01-01
+
+- Wrap note and vault actions in narrow panes. Native Markdown documents omit the file picker.
+
 ## [0.2.0] - 2027-01-01
 
 - Open or create a live Markdown document in the session pane. Edit with collaborators, update YAML properties and tables, and send anchored comments.

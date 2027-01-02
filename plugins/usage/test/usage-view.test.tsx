@@ -13,6 +13,7 @@ import { waitFor, within } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	emptyUsageReport,
 	UsageAdmin,
@@ -388,10 +389,16 @@ it("keeps the Usage pane menu preference wired to the session part", async (t) =
 
 it("keeps stored all-instance scope when the export is unconfigured or disappears", async (t) => {
 	const queries: Query[] = [];
-	const { screen, user, setStatus, errors } = await mountUsage(t, configured, async (query) => {
-		queries.push(query);
-		return sampleFor(configured, query);
-	});
+	const page = await mountUsage(
+		t,
+		configured,
+		async (query) => {
+			queries.push(query);
+			return sampleFor(configured, query);
+		},
+		<UsageSidePane session={session} conversation={ROOT_CONVERSATION} />,
+	);
+	const { screen, user, setStatus, errors } = page;
 	const scope = () => within(screen.getByRole("group", { name: "Instance scope" }));
 	await screen.findByRole("group", { name: "Instance scope" });
 	assert.ok(screen.getByText(remoteLabel));
@@ -435,7 +442,14 @@ it("keeps stored all-instance scope when the export is unconfigured or disappear
 		queries.slice(-4).map((query) => query.scope),
 		["all", "instance", "instance", "all"],
 	);
-	await user.click(screen.getByRole("button", { name: "Open Telemetry remote export settings" }));
+	const gear = screen.getByRole("button", { name: "Open Telemetry remote export settings" });
+	const refresh = screen.getByRole("button", { name: "Refresh usage charts" });
+	await checkPaneChrome(page, gear.closest("header")!, [
+		screen.getByRole("button", { name: "Send to Agent" }),
+		refresh,
+		gear,
+	]);
+	await user.click(gear);
 	await waitFor(() => assert.match(location.search, /[?&]modal=pi\.chrome\.me(?:\/|%2F)telemetry/));
 	assert.deepEqual(errors, []);
 });

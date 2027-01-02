@@ -44,8 +44,9 @@
     },
     "plugins/crm": {
       "name": "@rcarmo/pi-roam-plugin-crm",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "dependencies": {
+        "parse5": "8.1.1",
         "postal-mime": "4.3.1",
       },
       "devDependencies": {
@@ -58,7 +59,7 @@
     },
     "plugins/daisy": {
       "name": "@rcarmo/pi-roam-plugin-daisy",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -78,7 +79,7 @@
     },
     "plugins/drawio": {
       "name": "@rcarmo/pi-roam-plugin-drawio",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "saxes": "6.0.0",
         "yauzl": "3.4.0",
@@ -93,7 +94,7 @@
     },
     "plugins/dream": {
       "name": "@rcarmo/pi-roam-plugin-dream",
-      "version": "0.2.12",
+      "version": "0.2.13",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -103,7 +104,7 @@
     },
     "plugins/editor": {
       "name": "@rcarmo/pi-roam-plugin-editor",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-markdown": "^6.5.3",
@@ -124,7 +125,7 @@
     },
     "plugins/flint": {
       "name": "@rcarmo/pi-roam-plugin-flint",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",
@@ -148,7 +149,7 @@
     },
     "plugins/gitea": {
       "name": "@rcarmo/pi-roam-plugin-gitea",
-      "version": "1.3.2",
+      "version": "1.3.3",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.12.0",
       },
@@ -158,7 +159,7 @@
     },
     "plugins/github": {
       "name": "@rcarmo/pi-roam-plugin-github",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -178,7 +179,7 @@
     },
     "plugins/hydra": {
       "name": "pi-roam-hydra",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -205,7 +206,7 @@
     },
     "plugins/kanban": {
       "name": "@rcarmo/pi-roam-plugin-kanban",
-      "version": "0.6.0",
+      "version": "0.7.2",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -228,7 +229,7 @@
     },
     "plugins/notify": {
       "name": "@rcarmo/pi-roam-plugin-notify",
-      "version": "0.4.13",
+      "version": "0.4.14",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -238,7 +239,7 @@
     },
     "plugins/office": {
       "name": "@rcarmo/pi-roam-plugin-office",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "dependencies": {
         "@e965/xlsx": "0.20.3",
         "chart.js": "4.6.4",
@@ -276,7 +277,7 @@
     },
     "plugins/portainer": {
       "name": "@rcarmo/pi-roam-plugin-portainer",
-      "version": "1.2.4",
+      "version": "1.2.5",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -286,7 +287,7 @@
     },
     "plugins/powertoys": {
       "name": "@rcarmo/pi-roam-plugin-powertoys",
-      "version": "1.3.0",
+      "version": "1.4.1",
       "dependencies": {
         "@earendil-works/pi-images": "0.1.1",
         "htmlparser2": "12.0.0",
@@ -302,7 +303,7 @@
     },
     "plugins/proxmox": {
       "name": "@rcarmo/pi-roam-plugin-proxmox",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "dependencies": {
         "@xterm/addon-fit": "0.11.0",
         "@xterm/xterm": "6.0.0",
@@ -350,7 +351,7 @@
     },
     "plugins/scheduler": {
       "name": "@rcarmo/pi-roam-plugin-scheduler",
-      "version": "0.2.13",
+      "version": "0.2.14",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -370,7 +371,7 @@
     },
     "plugins/subscriptions": {
       "name": "@rcarmo/pi-roam-plugin-subscriptions",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -380,7 +381,7 @@
     },
     "plugins/syncthing": {
       "name": "@rcarmo/pi-roam-plugin-syncthing",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.12.0",
       },
@@ -410,7 +411,7 @@
     },
     "plugins/themes": {
       "name": "@rcarmo/pi-roam-plugin-themes",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -436,7 +437,7 @@
     },
     "plugins/usage": {
       "name": "@rcarmo/pi-roam-plugin-usage",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
@@ -446,7 +447,7 @@
     },
     "plugins/viewer": {
       "name": "@rcarmo/pi-roam-plugin-viewer",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "dependencies": {
         "three": "^0.188.0",
       },
@@ -459,7 +460,7 @@
     },
     "plugins/webhooks": {
       "name": "@rcarmo/pi-roam-plugin-webhooks",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lang-javascript": "^6.2.5",
@@ -1194,7 +1195,7 @@
 
     "ecdsa-sig-formatter": ["ecdsa-sig-formatter@1.0.11", "", { "dependencies": { "safe-buffer": "^5.0.1" } }, "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ=="],
 
-    "entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+    "entities": ["entities@9.0.0", "", {}, "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="],
 
     "es5-ext": ["es5-ext@0.10.64", "", { "dependencies": { "es6-iterator": "^2.0.3", "es6-symbol": "^3.1.3", "esniff": "^2.0.1", "next-tick": "^1.1.0" }, "hasInstallScript": true }, "sha512-p2snDhiLaXe6dahss1LddxqEm+SkuDvV8dnIQG0MWjyHpcMNfXKPE+/Cc0y+PhxJX3A4xGNeFCj5oc0BUh6deg=="],
 
@@ -1684,8 +1685,6 @@
 
     "css-select/domutils": ["domutils@3.2.2", "", { "dependencies": { "dom-serializer": "^2.0.0", "domelementtype": "^2.3.0", "domhandler": "^5.0.3" } }, "sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw=="],
 
-    "dom-serializer/entities": ["entities@9.0.0", "", {}, "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="],
-
     "ecdsa-sig-formatter/safe-buffer": ["safe-buffer@5.2.1", "", {}, "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ=="],
 
     "gaxios/https-proxy-agent": ["https-proxy-agent@7.0.6", "", { "dependencies": { "agent-base": "^7.1.2", "debug": "4" } }, "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="],
@@ -1698,13 +1697,13 @@
 
     "happy-dom/whatwg-mimetype": ["whatwg-mimetype@3.0.0", "", {}, "sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q=="],
 
+    "htmlparser2/entities": ["entities@8.1.0", "", {}, "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA=="],
+
     "jwa/safe-buffer": ["safe-buffer@5.2.1", "", {}, "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ=="],
 
     "jws/safe-buffer": ["safe-buffer@5.2.1", "", {}, "sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ=="],
 
     "linkedom/htmlparser2": ["htmlparser2@10.1.0", "", { "dependencies": { "domelementtype": "^2.3.0", "domhandler": "^5.0.3", "domutils": "^3.2.2", "entities": "^7.0.1" } }, "sha512-VTZkM9GWRAtEpveh7MSF6SjjrpNVNNVJfFup7xTY3UpFtm67foy9HDVXneLtFVt4pMz5kZtgNcvCniNFb1hlEQ=="],
-
-    "parse5/entities": ["entities@9.0.0", "", {}, "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="],
 
     "pvtsutils/tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 

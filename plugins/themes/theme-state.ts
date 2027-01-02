@@ -230,7 +230,11 @@ export const defaultThemeState = (): ThemeThingState => themeStateFromBase("defa
 
 export type Validation =
 	| { readonly ok: true; readonly state: ThemeThingState; readonly dropped: readonly string[] }
-	| { readonly ok: false; readonly error: string; readonly dropped: readonly string[] };
+	| {
+			readonly ok: false;
+			readonly error: string;
+			readonly dropped: readonly string[];
+	  };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	value !== null && typeof value === "object" && !Array.isArray(value);
@@ -627,6 +631,8 @@ export function exportTheme(state: ThemeThingState, name: string): string {
 	)}\n`;
 }
 
+export type ImportRefusal = "size" | "json" | "external" | "vscode-colours" | "native-format" | "native-state";
+
 export type ImportResult =
 	| {
 			readonly ok: true;
@@ -634,7 +640,12 @@ export type ImportResult =
 			readonly name: string;
 			readonly dropped: readonly string[];
 	  }
-	| { readonly ok: false; readonly error: string; readonly dropped: readonly string[] };
+	| {
+			readonly ok: false;
+			readonly error: string;
+			readonly reason: ImportRefusal;
+			readonly dropped: readonly string[];
+	  };
 
 /**
  * Import plain JSON (an export envelope, or a bare theme object). Size-capped,
@@ -643,7 +654,7 @@ export type ImportResult =
  */
 export function importTheme(text: string): ImportResult {
 	if (text.length > MAX_THEME_IMPORT_CHARS) {
-		return { ok: false, error: `import is over ${MAX_THEME_IMPORT_CHARS} characters`, dropped: [] };
+		return { ok: false, reason: "size", error: `import is over ${MAX_THEME_IMPORT_CHARS} characters`, dropped: [] };
 	}
 	let parsed: unknown;
 	let jsonc = false;
@@ -659,7 +670,7 @@ export function importTheme(text: string): ImportResult {
 		("colors" in parsed || "tokenColors" in parsed || "include" in parsed)
 	) {
 		const converted = convertVSCodeTheme(parsed);
-		if ("error" in converted) return { ok: false, error: converted.error, dropped: [] };
+		if ("error" in converted) return { ok: false, reason: converted.reason, error: converted.error, dropped: [] };
 		const { mode, palette, name, dropped } = converted;
 		const normalized = materialisePalette(palette, mode);
 		return {
@@ -679,17 +690,17 @@ export function importTheme(text: string): ImportResult {
 			},
 		};
 	}
-	if (jsonc) return { ok: false, error: "import is not valid JSON or a VS Code theme", dropped: [] };
-	if (!isRecord(parsed)) return { ok: false, error: "import must be a JSON object", dropped: [] };
+	if (jsonc) return { ok: false, reason: "json", error: "import is not valid JSON or a VS Code theme", dropped: [] };
+	if (!isRecord(parsed)) return { ok: false, reason: "json", error: "import must be a JSON object", dropped: [] };
 	const dropped: string[] = [];
 	let name = "";
 	let theme: unknown = parsed;
 	if ("theme" in parsed || "kind" in parsed) {
 		if (parsed.kind !== undefined && parsed.kind !== "rcarmo.themes.theme") {
-			return { ok: false, error: `unrecognised kind "${String(parsed.kind)}"`, dropped };
+			return { ok: false, reason: "native-format", error: "unrecognised theme export kind", dropped };
 		}
 		if (parsed.version !== undefined && parsed.version !== 1) {
-			return { ok: false, error: `unsupported export version ${String(parsed.version)}`, dropped };
+			return { ok: false, reason: "native-format", error: "unsupported theme export version", dropped };
 		}
 		for (const key of Object.keys(parsed)) {
 			if (!["kind", "version", "name", "theme"].includes(key)) dropped.push(key);
@@ -697,9 +708,10 @@ export function importTheme(text: string): ImportResult {
 		if (typeof parsed.name === "string") name = parsed.name.slice(0, MAX_THEME_NAME_CHARS);
 		theme = parsed.theme;
 	}
-	if (!isRecord(theme)) return { ok: false, error: "import has no theme object", dropped };
+	if (!isRecord(theme)) return { ok: false, reason: "native-state", error: "import has no theme object", dropped };
 	const result = validateThemeState({ ...theme, active: false, revision: 0, updatedAt: 0 });
-	if (!result.ok) return { ok: false, error: result.error, dropped: [...dropped, ...result.dropped] };
+	if (!result.ok)
+		return { ok: false, reason: "native-state", error: result.error, dropped: [...dropped, ...result.dropped] };
 	return {
 		ok: true,
 		name,

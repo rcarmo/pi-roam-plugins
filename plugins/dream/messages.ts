@@ -3,6 +3,9 @@
 import { sendLabels } from "../../shared/send-to-agent/messages.ts";
 import { dreamPlugin } from "./plugin.ts";
 
+const indexCoverage = (files: number, chunks: number) =>
+	`${files} ${files === 1 ? "file" : "files"} · ${chunks} ${chunks === 1 ? "chunk" : "chunks"}`;
+
 export const messages = dreamPlugin.messages({
 	en: {
 		...sendLabels,
@@ -14,6 +17,10 @@ export const messages = dreamPlugin.messages({
 		sectionLead:
 			"Configure nightly 4-phase memory consolidation, optional model-backed journal synthesis, and FTS5 Markdown note indexing.",
 		paneTitle: "Dream",
+		indexCoverage,
+		indexStatus: (files: number, chunks: number, pending: number) =>
+			`${indexCoverage(files, chunks)} · ${pending} pending`,
+		indexRebuilt: (files: number, chunks: number) => `Rebuilt FTS5 index (${indexCoverage(files, chunks)}).`,
 		commandOpenPane: "Open dream pane",
 		commandOpenSettings: "Open dream settings…",
 		enablePaneLabel: "Enable dream pane",

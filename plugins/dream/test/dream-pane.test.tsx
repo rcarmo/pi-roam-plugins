@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 // catalogue-test: preferences
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -12,6 +13,7 @@ import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { type FixturePage, fixturePage } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	DEFAULT_DREAM_PROMPT,
 	DEFAULT_DREAM_SYNTHESIZER,
@@ -334,6 +336,8 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 		page.frames.release(1);
 		await waitFor(() => assert.equal(savedFormat(), "markdown"));
 		await page.user.tab();
+		assert.ok(document.activeElement === within(paneRoot).getByRole("button", { name: "Refresh status" }));
+		await page.user.tab();
 		assert.ok(
 			document.activeElement === within(paneRoot).getByRole("button", { name: "Open dream settings…" }),
 			"Expected focus on the active control",
@@ -366,6 +370,12 @@ it("renders DreamSidePane as a pure search & recall viewer with compact Markdown
 		selectors.getByRole("button", { name: "Plaintext", pressed: true });
 	});
 
+	const current = within(document.querySelector('[data-dream-pane="ready"]')!);
+	const gear = current.getByRole("button", { name: "Open dream settings…" });
+	await checkPaneChrome(page, gear.closest("header")!, [
+		current.getByRole("button", { name: "Refresh status" }),
+		gear,
+	]);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -391,7 +401,7 @@ it("distinguishes loading and refused status from a successfully loaded empty ru
 	const emptyRuns = "No Dream runs recorded yet.";
 	try {
 		await viewer.findByText("Loading Dream index…");
-		assert.ok(refresh.disabled);
+		assert.equal(refresh.getAttribute("aria-disabled"), "true");
 		assert.ok(viewer.queryByText(emptyRuns) === null);
 	} finally {
 		response.resolve();

@@ -19,6 +19,8 @@ export const messages = notifyPlugin.messages({
 		sectionLead:
 			"Configure Pushover and HTTPS Web Push / webhook channels sealed in pi.secrets, optional model-backed notification synthesis, session triggers, Markdown stripping, quiet hours, and 30-day log retention.",
 		paneTitle: "Notify",
+		viewerSummary: (notifications: number, channels: number) =>
+			`${notifications} ${notifications === 1 ? "notification" : "notifications"} · ${channels} ${channels === 1 ? "channel" : "channels"} active`,
 		commandOpenPane: "Open notify pane",
 		commandOpenSettings: "Open notify settings…",
 		enablePaneLabel: "Enable notify pane",

@@ -32,6 +32,8 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
+import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, usePaneSend } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { usePaneSendDeadline } from "../../shared/send-to-agent/use-deadline.ts";
 import { TransferPicker } from "../../shared/transfer-picker/transfer-picker.tsx";
@@ -111,7 +113,8 @@ export function TrackerPane({ preferences = false, target }: { preferences?: boo
 	const { t } = useMessages(messages);
 	const hold = useHeld(Tracker, {}, read);
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
-	if (hold.kind !== "ready") return <RowNote>{hold.kind === "loading" ? t("loading") : t("owner")}</RowNote>;
+	if (hold.kind === "loading") return <LoadingStatus label={t("loading")} />;
+	if (hold.kind !== "ready") return <RowNote>{t("owner")}</RowNote>;
 	const props = { client: hold.held.plain, state: hold.held.data.snapshot };
 	return preferences ? <Preferences {...props} /> : <Dashboard {...props} target={target} />;
 }
@@ -207,19 +210,20 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 					{pending ? t("checking") : state.last ? t("checked", stamp(state.last)) : null}
 					{!state.settings.enabled ? ` · ${t("paused")}` : null}
 				</output>
-				<IconButton
-					aria-label={t("refresh")}
-					disabled={!selected || pending}
+				<RefreshAction
+					label={t("refresh")}
 					onClick={() => void action.run((ctx) => client.refresh({}, ctx))}
-				>
-					<RefreshIcon />
-				</IconButton>
-				<IconButton aria-label={t("settings")} onClick={() => openModalRoute(MeModalRoute, ["github"])}>
+					busy={pending}
+					disabled={!selected}
+				/>
+				<DashboardAction label={t("settings")} onClick={() => openModalRoute(MeModalRoute, ["github"])}>
 					<SettingsIcon />
-				</IconButton>
+				</DashboardAction>
 			</div>
 			<ErrorLine text={action.error} />
-			<LoadingStatus label={loadingHistory ? t("loadingHistory") : undefined} />
+			<LoadingStatus
+				label={loadingHistory ? t("loadingHistory") : !state.last && pending ? t("loading") : undefined}
+			/>
 			{missingHistory && <ErrorLine text={t("historyUnavailable")} />}
 			{state.failed.length > 0 && <ErrorLine text={t("failed", state.failed.join(", "))} />}
 			<div data-selectable="" className={styles.body}>

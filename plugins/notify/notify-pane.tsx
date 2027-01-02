@@ -27,6 +27,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { CompactMarkdown } from "../../shared/compact-markdown/compact-markdown.tsx";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { PaneReadCache } from "../../shared/pane-read-cache/cache.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import {
@@ -217,9 +218,7 @@ export function NotifyViewerPanel({
 
 	const configuredCount = (status?.pushoverConfigured ? 1 : 0) + (status?.webhookConfigured ? 1 : 0);
 	const deliveryCount = status?.recentDeliveries.length ?? 0;
-	const viewerSummary = status
-		? `${deliveryCount} notification${deliveryCount === 1 ? "" : "s"} · ${configuredCount} channel${configuredCount === 1 ? "" : "s"} active`
-		: "…";
+	const viewerSummary = status ? t("viewerSummary", deliveryCount, configuredCount) : "…";
 
 	return (
 		<section aria-label={t("paneTitle")} className={styles.view} data-notify-pane="ready">
@@ -246,6 +245,9 @@ export function NotifyViewerPanel({
 						</SegmentedControl.Item>
 					</SegmentedControl.Root>
 
+					<span data-notify-refresh="" style={{ display: "contents" }}>
+						<RefreshAction label={t("refreshButton")} onClick={() => void load(true)} busy={busy} />
+					</span>
 					<span data-notify-open-settings="" style={{ display: "contents" }}>
 						<IconButton
 							aria-label={t("commandOpenSettings")}
@@ -255,18 +257,6 @@ export function NotifyViewerPanel({
 							title={t("commandOpenSettings")}
 						>
 							<SettingsIcon />
-						</IconButton>
-					</span>
-					<span data-notify-refresh="" style={{ display: "contents" }}>
-						<IconButton
-							aria-label={t("refreshButton")}
-							density="compact"
-							disabled={busy}
-							hierarchy="tertiary"
-							onClick={() => void load(true)}
-							title={t("refreshButton")}
-						>
-							<RefreshIcon />
 						</IconButton>
 					</span>
 				</div>

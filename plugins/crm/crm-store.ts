@@ -348,7 +348,7 @@ export interface SessionUploadSource {
 	metadata?: StoredMetadata;
 }
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 export class CrmStore {
 	readonly db: CrmDatabase;
@@ -380,6 +380,7 @@ export class CrmStore {
 					// Preview schema V2 only identifies uploads that used supplements. Do not infer the origin of other rows.
 					if (version === 2)
 						this.db.exec("UPDATE messages SET session_upload = 1 WHERE upload_metadata IS NOT NULL");
+					this.db.exec("CREATE INDEX IF NOT EXISTS messages_thread_date ON messages(thread_id, sent_at)");
 					this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 				})();
 		} catch (error) {

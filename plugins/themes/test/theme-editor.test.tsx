@@ -63,13 +63,19 @@ it("edits a token, saves, activates, previews in folder and rejects bad import",
 	await waitFor(() => assert.equal(preview.getAttribute("aria-checked"), "false", "preview toggles off"));
 
 	// Import of a CSS-injection payload is refused and leaves the draft alone.
+	await page.user.click(page.screen.getByRole("button", { name: "Import VS Code or JSON…" }));
 	const importBox = document.querySelector<HTMLTextAreaElement>("[data-theme-import]");
 	assert.ok(importBox !== null);
 	fireEvent.change(importBox, {
 		target: { value: '{"theme":{"mode":"dark","dark":{"accent":"url(evil)"}}}' },
 	});
-	await page.user.click(document.querySelector<HTMLButtonElement>("[data-theme-import-apply]")!);
-	await waitFor(() => assert.ok(document.body.textContent?.includes("base must be a short string")));
+	assert.ok(
+		page.screen
+			.getByRole<HTMLButtonElement>("button", { name: "Import into draft" })
+			.getAttribute("aria-disabled") === "true",
+	);
+	await page.screen.findByText(/^This Pi Roam theme is missing required settings/);
+	assert.equal(accentHex.value, "#123456");
 	assert.deepEqual(page.errors, []);
 });
 
@@ -283,7 +289,9 @@ it("lists all starting templates and applies them only to the draft until Save",
 	page.show(thing, ThemeEditorView);
 	const picker = await page.screen.findByRole<HTMLButtonElement>("combobox", { name: /^Starting template/ });
 	const apply = page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" });
-	const exported = page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
+	assert.ok(!page.screen.queryByRole("textbox", { name: "Theme JSON" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Export JSON" }));
+	const exported = await page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
 	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
 	const canvas = () => document.documentElement.style.getPropertyValue("--semantic-color-background-canvas");
 	await waitFor(() => assert.ok(canvas() !== "", "active theme applies"));
@@ -462,7 +470,9 @@ it("cancels or discards unsaved edits without writing, changing selection or tur
 	const reload = page.screen.getByRole("button", { name: "Reload saved theme" });
 	const apply = page.screen.getByRole<HTMLButtonElement>("button", { name: "Apply to draft" });
 	const save = page.screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
-	const exported = page.screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
+	assert.ok(!page.screen.queryByRole("textbox", { name: "Theme JSON" }));
+	await page.user.click(page.screen.getByRole("button", { name: "Export JSON" }));
+	const exported = await page.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Theme JSON" });
 	const before = page.calls.log.length;
 	assert.equal(reload.getAttribute("aria-disabled"), "true");
 	reload.focus();
@@ -540,5 +550,38 @@ it("refuses to discard if editing permission is revoked or a save is pending", a
 	const confirm = page.screen.queryByRole("button", { name: "Discard edits" });
 	if (confirm) fireEvent.click(confirm);
 	assert.equal((await page.screen.findByRole<HTMLInputElement>("textbox", { name: "Accent hex" })).value, "#654321");
+	assert.deepEqual(page.errors, []);
+});
+
+it("imports a previewed palette into a dirty draft only after confirmation and preserves saved activation", async () => {
+	const page = await openEditor();
+	const accent = await page.screen.findByRole<HTMLInputElement>("textbox", { name: "Accent hex" });
+	const activate = page.screen.getByRole("button", { name: "Use in this folder" });
+	await page.user.click(activate);
+	await page.screen.findByRole("button", { name: "Stop using in this folder" });
+	await waitFor(() => assert.ok(!accent.disabled));
+	const before = page.calls.log.length;
+	fireEvent.change(accent, { target: { value: "#123456" } });
+	await page.screen.findByText(/^Unsaved changes/);
+	assert.equal(accent.value, "#123456");
+	await page.user.click(page.screen.getByRole("button", { name: "Import VS Code or JSON…" }));
+	const paste = await page.screen.findByRole("textbox", { name: "Paste theme JSON or VS Code JSONC" });
+	fireEvent.change(paste, {
+		target: {
+			value: '{"name":"Colour fixture","type":"dark","colors":{"editor.background":"#282a36","editor.foreground":"#ffffff","focusBorder":"#3080aa"}}',
+		},
+	});
+	await page.screen.findByText("Colour fixture");
+	const apply = page.screen.getByRole("button", { name: "Import into draft" });
+	await page.user.click(apply);
+	await page.user.click(await page.screen.findByRole("button", { name: "Cancel" }));
+	assert.equal(accent.value, "#123456");
+	await waitFor(() => assert.ok(document.activeElement === apply));
+	await page.user.click(apply);
+	await page.user.click(await page.screen.findByRole("button", { name: "Replace draft" }));
+	await page.screen.findByText(/^Imported into the draft/);
+	assert.notEqual(accent.value, "#123456");
+	assert.equal(document.querySelector("[data-theme-active]")?.getAttribute("data-theme-active"), "true");
+	assert.ok(!page.calls.log.slice(before).some(({ method }) => ["save", "setActive", "makeThing"].includes(method)));
 	assert.deepEqual(page.errors, []);
 });

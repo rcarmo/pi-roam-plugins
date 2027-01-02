@@ -207,3 +207,49 @@
 		border-color: CanvasText;
 	}
 }
+
+.heading {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	overflow-wrap: anywhere;
+}
+
+.personal,
+.importPanel,
+.importPreview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.importPanel:not([hidden]) {
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+.importPreview {
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	overflow-wrap: anywhere;
+}
+
+.folderRow:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+.folderIdentity,
+.folderActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.folderIdentity {
+	flex: 1 1 14rem;
+	overflow-wrap: anywhere;
+}

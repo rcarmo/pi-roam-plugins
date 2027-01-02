@@ -402,6 +402,13 @@ export const QuestionReminderPreference = powertoysPlugin.preference<boolean>("q
 	default: false,
 });
 
+/** Shows an explicit, person-only action to draft a context handoff request. */
+export const HandoffRequestPreference = powertoysPlugin.preference<boolean>("handoff-request", {
+	version: 1,
+	schema: bool(),
+	default: false,
+});
+
 /** Enables the vertical thumb dragger on Pi Roam compose boxes when `rcarmo.powertoys` is active. */
 export const ComposerResizePreference = powertoysPlugin.preference<boolean>("composer-resize", {
 	version: 1,

@@ -79,6 +79,63 @@ it(
 					await page.open(targetPath([pi, workspace], { kind: "thing", workspace, thing }));
 					await waitFor(surface);
 					assert.equal(await browser.evaluate(`document.body.innerText.includes('Open in Files')`), false);
+					await browser.evaluate(`document.querySelector('[data-kanban-lane-focus]').focus()`);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "ArrowRight",
+							code: "ArrowRight",
+							windowsVirtualKeyCode: 39,
+						});
+					}
+					await browser.wait(`document.activeElement?.getAttribute('aria-label')?.startsWith('Lane In progress')`);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "?",
+							code: "Slash",
+							modifiers: 8,
+							windowsVirtualKeyCode: 191,
+						});
+					}
+					await waitFor("[data-kanban-native] [data-kanban-shortcuts][data-open]");
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector('[data-kanban-shortcuts]')?.textContent?.includes('Edit cards and archive')`,
+						),
+						true,
+					);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Escape",
+							code: "Escape",
+							windowsVirtualKeyCode: 27,
+						});
+					}
+					await browser.wait(`!document.querySelector('[data-kanban-shortcuts][data-open]')`);
+					await browser.wait(`document.activeElement?.getAttribute('aria-label')?.startsWith('Lane In progress')`);
+					await role("viewer", thing);
+					await waitFor("[data-kanban-readonly]");
+					await browser.click("[data-kanban-shortcuts-trigger]");
+					await waitFor("[data-kanban-native] [data-kanban-shortcuts][data-open]");
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector('[data-kanban-shortcuts]')?.textContent?.includes('Edit cards and archive')`,
+						),
+						false,
+					);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Escape",
+							code: "Escape",
+							windowsVirtualKeyCode: 27,
+						});
+					}
+					await browser.wait(`!document.querySelector('[data-kanban-shortcuts][data-open]')`);
+					await role("editor", thing);
+					await browser.wait(`!document.querySelector('[data-kanban-readonly]')`);
 					await page.open(
 						targetPath([pi, workspace], { kind: "workspace", workspace }, undefined, ["~side", KanbanPane.part]),
 					);
@@ -93,6 +150,25 @@ it(
 					);
 					const side = "[data-kanban-thing-pane]";
 					await waitFor(`${side} ${surface}`);
+					const chrome = `document.querySelector('${side} [data-kanban-toolbar]')`;
+					assert.ok(
+						await browser.evaluate(
+							`!document.querySelector('${side} [data-workspace-finder-input], ${side} [data-kanban-open-files]')`,
+						),
+						"native boards omit file controls",
+					);
+					await browser.evaluate(`void (${chrome}.style.maxInlineSize = '390px')`);
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						await browser.wait(`matchMedia('(prefers-color-scheme: ${scheme})').matches`);
+						assert.equal(
+							await browser.evaluate(
+								`(() => { const bar = ${chrome}; return bar.scrollWidth <= bar.clientWidth + 1; })()`,
+							),
+							true,
+						);
+					}
+					await browser.evaluate(`${chrome}.style.removeProperty('max-inline-size')`);
 					await browser.click(`${side} [data-kanban-add-lane]`);
 					await waitFor("[data-kanban-new-lane-input]");
 					await browser.call("Input.insertText", { text: "Draft kept" });
@@ -117,7 +193,6 @@ it(
 					await browser.wait(`document.querySelector(${JSON.stringify(draft)})?.value === 'Draft kept'`);
 					await browser.click(draft);
 					await browser.click('[data-kanban-add-lane-form] button[type="submit"]');
-					await browser.click("[data-kanban-save]");
 					await browser.wait(`document.querySelector('[data-kanban-status="saved"]')`);
 					await browser.wait(`document.body.innerText.includes('Draft kept')`);
 					const saved = await ownerClient.root(async (c) => {

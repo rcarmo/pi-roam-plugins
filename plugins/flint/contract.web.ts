@@ -1,4 +1,6 @@
 import { DocumentId, type DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import type { SessionTab } from "@earendil-works/pi-roam/v1/web/coding";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
 import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
 // Web-only side-part token and route shape for `rcarmo.flint` (`~side/rcarmo.flint.pane[/<machine>/<path…>]`).
@@ -67,4 +69,27 @@ export const flintPaneRoute = withThingRoute<typeof DocumentKind, FlintSpot | un
 export function flintPaneKey(spot: FlintPaneSpot | undefined): string {
 	if (isThingSpot(spot)) return thingSpotKey(spot);
 	return spot ? JSON.stringify(["file", encodeFlintSpot(spot)]) : "";
+}
+
+/** The shared route carries no machine, folder, note, query or selection. */
+export const FlintGraphPane = flintWeb.sidePart<undefined>("graph");
+export const flintGraphRoute: RouteShape<undefined> = {
+	parse: (segments) =>
+		segments.length === 0 || (segments.length === 1 && segments[0] === "")
+			? { value: undefined, inner: [] }
+			: undefined,
+	format: () => [],
+};
+export type LocalGraphStart = {
+	readonly machine: import("@earendil-works/pi-roam/v1/environments").MachineId;
+	readonly folder: string;
+	readonly path: string;
+};
+export const LocalGraphStartSlot = flintWeb.pageSlot<LocalGraphStart | undefined>("local-graph-start", {
+	initial: undefined,
+});
+
+/** `tabs: "one"` uses the bare identity, never an encoded note route. */
+export function flintGraphCloseTabs(views: readonly Pick<SessionTab, "pane" | "closable">[]) {
+	return closableSidePaneIds(views, FlintGraphPane.part).filter((id) => id === `side:${FlintGraphPane.part}`);
 }

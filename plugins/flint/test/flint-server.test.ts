@@ -3,20 +3,32 @@ import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, type FolderPath, idOf, PI_WORKSPACE, ThingsList } from "@earendil-works/pi-roam/v1";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+	BACKGROUND_CONTEXT as ctx,
+	type FolderPath,
+	idOf,
+	PI_WORKSPACE,
+	ThingsList,
+	until,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
 	builtInPlugin,
 	ids,
 	owner,
+	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { FLINT_MAX_BYTES, FlintService, resolveRelativeMarkdownImagePath } from "../contract.ts";
+import { FlintGraph } from "../graph-contract.ts";
 
 it("builds the web facet and runs vault operations through the native machine", async () => {
 	const isolated = await mkdtemp(join(tmpdir(), "flint-isolated-"));
@@ -337,6 +349,172 @@ it("builds the web facet and runs vault operations through the native machine", 
 				}, ctx);
 				await rm(join(root, "huge.md"));
 				await writeFile(join(server.home, "OutsideAgent.md"), "flint-agent-marker");
+				const graphVault = join(root, "Graph");
+				await mkdir(graphVault);
+				await writeFile(join(graphVault, "A.md"), "[[B]] PRIVATE GRAPH BODY");
+				const graphStamp = new Date("2026-01-01T00:00:00Z");
+				await utimes(join(graphVault, "A.md"), graphStamp, graphStamp);
+				await writeFile(join(graphVault, "B.md"), "");
+				await writeFile(join(graphVault, "C.md"), "");
+				const graphAt = { session: harness.session, machine, folder: graphVault };
+				const graphInput = { query: "", exclude: "", groups: [], refresh: false };
+				await admin.root(async (call) => {
+					const graph = await call.get(FlintGraph, graphAt);
+					const revisions = await graph.revision.watch(call);
+					try {
+						const first = await graph.snapshot(graphInput, call);
+						assert.deepEqual(
+							first.nodes.map(({ path }) => path),
+							["A.md", "B.md", "C.md"],
+						);
+						assert.deepEqual(first.edges, [{ from: "note:A.md", to: "note:B.md", count: 1, embed: false }]);
+						assert.doesNotMatch(JSON.stringify(first), /PRIVATE GRAPH BODY|Outside|\/vault\//);
+						assert.deepEqual(await graph.note({ path: "B.md" }, call), { path: "B.md" });
+						await assert.rejects(graph.note({ path: "../AgentTemplate.md" }, call), { code: "forbidden" });
+						const seen = Promise.withResolvers<void>();
+						const before = revisions.value;
+						revisions.start(async (frame) => {
+							if (frame.kind === "value" && frame.value > before) seen.resolve();
+						});
+						await writeFile(join(graphVault, "A.md"), "[[C]] PRIVATE GRAPH BODY");
+						await utimes(join(graphVault, "A.md"), graphStamp, graphStamp);
+						await Promise.race([
+							seen.promise,
+							new Promise<never>((_, reject) => {
+								const timer = setTimeout(() => reject(new Error("Graph watch did not invalidate")), 10_000);
+								timer.unref();
+							}),
+						]);
+						const after = await graph.snapshot(graphInput, call);
+						assert.deepEqual(after.edges, [{ from: "note:A.md", to: "note:C.md", count: 1, embed: false }]);
+						const filtered = await graph.snapshot({ ...graphInput, query: 'content:"private graph body"' }, call);
+						assert.deepEqual(filtered.matches, ["note:A.md"]);
+						assert.doesNotMatch(JSON.stringify(filtered), /PRIVATE GRAPH BODY/);
+						const beforeUnrelated = await graph.revision.watch(call);
+						try {
+							const editor = await call.get(FlintService, {});
+							await editor.createNote(
+								{
+									workspace: harness.workspace,
+									machine,
+									folder: root,
+									exactFolder: true,
+									path: "UnrelatedGraphWrite.md",
+									content: "outside graph",
+								},
+								call,
+							);
+							await delay(450);
+							const current = await graph.revision.watch(call);
+							try {
+								assert.equal(
+									current.value,
+									beforeUnrelated.value,
+									"unrelated writes do not advance this graph's revision",
+								);
+							} finally {
+								await current.stop();
+							}
+						} finally {
+							await beforeUnrelated.stop();
+						}
+						assert.equal(await until(graph.watching, (value) => value, within("native graph watch", call)), true);
+						const releases: (() => Promise<void>)[] = [];
+						try {
+							for (let i = 0; i < 5; i++) {
+								const folder = join(root, `GraphScope${i}`);
+								await mkdir(folder);
+								const other = await call.get(FlintGraph, { ...graphAt, folder });
+								const watch = await other.revision.watch(call);
+								releases.push(async () => {
+									await watch.stop();
+									other.release();
+								});
+								await other.snapshot(graphInput, call);
+							}
+							assert.equal(
+								await until(graph.watching, (value) => !value, within("evicted graph enables fallback", call)),
+								false,
+							);
+						} finally {
+							await Promise.all(releases.map((release) => release()));
+						}
+						assert.equal((await graph.snapshot(graphInput, call)).watching, true);
+					} finally {
+						await revisions.stop();
+						graph.release();
+					}
+				}, ctx);
+				await server.host.root(
+					async (call) => {
+						await assert.rejects(async () => {
+							const graph = await call.get(FlintGraph, graphAt);
+							await graph.snapshot(graphInput, call);
+						});
+					},
+					ctx,
+					{ principal: { kind: "worker", session: harness.session } },
+				);
+
+				const viewer = await person(server, { name: "Graph viewer", in: [harness.session], role: "viewer" }, ctx);
+				const guest = await person(server, { name: "Graph outsider" }, ctx);
+				const reader = await server.client(viewer, ctx);
+				const denied = await server.client(guest, ctx);
+				await assert.rejects(
+					denied.root(async (call) => {
+						const graph = await call.get(FlintGraph, graphAt);
+						return graph.snapshot(graphInput, call);
+					}, ctx),
+				);
+				await reader.root(async (call) => {
+					const graph = await call.get(FlintGraph, graphAt);
+					const rev = await graph.revision.watch(call);
+					try {
+						assert.equal(
+							(await graph.snapshot(graphInput, call)).nodes.length,
+							3,
+							"session and machine Read are sufficient",
+						);
+						await assert.rejects(async () => {
+							const outside = await call.get(FlintGraph, { ...graphAt, folder: server.home });
+							return outside.snapshot(graphInput, call);
+						});
+						await admin.root(async (ownerCall) => {
+							const workspace = await ownerCall.get(Workspace, { workspace: harness.workspace });
+							await workspace.unsetRole!({ party: { kind: "person", person: viewer.person } }, ownerCall);
+						}, ctx);
+						await until(
+							graph.state,
+							(state) => state.kind === "failed" || state.kind === "ended",
+							within("graph permission withdrawn", call),
+						);
+						await assert.rejects(graph.snapshot(graphInput, call));
+					} finally {
+						await rev.stop();
+						graph.release();
+					}
+				}, ctx);
+
+				const densePath = join(graphVault, "Dense.md");
+				await writeFile(densePath, `${"[[Unrelated]]\n".repeat(2051)}[[B]]\n`);
+				await admin.root(async (call) => {
+					const flint = await call.get(FlintService, {});
+					const scope = { workspace: harness.workspace, machine, folder: graphVault, exactFolder: true };
+					const backlinks = await flint.backlinks({ ...scope, path: join(graphVault, "B.md") }, call);
+					assert.equal(backlinks.truncated, true);
+					const plan = await flint.renameEntry(
+						{ ...scope, from: "B.md", to: "Renamed B.md", planOnly: true, updateLinks: true },
+						call,
+					);
+					assert.equal(plan.truncated, false);
+					assert.equal(
+						plan.changes.find(({ path }) => path === densePath)?.replacements,
+						1,
+						"rename reads uncapped saved text",
+					);
+				}, ctx);
+				await rm(densePath);
+
 				await writeFile(join(root, "AgentTemplate.md"), "# {{title}}\nflint-agent-marker\n");
 				await writeFile(join(root, "AgentLink.md"), "[[AgentDraft]]");
 				if (process.platform !== "win32")
@@ -395,6 +573,11 @@ it("builds the web facet and runs vault operations through the native machine", 
 						const search = await tools.rcarmo__flint__notes__search({ query: "flint-agent-marker" });
 						const made = await tools.rcarmo__flint__notes__from_template({ template: "AgentTemplate.md", path: "AgentDraft.md" });
 						const links = await tools.rcarmo__flint__notes__backlinks({ path: "AgentDraft.md" });
+						const graph = await tools.rcarmo__flint__graph__neighbours({ path: "AgentDraft.md" });
+						let graphOutside = false;
+						try { await tools.rcarmo__flint__graph__neighbours({ path: "../Outside.md" }); } catch { graphOutside = true; }
+						const graphOpened = await tools.rcarmo__flint__graph__open({});
+						const graphClosed = await tools.rcarmo__flint__graph__close({});
 						const args = { from: "AgentDraft.md", to: "AgentRenamed.md" };
 						const rename = tools.rcarmo__flint__notes__rename;
 						const preview = await rename(args);
@@ -402,7 +585,7 @@ it("builds the web facet and runs vault operations through the native machine", 
 						try { await rename({...args, expectedRevision: "1".repeat(64)}); } catch { stale = true; }
 						try { await tools.rcarmo__flint__notes__backlinks({ path: ${JSON.stringify(join(server.home, "OutsideAgent.md"))} }); } catch { outside = true; }
 						const saved = await rename({...args, expectedRevision: preview.revision});
-						return { matches: search.hits.map(h => h.path), made: made.path, links: links.hits.length, previewOnly: !preview.applied, saved: saved.applied, stale, outside };
+						return { matches: search.hits.map(h => h.path), made: made.path, links: links.hits.length, previewOnly: !preview.applied, saved: saved.applied, stale, outside, graph, graphOutside, graphOpened, graphClosed };
 					`,
 						}),
 						{ stopReason: "toolUse" },
@@ -420,6 +603,10 @@ it("builds the web facet and runs vault operations through the native machine", 
 					saved: true,
 					stale: true,
 					outside: true,
+					graph: { path: "AgentDraft.md", incoming: ["AgentLink.md"], outgoing: [], truncated: false },
+					graphOutside: true,
+					graphOpened: { requested: true },
+					graphClosed: { requested: true },
 				});
 				assert.equal(await readFile(join(root, "AgentRenamed.md"), "utf8"), "# AgentDraft\nflint-agent-marker\n");
 				assert.equal(await readFile(join(root, "AgentLink.md"), "utf8"), "[[AgentRenamed]]");

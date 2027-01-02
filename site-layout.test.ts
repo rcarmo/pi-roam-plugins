@@ -510,7 +510,10 @@ describe("static catalog site layout & copy hygiene", () => {
 			expect(entry.interactive).toBe(false);
 			expect(html).toContain(`href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/${file}"`);
 		}
-		expect(index.some((item: { name: string }) => item.name.includes("shortcut-reference"))).toBe(false);
+		expect(index.find((item: { name: string }) => item.name === "shortcut-reference")?.users).toEqual([
+			"kanban",
+			"mindmap",
+		]);
 	});
 
 	test("rejects parent traversal, URL ambiguity, directories and symlinks in entry links", () => {

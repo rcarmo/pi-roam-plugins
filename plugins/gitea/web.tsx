@@ -36,6 +36,8 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { unprotectedSidePaneIds } from "../../shared/pane-close/protection.ts";
+import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, usePaneSend } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { usePaneSendDeadline } from "../../shared/send-to-agent/use-deadline.ts";
 import { TransferPicker } from "../../shared/transfer-picker/transfer-picker.tsx";
@@ -231,10 +233,8 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 					{pending ? t("checking") : state.last ? t("checked", stamp(state.last)) : null}
 					{origin && !state.settings.enabled ? `${pending || state.last ? " · " : ""}${t("paused")}` : null}
 				</output>
-				<IconButton
-					aria-label={t("refresh")}
-					title={t("refresh")}
-					disabled={!origin || !selected || pending || rateLimited}
+				<RefreshAction
+					label={t("refresh")}
 					onClick={() =>
 						void action.run(async (ctx) => {
 							try {
@@ -245,18 +245,19 @@ export function Dashboard({ client, state, target }: Props & { target?: SendTarg
 							throw new Error(t("refreshFailed"));
 						})
 					}
-				>
-					<RefreshIcon />
-				</IconButton>
-				<IconButton
-					aria-label={t("settings")}
-					title={t("settingsTooltip")}
+					busy={pending}
+					disabled={!origin || !selected || rateLimited}
+				/>
+				<DashboardAction
+					label={t("settings")}
+					tooltip={t("settingsTooltip")}
 					onClick={() => openModalRoute(MeModalRoute, ["gitea"])}
 				>
 					<SettingsIcon />
-				</IconButton>
+				</DashboardAction>
 			</div>
 			<ErrorLine text={action.error} />
+			{!state.last && pending && <LoadingStatus label={t("loading")} />}
 			{rateLimited && <RowNote>{t("rateLimit", stamp(state.rateUntil))}</RowNote>}
 			{origin && state.failed.length > 0 && <ErrorLine text={t("failed", state.failed.join(", "))} />}
 			<div data-selectable="" className={styles.body}>

@@ -30,7 +30,6 @@ import {
 	type Held,
 	Popover,
 	pageHold,
-	RefreshIcon,
 	RowList,
 	RowNote,
 	useAction,
@@ -71,6 +70,7 @@ import { createPortal } from "react-dom";
 import { changesSubtree } from "../../shared/dom-observer/changes.ts";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { useRailSlots } from "../../shared/rail-slot/rail-slot.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	accountServesProvider,
@@ -1223,16 +1223,7 @@ function PermanentFootSubscriptionGauge({
 											<DockToRightIcon />
 										</IconButton>
 									) : null}
-									<IconButton
-										aria-label={t("refreshLabel")}
-										density="compact"
-										disabled={loading}
-										hierarchy="tertiary"
-										onClick={onRefresh}
-										title={t("refreshLabel")}
-									>
-										<RefreshIcon />
-									</IconButton>
+									<RefreshAction label={t("refreshLabel")} onClick={onRefresh} busy={loading} />
 								</div>
 							</div>
 						</div>
@@ -1372,7 +1363,7 @@ function SubscriptionsPanelContent({
 	return (
 		<>
 			<header className="subscriptions-header">
-				<span className="subscriptions-title">{t("title")}</span>
+				{compactRail ? <span className="subscriptions-title">{t("title")}</span> : null}
 				<div className="subscriptions-actions">
 					<output className="subscriptions-status">
 						{state.loading ? t("checking") : state.error ? t("unavailable") : ""}
@@ -1399,17 +1390,12 @@ function SubscriptionsPanelContent({
 							target={sendTarget}
 						/>
 					) : null}
-					<IconButton
-						aria-label={t("refreshLabel")}
-						data-subscriptions-refresh=""
-						density="compact"
-						disabled={state.loading}
-						hierarchy="tertiary"
+					<RefreshAction
+						label={t("refreshLabel")}
+						data={{ "data-subscriptions-refresh": "" }}
 						onClick={state.refresh}
-						title={t("refreshLabel")}
-					>
-						<RefreshIcon />
-					</IconButton>
+						busy={state.loading}
+					/>
 				</div>
 			</header>
 

@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## [1.4.1] - 2027-01-02
 
 - System meters switch to two columns at 210 pixels of panel width with the default text size. The breakpoint grows with the text size. In the compact two-column layout, charts sit below their labels and values. Wider panels put the charts inline and add more columns as space allows.
+- Lead with the live summary in Timing and show progress on its Refresh button without moving keyboard focus.
+- Use singular and plural labels for turn, call, tool and subagent counts in Timing.
+
+## [1.4.0] - 2027-01-02
+
+- Add an optional **Draft handoff request** action to the main compose box in Coding. It appends editable text without sending and leaves compaction unchanged.
 
 ## [1.3.0] - 2026-12-31
 

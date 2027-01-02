@@ -3,7 +3,7 @@
 // inline subagent lanes, TTFT wait vs streaming split bars, nested Code Mode calls, unioned wait bands,
 // obstacle-avoiding orthogonal request/return dependency arrows, and pure `--semantic-color-*` theme colours.
 
-import { Button, Dropdown, IconButton } from "@earendil-works/elanor-react";
+import { Button, Dropdown } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -12,7 +12,6 @@ import {
 	type Command,
 	ErrorLine,
 	NotAvailable,
-	RefreshIcon,
 	RowNote,
 	useCommand,
 	useHeld,
@@ -38,6 +37,7 @@ import {
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { PaneReadCache } from "../../shared/pane-read-cache/cache.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { TimingPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -495,6 +495,14 @@ export function TimingWaterfallView({
 	const tipCtrl = useMemo(() => new TimingTooltipController(), []);
 	const [chartZooms, setChartZooms] = useState<Readonly<Record<string, number>>>({});
 	const [manualRefresh, setManualRefresh] = useState(0);
+	const [refreshing, setRefreshing] = useState(false);
+	const manualPending = useRef(false);
+	const refresh = () => {
+		if (manualPending.current) return;
+		manualPending.current = true;
+		setRefreshing(true);
+		setManualRefresh((n) => n + 1);
+	};
 	const [latestPage, setLatestPage] = useState<TimingPage | null>(null);
 	const [olderTurns, setOlderTurns] = useState<readonly TimingTurn[]>([]);
 	const [earliestEntry, setEarliestEntry] = useState<number | null>(null);
@@ -590,7 +598,12 @@ export function TimingWaterfallView({
 					if (controller.signal.aborted) return;
 					setLoadError(err instanceof Error ? err.message : String(err));
 				},
-			);
+			)
+			.finally(() => {
+				if (controller.signal.aborted || !manualPending.current) return;
+				manualPending.current = false;
+				setRefreshing(false);
+			});
 
 		return () => controller.abort();
 	}, [conversation, manualRefresh, pulse, reader, session]);
@@ -790,15 +803,10 @@ export function TimingWaterfallView({
 	return (
 		<section aria-label={t("timingPaneTitle")} className={styles.pane} data-timing-pane="ready">
 			<header className={styles.toolbar}>
-				<div className={styles.titleGroup}>
-					<h2 className={styles.title}>{t("timingPaneTitle")}</h2>
-					<span className={styles.summary} data-timing-summary="">
-						{isLive ? <span aria-hidden="true" className={styles.liveDot} data-timing-live="" /> : null}
-						{turns.length} {turns.length === 1 ? "turn" : "turns"} · {totalCalls}{" "}
-						{totalCalls === 1 ? "call" : "calls"} · {totalTools} {totalTools === 1 ? "tool" : "tools"}
-						{totalSubagents > 0 ? ` · ${totalSubagents} ${totalSubagents === 1 ? "subagent" : "subagents"}` : ""}
-					</span>
-				</div>
+				<span className={styles.summary} data-timing-summary="">
+					{isLive ? <span aria-hidden="true" className={styles.liveDot} data-timing-live="" /> : null}
+					{t("timingSummary", turns.length, totalCalls, totalTools, totalSubagents)}
+				</span>
 
 				<div className={styles.controls}>
 					{turns.length > 1 ? (
@@ -825,16 +833,12 @@ export function TimingWaterfallView({
 						/>
 					) : null}
 
-					<IconButton
-						aria-label={t("timingRefresh")}
-						data-timing-refresh=""
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => setManualRefresh((n) => n + 1)}
-						title={t("timingRefresh")}
-					>
-						<RefreshIcon />
-					</IconButton>
+					<RefreshAction
+						label={t("timingRefresh")}
+						data={{ "data-timing-refresh": "" }}
+						onClick={refresh}
+						busy={refreshing}
+					/>
 				</div>
 			</header>
 

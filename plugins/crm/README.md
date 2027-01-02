@@ -6,7 +6,7 @@ Before you write to someone, see what you last discussed and who owes a reply, f
 
 ## Set up an archive
 
-Enable `rcarmo.crm` in **Settings → This Pi → Plugins**. A workspace editor can add **CRM archive** using **+ New**. Sharing the workspace can give access to its archive, including message bodies and attachments embedded in MIME. Use a private workspace for a private mailbox. People and agents in that workspace can reach the archive. Open the archive’s **Browse** view to search contacts, organisations and pipelines and read a record with its recent mail headers; it is read-only and needs archive Read. You update records by asking such an agent; the archive’s Settings shows its ID and sharing notes.
+Enable `rcarmo.crm` in **Settings → This Pi → Plugins**. A workspace editor can add **CRM archive** using **+ New**. Sharing the workspace can give access to its archive, including message bodies and attachments embedded in MIME. Use a private workspace for a private mailbox. People and agents in that workspace can reach the archive. Open the archive’s **Browse** view to search contacts, organisations and pipelines and read a record with its recent mail. Browse is read-only and needs archive Read. You update records by asking such an agent; the archive’s Settings shows its ID and sharing notes.
 
 [![Synthetic CRM archive settings showing native rows and privacy guidance.](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/crm-archive-desktop.png)](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/crm-archive-desktop.png)
 
@@ -18,17 +18,25 @@ An optional Graph sync reads an operator-staged `graph/graph.json` in the archiv
 
 Use **CRM contact** and **CRM organisation** to link to a record from a workspace or session. Copy the Thing ID from the archive’s Settings and enter it with the decimal record number returned by the agent. The link still requires archive access. Removing the link leaves the record intact. In the link’s Settings, choose **Read record** to load a snapshot and **Refresh record** to check for changes. The view clears if archive Read is withdrawn. It distinguishes missing records from denied access.
 
+## Browse archived mail
+
+In the archive’s **Browse** view, choose **Show → Messages**. Search by subject, body or participants (From, sender name and stored To/Cc). CRM matches literal text without distinguishing ASCII letter case. Search checks the first 65,536 characters of each indexed plain body, 512 per subject or sender field and 1,024 for the recipient field. Search results appear above the selected thread, newest first. Search excludes bulk mail unless you select **Include bulk mail**. Select **Continue search** if an empty batch has more candidates.
+
+Select a message title from search, recent messages or a contact’s **Recent mail**. CRM opens its stored thread, with undated messages first and dated messages oldest first. A message without a stored thread opens on its own. Selecting a message loads up to 24,000 characters of its saved plain text. **Show formatted body** loads a separate, isolated preview when available. It keeps basic formatting and removes sender links, images, styles and interactive content. Switching archives or losing Read clears the view.
+
 ## Read and download attachments
 
-Attachments remain embedded in the original MIME message; there is no separate attachment record. Agents can call `attachments` with a message ID to list each attachment's stable index, safe filename, MIME type, byte count and SHA-256 digest. Use `download_attachment` with that message ID and index to write the exact bytes into the conversation's working folder.
+In an open message, choose **List attachments**. **Preview** reads only the selected attachment. It supports UTF-8 plain text and CSV up to 64 KiB, and supported static PNG and JPEG images up to 2 MiB, 4 million pixels and 4,096 pixels per side. PDF, SVG, HTML, and unsupported or malformed files are download-only. **Download** requests the original attachment again and saves it through the browser. Treat downloaded files as untrusted.
 
-Preview the canonical destination with `request.dryRun: true`. After approval of that path and any replacement, pass `request.confirm: true` and the returned `previewHash` in the same conversation. An attachment or destination change requires a new preview. Downloads are capped at 16 MiB per attachment and never truncated. Attachment parsing and the raw-text preview refuse decoded raw messages above 32 MiB before decompression, bounding memory use; the raw-text preview returns at most 24,000 Unicode code points. Calendar parts (`text/calendar` and `application/ics`) are refused because the MIME parser normalizes their content, rather than returning altered bytes or an incorrect digest.
+Attachments remain embedded in the original MIME message. Agents can call `attachments` with a message ID to list each attachment's stable index, safe filename, MIME type, byte count and SHA-256 digest. Use `download_attachment` with that message ID and index to write the exact bytes into the conversation's working folder.
+
+Preview the canonical destination with `request.dryRun: true`. After approval of that path and any replacement, pass `request.confirm: true` and the returned `previewHash` in the same conversation. An attachment or destination change requires a new preview. Browser and agent downloads are capped at 16 MiB per attachment and never truncated. Attachment parsing and the raw-text preview refuse decoded raw messages above 32 MiB before decompression, bounding memory use; the raw-text preview returns at most 24,000 Unicode code points. Calendar parts (`text/calendar` and `application/ics`) are refused because the MIME parser normalizes their content, rather than returning altered bytes or an incorrect digest.
 
 ## Back up or move an archive
 
 Each archive has one SQLite file in its private data folder. SQLite WAL and foreign keys are enabled. Treat the database, staged imports, and any Graph MIME export as private data. A server operator can use SQLite’s supported online backup method or stop the Pi before copying the archive folder; agents have no direct database tool. Deleting the archive Thing cuts off Pi Roam access; the operator can still back up or remove its files on disk.
 
-To move an existing CRM archive, create the destination Thing and note its SQLite path. With both apps stopped and the old database checkpointed, place a backup of the old SQLite file at the destination path before importing new data. The plugin upgrades the copied schema on first open. Back up the archive before upgrading to CRM 0.4.0: it writes SQLite schema version 3. Earlier CRM releases cannot open that schema. To roll back, restore the pre-upgrade backup. It does not import the old application’s settings or read `CRM_DB`.
+To move an existing CRM archive, create the destination Thing and note its SQLite path. With both apps stopped and the old database checkpointed, place a backup of the old SQLite file at the destination path before importing new data. The plugin upgrades the copied schema on first open. Back up the archive before upgrading to CRM 0.5.0: it writes SQLite schema version 4. Earlier CRM releases cannot open that schema. To roll back, restore the pre-upgrade backup. It does not import the old application’s settings or read `CRM_DB`.
 
 ## Workflows for agents
 

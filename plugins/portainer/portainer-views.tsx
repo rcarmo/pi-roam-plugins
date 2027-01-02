@@ -13,7 +13,6 @@ import {
 	type MakeProps,
 	type MakeState,
 	NotAvailable,
-	RefreshIcon,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -43,6 +42,7 @@ import { DashboardAction } from "../../shared/resource-dashboard/dashboard-actio
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { useDashboardSend } from "../../shared/resource-dashboard/resource-send.tsx";
 import { useDashboardLayout } from "../../shared/resource-dashboard/view-layout.web.ts";
@@ -742,6 +742,15 @@ export function PortainerEndpointDashboard({
 					{activeSummary.readOnly ? <span className={styles.kindPill}>{t("readOnlyBadge")}</span> : null}
 				</span>
 				<div className={styles.headTools}>
+					{summaryButton}
+					<span data-portainer-refresh="" style={{ display: "contents" }}>
+						<RefreshAction
+							label={t("refreshButton")}
+							onClick={refreshActive}
+							busy={busy}
+							disabled={!access || !summary.keyConfigured}
+						/>
+					</span>
 					{canEdit ? (
 						<DashboardAction
 							label={t("commandOpenSettings")}
@@ -750,16 +759,6 @@ export function PortainerEndpointDashboard({
 							<SettingsIcon />
 						</DashboardAction>
 					) : null}
-					{summaryButton}
-					<span data-portainer-refresh="" style={{ display: "contents" }}>
-						<DashboardAction
-							label={t("refreshButton")}
-							disabled={busy || !access || !summary.keyConfigured}
-							onClick={refreshActive}
-						>
-							<RefreshIcon />
-						</DashboardAction>
-					</span>
 				</div>
 			</header>
 			<ErrorLine text={error} />
@@ -956,10 +955,6 @@ export function PortainerSidePane({ session, conversation }: SidePartProps<Conve
 		return (
 			<div className={styles.view} data-portainer-pane="empty">
 				<header className={styles.bar}>
-					<span className={styles.summaryText}>
-						<PortainerIcon size={16} />
-						<span>{t("paneTitle")}</span>
-					</span>
 					<div className={styles.headTools}>
 						<DashboardAction
 							label={t("commandOpenSettings")}

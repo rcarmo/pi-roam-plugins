@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
+import { server as trackBrowser } from "../../../shared/test/test-browser.ts";
 
 // Use the same staged catalogue for the component server and the lifecycle probe.
 export async function server() {
@@ -32,7 +33,15 @@ export async function server() {
 			"string_decoder",
 			"util-deprecate",
 		]);
-		return { options: { plugins: [dir] }, close, reset() {} };
+		const browser = trackBrowser();
+		return {
+			options: { plugins: [dir] },
+			async close() {
+				browser.close();
+				await close();
+			},
+			reset: browser.reset,
+		};
 	} catch (error) {
 		await close();
 		throw error;

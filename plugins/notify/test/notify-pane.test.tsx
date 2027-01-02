@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 // catalogue-test: preferences
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -20,6 +21,7 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { type FixturePage, fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	type ConfigureNotifyInput,
 	DEFAULT_NOTIFY_SUMMARIZER,
@@ -332,6 +334,8 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		page.frames.release(1);
 		await waitFor(() => assert.equal(savedFormat(), "markdown"));
 		await page.user.tab();
+		assert.ok(document.activeElement === within(paneRoot).getByRole("button", { name: "Refresh notifications" }));
+		await page.user.tab();
 		assert.ok(
 			document.activeElement === within(paneRoot).getByRole("button", { name: "Open notify settings…" }),
 			"Expected focus on the active control",
@@ -372,6 +376,12 @@ it("renders NotifySidePane strictly as a read-only notification viewer with comp
 		selectors.getByRole("button", { name: "Plaintext", pressed: true });
 	});
 
+	const current = within(document.querySelector('[data-notify-pane="ready"]')!);
+	const gear = current.getByRole("button", { name: "Open notify settings…" });
+	await checkPaneChrome(page, gear.closest("header")!, [
+		current.getByRole("button", { name: "Refresh notifications" }),
+		gear,
+	]);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -396,7 +406,7 @@ it("shows the empty log and setup hint only after loading a status, including af
 	const emptyLog = "No notifications dispatched yet.";
 	try {
 		await viewer.findByText(loading);
-		assert.ok(refresh.disabled);
+		assert.equal(refresh.getAttribute("aria-disabled"), "true");
 		assert.ok(viewer.queryByText(emptyLog) === null);
 		assert.ok(root.querySelector("[data-selectable]") === null);
 	} finally {
@@ -405,7 +415,7 @@ it("shows the empty log and setup hint only after loading a status, including af
 	assert.match((await viewer.findByRole("alert")).textContent ?? "", /Delivery log temporarily unavailable/);
 	assert.ok(viewer.queryByText(loading) === null);
 	assert.ok(viewer.queryByText(emptyLog) === null);
-	assert.ok(!refresh.disabled);
+	assert.notEqual(refresh.getAttribute("aria-disabled"), "true");
 	const readsBeforeRetry = statusReads;
 	refuse = false;
 	await page.user.click(refresh);

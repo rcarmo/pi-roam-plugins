@@ -23,6 +23,7 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { detachedSharing, resourceSharing } from "../../../shared/resource-dashboard/test/reference.ts";
 import { fixturePage, standIn, standInValue } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	ClusterKind,
 	ClusterView,
@@ -659,6 +660,12 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	);
 	await detached.check(page, '[data-proxmox-node="pve1"]', "Proxmox", `Proxmox cluster: ${cluster}`, "Node: pve1");
 
+	page.behavior.setTicks(cluster, ["use", "edit"]);
+	await checkPaneChrome(page, refresh.closest("header")!, [
+		refresh,
+		await screen.findByRole("button", { name: "Open Proxmox settings" }),
+	]);
+
 	// Switch inherited clusters via the dropdown, then reload the saved timeframe in a fresh dashboard.
 	refuseHistory = false;
 	page.render(<StandaloneProxmoxPane />);
@@ -668,6 +675,12 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	await page.user.click(await screen.findByRole("option", { name: "Homelab PVE" }));
 	await waitFor(() => assert.match(history(), /No resource samples in this window/));
 	assert.equal(metricCalls.at(-1)?.timeframe, "hour");
+	const paneRefresh = screen.getByRole("button", { name: "Refresh" });
+	await checkPaneChrome(page, paneRefresh.closest("header")!, [
+		screen.getByRole("button", { name: "Send to Agent" }),
+		paneRefresh,
+		screen.getByRole("button", { name: "Open Proxmox settings" }),
+	]);
 	const readPreview = async () => {
 		const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
 		await waitFor(() => assert.equal(send().disabled, false));
@@ -738,6 +751,7 @@ it("filters resource cards independently, charts nodes and one guest, and switch
 	page.behavior.setTicks(cluster, []);
 	await screen.findByText("No Proxmox cluster applies to this session.");
 	assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" }), "losing Use dismisses the card preview");
+	assert.ok(!document.querySelector("[data-proxmox-pane=empty] header")?.textContent?.trim());
 	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }));
 	assert.deepEqual(page.errors, []);
 });

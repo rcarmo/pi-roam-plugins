@@ -6,6 +6,7 @@ import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, getByRole, waitFor, within } from "@testing-library/dom";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	DAY,
 	FreshnessPreference,
@@ -196,6 +197,14 @@ it("links recent open work, hides inactive rows, provides exact daily values and
 	fireEvent.click(button("Refresh now"));
 	await waitFor(() => assert.match(document.body.textContent ?? "", /No repository activity/));
 	assert.ok(!document.querySelector("table"));
+	const refresh = button("Refresh now");
+	const settings = button("GitHub Tracker preferences");
+	await checkPaneChrome(page, refresh.parentElement!, [refresh, settings]);
+	settings.focus();
+	await page.screen.findByRole("tooltip", { name: "GitHub Tracker preferences" });
+	assert.ok(document.activeElement === settings);
+	await page.user.keyboard("{Enter}");
+	await waitFor(() => assert.match(location.search, /[?&]modal=pi\.chrome\.me(?:\/|%2F)github/));
 });
 it("filters available repositories, transfers selections both ways and pauses the schedule", async (test) => {
 	const { page, settings } = await mount(test, true);

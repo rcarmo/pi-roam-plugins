@@ -1,10 +1,15 @@
-import { parseKey } from "@earendil-works/pi-roam/v1";
-import { type Command, useCommand, useCommandKeys, useMessages, useMessageText } from "@earendil-works/pi-roam/v1/web";
-import { appleDevice, keyLabel } from "@earendil-works/pi-roam/v1/web/kit";
+import { type Command, useMessages, useMessageText } from "@earendil-works/pi-roam/v1/web";
+import { appleDevice } from "@earendil-works/pi-roam/v1/web/kit";
 import { useMemo } from "react";
+import {
+	commandDefaultLabels,
+	commandShortcutRow,
+	type ShortcutGroup,
+	type ShortcutRow,
+	useCommandBinding,
+} from "../../shared/shortcut-reference/shortcut-reference.tsx";
 import { messages } from "./messages.ts";
 import { mindmapPlugin } from "./plugin.ts";
-import type { ShortcutGroup, ShortcutRow } from "./shortcut-reference.tsx";
 
 function binding(id: string, title: Parameters<typeof messages.message>[0], ...keys: string[]): Command {
 	return {
@@ -41,10 +46,7 @@ export const navigationCommands = {
 	tidy: binding("tidy", "tidy", "shift+t"),
 };
 // The host resolves remaps, chords, command-menu picks and repeat policy inside this editor's scope.
-function useBinding(command: Command, run: (() => void) | undefined) {
-	useCommand(command, run);
-	return useCommandKeys(command) ?? "";
-}
+const useBinding = useCommandBinding;
 type Actions = { [K in keyof typeof navigationCommands]: (() => void) | undefined };
 export function useNavigationKeys(actions: Actions | undefined) {
 	const c = navigationCommands;
@@ -80,38 +82,16 @@ export function useNavigationReference(keys: ReturnType<typeof useNavigationKeys
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const apple = appleDevice();
-	const defaults = useMemo(
-		() =>
-			new Map(
-				Object.values(navigationCommands).map((command) => [
-					command.id,
-					(command.keys ?? []).flatMap((binding) => {
-						if (
-							typeof binding !== "string" &&
-							binding.platform !== undefined &&
-							(binding.platform === "mac") !== apple
-						)
-							return [];
-						const parsed = parseKey(typeof binding === "string" ? binding : binding.key);
-						return parsed.kind === "key" ? [{ key: parsed.text, label: keyLabel(parsed.steps, apple) }] : [];
-					}),
-				]),
-			),
-		[apple],
-	);
+	const defaults = useMemo(() => commandDefaultLabels(Object.values(navigationCommands), apple), [apple]);
 	const command = (id: keyof typeof navigationCommands, action?: string): ShortcutRow => {
 		const declared = navigationCommands[id];
-		const current = keys[id] || null;
-		return {
+		return commandShortcutRow({
 			id,
+			command: declared,
 			action: action ?? text(declared.title),
-			shortcut: current,
-			defaults:
-				defaults
-					.get(declared.id)
-					?.filter(({ label }) => label !== current)
-					.map(({ key, label }) => (key === "shift+=" ? `${label} (+)` : label)) ?? [],
-		};
+			currentKey: keys[id],
+			defaults,
+		});
 	};
 	const gesture = (id: string, action: string, shortcut: string): ShortcutRow => ({
 		id,

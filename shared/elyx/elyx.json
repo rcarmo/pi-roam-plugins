@@ -1,0 +1,6 @@
+{
+	"canvasColor": {
+		"file": "tokens/colors.elyx",
+		"token": "colors.board-backdrop"
+	}
+}

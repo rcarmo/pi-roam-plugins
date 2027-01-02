@@ -34,6 +34,10 @@ Only the person can turn on **Show active agents in the sidebar footer** in **Yo
 
 Only the person can turn on **Remind me of questions waiting in this chat** in **Your preferences → PowerToys**. It is off by default. The note under the composer is for people: PowerToys reads the signed-in person's own Pi request Inbox, keeps Question requests that name the composer's exact session and conversation, and links to the committed transcript entry through the host. An agent cannot read, answer or change it, and the reminder has no agent tool. Agents ask people with Pi's Question tool and the person answers in the conversation. The note shows no draft and no answer text. If more than five pages of 100 rows are needed, the note gives a lower bound. It shows nothing after a disconnect, a new Inbox revision until re-read, or loss of transcript Read.
 
+## Handoff requests
+
+Only the person can enable **Show a handoff request in the compose box** in **Your preferences → PowerToys**. **Draft handoff request** appends ordinary text to the writable main composer in Coding. It does not send the draft, schedule a handoff, or change compaction. Wait for an explicit request from the person, then use the native handoff tool if available. PowerToys adds no agent tool for this action.
+
 ## Composer dictation
 
 Only a person can turn on **Enable voice dictation** in **Your preferences → PowerToys** and press **Dictate** in their composer. It is off by default. There is no agent tool or Pi-hosted recognition service. The browser may send audio to its speech service; only final text enters the draft, and the person still has to send it. When the person stops listening, the browser can still return final words. Pressing again while **Finishing dictation** is shown, editing or sending the draft, or hiding the composer discards pending words. The recognition adapter is internal to the web facet.

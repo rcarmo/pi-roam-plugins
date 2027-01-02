@@ -49,6 +49,7 @@ export function ZoomStrip({
 	grid,
 	canZoomIn = true,
 	canZoomOut = true,
+	focusableAtBounds = false,
 }: {
 	readonly value: string;
 	readonly labels: ZoomStripLabels;
@@ -60,6 +61,8 @@ export function ZoomStrip({
 	readonly grid?: { readonly actions: ReactNode; readonly keys: Record<"in" | "out" | "fit" | "reset", string> };
 	readonly canZoomIn?: boolean;
 	readonly canZoomOut?: boolean;
+	/** Keep compact zoom buttons focused when a step reaches a bound. */
+	readonly focusableAtBounds?: boolean;
 }) {
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: this is a group of viewer actions, not a form.
@@ -82,7 +85,12 @@ export function ZoomStrip({
 						−
 					</button>
 				) : (
-					<IconButton aria-label={labels.zoomOut} disabled={!canZoomOut} onClick={() => onStep(-1)}>
+					<IconButton
+						aria-label={labels.zoomOut}
+						disabled={!canZoomOut}
+						focusableWhenDisabled={focusableAtBounds}
+						onClick={() => onStep(-1)}
+					>
 						<span aria-hidden="true">−</span>
 					</IconButton>
 				)}
@@ -114,7 +122,12 @@ export function ZoomStrip({
 						+
 					</button>
 				) : (
-					<IconButton aria-label={labels.zoomIn} disabled={!canZoomIn} onClick={() => onStep(1)}>
+					<IconButton
+						aria-label={labels.zoomIn}
+						disabled={!canZoomIn}
+						focusableWhenDisabled={focusableAtBounds}
+						onClick={() => onStep(1)}
+					>
 						<span aria-hidden="true">+</span>
 					</IconButton>
 				)}

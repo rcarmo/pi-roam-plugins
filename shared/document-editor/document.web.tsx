@@ -226,7 +226,14 @@ function OpenDocument({
 			data-collab-document={thing}
 			style={{ "--editor-font-size": `${fontSize}px` } as CSSProperties}
 		>
-			<Stack className={styles.tools} direction="row" align="center" wrap="wrap" gap="small">
+			<Stack
+				className={styles.tools}
+				direction="row"
+				align="center"
+				wrap="wrap"
+				gap="small"
+				data-document-toolbar=""
+			>
 				<SegmentedControl.Root<DocumentMode>
 					aria-label={t("documentMode")}
 					density="compact"
@@ -247,42 +254,46 @@ function OpenDocument({
 					))}
 				</SegmentedControl.Root>
 				{!writable && <RowNote>{t("documentReadOnly")}</RowNote>}
-				<Button
-					type="button"
-					density="compact"
-					hierarchy="tertiary"
-					disabled={!commentRead || mode === "reading" || !hasSelection || commentOpen}
-					onClick={() => {
-						const range = selection();
-						if (!range || range.empty || range.to > session.text.length || COMMENTS_MAX < 1) return;
-						setCommentSent(false);
-						setComment({
-							anchor: session.anchor(range.from, range.to),
-							quote: session.text.sliceString(range.from, Math.min(range.to, range.from + 2000)).toWellFormed(),
-							text: "",
-							requestId: uuidv7(),
-						});
-					}}
-				>
-					{t("documentComment")}
-				</Button>
-				{pane && (
-					<SendToAgent
-						compact
-						target={pane.sendTarget}
-						t={t}
-						source={`${t("documentName")}: ${name} (${thing})`}
-						onPreviewChange={setPreviewOpen}
-						context={() => {
-							const state = view.current?.state;
-							if (mode === "reading" || !state) return "";
-							const { from, to } = state.selection.main;
-							const excerpt = selectedExcerpt(state.doc, from, to);
-							return excerpt && mayShareExcerpt(name, excerpt.text) ? excerpt.text : "";
+				<Stack className={styles.actions} direction="row" wrap="wrap" align="center" gap="xSmall">
+					<Button
+						type="button"
+						density="compact"
+						hierarchy="tertiary"
+						disabled={!commentRead || mode === "reading" || !hasSelection || commentOpen}
+						onClick={() => {
+							const range = selection();
+							if (!range || range.empty || range.to > session.text.length || COMMENTS_MAX < 1) return;
+							setCommentSent(false);
+							setComment({
+								anchor: session.anchor(range.from, range.to),
+								quote: session.text
+									.sliceString(range.from, Math.min(range.to, range.from + 2000))
+									.toWellFormed(),
+								text: "",
+								requestId: uuidv7(),
+							});
 						}}
-						guard={{ authorize: () => currentRead.current !== undefined, denied: t("documentAccessChanged") }}
-					/>
-				)}
+					>
+						{t("documentComment")}
+					</Button>
+					{pane && (
+						<SendToAgent
+							compact
+							target={pane.sendTarget}
+							t={t}
+							source={`${t("documentName")}: ${name} (${thing})`}
+							onPreviewChange={setPreviewOpen}
+							context={() => {
+								const state = view.current?.state;
+								if (mode === "reading" || !state) return "";
+								const { from, to } = state.selection.main;
+								const excerpt = selectedExcerpt(state.doc, from, to);
+								return excerpt && mayShareExcerpt(name, excerpt.text) ? excerpt.text : "";
+							}}
+							guard={{ authorize: () => currentRead.current !== undefined, denied: t("documentAccessChanged") }}
+						/>
+					)}
+				</Stack>
 			</Stack>
 			{commentSent && (
 				<output className={styles.tools}>

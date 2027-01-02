@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.14] - 2027-01-01
+
+- Place Refresh before settings and New task. Let toolbar and form controls wrap in narrow panes.
+
 ## [0.2.13] - 2027-01-01
 
 - Stop scripts at their time limit. The limit was passed on in the wrong unit, so a 120-second script could run for 33 hours.

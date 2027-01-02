@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.webhooks",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Webhooks",
 	"description": "Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session.",
 	"icon": "subdirectory_arrow_right",

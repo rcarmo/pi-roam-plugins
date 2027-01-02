@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.2] - 2027-01-02
+
+- Keep Copilot and file actions within narrow toolbars. Native Markdown documents omit the file picker.
+
 ## [1.2.1] - 2027-01-01
 
 - Save editable UTF-8 files up to 2 MiB without closing the Pi Roam connection. If an upload part is missing, Editor leaves the file and draft unchanged.

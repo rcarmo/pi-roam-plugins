@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1] - 2027-01-01
+
+- Keep Save after export, sharing and status. Native diagrams omit the file controls.
+
 ## [0.2.0] - 2027-01-01
 
 - Create and mention native Draw.io diagram Things. Edit them in a main tab or pick them in the Draw.io session pane. Saves check the revision; sharing sends only saved identifiers and counts.

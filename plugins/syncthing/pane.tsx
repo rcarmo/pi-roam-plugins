@@ -1,9 +1,8 @@
-import { Button, CopyButton, EmptyState, IconButton, Stack } from "@earendil-works/elanor-react";
+import { Button, CopyButton, EmptyState, Stack } from "@earendil-works/elanor-react";
 import {
 	ConfirmPopover,
 	ErrorLine,
 	Popover,
-	RefreshIcon,
 	RowList,
 	RowNote,
 	SettingsIcon,
@@ -17,6 +16,8 @@ import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
+import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type Change, type Folder, type Offer, type Snapshot, SyncService } from "./contract.ts";
 import { SyncthingPane } from "./contract.web.ts";
 import { type Client, type Edit, Editor } from "./forms.tsx";
@@ -201,13 +202,11 @@ function Dashboard({ client, preferences, closeKey }: Props & { client: Client }
 					<strong>
 						{s.name} · {state.version}
 					</strong>
-					<IconButton aria-label={t("refresh")} disabled={pending} onClick={() => void refresh()}>
-						<RefreshIcon />
-					</IconButton>
+					<RefreshAction label={t("refresh")} busy={pending} onClick={() => void refresh()} />
 					{!preferences && (
-						<IconButton aria-label={t("prefs")} onClick={() => openModalRoute(MeModalRoute, ["syncthing"])}>
+						<DashboardAction label={t("prefs")} onClick={() => openModalRoute(MeModalRoute, ["syncthing"])}>
 							<SettingsIcon />
-						</IconButton>
+						</DashboardAction>
 					)}
 				</div>
 				{!preferences && !firstRun && (

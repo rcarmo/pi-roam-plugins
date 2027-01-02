@@ -61,3 +61,7 @@
 .drawio-pickers form {
 	min-inline-size: 0;
 }
+
+.drawio-save {
+	margin-inline-start: auto;
+}

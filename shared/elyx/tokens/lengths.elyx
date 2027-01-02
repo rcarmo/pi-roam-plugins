@@ -1,0 +1,20 @@
+// Elanor semantic dimensions (1rem = 16px).
+export lengths = tokens {
+  radius-small: 3px,
+  radius-medium: 6px,
+  radius-large: 12px,
+  size-icon-small: 12px,
+  size-icon: 18px,
+  size-control-compact: 26px,
+  size-control-medium: 32px,
+  gap-xx-small: 2px,
+  gap-x-small: 4px,
+  gap-small: 8px,
+  gap-medium: 16px,
+  pad-x-small: 4px,
+  pad-small: 6px,
+  pad-medium: 8px,
+  pad-large: 12px,
+  pane-wide: 640px,
+  pane-narrow: 390px
+}

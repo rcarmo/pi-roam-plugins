@@ -26,7 +26,7 @@ export default {
 	group: "inspect",
 	summary:
 		"Search, page and collapse resource cards, share a single reference, show freshness and schedule refreshes.",
-	entry: "Web: [`DashboardAction`](dashboard-action.tsx), [`ResourceSection`, `ResourceCard`](resource-section.tsx), [`Freshness`](freshness.tsx), [`RefreshMinutesField`](refresh-field.tsx), [`useDashboardRefresh`](refresh.web.ts), [`useDashboardSend`](resource-send.tsx), [`useDashboardLayout`](view-layout.web.ts). Pure: [layout schema and pins](view-layout.ts), [refresh interval](refresh.ts), [byte readings](byte-readings.ts).",
+	entry: "Web: [`DashboardAction`](dashboard-action.tsx), [`RefreshAction`](refresh-action.tsx), [`ResourceSection`, `ResourceCard`](resource-section.tsx), [`Freshness`](freshness.tsx), [`RefreshMinutesField`](refresh-field.tsx), [`useDashboardRefresh`](refresh.web.ts), [`useDashboardSend`](resource-send.tsx), [`useDashboardLayout`](view-layout.web.ts). Pure: [layout schema and pins](view-layout.ts), [refresh interval](refresh.ts), [byte readings](byte-readings.ts).",
 	caption: "Filter the nodes by name or status. Collapse and reopen the section to keep your filter.",
 	html: `<div class="${s.filterRow}">
 		${collapse}

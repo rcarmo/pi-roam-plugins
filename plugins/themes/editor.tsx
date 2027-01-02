@@ -4,7 +4,15 @@
 // Editing is a draft until Save (revision-fenced); import replaces the draft
 // and never activates; preview never persists.
 
-import { Button, Field, Input, SearchableDropdown, SegmentedControl, TextArea } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Collapsible,
+	Field,
+	Input,
+	SearchableDropdown,
+	SegmentedControl,
+	TextArea,
+} from "@earendil-works/elanor-react";
 import {
 	CheckRow,
 	ConfirmPopover,
@@ -24,6 +32,7 @@ import { resolveThemePreset, type ThemeMode, type ThemePreset, WEB_THEME_PRESETS
 import { ThemeEditorView, ThemeKind } from "./contract.ts";
 import { deriveSemanticVariables } from "./derive.ts";
 import styles from "./editor.module.css";
+import { ThemeImportForm } from "./import-form.tsx";
 import { messages } from "./messages.ts";
 import { previewTheme, setPreviewTheme, subscribePreview } from "./preview.ts";
 import {
@@ -31,9 +40,8 @@ import {
 	deriveVariant,
 	diffPaths,
 	exportTheme,
-	importTheme,
+	type importTheme,
 	isHexColour,
-	MAX_THEME_IMPORT_CHARS,
 	paletteColour,
 	palettePaths,
 	resetPalettePaths,
@@ -76,7 +84,6 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 	const [variant, setVariant] = useState<Variant>(saved.mode === "light" ? "light" : "dark");
 	const [notice, setNotice] = useState("");
 	const [noticeRevision, setNoticeRevision] = useState(0);
-	const [importText, setImportText] = useState("");
 	const [template, setTemplate] = useState<ThemePreset | null>(null);
 	const templateLabelId = useId();
 	const templateValueId = useId();
@@ -113,7 +120,6 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 	const warnings = pairs.filter((pair) => pair.warn).length;
 	const previewVars = useMemo(() => (palette ? deriveSemanticVariables(palette, variant) : {}), [palette, variant]);
 	const exported = useMemo(() => exportTheme(draft, name), [draft, name]);
-	const fileRef = useRef<HTMLInputElement>(null);
 
 	const setColour = (path: string, colour: string) => {
 		if (!palette || !isHexColour(colour)) return;
@@ -173,15 +179,12 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 		});
 	};
 
-	const doImport = (text: string) => {
-		const result = importTheme(text);
-		if (!result.ok) {
-			setNotice(result.error);
-			return;
-		}
+	const applyImport = (result: Extract<ReturnType<typeof importTheme>, { readonly ok: true }>) => {
+		if (!home || !configure || conflict || action.pending) return;
 		setDraft({ ...result.state, active: saved.active, revision: base.revision, updatedAt: base.updatedAt });
 		setVariant(result.state.mode === "light" ? "light" : "dark");
-		setNotice(result.dropped.length > 0 ? t("importDropped", result.dropped.join(", ")) : t("importClean"));
+		setNotice(result.dropped.length > 0 ? t("importDraftOmitted", result.dropped.length) : t("importClean"));
+		setNoticeRevision((count) => count + 1);
 	};
 
 	const readOnly = configure === undefined;
@@ -203,17 +206,22 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 
 	return (
 		<div className={styles.editor} data-theme-editor="">
-			<p className={styles.lead}>
-				{!home
-					? t("unknownHome")
-					: inherited
-						? t("inheritedLead", names.place(home.kind, home.name))
-						: t("editorLead")}
-			</p>
-			<p className={styles.status} data-theme-active={saved.active ? "true" : "false"}>
-				{saved.active ? t("editorActive") : t("editorInactive")}
-				{saved.base !== "" ? ` · ${resolveThemePreset(saved.base).label}` : ""}
-			</p>
+			<header className={styles.editorHeader}>
+				<h2 className={styles.heading}>{name}</h2>
+				{home ? <p className={styles.lead}>{t("editorHome", names.place(home.kind, home.name))}</p> : null}
+				<p className={styles.lead}>
+					{!home
+						? t("unknownHome")
+						: inherited
+							? t("inheritedLead", names.place(home.kind, home.name))
+							: t("editorLead")}
+				</p>
+				<p className={styles.status} data-theme-active={saved.active ? "true" : "false"}>
+					{t(dirty ? "editorStatusDirty" : "editorStatusSaved")} ·{" "}
+					{saved.active ? t("editorActive") : t("editorInactive")}
+					{saved.base !== "" ? ` · ${resolveThemePreset(saved.base).label}` : ""}
+				</p>
+			</header>
 			{readOnly ? <p className={styles.lead}>{t("editorReadOnly")}</p> : null}
 			{conflict ? (
 				<div className={styles.banner} role="alert">
@@ -235,6 +243,31 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 							? t(inherited ? "deactivateInherited" : "deactivate")
 							: t(inherited ? "activateInherited" : "activate")}
 				</Button>
+				<Button
+					data-theme-save=""
+					density="compact"
+					disabled={!home || locked || !dirty || conflict}
+					hierarchy="primary"
+					onClick={save}
+					pending={action.pending}
+					type="button"
+				>
+					{t("save")}
+				</Button>
+				<Button density="compact" disabled={locked} hierarchy="secondary" onClick={duplicate} type="button">
+					{t("duplicate")}
+				</Button>
+				{hasBase && !readOnly ? (
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						disabled={locked}
+						onClick={() => setDraft(resetPalettePaths(draft, variant, palettePaths()))}
+						type="button"
+					>
+						{t("resetAll")}
+					</Button>
+				) : null}
 			</div>
 			<ErrorLine text={action.error} />
 			<div aria-live="polite" className={styles.notice}>
@@ -344,96 +377,157 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 				/>
 			</div>
 
-			<div className={styles.toolbar}>
-				<span className={styles.groupLabel}>{t("modeHeading")}</span>
-				<SegmentedControl.Root<ThemeThingMode>
-					aria-label={t("modeHeading")}
-					density="compact"
-					onValueChange={([next]) => {
-						if (next === "light" || next === "dark" || next === "auto") setMode(next);
-					}}
-					value={[draft.mode]}
-				>
-					<SegmentedControl.Item data-theme-mode="light" disabled={locked || draft.light === null} value="light">
-						{t("modeLight")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item data-theme-mode="dark" disabled={locked || draft.dark === null} value="dark">
-						{t("modeDark")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item
-						data-theme-mode="auto"
-						disabled={locked || draft.light === null || draft.dark === null}
-						value="auto"
-					>
-						{t("modeAuto")}
-					</SegmentedControl.Item>
-				</SegmentedControl.Root>
-				<span className={styles.groupLabel}>{t("variantHeading")}</span>
-				<SegmentedControl.Root<Variant>
-					aria-label={t("variantHeading")}
-					density="compact"
-					onValueChange={([next]) => {
-						if (next === "light" || next === "dark") setVariant(next);
-					}}
-					value={[variant]}
-				>
-					<SegmentedControl.Item data-theme-variant="light" disabled={draft.light === null} value="light">
-						{t("variantLight")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item data-theme-variant="dark" disabled={draft.dark === null} value="dark">
-						{t("variantDark")}
-					</SegmentedControl.Item>
-				</SegmentedControl.Root>
-				{palette !== null && otherPalette === null && !readOnly ? (
-					<Button density="compact" hierarchy="secondary" disabled={locked} onClick={deriveOther} type="button">
-						{variant === "light" ? t("deriveDark") : t("deriveLight")}
-					</Button>
-				) : null}
-				{palette !== null && otherPalette !== null && !readOnly ? (
-					<Button density="compact" hierarchy="tertiary" disabled={locked} onClick={deriveOther} type="button">
-						{variant === "light" ? t("deriveDark") : t("deriveLight")}
-					</Button>
-				) : null}
+			<div className={styles.transfer}>
+				<ThemeImportForm
+					mode="editor"
+					key={`${workspace}:${thing}`}
+					scope={`${workspace}:${thing}:${home?.workspace ?? ""}:${base.revision}:${saved.revision}`}
+					disabled={locked || conflict || !home}
+					dirty={dirty}
+					draft={draft}
+					onApply={applyImport}
+				/>
+				<Collapsible.Root>
+					<Collapsible.Trigger render={<Button density="compact" hierarchy="secondary" />}>
+						{t("exportShow")}
+					</Collapsible.Trigger>
+					<Collapsible.Panel className={styles.exportBox}>
+						<Field.Root>
+							<Field.Label>{t("exportLabel")}</Field.Label>
+							<TextArea monospace readOnly rows={8} value={exported} />
+						</Field.Root>
+						<div className={styles.actions}>
+							<Button
+								density="compact"
+								hierarchy="secondary"
+								onClick={() =>
+									void action.run(async () => {
+										await navigator.clipboard.writeText(exported);
+										setNotice(t("copied"));
+									})
+								}
+								disabled={!navigator.clipboard || action.pending}
+								type="button"
+							>
+								{t("copyExport")}
+							</Button>
+							<Button
+								density="compact"
+								hierarchy="secondary"
+								onClick={() => {
+									const url = URL.createObjectURL(new Blob([exported], { type: "application/json" }));
+									const anchor = document.createElement("a");
+									anchor.href = url;
+									anchor.download = `${name.replace(/[^\w-]+/g, "-").toLowerCase() || "theme"}.theme.json`;
+									anchor.click();
+									URL.revokeObjectURL(url);
+								}}
+								type="button"
+							>
+								{t("downloadExport")}
+							</Button>
+						</div>
+					</Collapsible.Panel>
+				</Collapsible.Root>
 			</div>
+			<section className={styles.options} aria-label={t("advancedTheme")}>
+				<h3 className={styles.heading}>{t("advancedTheme")}</h3>
 
-			<RowList>
-				<CheckRow
-					checked={draft.glow}
-					data={{ "data-theme-glow": "" }}
-					description={t("glowDescription")}
-					disabled={locked}
-					label={t("glowLabel")}
-					onChange={(next) => setDraft({ ...draft, glow: next })}
-				/>
-				<CheckRow
-					checked={previewInFolder}
-					data={{ "data-theme-preview-folder": "" }}
-					description={t("previewInFolderDescription")}
-					label={t("previewInFolder")}
-					onChange={(next) => setPreviewTheme(next ? { owner, workspace, state: draft } : null)}
-				/>
-			</RowList>
-			<div className={styles.toolbar}>
-				<span className={styles.groupLabel}>{t("stripedHeading")}</span>
-				<SegmentedControl.Root<string>
-					aria-label={t("stripedHeading")}
-					density="compact"
-					onValueChange={([next]) =>
-						setDraft({ ...draft, stripedTables: next === "on" ? true : next === "off" ? false : null })
-					}
-					value={[draft.stripedTables === null ? "follow" : draft.stripedTables ? "on" : "off"]}
-				>
-					<SegmentedControl.Item disabled={locked} value="follow">
-						{t("stripedFollow")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item disabled={locked} value="on">
-						{t("stripedOn")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item disabled={locked} value="off">
-						{t("stripedOff")}
-					</SegmentedControl.Item>
-				</SegmentedControl.Root>
-			</div>
+				<div className={styles.toolbar}>
+					<span className={styles.groupLabel}>{t("modeHeading")}</span>
+					<SegmentedControl.Root<ThemeThingMode>
+						aria-label={t("modeHeading")}
+						density="compact"
+						onValueChange={([next]) => {
+							if (next === "light" || next === "dark" || next === "auto") setMode(next);
+						}}
+						value={[draft.mode]}
+					>
+						<SegmentedControl.Item
+							data-theme-mode="light"
+							disabled={locked || draft.light === null}
+							value="light"
+						>
+							{t("modeLight")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item data-theme-mode="dark" disabled={locked || draft.dark === null} value="dark">
+							{t("modeDark")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item
+							data-theme-mode="auto"
+							disabled={locked || draft.light === null || draft.dark === null}
+							value="auto"
+						>
+							{t("modeAuto")}
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
+					<span className={styles.groupLabel}>{t("variantHeading")}</span>
+					<SegmentedControl.Root<Variant>
+						aria-label={t("variantHeading")}
+						density="compact"
+						onValueChange={([next]) => {
+							if (next === "light" || next === "dark") setVariant(next);
+						}}
+						value={[variant]}
+					>
+						<SegmentedControl.Item data-theme-variant="light" disabled={draft.light === null} value="light">
+							{t("variantLight")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item data-theme-variant="dark" disabled={draft.dark === null} value="dark">
+							{t("variantDark")}
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
+					{palette !== null && otherPalette === null && !readOnly ? (
+						<Button density="compact" hierarchy="secondary" disabled={locked} onClick={deriveOther} type="button">
+							{variant === "light" ? t("deriveDark") : t("deriveLight")}
+						</Button>
+					) : null}
+					{palette !== null && otherPalette !== null && !readOnly ? (
+						<Button density="compact" hierarchy="tertiary" disabled={locked} onClick={deriveOther} type="button">
+							{variant === "light" ? t("deriveDark") : t("deriveLight")}
+						</Button>
+					) : null}
+				</div>
+
+				<RowList>
+					<CheckRow
+						checked={draft.glow}
+						data={{ "data-theme-glow": "" }}
+						description={t("glowDescription")}
+						disabled={locked}
+						label={t("glowLabel")}
+						onChange={(next) => setDraft({ ...draft, glow: next })}
+					/>
+					<CheckRow
+						checked={previewInFolder}
+						data={{ "data-theme-preview-folder": "" }}
+						description={t("previewInFolderDescription")}
+						label={t("previewInFolder")}
+						onChange={(next) => setPreviewTheme(next ? { owner, workspace, state: draft } : null)}
+					/>
+				</RowList>
+				<div className={styles.toolbar}>
+					<span className={styles.groupLabel}>{t("stripedHeading")}</span>
+					<SegmentedControl.Root<string>
+						aria-label={t("stripedHeading")}
+						density="compact"
+						onValueChange={([next]) =>
+							setDraft({ ...draft, stripedTables: next === "on" ? true : next === "off" ? false : null })
+						}
+						value={[draft.stripedTables === null ? "follow" : draft.stripedTables ? "on" : "off"]}
+					>
+						<SegmentedControl.Item disabled={locked} value="follow">
+							{t("stripedFollow")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item disabled={locked} value="on">
+							{t("stripedOn")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item disabled={locked} value="off">
+							{t("stripedOff")}
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
+				</div>
+			</section>
 
 			{palette !== null ? (
 				<section aria-label={t("previewHeading")} className={styles.preview} style={previewVars as never}>
@@ -532,151 +626,41 @@ export function ThemeEditor({ held, workspace, thing }: ThingViewProps<typeof Th
 				<p aria-live="polite" className={styles.lead}>
 					{warnings === 0 ? t("contrastOk") : t("contrastSummary", warnings)}
 				</p>
-				<table className={styles.contrastTable}>
-					<thead>
-						<tr>
-							<th>Pair</th>
-							<th>WCAG</th>
-							<th>APCA Lc</th>
-							<th>Target</th>
-						</tr>
-					</thead>
-					<tbody>
-						{pairs.map((pair) => (
-							<tr data-contrast-warn={pair.warn ? "true" : "false"} key={pair.label}>
-								<td>
-									<span
-										aria-hidden="true"
-										className={styles.swatch}
-										style={{ backgroundColor: pair.background, color: pair.derivedForeground }}
-									>
-										Aa
-									</span>{" "}
-									{pair.label}
-									{pair.derivedForeground !== pair.foreground
-										? ` (authored ${pair.foreground} → derived ${pair.derivedForeground})`
-										: ""}
-								</td>
-								<td>{pair.derivedWcag.toFixed(2)}:1</td>
-								<td>{pair.derivedLc.toFixed(0)}</td>
-								<td>Lc {pair.targetLc}</td>
+				<details>
+					<summary>{t("contrastDetails")}</summary>
+					<table className={styles.contrastTable}>
+						<thead>
+							<tr>
+								<th>Pair</th>
+								<th>WCAG</th>
+								<th>APCA Lc</th>
+								<th>Target</th>
 							</tr>
-						))}
-					</tbody>
-				</table>
-			</section>
-
-			<div className={styles.actions}>
-				<Button
-					data-theme-save=""
-					density="compact"
-					disabled={!home || locked || !dirty || conflict}
-					hierarchy="primary"
-					onClick={save}
-					pending={action.pending}
-					type="button"
-				>
-					{t("save")}
-				</Button>
-				<Button density="compact" disabled={locked} hierarchy="secondary" onClick={duplicate} type="button">
-					{t("duplicate")}
-				</Button>
-				{hasBase && !readOnly ? (
-					<Button
-						density="compact"
-						hierarchy="tertiary"
-						disabled={locked}
-						onClick={() => setDraft(resetPalettePaths(draft, variant, palettePaths()))}
-						type="button"
-					>
-						{t("resetAll")}
-					</Button>
-				) : null}
-			</div>
-
-			<section aria-label={t("exportHeading")} className={styles.exportBox}>
-				<h3 className={styles.heading}>{t("exportHeading")}</h3>
-				<Field.Root>
-					<Field.Label>{t("exportLabel")}</Field.Label>
-					<TextArea monospace readOnly rows={8} value={exported} />
-				</Field.Root>
-				<div className={styles.actions}>
-					<Button
-						density="compact"
-						hierarchy="secondary"
-						onClick={() =>
-							void action.run(async () => {
-								await navigator.clipboard.writeText(exported);
-								setNotice(t("copied"));
-							})
-						}
-						disabled={!navigator.clipboard || action.pending}
-						type="button"
-					>
-						{t("copyExport")}
-					</Button>
-					<Button
-						density="compact"
-						hierarchy="secondary"
-						onClick={() => {
-							const url = URL.createObjectURL(new Blob([exported], { type: "application/json" }));
-							const anchor = document.createElement("a");
-							anchor.href = url;
-							anchor.download = `${name.replace(/[^\w-]+/g, "-").toLowerCase() || "theme"}.theme.json`;
-							anchor.click();
-							URL.revokeObjectURL(url);
-						}}
-						type="button"
-					>
-						{t("downloadExport")}
-					</Button>
-				</div>
-				<Field.Root>
-					<Field.Label>{t("importLabel")}</Field.Label>
-					<TextArea
-						monospace
-						data-theme-import=""
-						disabled={locked}
-						onValueChange={setImportText}
-						rows={6}
-						value={importText}
-					/>
-				</Field.Root>
-				<div className={styles.actions}>
-					<Button
-						data-theme-import-apply=""
-						density="compact"
-						disabled={locked || importText.trim() === ""}
-						hierarchy="secondary"
-						onClick={() => doImport(importText)}
-						type="button"
-					>
-						{t("importApply")}
-					</Button>
-					<Button
-						density="compact"
-						disabled={locked}
-						hierarchy="tertiary"
-						onClick={() => fileRef.current?.click()}
-						type="button"
-					>
-						{t("importApply")}…
-					</Button>
-					<input
-						accept="application/json,.json,.jsonc"
-						aria-label={t("importLabel")}
-						hidden
-						onChange={(event) => {
-							const file = event.currentTarget.files?.[0];
-							if (!file || locked) return;
-							if (file.size > MAX_THEME_IMPORT_CHARS) setNotice(t("fileTooLarge"));
-							else void action.run(async () => doImport(await file.text()));
-							event.currentTarget.value = "";
-						}}
-						ref={fileRef}
-						type="file"
-					/>
-				</div>
+						</thead>
+						<tbody>
+							{pairs.map((pair) => (
+								<tr data-contrast-warn={pair.warn ? "true" : "false"} key={pair.label}>
+									<td>
+										<span
+											aria-hidden="true"
+											className={styles.swatch}
+											style={{ backgroundColor: pair.background, color: pair.derivedForeground }}
+										>
+											Aa
+										</span>{" "}
+										{pair.label}
+										{pair.derivedForeground !== pair.foreground
+											? ` (authored ${pair.foreground} → derived ${pair.derivedForeground})`
+											: ""}
+									</td>
+									<td>{pair.derivedWcag.toFixed(2)}:1</td>
+									<td>{pair.derivedLc.toFixed(0)}</td>
+									<td>Lc {pair.targetLc}</td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</details>
 			</section>
 		</div>
 	);

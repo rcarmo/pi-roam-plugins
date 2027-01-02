@@ -25,7 +25,6 @@ import {
 	NotAvailable,
 	PickRow,
 	pageHold,
-	RefreshIcon,
 	RowList,
 	RowNote,
 	SettingsIcon,
@@ -71,6 +70,7 @@ import { cursorColor } from "../../shared/presence-cursor/presence-cursor.tsx";
 import { formatBinaryBytes } from "../../shared/resource-dashboard/byte-readings.ts";
 import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { MAX_PANE_SNAPSHOT, type SendTarget, usePaneSend } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { resolveZoomPath, Sunburst, type SunburstNode } from "../../shared/sunburst/sunburst.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
@@ -992,6 +992,12 @@ export function DaisyPaneView({
 			{selected?.status === "unavailable" ? (
 				<RowNote>{canUse ? t("statusUnavailableRetry") : t("statusUnavailable")}</RowNote>
 			) : null}
+			<LoadingStatus label={presentAction.pending ? t("presentPending") : undefined} />
+			<ErrorLine text={canUse && following && !(setup.open && draft) ? presentAction.error : undefined} />
+		</>
+	);
+	const scanStatus = (
+		<div className={styles.scanStatus} data-daisy-scan-status="">
 			<LoadingStatus
 				label={
 					scanning
@@ -1012,12 +1018,10 @@ export function DaisyPaneView({
 					{t(cancelAction.pending ? "cancelPending" : "cancelAction")}
 				</Button>
 			) : null}
-			<LoadingStatus label={presentAction.pending ? t("presentPending") : undefined} />
-			<ErrorLine text={canUse && following && !(setup.open && draft) ? presentAction.error : undefined} />
 			<ErrorLine text={sharedScanError ?? undefined} />
 			<ErrorLine text={error ?? undefined} />
 			<ErrorLine text={cancelError} />
-		</>
+		</div>
 	);
 
 	return (
@@ -1040,15 +1044,14 @@ export function DaisyPaneView({
 					{source && target ? (
 						<DaisyFolderActions session={session} machine={source.machine} folder={target.folder} />
 					) : null}
-					<DashboardAction
+					<RefreshAction
 						label={scanLabel}
-						aria-busy={Boolean(scanning) || undefined}
-						disabled={!canUse || presentAction.pending || Boolean(scanning)}
 						focusableWhenDisabled={canUse}
 						onClick={commitTarget}
-					>
-						<RefreshIcon />
-					</DashboardAction>
+						busy={Boolean(scanning)}
+						showProgress={Boolean(scanning) || sharedUpdating}
+						disabled={!canUse || presentAction.pending}
+					/>
 					<DaisyScanSetup
 						popup={setup}
 						session={session}
@@ -1068,6 +1071,7 @@ export function DaisyPaneView({
 						onFieldKeyDown={onTargetKeyDown}
 					/>
 				</div>
+				{(scanning || sharedUpdating || sharedScanError || error || cancelError) && scanStatus}
 			</header>
 
 			<div className={styles.paneInner}>

@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as ctx, deny, forbidden } from "@earendil-works/pi-roam/v1";
@@ -16,6 +17,7 @@ import {
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn, standIn, standInValue } from "../../../shared/test/component.ts";
 import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	type DiagramSnapshot,
 	type DiagramTarget,
@@ -267,6 +269,14 @@ it("previews the current writable page in the session and leaves a dirty diagram
 			assert.match(preview() ?? "", /Overview$/);
 			await page.user.keyboard("{Escape}");
 			await waitFor(() => assert.equal(preview(), undefined));
+			const save = page.screen.getByRole("button", { name: "Save" });
+			assert.equal(save.getAttribute("data-hierarchy"), "primary");
+			await checkPaneChrome(page, save.parentElement!, [
+				page.screen.getByRole("button", { name: "Export PNG" }),
+				page.screen.getByRole("button", { name: "Export SVG" }),
+				trigger,
+				save,
+			]);
 			await page.user.click(trigger);
 			await waitFor(() =>
 				assert.equal(preview(), `Diagram: ${path}\nCurrent page: Page 2 — Review\nThe diagram has unsaved edits.`),
@@ -723,7 +733,17 @@ it("protects a dirty Thing and an in-flight save, and shares only the committed 
 		try {
 			port.send({ event: "autosave", xml: "PRIVATE XML", piPage: { index: 0, name: "Private page name" } });
 			await waitFor(() => assert.ok(document.querySelector('[data-drawio-status="unsaved"]')));
-			await page.user.click(await page.screen.findByRole("button", { name: "Send to Agent" }));
+			assert.ok(!document.querySelector("[data-drawio-file-path], [data-drawio-open-file]"));
+			const send = await page.screen.findByRole("button", { name: "Send to Agent" });
+			const save = page.screen.getByRole("button", { name: "Save" });
+			assert.equal(save.getAttribute("data-hierarchy"), "primary");
+			await checkPaneChrome(page, save.parentElement!, [
+				page.screen.getByRole("button", { name: "Export PNG" }),
+				page.screen.getByRole("button", { name: "Export SVG" }),
+				send,
+				save,
+			]);
+			await page.user.click(send);
 			await waitFor(() =>
 				assert.equal(
 					document.querySelector("[data-pane-send-preview]")?.textContent,

@@ -33,6 +33,7 @@ import {
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn, standInValue } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import type { FindFilesInput, FindFilesResult } from "../../../shared/workspace-finder/schema.ts";
 import {
 	DaisyAdmin,
@@ -633,7 +634,7 @@ it("distinguishes scanning and failure from idle, keeping the previous result on
 	const attempt = Promise.withResolvers<void>();
 	t.after(() => attempt.resolve());
 	let call = 0;
-	const { screen, user, scans } = await mountDaisy(t, {
+	const page = await mountDaisy(t, {
 		scan: async (args) => {
 			call++;
 			if (call === 2) await attempt.promise;
@@ -641,13 +642,21 @@ it("distinguishes scanning and failure from idle, keeping the previous result on
 			return resultFor(args.scanId, args.root, args.machine);
 		},
 	});
+	const { screen, user, scans } = page;
 	const idle = "Scan this folder to see what’s using space.";
 	await screen.findByText(idle);
 	await user.click(screen.getByRole("button", { name: "Scan" }));
 	await screen.findByText("Scan total: 100 MiB");
 	const rescan = screen.getByRole("button", { name: "Rescan" });
+	const toolbar = rescan.closest("header")!;
+	await checkPaneChrome(page, toolbar, [rescan, screen.getByRole("button", { name: "Scan setup" })]);
+	await page.behavior.setViewport({ width: 390, height: 850, phone: true }, "dark");
+	const chart = document.querySelector<SVGElement>("[data-sunburst] > svg")!;
+	const initialWidth = chart.getBoundingClientRect().width;
 	await user.click(rescan);
-	await screen.findByText("Scanning ~…");
+	assert.ok(toolbar.contains(await screen.findByText("Scanning ~…")));
+	assert.ok(rescan.querySelector("[data-working]"));
+	assert.equal(chart.getBoundingClientRect().width, initialWidth);
 	assert.equal(rescan.getAttribute("aria-busy"), "true");
 	assert.ok(screen.queryByRole("button", { name: "Cancel scan" }));
 	assert.ok(screen.queryByText("Scan total: 100 MiB"));
@@ -655,7 +664,9 @@ it("distinguishes scanning and failure from idle, keeping the previous result on
 	await user.click(rescan);
 	assert.equal(scans.length, 2);
 	attempt.resolve();
-	assert.match((await screen.findByRole("alert")).textContent ?? "", /Scan refused by fixture/);
+	const error = await screen.findByRole("alert");
+	assert.match(error.textContent ?? "", /Scan refused by fixture/);
+	assert.ok(toolbar.contains(error));
 	await screen.findByText("Last completed scan; it may be out of date.");
 	assert.ok(screen.queryByText("Scan total: 100 MiB"));
 	assert.ok(!screen.queryByText("Scanning ~…"));

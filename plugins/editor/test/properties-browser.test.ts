@@ -49,6 +49,7 @@ export default defineFacet((host, self) => {
 			return { machine, resolvedPath, kind: resolvedPath === "/workspace/notes" ? "directory" : "file" };
 		},
 		readMarkdownAsset: async () => { throw new Error("Unused in this fixture"); },
+		savePart: async () => { throw new Error("Save must refuse pending input"); },
 		saveFile: async () => { throw new Error("Save must refuse pending input"); },
 	}), { admit: admitOwner });
 });

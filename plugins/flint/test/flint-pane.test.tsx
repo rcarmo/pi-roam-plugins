@@ -10,6 +10,7 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { assertTableParsing } from "../../../shared/markdown-source/test/table-parsing.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { FlintService, FlintUpdateLinksPreference } from "../contract.ts";
 import flintWeb, { FlintFileViewer } from "../web.tsx";
 
@@ -627,6 +628,9 @@ it("shares Editor properties and keeps a pending input private across schemes; o
 		assert.equal(view.hasFocus, true);
 		assert.equal(screen.getByRole("button", { name: "Heading 2: Next" }).getAttribute("aria-current"), "location");
 	});
+	const more = screen.getByRole("button", { name: "Note actions" });
+	const bar = more.closest("header")!;
+	await checkPaneChrome(page, bar, [screen.getByRole("button", { name: "Outline" }), more]);
 	await page.close(ctx);
 });
 
