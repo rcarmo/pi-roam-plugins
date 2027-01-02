@@ -123,6 +123,8 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 15.5rem;
 	max-inline-size: 19rem;
+	max-block-size: none;
+	overflow: visible;
 	font: var(--semantic-typography-ui-secondary);
 	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
 	font-variant-numeric: tabular-nums;
