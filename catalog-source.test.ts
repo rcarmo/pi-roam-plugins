@@ -60,11 +60,16 @@ describe("catalogue source checks", () => {
 		});
 	}
 
-	test("shows both PowerToys releases when upgrading from 1.3.0", () => {
+	test("shows all PowerToys releases when upgrading from 1.3.0", () => {
 		const changelog = readFileSync(join(ROOT, "plugins", "powertoys", "CHANGELOG.md"), "utf8");
 		const upgrade = changelogSince(changelog, "1.3.0") ?? "";
-		expect(upgrade.match(/^## .+/gm)).toEqual(["## [1.4.1] - 2027-01-02", "## [1.4.0] - 2027-01-02"]);
-		expect(upgrade).toContain("Draft handoff request");
+		expect(upgrade.match(/^## .+/gm)).toEqual([
+			"## [1.4.2] - 2027-01-02",
+			"## [1.4.1] - 2027-01-02",
+			"## [1.4.0] - 2027-01-02",
+		]);
+		expect(upgrade).toContain("Move **Draft handoff request** to an icon beside **Send** or **Stop**.");
+		expect(upgrade).toContain("Add an optional **Draft handoff request** action");
 		expect(upgrade.match(/System meters switch to two columns/g)).toHaveLength(1);
 	});
 

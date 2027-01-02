@@ -80,7 +80,7 @@ With the setting on, PowerToys reads one page of your actionable Pi Inbox reques
 
 ## Draft a handoff request
 
-Turn on **Show a handoff request in the compose box** in **Your preferences → PowerToys**. This personal setting is off by default. In a writable main conversation in Coding, choose **Draft handoff request**. PowerToys adds an editable request on a new line after your draft, leaving existing text and mentions intact. Review or change it before you choose **Send**, or discard it.
+Turn on **Show a handoff request in the compose box** in **Your preferences → PowerToys**. This personal setting is off by default. In a writable main conversation in Coding, choose the **Draft handoff request** icon beside **Send** or **Stop**. If the composer puts extra controls in **More** on a phone, look there. PowerToys adds an editable request on a new line after your draft, leaving existing text and mentions intact. Review or change it before you choose **Send**, or discard it.
 
 The shortcut sends nothing itself and does not change automatic compaction. A handoff continues the same conversation in a fresh model context with its transcript intact. The agent can perform it only if the native handoff tool is available there and you send an explicit request.
 

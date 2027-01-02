@@ -36,7 +36,7 @@ Only the person can turn on **Remind me of questions waiting in this chat** in *
 
 ## Handoff requests
 
-Only the person can enable **Show a handoff request in the compose box** in **Your preferences → PowerToys**. **Draft handoff request** appends ordinary text to the writable main composer in Coding. It does not send the draft, schedule a handoff, or change compaction. Wait for an explicit request from the person, then use the native handoff tool if available. PowerToys adds no agent tool for this action.
+Only the person can enable **Show a handoff request in the compose box** in **Your preferences → PowerToys**. The **Draft handoff request** icon sits beside **Send** or **Stop** in the writable main composer in Coding. It may appear in **More** on a phone. It appends ordinary text to the draft. It does not send the draft, schedule a handoff, or change compaction. Wait for an explicit request from the person, then use the native handoff tool if available. PowerToys adds no agent tool for this action.
 
 ## Composer dictation
 
