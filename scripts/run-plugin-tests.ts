@@ -90,7 +90,7 @@ for (const slug of slugs) {
 			const catalogue = join(root, "catalogue");
 			for (const file of selected) {
 				const source = await readFile(file, "utf8");
-				const directives = source.match(/^\/\/ roam-test: .+$/gm) ?? [];
+				const directives: string[] = source.match(/^\/\/ roam-test: .+$/gm) ?? [];
 				const preferences = /^\/\/ catalogue-test: preferences(?: ([a-z0-9]+))?$/m.exec(source);
 				if (preferences) {
 					if (/^\/\/ catalogue-test: server$/m.test(source))

@@ -20,6 +20,7 @@ import {
 	type SessionPart,
 	SessionParts,
 	type SideCommandsProps,
+	type SidePartProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
@@ -40,13 +41,16 @@ import { MindmapPane, type MindmapPaneSpot, mindmapPaneKey, mindmapPaneRoute } f
 import { useFilePreviewSession } from "./file-location.ts";
 import { MindmapFilePreview } from "./file-preview.tsx";
 import { MindmapIcon } from "./icon.tsx";
-import { MindmapSidePane } from "./mindmap-view.tsx";
+import { MindmapSidePaneView } from "./mindmap-view.tsx";
 import { navigationCommands } from "./navigation-keys.ts";
 import { mindmapPlugin } from "./plugin.ts";
-import { MINDMAP_THING_READ, MindmapThingScreen } from "./thing.web.tsx";
+import { MINDMAP_THING_READ, MindmapThingScreen, MindmapThingSurface } from "./thing.web.tsx";
 
 export { MindmapIcon } from "./icon.tsx";
-export { MindmapSidePane } from "./mindmap-view.tsx";
+
+export function MindmapSidePane(props: SidePartProps<MindmapPaneSpot | undefined>) {
+	return <MindmapSidePaneView {...props} ThingSurface={MindmapThingSurface} />;
+}
 
 const CLOSE_READ = [] as const;
 const handledByArea = new WeakMap<object, { id: number; at: number }>();

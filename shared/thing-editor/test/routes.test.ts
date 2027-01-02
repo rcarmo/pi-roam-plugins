@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ThingId } from "@earendil-works/pi-roam/v1";
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 import { drawioRoute } from "../../../plugins/drawio/contract.web.ts";
 import { editorPaneRoute, encodeShowPartSpot } from "../../../plugins/editor/contract.web.ts";
@@ -16,7 +17,7 @@ function roundTrip<T>(route: RouteShape<T>, spot: NoInfer<T>, wire: string) {
 }
 
 test("all editor panes accept both UI spots and agent Shows strings", () => {
-	const thing = { kind: "thing", thing: "fixture:diagram/100%" } as const;
+	const thing = { kind: "thing", thing: "fixture:diagram/100%" as ThingId } as const;
 	const wire = encodeThingSpot(thing);
 	const machine = "dev-host";
 	for (const route of [editorPaneRoute, flintPaneRoute, mindmapPaneRoute, kanbanPaneRoute, drawioRoute]) {

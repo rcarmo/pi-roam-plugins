@@ -108,9 +108,12 @@ if (mode !== "--plugin") {
 		process.exit(1);
 	}
 
-	await runChecked([process.execPath, "run", "check:site"], "biome site sources");
+	await runChecked([process.execPath, "scripts/check-source-quality.ts"], "source quality");
+	await runChecked([process.execPath, "scripts/vendor-inventory.ts", "--check"], "vendor inventory");
+	await runChecked([process.execPath, "run", "check:site"], "biome root tests and scripts");
+	await runChecked([tscBin, "-p", join(repoRoot, "tsconfig.scripts.json")], "tsc root tests and scripts");
 	await runChecked([biomeBin, "check", "--error-on-warnings", join(repoRoot, "shared")], "biome shared sources");
-	await runChecked([tscBin, "-p", join(repoRoot, "shared/kurowire.tsconfig.json")], "tsc shared components");
+	await runChecked([tscBin, "-p", join(repoRoot, "shared/tsconfig.json")], "tsc shared components");
 }
 
 for (const slug of slugs) {

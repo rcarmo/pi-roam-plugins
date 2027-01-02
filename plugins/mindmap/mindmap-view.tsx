@@ -161,7 +161,7 @@ import {
 import { useNavigationKeys, useNavigationReference } from "./navigation-keys.ts";
 import { MindmapPresencePublisher, useMindmapRoom } from "./presence.web.tsx";
 import { type MindmapColorScheme, rasterizeMindmapSvgToPng, renderMindmapExportSvg } from "./svg-export.ts";
-import { MindmapThingSurface } from "./thing.web.tsx";
+import type { MindmapThingSurface } from "./thing.web.tsx";
 
 const EMPTY_READ = [] as const;
 const AUTOSAVE_DEBOUNCE_MS = 220;
@@ -439,7 +439,10 @@ interface CheckedRouteRecord {
 	readonly spot: MindmapSpot;
 }
 
-export function MindmapSidePane(props: SidePartProps<MindmapPaneSpot | undefined>) {
+export function MindmapSidePaneView({
+	ThingSurface,
+	...props
+}: SidePartProps<MindmapPaneSpot | undefined> & { readonly ThingSurface: typeof MindmapThingSurface }) {
 	const { session, conversation, route } = props;
 	const side = useSessionSide();
 	const { t } = useMessages(messages);
@@ -458,7 +461,7 @@ export function MindmapSidePane(props: SidePartProps<MindmapPaneSpot | undefined
 						onPick={(next) => side?.open(MindmapPane, next)}
 					/>
 				</div>
-				<MindmapThingSurface
+				<ThingSurface
 					key={spot.thing}
 					workspace={session}
 					map={spot.thing}

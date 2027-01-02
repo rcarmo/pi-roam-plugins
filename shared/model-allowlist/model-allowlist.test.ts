@@ -46,7 +46,7 @@ test("normalisation trims, deduplicates and drops malformed entries", () => {
 		}),
 	).toEqual({
 		enabled: false,
-		models: [{ provider: "example", model: "fast-1", modelName: "Fast One" }],
+		models: [{ provider: rows[0]!.provider, model: fast.model, modelName: "Fast One" }],
 	});
 });
 

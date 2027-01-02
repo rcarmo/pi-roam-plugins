@@ -6,14 +6,17 @@ Create, inspect and edit saved Puck designs in workspace canvas Things and `.puc
 
 Use `{ canvas }` for a native Design canvas Thing, or `{ path, machine? }` for a file. The two forms are exclusive. Use the machine ID and canonical path from the previous result. If you omit the machine, file tools use the conversation's machine when one is set. Relative paths resolve against that conversation's folder on its own machine. A different machine needs a full or `~/` path in an admitted workspace folder.
 
-Thing reads need Read and edits need Write. The native Make operation requires Make at the destination workspace. Configure Puck tools for file access. Files need Work on the exact machine, and writes need File editor on the session-local tools override. A person uses machine Read or Use and does not inherit agent grants. A Thing grant does not grant filesystem access. File writes stage and flush a sibling before the final recheck and rename. This does not make the rename conditional against other programs or preserve custom file permissions.
+Thing reads need Read and edits need Write. The native Make operation requires Make at the destination workspace. Configure Puck tools for file access. Files need Work on the exact machine, and writes need File editor on the session-local tools override. A person uses machine Read or Use and does not inherit agent grants. A Thing grant does not grant filesystem access. File writes flush a temporary file in the same folder, then recheck access and the target before renaming it.
+
+- Other users may be able to read the temporary or replacement file. A private `0600` file can become `0644`; custom access control lists (ACLs) are not preserved. Use a private folder or a Canvas Thing for sensitive designs.
+- Another app’s edit made after Puck’s last revision check can be overwritten. Creating a file can also overwrite a destination that another app creates after Puck checks that the name is free.
 
 ## Work with a saved design
 
 | Tool | Use |
 | --- | --- |
 | `rcarmo__puck__canvas__make` | Create a native canvas with `workspace?`, `name?` and optional validated `content` containing complete design JSON. Returns `canvas`. |
-| `rcarmo__puck__design__create` | Create a new `.puck.json` with `path`, optional `machine`, `name` and `operations`. Refuses a file found at the destination before landing. |
+| `rcarmo__puck__design__create` | Create a new `.puck.json` with `path`, optional `machine`, `name` and `operations`. Refuses a file found during the destination check. |
 | `rcarmo__puck__design__catalogue` | List component names, groups, default sizes and batch limits. Read the operation schema for accepted properties. |
 | `rcarmo__puck__design__inspect` | Read a saved tree page, optionally scoped by `board` and `node`. Use `query` to find items, `offset` for the next page, and `includeSvg: true` only with an exact artboard and SVG layer. Ordinary inspection omits artwork source. |
 | `rcarmo__puck__design__preview` | Validate `operations` against `expectedRevision` without writing. Returns the changed tree IDs, resulting size and artboard count. A change to document notes or tokens can leave the tree IDs unchanged. |

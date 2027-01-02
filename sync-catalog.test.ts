@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assertPureCommonMark, generateCatalog } from "./scripts/sync-catalog.ts";
@@ -111,17 +111,28 @@ describe("sync-catalog", () => {
 	});
 
 	test("rejects raw HTML in plugin READMEs while allowing HTML inside code spans/fences", () => {
-		expect(() => assertPureCommonMark("# Sample counter\n\nUse `<picture>` in HTML.\n\n```html\n<img src=\"x\"/>\n```\n", "ok.md")).not.toThrow();
-		expect(() => assertPureCommonMark("# Sample counter\n\n<picture><img src=\"./icon.svg\"/></picture>\n", "bad.md")).toThrow(/raw HTML/);
+		expect(() =>
+			assertPureCommonMark(
+				'# Sample counter\n\nUse `<picture>` in HTML.\n\n```html\n<img src="x"/>\n```\n',
+				"ok.md",
+			),
+		).not.toThrow();
+		expect(() =>
+			assertPureCommonMark('# Sample counter\n\n<picture><img src="./icon.svg"/></picture>\n', "bad.md"),
+		).toThrow(/raw HTML/);
 	});
 
 	test("allows HTML comments, rejects custom tags, accepts autolinks and code blocks", () => {
 		expect(() => assertPureCommonMark("<!-- note -->", "ok.md")).not.toThrow();
-		expect(() => assertPureCommonMark("Keep <!-- note\nsecond line -->this.\n\n<!-- note --> Also this.", "ok.md")).not.toThrow();
+		expect(() =>
+			assertPureCommonMark("Keep <!-- note\nsecond line -->this.\n\n<!-- note --> Also this.", "ok.md"),
+		).not.toThrow();
 		expect(() => assertPureCommonMark("<!-- unfinished", "bad.md")).toThrow(/raw HTML/);
 		expect(() => assertPureCommonMark("<!-- first --> <img src=x> <!-- last -->", "bad.md")).toThrow(/raw HTML/);
 		expect(() => assertPureCommonMark("<!-- note --><script>alert(1)</script>", "bad.md")).toThrow(/raw HTML/);
-		expect(() => assertPureCommonMark("Inline <example-card>text</example-card> markup.", "bad.md")).toThrow(/raw HTML/);
+		expect(() => assertPureCommonMark("Inline <example-card>text</example-card> markup.", "bad.md")).toThrow(
+			/raw HTML/,
+		);
 		expect(() => assertPureCommonMark("<https://example.test/>\n\n    <example-card>\n", "ok.md")).not.toThrow();
 	});
 
@@ -163,7 +174,12 @@ test("the pane matrix records every implemented plugin exactly once, including n
 	const matrix = await Bun.file(join(import.meta.dir, "PANE-CAPABILITIES.md")).text();
 	const rows = Array.from(matrix.matchAll(/^\| \[[^\]]+\]\(plugins\/(\w+)\/\) \|/gm), ([, slug]) => slug);
 	const native = matrix.split("## Native request surfaces\n")[1]?.split("\n## ")[0] ?? "";
-	const exceptions = Array.from(native.matchAll(/^- \[[^\]]+\]\(plugins\/(\w+)\/\) uses the native .*\. It has no pane or workspace Thing of its own\.$/gm), ([, slug]) => slug);
+	const exceptions = Array.from(
+		native.matchAll(
+			/^- \[[^\]]+\]\(plugins\/(\w+)\/\) uses the native .*\. It has no pane or workspace Thing of its own\.$/gm,
+		),
+		([, slug]) => slug,
+	);
 	const shipped = Array.from(
 		new Bun.Glob("plugins/*/plugin.json").scanSync({ cwd: import.meta.dir }),
 		(file) => file.split("/")[1],
@@ -173,8 +189,10 @@ test("the pane matrix records every implemented plugin exactly once, including n
 
 test("the root README links every shipped plugin once with its manifest title and ID", async () => {
 	const readme = await Bun.file(join(import.meta.dir, "README.md")).text();
-	const rows = Array.from(readme.matchAll(/\| \[([^\]]+)\]\(plugins\/(\w+)\/\) \| `([^`]+)` \|/g),
-		([, title, slug, name]) => [slug, title, name]);
+	const rows = Array.from(
+		readme.matchAll(/\| \[([^\]]+)\]\(plugins\/(\w+)\/\) \| `([^`]+)` \|/g),
+		([, title, slug, name]) => [slug, title, name],
+	);
 	const shipped = [];
 	for (const file of new Bun.Glob("plugins/*/plugin.json").scanSync({ cwd: import.meta.dir })) {
 		const { title, name } = await Bun.file(join(import.meta.dir, file)).json();

@@ -826,7 +826,7 @@ it("inserts, resizes and repaints a replaced crop immediately without changing t
 });
 
 it("keeps the editor, selection, scroll and undo through Reading and opens Source Find", async () => {
-	const content = "---\ntitle: Draft\n---\n" + "Paragraph\n\n".repeat(180);
+	const content = `---\ntitle: Draft\n---\n${"Paragraph\n\n".repeat(180)}`;
 	const { page } = await openNote(content);
 	const { screen, user } = page;
 	const choose = async (label: string) => {

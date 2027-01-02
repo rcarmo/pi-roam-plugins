@@ -96,11 +96,20 @@ Write new shipped tools and scripts in TypeScript or WebAssembly (Wasm). Use Pi 
 bun install --ignore-scripts
 bun run sync:icons       # regenerate assets/icons/*.svg, manifest.json & contact-sheet.svg
 bun run sync:catalog     # regenerate catalog.json after adding or bumping a plugin
+bun run sync:vendor      # record inspected changes to tracked third-party vendor files
 bun run format           # format plugins and shared source with Biome
 bun run check            # check:icons + check:catalog + pi-roam plugin check + tsc + biome
 bun run test             # icon, catalog & router tests + Node v1/testing server & page suites
 bun run build:site       # generate static GitHub Pages catalog into ./docs
 ```
+
+`bun run check:repo` checks repository scripts, root tests, shared code, source imports and hook dependency order, and the tracked vendor inventory. `bun scripts/check-plugins.ts --plugin` checks one selected plugin in CI. Recursive TypeScript includes cover nested sources and tests in both modes. The root dev dependencies pin Bun and jsdom declarations; plugin runtime dependencies are unchanged. If Lezer cannot parse a possible type import, the check uses the pinned local Biome AST over private temporary copies. It rejects parse errors and incomplete results. The source-quality check does not load the TypeScript compiler API.
+
+To measure the import and hook checks alone, run `time bun scripts/check-source-quality.ts` in fresh processes with the pinned Bun and no other checks running. The #511 checker took 0.95–1.26 seconds in five cold runs on a Linux arm64 host with a four-CPU quota (874 production modules, 142 hook candidates, no Biome recoveries on the catalogue). Synthetic fixtures exercise recovery. These measurements are not a CI assertion.
+
+Match bundled third-party payloads against `vendor-inventory.json`. Only tracked third-party files under `plugins/*/vendor/` are included. After inspecting changed assets and their notices, stage new vendor files before running `bun run sync:vendor`. An inventory match verifies bytes, not upstream authenticity.
+
+Use `ast-grep scan` and `ast-grep test --skip-snapshot-tests` from the repository root for the local structural rules. In a workspace with `rcarmo.astgrep` enabled and machine Work, pass the contents of the relevant `rules/ast-grep/*.yml` file as `rule` to `rcarmo__astgrep__code__scan`. The tool previews fixes and does not apply them on scan. CI uses Biome and the Bun source tests without requiring an ast-grep binary.
 
 ## Git Workflow
 

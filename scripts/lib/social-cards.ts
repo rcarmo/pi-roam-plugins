@@ -170,7 +170,7 @@ ${renderMosaicIconInner(card.icon, scheme)}
 
 export async function writeSocialCards(dir: string, cards: ReadonlyMap<string, SocialCard>): Promise<void> {
 	// resvg reads OpenType files; the browser uses the original WOFF2 assets.
-	const { decompress } = (await import("wawoff2")) as { decompress(bytes: Uint8Array): Promise<Uint8Array> };
+	const { decompress } = await import("wawoff2");
 	const scratch = mkdtempSync(join(tmpdir(), "pi-roam-social-fonts-"));
 	try {
 		const fontFiles: string[] = [];

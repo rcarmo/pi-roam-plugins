@@ -12,7 +12,7 @@ import { fireEvent, getByRole, queryByRole, waitFor, within } from "@testing-lib
 import { isValidIanaTimezone } from "../../../shared/cron/cron.ts";
 import { CloseReady, closeTabFixture } from "../../../shared/pane-close/test/close-request.tsx";
 import { TabNameReporters, TestSessionTabsProvider } from "../../../shared/pane-close/test/tabs.tsx";
-import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
+import { sendGrant, sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { type FixturePage, fixturePage, type StandIn } from "../../../shared/test/component.ts";
 import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { modelPageServices } from "../../goals/test/model-page-services.ts";
@@ -72,7 +72,7 @@ function PreferencesProbe() {
 async function taskFormFixture(
 	t: TestContext,
 	defaults: SchedulerConfigureInput,
-	{ protect = false, allowSend = false } = {},
+	{ protect = false, sendPermission }: { protect?: boolean; sendPermission?: ReturnType<typeof sendGrant> } = {},
 ) {
 	const area = closeTabFixture(SchedulerPane.part);
 	let closeRequest: (() => void) | undefined;
@@ -101,7 +101,7 @@ async function taskFormFixture(
 			},
 			preferences: [[SchedulerPanePreference, true]],
 			serve: [
-				...(allowSend ? [sendStandIn(testSession)] : []),
+				...(sendPermission ? [sendStandIn(testSession, undefined, sendPermission)] : []),
 				...(protect ? [serveClose] : []),
 				PI_KEYS,
 				modelPageServices(modelRows),
@@ -246,7 +246,8 @@ it("protects a stale edit draft from agent close and refuses to overwrite a newe
 });
 
 it("previews only selected current-session task or run metadata", async (t) => {
-	const page = await taskFormFixture(t, {}, { allowSend: true });
+	const sendPermission = sendGrant(false);
+	const page = await taskFormFixture(t, {}, { sendPermission });
 	const { user, screen, errors } = page;
 	const task = await store.createTask({
 		name: "Nightly backup",
@@ -282,8 +283,12 @@ it("previews only selected current-session task or run metadata", async (t) => {
 	assert.ok(screen.queryByRole("button", { name: "Send to Agent" }) === null);
 	await user.click(selectTask);
 	assert.equal(selectTask.getAttribute("aria-pressed"), "true");
+	// Row selection and conversation send admission resolve independently.
+	assert.ok(screen.queryByRole("button", { name: "Send to Agent" }) === null);
+	sendPermission.set(true);
+	const sendTask = await screen.findByRole("button", { name: "Send to Agent" });
 	await checkPaneChrome(page, refresh.closest("header")!, [
-		screen.getByRole("button", { name: "Send to Agent" }),
+		sendTask,
 		refresh,
 		button("Open scheduler settings…"),
 		button("New task"),

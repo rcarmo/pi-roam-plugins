@@ -87,7 +87,9 @@ function readAckedBell(id: string): number {
 function writeAckedBell(id: string, count: number): void {
 	try {
 		localStorage.setItem(`${BELL_ACK_PREFIX}${id}`, String(count));
-	} catch {}
+	} catch {
+		// A browser can block local storage; the acknowledgement still applies for this visit.
+	}
 }
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {

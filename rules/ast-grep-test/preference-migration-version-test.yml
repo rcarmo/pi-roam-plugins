@@ -1,0 +1,19 @@
+id: preference-migration-version
+valid:
+  - "plugin.preference(\"one\", { version: 1, empty: { migrate: true } });"
+  - "plugin.preference<number>(\"two\", { version: 2, migrate(value) { return value; } });"
+  - "plugin.preference(\"three\", { version: 3, migrate });"
+invalid:
+  - "plugin.preference(\"one\", { version: 1, migrate });"
+  - "plugin.preference(\"two\", { version: 2, empty: { migrate: 1 } });"
+  - "plugin.preference<number>(\"three\", { version: 3 });"
+---
+id: preference-migration-version-tsx
+valid:
+  - "plugin.preference(\"one\", { version: 1, empty: { migrate: true } });"
+  - "plugin.preference<number>(\"two\", { version: 2, migrate(value) { return value; } });"
+  - "plugin.preference(\"three\", { version: 3, migrate });"
+invalid:
+  - "plugin.preference(\"one\", { version: 1, migrate });"
+  - "plugin.preference(\"two\", { version: 2, empty: { migrate: 1 } });"
+  - "plugin.preference<number>(\"three\", { version: 3 });"

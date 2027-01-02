@@ -131,7 +131,7 @@ import {
 	presenceLook,
 	useBoardPresence,
 } from "./presence.web.tsx";
-import { KanbanThingSurface } from "./thing.web.tsx";
+import type { KanbanThingSurface } from "./thing.web.tsx";
 
 const EMPTY_READ = [] as const;
 type KanbanClient = Held<typeof KanbanService, typeof EMPTY_READ>["plain"];
@@ -3587,7 +3587,10 @@ function kanbanTabs(tabs: SessionTabs, spot: KanbanSpot | undefined) {
 	});
 }
 
-export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>) {
+export function KanbanSidePaneView({
+	ThingSurface,
+	...props
+}: SidePartProps<KanbanPaneSpot | undefined> & { readonly ThingSurface: typeof KanbanThingSurface }) {
 	const { session, conversation, route } = props;
 	const side = useSessionSide();
 	const { t } = useMessages(messages);
@@ -3607,7 +3610,7 @@ export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>)
 						onPick={(next) => side?.open(KanbanPane, next)}
 					/>
 				</div>
-				<KanbanThingSurface
+				<ThingSurface
 					key={spot.thing}
 					paneRef={paneRef}
 					workspace={session}

@@ -1,0 +1,6 @@
+language js
+
+JsCatchClause() as $clause where {
+  $clause <: contains (JsBlockStatement() as $body where { $body <: r"\s*\{\s*\}\s*" }) until or { JsCatchDeclaration(), JsBlockStatement() },
+  register_diagnostic(span=$clause, message="Handle or document the catch.", severity="error")
+}
