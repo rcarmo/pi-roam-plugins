@@ -589,7 +589,7 @@
       "pluginName": "rcarmo.kanban",
       "packageName": "@rcarmo/pi-roam-plugin-kanban",
       "title": "Kanban",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "description": "Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance.",
       "icon": "view_column_2",
       "iconSvg": "plugins/kanban/icon.svg",

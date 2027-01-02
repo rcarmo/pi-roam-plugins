@@ -496,7 +496,7 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 	assert.equal(textarea.selectionEnd, 13);
 	assert.match(textarea.value, /Draft release checklist — updated in draft/);
 
-	// Apply inline edit, toggle completion, test missing & forbidden wiki links, and Save!
+	// Apply inline edit, toggle completion, test missing & forbidden wiki links, and autosave.
 	await page.user.click(within(document.body).getByRole("button", { name: "Apply" }));
 	await waitFor(() => {
 		assert.equal(document.querySelector("[data-kanban-card-textarea]") === null, true);
@@ -526,9 +526,6 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.match(document.body.textContent ?? "", /Outside this workspace's folders/);
 	});
 
-	const saveBtn = document.querySelector<HTMLButtonElement>("[data-kanban-save]")!;
-	assert.equal(saveBtn.disabled, false);
-	await page.user.click(saveBtn);
 	await waitFor(() => {
 		assert.equal(savedWrites.length, 1);
 		assert.equal(document.querySelector('[data-kanban-status="saved"]') !== null, true);

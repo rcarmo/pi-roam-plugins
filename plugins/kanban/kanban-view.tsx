@@ -1143,6 +1143,8 @@ export interface KanbanBoardEditorProps {
 	readonly onOpenBoard: (spot: KanbanSpot) => void;
 }
 
+const AUTOSAVE_DEBOUNCE_MS = 1_000;
+
 type BoardSnapshot = Pick<KanbanBoardSnapshot, "content" | "revision" | "mtimeMs" | "size" | "writable">;
 export type BoardEditorIO = {
 	readonly key: string;
@@ -1256,6 +1258,7 @@ export function KanbanEditorSurface({
 
 	const [viewMode, setViewMode] = useState<ViewMode>("board");
 	const [saving, setSaving] = useState(false);
+	const [saveRefused, setSaveRefused] = useState(false);
 	const [justSaved, setJustSaved] = useState(false);
 	const [actionError, setActionError] = useState<string | undefined>(undefined);
 	const [conflict, setConflict] = useState<ConflictState | null>(null);
@@ -1269,17 +1272,26 @@ export function KanbanEditorSurface({
 	const [showArchive, setShowArchive] = useState(false);
 
 	const dragStateRef = useRef<DragCardState | null>(null);
+	const autosaveTimerRef = useRef<number | null>(null);
 	const pendingFocusSelectorRef = useRef<string | null>(null);
 	const addLaneInputRef = useRef<HTMLInputElement>(null);
 	const localLinkSeqRef = useRef(0);
 	const localLinkAbortRef = useRef<AbortController | null>(null);
 
+	const clearAutosaveTimer = useCallback(() => {
+		if (autosaveTimerRef.current !== null) {
+			window.clearTimeout(autosaveTimerRef.current);
+			autosaveTimerRef.current = null;
+		}
+	}, []);
+
 	useEffect(() => {
 		return () => {
+			clearAutosaveTimer();
 			localLinkAbortRef.current?.abort();
 			onGuardChangeRef.current?.(undefined);
 		};
-	}, []);
+	}, [clearAutosaveTimer]);
 
 	const isAddingLaneOpen = addingLane !== null;
 
@@ -1557,11 +1569,13 @@ export function KanbanEditorSurface({
 
 	const applyBoardMutation = useCallback((next: KanbanBoardDocument) => {
 		setBoard(next);
+		setSaveRefused(false);
 		setJustSaved(false);
 		setActionError(undefined);
 	}, []);
 
 	const saveBoardNow = useCallback(async () => {
+		clearAutosaveTimer();
 		if (
 			!loaded ||
 			!board ||
@@ -1587,10 +1601,12 @@ export function KanbanEditorSurface({
 		}
 
 		setSaving(true);
+		setSaveRefused(false);
 		setActionError(undefined);
 		try {
 			const res = await io.save(nextMarkdown, loaded.snapshot.revision, BACKGROUND_CONTEXT);
 			if (res.ok) {
+				setSaveRefused(false);
 				const nextSnapshot: BoardSnapshot = {
 					...loaded.snapshot,
 					content: nextMarkdown,
@@ -1610,6 +1626,7 @@ export function KanbanEditorSurface({
 				return;
 			}
 			if (res.reason === "conflict") {
+				setSaveRefused(true);
 				setConflict({
 					remoteRevision: res.remoteRevision,
 					remoteMtimeMs: res.remoteMtimeMs,
@@ -1618,6 +1635,7 @@ export function KanbanEditorSurface({
 				return;
 			}
 			if (res.reason === "missing") setFeedError("unavailable");
+			setSaveRefused(true);
 			if (res.reason === "readonly") {
 				// Transition view to read-only while keeping the unsaved draft intact and inspectable in Source.
 				setLoaded((prev) => (prev ? { ...prev, snapshot: { ...prev.snapshot, writable: false } } : prev));
@@ -1626,6 +1644,7 @@ export function KanbanEditorSurface({
 			}
 			setActionError(res.error);
 		} catch (err) {
+			setSaveRefused(true);
 			if (isForbiddenError(err)) {
 				setLoaded((prev) => (prev ? { ...prev, snapshot: { ...prev.snapshot, writable: false } } : prev));
 			}
@@ -1633,7 +1652,41 @@ export function KanbanEditorSurface({
 		} finally {
 			setSaving(false);
 		}
-	}, [board, io, conflict, feedError, loaded, loading, saving, workspace]);
+	}, [board, clearAutosaveTimer, io, conflict, feedError, loaded, loading, saving, workspace]);
+
+	useEffect(() => {
+		clearAutosaveTimer();
+		if (
+			!dirty ||
+			hasOpenForm ||
+			saving ||
+			loading ||
+			conflict !== null ||
+			feedError !== undefined ||
+			saveRefused ||
+			!loaded?.snapshot.writable ||
+			!board?.editable
+		) {
+			return;
+		}
+		autosaveTimerRef.current = window.setTimeout(() => {
+			autosaveTimerRef.current = null;
+			void saveBoardNow();
+		}, AUTOSAVE_DEBOUNCE_MS);
+		return clearAutosaveTimer;
+	}, [
+		board?.editable,
+		clearAutosaveTimer,
+		conflict,
+		dirty,
+		feedError,
+		hasOpenForm,
+		loaded?.snapshot.writable,
+		loading,
+		saveBoardNow,
+		saveRefused,
+		saving,
+	]);
 
 	const handleRevert = useCallback(() => {
 		if (!loaded || loading || saving) return;
@@ -1644,15 +1697,18 @@ export function KanbanEditorSurface({
 		setRenamingLane(null);
 		setConfirmDeleteLaneId(null);
 		setActionError(undefined);
+		setSaveRefused(false);
 		setJustSaved(false);
 	}, [loaded, loading, saving]);
 
 	// Keep conflict and local draft mounted until the reload request succeeds!
 	const handleReloadDisk = useCallback(() => {
 		if (loading || saving) return;
+		clearAutosaveTimer();
 		setActionError(undefined);
+		setSaveRefused(false);
 		setReloadSeq((n) => n + 1);
-	}, [loading, saving]);
+	}, [clearAutosaveTimer, loading, saving]);
 
 	const handleFollowBoardLink = useCallback(
 		async (rawLinkTarget: string) => {
@@ -1854,13 +1910,13 @@ export function KanbanEditorSurface({
 					</Chip.Root>
 				) : null}
 
-				{dirty ? (
-					<output className={`${styles.statusText} ${styles.statusDirty}`} data-kanban-status="dirty">
-						{t("statusModified")}
-					</output>
-				) : saving ? (
+				{saving ? (
 					<output className={styles.statusText} data-kanban-status="saving">
 						{t("statusSaving")}
+					</output>
+				) : dirty ? (
+					<output className={`${styles.statusText} ${styles.statusDirty}`} data-kanban-status="dirty">
+						{t("statusModified")}
 					</output>
 				) : justSaved ? (
 					<output className={`${styles.statusText} ${styles.statusSaved}`} data-kanban-status="saved">

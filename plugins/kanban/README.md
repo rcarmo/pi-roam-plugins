@@ -32,7 +32,7 @@ To try it, save this starter board as `sprint.kanban.md` in a workspace folder:
 - [x] Ship initial board
 ```
 
-Choose **Kanban** from a session’s `+` menu (or run **Open kanban board** from the command palette) and pick any `.kanban.md` file in the workspace finder. Drag a card to **In Progress**, or choose **Move to In Progress** from its `⋯` menu, then choose **Save**. Editing a file needs **Use** access to the machine; with **Read** access the board opens **Read-only**. Plain `.md` files keep their normal **Files** viewer.
+Choose **Kanban** from a session’s `+` menu (or run **Open kanban board** from the command palette) and pick any `.kanban.md` file in the workspace finder. Drag a card to **In Progress**, or choose **Move to In Progress** from its `⋯` menu. Valid board changes autosave after a short idle delay; **Save** (`Mod+S`) writes immediately when you do not want to wait. Editing a file needs **Use** access to the machine; with **Read** access the board opens **Read-only**. Plain `.md` files keep their normal **Files** viewer.
 
 To inspect the underlying text at any time:
 
@@ -85,7 +85,7 @@ Reviewed summary`"]
 
 - Viewers with **Read** access see a **Read-only** badge and can browse lanes, follow board links and view **Source**, while editing controls stay disabled. If **Use** access is revoked while a draft is open, saving switches the pane to **Read-only** without discarding your draft so you can still copy it from **Source**, confirm **Revert** to discard local edits, or choose **Reload disk** after access is restored.
 - Failed saves and failed disk reloads report the error and keep your unsaved draft (and any conflict notice) in place.
-- If the file changed on disk after you opened it, **Save** stops without replacing the newer file and shows a conflict alert; **Reload disk** asks for confirmation before discarding local edits. External processes have no kernel-level compare-and-swap between the server’s check and write.
+- Autosave and manual **Save** use the same revision check. If the Thing or file changed after you opened it, saving stops without replacing the newer revision and shows a conflict alert; **Reload** asks for confirmation before discarding local edits. External file processes have no kernel-level compare-and-swap between the server’s check and write.
 - **Send to Agent** previews the saved path, revision, counts and optional selected card summary and ID. It refuses to send if the saved revision or your access changed. It does not share draft text.
 
 ## Work together

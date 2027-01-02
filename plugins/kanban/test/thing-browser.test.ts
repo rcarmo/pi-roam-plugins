@@ -117,7 +117,6 @@ it(
 					await browser.wait(`document.querySelector(${JSON.stringify(draft)})?.value === 'Draft kept'`);
 					await browser.click(draft);
 					await browser.click('[data-kanban-add-lane-form] button[type="submit"]');
-					await browser.click("[data-kanban-save]");
 					await browser.wait(`document.querySelector('[data-kanban-status="saved"]')`);
 					await browser.wait(`document.body.innerText.includes('Draft kept')`);
 					const saved = await ownerClient.root(async (c) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1] - 2027-01-01
+
+- Autosave valid Kanban board changes after a short idle delay, for native Things and workspace files. Keep manual Save for immediate writes and preserve conflicts, access loss and save refusals as reviewable local drafts.
+
 ## [0.6.0] - 2027-01-01
 
 - Create, edit and mention workspace kanban board Things. Open them in the native view or select them from the session pane. Thing edits use Read and Write permissions and check the saved revision.
