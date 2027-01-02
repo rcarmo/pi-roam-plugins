@@ -1192,7 +1192,7 @@ function PermanentFootSubscriptionGauge({
 							) : !featured ? (
 								<span>{t("unmeteredActive")}</span>
 							) : null}
-							{accounts.slice(0, 3).map((acc, idx) => (
+							{accounts.map((acc, idx) => (
 								<AccountPopoverSection
 									account={acc}
 									heading={idx === 0 ? "title" : "part"}
@@ -1412,6 +1412,7 @@ function SubscriptionsPanelContent({
 						isActive={account.providerId === activeAccountId}
 						key={account.providerId}
 						now={state.now}
+						surface={compactRail ? "rail" : "pane"}
 					/>
 				))}
 				{ordered.length === 0 && !state.loading && !modelUsage ? (
@@ -1594,15 +1595,17 @@ function SubscriptionAccountCard({
 	isActive,
 	compactRail,
 	now,
+	surface,
 }: {
 	readonly account: SubscriptionAccount;
 	readonly initiallyOpen: boolean;
 	readonly isActive: boolean;
 	readonly compactRail: boolean;
 	readonly now: number;
+	readonly surface: "rail" | "pane";
 }) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = usePageSlot(SubscriptionAccountOpenSlot, account.providerId);
+	const [open, setOpen] = usePageSlot(SubscriptionAccountOpenSlot, `${surface}:${account.providerId}`);
 	const expanded = open ?? initiallyOpen;
 
 	const [, subtitle, fallbackKind] = PROVIDER_META[account.provider];
