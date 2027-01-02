@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Flint — pi-roam-plugins</title>
+  <meta name="description" content="Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/flint/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/flint/"/>
+  <meta property="og:title" content="Flint — pi-roam-plugins"/>
+  <meta property="og:description" content="Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/flint.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Flint — Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Flint — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/flint.png"/>
+  <meta name="twitter:image:alt" content="Flint — Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.flint</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M19 13H39L46 20V51H19V13Z"/>
+    <polyline points="39,13 39,20 46,20"/>
+    <path d="M25 45L32 36L39 45M28.5 42H35.5"/>
+  </g>
+  <rect x="24" y="24" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-violet, #8471BE)"/>
+  <rect x="28.6" y="24" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="33.2" y="24" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="24" y="28.6" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="28.6" y="28.6" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="33.2" y="28.6" width="3.6" height="3.6" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+        <h1>Flint</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.3.0</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--badge-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Write Markdown vault notes in an Obsidian-style editor. Open a note from <strong>Files</strong>, or choose <strong>+ → Flint</strong> beside the conversation and search the vault by name or path.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.flint</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.flint">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/flint-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/flint-pane-dark.png"><img width="539" height="460" src="../../assets/screenshots/flint-pane.png" alt="Flint showing Live preview with typed properties, a wikilink, a callout, an editable table and the status bar."></picture></a></p>
+<p>Flint edits the Markdown source directly. Live preview conceals syntax away from the cursor, Source shows every character, and Reading renders the note. Opening and saving an untouched note does not rewrite its frontmatter, comments, quoting, wikilinks, callouts, footnotes, math, HTML or line endings.</p>
+<p>Choose the gear (<strong>Flint preferences</strong>) or <strong>Your preferences → Flint</strong>. Under <strong>Default vault</strong>, select a machine and choose the vault folder. Flint uses that exact folder on the selected machine. It is the starting location of new Flint panes and the destination of daily notes, even when you are editing a file in a different repository. Without a default, Flint uses the open note’s vault or the conversation folder. The setting does not move files or grant access.</p>
+<h2>Edit a Markdown document</h2>
+<p>In the Flint session pane, choose <strong>Choose a document</strong> to open an existing Markdown document or <strong>+ New document</strong> to create one in this session. Changes are shared live. Live preview offers YAML properties and editable tables. <strong>Comment on selection</strong> sends an anchored comment to the document&#39;s owning session. <strong>Send to Agent</strong> in the pane offers a separate, reviewed excerpt to this pane&#39;s conversation.</p>
+<p>Choose the renderer under <strong>Your preferences → Flint → Markdown document view</strong>. <strong>Automatic</strong> uses Editor when active and otherwise uses the built-in view. Choose Flint explicitly when installed and enabled. A disabled or missing choice falls back to <strong>Built-in</strong> without changing the saved preference.</p>
+<p>Markdown documents do not use machine folders, vault indexing, disk image uploads or Copilot. For a filesystem target, choose <strong>File machine</strong> when the pane offers multiple machines, then find the file on that machine. Changing the search machine leaves the current file open.</p>
+<h2>Write in three modes</h2>
+<p>Open <strong>Note actions</strong> (<strong>…</strong>) to switch modes, search the vault, view backlinks, insert an image or table, save or revert. <strong>Find</strong> in the status bar searches the open note. In Reading, <strong>Find in source</strong> (<code>Mod+F</code>) switches to Source and opens Find.</p>
+<ul>
+<li><strong>Live preview</strong> formats headings, emphasis, highlights, links, wikilinks, tags, tasks, quotes, callouts, tables, code and images around the cursor. Move onto a line to reveal and edit its Markdown.</li>
+<li><strong>Source</strong> shows line numbers and the complete YAML or TOML header.</li>
+<li><strong>Reading</strong> renders the note, including clickable wikilinks and tags. Press <code>Mod+Shift+E</code> to switch between Reading and your last editing mode. The draft, selection, scroll position and undo history stay in the editor. <code>Mod</code> means <code>Cmd</code> on macOS and <code>Ctrl</code> elsewhere.</li>
+</ul>
+<p>Autosave is on by default and waits until you stop typing. Before each write, Flint checks the file hash. If another program changed the note, Flint keeps your draft and offers <strong>Reload disk</strong> or <strong>Overwrite remote</strong> instead of silently replacing the newer file. A deleted note is not recreated. Turn autosave off in <strong>Your preferences → Flint</strong> if you prefer <strong>Save</strong> (<code>Mod+S</code>) and <strong>Revert</strong>.</p>
+<h2>Use Obsidian links and embeds</h2>
+<p>Wikilinks support aliases, headings and block references: <code>[[Note]]</code>, <code>[[Folder/Note|label]]</code>, <code>[[Note#Heading]]</code> and <code>[[Note#^block]]</code>. Click to open the target; <code>Mod+Click</code> opens it without moving focus where the host allows. If the note does not exist, Flint offers to create it.</p>
+<p>Embeds use <code>![[Note]]</code>, <code>![[Note#Heading]]</code>, <code>![[Note#^block]]</code> and <code>![[image.png]]</code>. Note embeds render the transcluded section in Live preview and Reading, with cycle and depth protection; click the embed title to open the source note. Inline tags such as <code>#project/active</code> are shown as pills; clicking one searches the vault. Highlights (<code>==text==</code>), comments (<code>%%text%%</code>), footnotes (hover for the definition, click to jump between reference and definition) and trailing block IDs (<code>^block</code>) are recognised in Live preview and preserved in the source.</p>
+<p>Inline math (<code>$x^2$</code>), block math (<code>$$…$$</code> and <code>```math</code> fences) and Mermaid diagrams (<code>```mermaid</code> fences) render locally in Live preview and Reading. In Live preview, move the cursor into a formula or fence to edit the source, even if it fails to render.</p>
+<p>Use <strong>Open in Files</strong> to browse the vault in Pi Roam, <strong>Outline</strong> to jump between headings, <strong>Backlinks</strong> to find notes linking to the current note (including through aliases and Markdown links), and <strong>Search vault</strong> to search note text across the vault. Completion, tags and backlinks come from an incremental vault index; if the vault is too large to index completely, Flint says so instead of silently truncating. The status bar shows the cursor position and word and character counts.</p>
+<h2>Edit properties</h2>
+<p>Choose <strong>… → Properties</strong> to reach the metadata editor from any mode. In Live preview and Reading, <strong>Properties</strong> above the note uses the same controls as Editor. Select <strong>+</strong> to add a property. Select a name, value or tag to edit it. Use <strong>+</strong> beside the tags to add a tag inline. Press <code>Enter</code> to apply the edit to the draft or <code>Escape</code> to cancel. Use <strong>…</strong> on the row to move it or change its type. Edit text, numbers, checkboxes, dates, datetimes, lists, tags, aliases and links in place. Add, rename, remove and reorder properties, or switch a property between text, number, checkbox, date, datetime, tags and list.</p>
+<p>Property edits change only the affected YAML lines, preserving comments, quoting, order and line endings elsewhere. Nested maps, multiline values, anchors, duplicate keys and TOML remain available in Source rather than being rewritten by the property editor.</p>
+<p>Property types are vault-wide when the vault contains an <code>.obsidian</code> directory: switching a property&#39;s type writes <code>.obsidian/types.json</code> (the same registry Obsidian uses), and every note then shows that property with the registered type. <code>aliases</code> make a note linkable and completable by its alias names, and <code>cssclasses</code> are applied to the note in Live preview and Reading for your own styling hooks.</p>
+<h2>Edit tables and code</h2>
+<p>In a writable note, choose <strong>Note actions → Insert table</strong> in Live preview or Source. You can also use <code>Mod+Shift+T</code> or the <code>/table</code> suggestion. Live preview focuses the first cell; Source selects the first header placeholder.</p>
+<p>Top-level tables render as an editable grid in Live preview. Click a cell, move with <code>Tab</code>, <code>Shift+Tab</code> and <code>Enter</code>, and use the table controls to insert or delete rows and columns or change alignment. Moving forward from the last cell adds a row. Editing a cell preserves the formatting of every untouched row and cell, so diffs stay minimal. Tables inside lists or quotes and tables over 4,096 cells stay in source form.</p>
+<p>Callouts support every Obsidian type with its own icon and colour, including foldable <code>&gt; [!note]-</code> and <code>&gt; [!note]+</code>. Define custom types in preferences as JSON, for example <code>{&quot;recipe&quot;: {&quot;icon&quot;: &quot;tip&quot;, &quot;hue&quot;: 2}}</code>.</p>
+<p>Fenced code keeps its language and info string. Live preview shows the language and a copy control; Source provides syntax highlighting.</p>
+<h2>Insert, resize and crop images</h2>
+<p>Choose <strong>Insert image</strong>, paste an image, or drag one into the note. By default the file is written beside the note; set an attachment folder in preferences to use a subfolder instead. Existing files are not overwritten. If you edit the note or change the selection during an upload, Flint reports whether it saved the image without inserting an embed. Wait for the upload to finish before adding another image.</p>
+<p>Obsidian sizes are supported in both forms: <code>![[image.png|300]]</code>, <code>![[image.png|300x200]]</code> and <code>![alt|300](image.png)</code>. Drag the image corner in Live preview to update the size in the source. Use the crop control to adjust the crop rectangle, alt text and display width, then save a cropped copy or replace the original file. After you select <strong>Save cropped image</strong>, wait for the write to finish; it cannot be cancelled. After a successful write, Flint updates the embed if the note and embed are still current.</p>
+<p>Remote image URLs are not fetched directly. Local and vault images up to 16 MiB are loaded through checked file access and shown with temporary browser URLs.</p>
+<h2>Write with shortcuts and completion</h2>
+<ul>
+<li><code>Mod+B</code>, <code>Mod+I</code>, <code>Mod+Shift+X</code>, <code>Mod+Shift+H</code> and <code>Mod+E</code>: bold, italic, strikethrough, highlight and inline code.</li>
+<li><code>Mod+K</code>: insert a wikilink or Markdown link, following your preference. <code>Mod+Shift+K</code>: Markdown link.</li>
+<li><code>Mod+1</code> to <code>Mod+6</code>: heading levels.</li>
+<li><code>Mod+Shift+8</code>, <code>Mod+Shift+7</code> and <code>Mod+Shift+9</code>: bullet list, numbered list and quote.</li>
+<li><code>Mod+Enter</code>: toggle a task checkbox.</li>
+<li><code>Mod+Shift+I</code>: insert an image.</li>
+<li>Type <code>/</code> for the insert menu, <code>[[</code> for notes and aliases, <code>[[Note#</code> for headings, <code>![[</code> for embeds and <code>&gt; [!</code> for callout types. Type <code>#</code> and the first letter of a tag at the start of a line. A lone <code>#</code> leaves room for a heading. Use the arrow keys to select a suggestion, <code>Enter</code> or <code>Tab</code> to insert it and <code>Escape</code> to dismiss it.</li>
+<li>Pasting a URL over selected text turns the selection into a link. Brackets and quotes auto-pair, and lists continue on Enter.</li>
+</ul>
+<p>Vim keybindings are optional. Enable <strong>Vim</strong> in the status bar or preferences; <code>:w</code> saves.</p>
+<h2>Create, rename and delete notes</h2>
+<p>In the Flint pane, choose <strong>New note</strong> for a timestamped note or <strong>Open today&#39;s daily note</strong> for a daily note. Daily notes honour the vault&#39;s Obsidian daily-notes folder, date format and template settings. Existing daily notes open instead of being replaced.</p>
+<p><strong>… → Templates</strong> lists the template folder (your preference, else the Obsidian templates setting, else <code>Templates</code>) and creates a note from a template, substituting <code>{{title}}</code>, <code>{{date}}</code>, <code>{{time}}</code> and <code>{{date:FORMAT}}</code> variables.</p>
+<p>Use <strong>… → Manage notes and folders</strong> for vault operations. The current note starts selected. Use <strong>Choose file…</strong> or <strong>Choose folder…</strong> to pick another entry in the native Files picker. Create a named note or folder, delete the selection or choose <strong>Move or rename</strong> and enter a vault-relative path. Choose <strong>Preview link updates</strong> before <strong>Rename and update links</strong>. Check the sample wikilinks, embeds and Markdown links. If the plan changes, preview it again. Flint leaves ambiguous titles alone and reports notes it could not update. If the index is incomplete, only <strong>Rename only</strong> is available. Deleting moves the file to the vault <code>.trash</code> folder by default; choose permanent deletion in preferences if you prefer.</p>
+<h2>Send a reference to the agent</h2>
+<p>In a session Flint pane, <strong>Send to Agent</strong> previews a file reference. In Source mode you can include a short selected excerpt. Flint never sends the whole buffer automatically, and it omits excerpts from common credential files. Review the preview before sending.</p>
+<h2>Explore a vault graph</h2>
+<p>Choose <strong>+ → Flint graph</strong> or run <strong>Open Flint graph</strong>. The graph starts with your default vault if you set one. Otherwise, choose a machine and its exact vault folder. From a saved file note, choose <strong>Note actions → Open local graph</strong> to start at that note without replacing its editor tab. Native Markdown document Things do not belong to a file vault.</p>
+<p><strong>Global</strong> shows the vault. Select a note to inspect its incoming and outgoing links. <strong>Local</strong> follows those links up to five steps in the chosen direction. <strong>Graph settings</strong> lets you show tags, attachments, unresolved links and orphans, exclude files, order colour groups, and adjust the display and layout. Group order matters: the first matching group supplies the colour. A hollow node marks a missing or ambiguous target; it does not open or create a note. <strong>Modified time</strong> plays through saved note modification times, not creation dates.</p>
+<p>Search uses a documented subset of Obsidian syntax. An unqualified term matches the relative path, saved text or tags. Spaces mean AND; use <code>&quot;quoted phrases&quot;</code>, uppercase <code>OR</code>, <code>-</code> to exclude, and parentheses. Use <code>file:</code> for the file name, <code>path:</code> for the vault-relative path, <code>tag:</code> for an exact tag or one of its nested tags, and <code>content:</code> for saved text. Matching is case-insensitive. For example: <code>path:projects (tag:work OR content:&quot;release notes&quot;) -file:archive</code>. Flint allows up to eight colour groups and 16 unqualified or <code>content:</code> terms across the search, exclusions and groups. Regular expressions and other Obsidian operators are not supported. Exclude and group searches use the same syntax.</p>
+<p>Use <strong>List</strong> to search and page through the same visible nodes and inspect their links without the canvas. On the graph, drag the background to pan or drag a node to move it. Pinch, use the wheel or press <code>+</code>/<code>−</code> to zoom. Use arrow keys to pan, <code>Home</code> to fit, <code>Enter</code> to open the selected note and <code>Esc</code> to clear selection. Graph colours follow the live Pi theme. A Canvas 2D renderer replaces WebGL when acceleration is unavailable or lost. During fast pan and zoom, it moves the last image and redraws when movement stops.</p>
+<p>Each viewer needs session <strong>Read</strong> and access to that machine and folder. The pane route does not carry the vault, queries or selected note. The browser receives vault-relative labels and link metadata, never note text or snippets. The graph is read-only and does not send notes to agents. It updates as the index detects saved changes; <strong>Refresh graph</strong> checks saved text again if the watcher missed a change.</p>
+<h2>Work with saved notes from Code Mode</h2>
+<p>With Work on the machine, agents can search saved notes, find backlinks, create a new note from a selected template and preview a Markdown rename with link updates. The exact conversation working folder is the boundary. Review the paths and link updates before approving a rename. Agent tools do not read the browser draft or delete notes. See the <a href="docs/agent-guide.md">agent guide</a> for tool names and a portable skill.</p>
+<h2>Limits</h2>
+<p>Flint is an editor and metadata surface, not a complete Obsidian replacement. It does not provide Obsidian Canvas, Bases, Sync, themes, CSS snippets or an Obsidian plugin API. Transcluded embeds render read-only; edit the source note to change them. Tables inside lists or blockquotes stay in source form. The vault index is held in memory on the server (note metadata and text, partitioned by machine, workspace and access level) and rebuilt incrementally; it is not persisted to disk.</p>
+<p>Flint checks the destination before a move and checks each affected note before rewriting it. The machine file service cannot lock out other programs between a check and a write. Avoid editing or syncing the same files during a move.</p>
+<p>Notes up to 4 MiB can be edited. <strong>Read</strong> access gives a read-only view; editing and image writes require <strong>Use</strong> access to the machine and path.</p>
+<p>The graph shares the existing in-memory vault index: up to 20,000 saved notes, 4 MiB per note and 128 MiB of note data. A bounded scan can skip unreadable files. A graph response is limited to 20,000 nodes, 100,000 directed links, 2,048 references per note and 12 MiB of JSON. Flint reports a partial graph when it reaches a limit.</p>
+<h2>How it works</h2>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 656px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 765 176" width="765" height="176" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Note_Buffer_0"><path d="M139.7,88L180.7,88"/><path class="pele-marker" d="M187.7,88L179.7,91.36L179.7,84.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Buffer_Modes_0"><path d="M297.61,80L309.61,80Q321.61,80 321.61,68L321.61,50Q321.61,38 333.61,38L342.51,38"/><path class="pele-marker" d="M349.51,38L341.51,41.36L341.51,34.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Buffer_Service_0"><path d="M304.61,96L309.61,96Q321.61,96 321.61,108L321.61,126Q321.61,138 333.61,138L338.61,138"/><path class="pele-marker" d="M297.61,96L305.61,92.64L305.61,99.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M345.61,138L337.61,141.36L337.61,134.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Service_Vault_0"><path d="M542.68,138L576.68,138"/><path class="pele-marker" d="M535.68,138L543.68,134.64L543.68,141.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M583.68,138L575.68,141.36L575.68,134.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Note" transform="translate(73.85,88)"><rect x="-65.85" y="-22.5" width="131.7" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Markdown note</text></g><g class="pele-node pele-shape-rect" data-id="Buffer" transform="translate(242.66,88)"><rect x="-54.95" y="-30" width="109.91" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Flint buffer</tspan><tspan x="0" y="13.9">Raw source</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Modes" transform="translate(440.65,38)"><rect x="-91.14" y="-30" width="182.27" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1">Live preview, Source or</tspan><tspan x="0" y="13.9">Reading</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Service" transform="translate(440.65,138)"><rect x="-95.03" y="-30" width="190.07" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">FlintService</tspan><tspan x="0" y="13.9">Access and hash checks</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Vault" transform="translate(670.15,138)"><rect x="-86.47" y="-22.5" width="172.95" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Vault files and images</text></g></g></svg></figure>
+<p>CodeMirror 6 edits the raw Markdown with cursor-aware decorations, the same broad model as Obsidian Live Preview. That keeps round-trip fidelity and avoids reserialising constructs Flint does not model. The server checks machine and path access for every read and write and confines paths to reachable vault locations.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.3.0] - 2027-01-02</h2>
+<ul>
+<li>Add a read-only vault graph with global and local views, saved-link search, groups, modified-time playback and an accessible list. Add graph-only pane tools and bounded saved note neighbours for agents with machine Work.</li>
+</ul>
+<h2>[0.2.1] - 2027-01-01</h2>
+<ul>
+<li>Wrap note and vault actions in narrow panes. Native Markdown documents omit the file picker.</li>
+</ul>
+<h2>[0.2.0] - 2027-01-01</h2>
+<ul>
+<li>Open or create a live Markdown document in the session pane. Edit with collaborators, update YAML properties and tables, and send anchored comments.</li>
+<li>Choose the Markdown document view in personal preferences.</li>
+<li>Choose an admitted machine in the file picker. Agent open accepts a machine ID or unique name and keeps paths on the selected machine.</li>
+</ul>
+<h2>[0.1.2] - 2027-01-01</h2>
+<ul>
+<li>Add agent tools for saved-note search, backlinks, template creation and reviewed Markdown renames in the active working folder.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-31</h2>
+<ul>
+<li><p>Open Flint preferences from the gear. Choose the exact vault folder and machine for new panes and daily notes.</p>
+</li>
+<li><p>Browse the vault in Files. Open <strong>…</strong> for modes, properties and vault operations. The outline shows heading levels and the current section.</p>
+</li>
+<li><p>Use Editor’s property controls, source theme and status bar tools. Keep Flint’s vault types and property ordering.</p>
+</li>
+<li><p>Complete links, headings, attachments and tags in context. Keep the cursor and scroll position during autosave and when switching to Reading. Find from Reading opens Source Find.</p>
+</li>
+<li><p>Preserve spaces in picked vault names. If an image upload can no longer use the original selection, report whether the file was saved without inserting an embed.</p>
+</li>
+<li><p>Show cropped images immediately after a successful write. Prevent cancellation while the write is in progress.</p>
+</li>
+<li><p>Use a document icon for Outline in the toolbar and Note actions.</p>
+</li>
+<li><p>Insert tables from Note actions, the slash menu or <code>Mod+Shift+T</code>. Live preview recognises tables as parsing progresses, including top-level tables indented up to three spaces.</p>
+</li>
+<li><p>Append tags inline beside existing tags, with wrapping at narrow widths.</p>
+</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Add Flint, an Obsidian-style Markdown vault editor with Live preview, Source and Reading modes over one raw-source buffer.</li>
+<li>Add wikilinks, embeds, inline tags, highlights, comments, footnote references, math markers, block IDs, outline, backlinks and vault search.</li>
+<li>Add typed property editing with add, rename, remove, reorder and type switching while preserving untouched YAML.</li>
+<li>Add editable tables, image insert by picker, paste or drag-and-drop, Obsidian image sizes, drag resizing and canvas cropping.</li>
+<li>Add slash inserts, note, tag and callout completion, Obsidian-style formatting shortcuts, smart paste and optional Vim keybindings.</li>
+<li>Add debounced autosave with SHA-256 conflict protection, new-note and daily-note actions, and agent open and close tools.</li>
+<li>Render KaTeX inline and block math and Mermaid diagrams in Live preview and Reading, with source revealed on cursor entry.</li>
+<li>Render note, heading and block transclusions with cycle protection; add footnote hover popovers and reference/definition navigation.</li>
+<li>Store property types vault-wide in <code>.obsidian/types.json</code>; resolve and complete wikilinks by alias; apply <code>cssclasses</code>.</li>
+<li>Add a file explorer with create, rename/move with previewed vault-wide link updating, trash or permanent delete, and templates with <code>{{title}}</code>/<code>{{date}}</code>/<code>{{time}}</code> variables. Daily notes honour Obsidian daily-notes settings.</li>
+<li>Give every callout type its own icon and colour, with custom callout definitions in preferences; preserve table formatting on cell edits.</li>
+<li>Serve completion, tags, backlinks, search and wikilink resolution from an incremental in-memory vault index with honest truncation reporting.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

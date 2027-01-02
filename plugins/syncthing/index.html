@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Syncthing — pi-roam-plugins</title>
+  <meta name="description" content="Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/syncthing/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/syncthing/"/>
+  <meta property="og:title" content="Syncthing — pi-roam-plugins"/>
+  <meta property="og:description" content="Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/syncthing.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Syncthing — Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Syncthing — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/syncthing.png"/>
+  <meta name="twitter:image:alt" content="Syncthing — Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.syncthing</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M14 30A18 18 0 0 1 47 22L49 25M49 16V25H40"/>
+    <path d="M50 34A18 18 0 0 1 17 42L15 39M15 48V39H24"/>
+  </g>
+  <rect x="24" y="24" width="4.7" height="4.7" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="29.7" y="24" width="4.7" height="4.7" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="29.7" y="29.7" width="4.7" height="4.7" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="29.7" y="35.4" width="4.7" height="4.7" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="35.4" y="35.4" width="4.7" height="4.7" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>Syncthing</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.2.1</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--badge-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">Sync a folder between this Pi and your other devices, and keep earlier versions of files in case a change goes wrong. Only a Pi owner can see or change this machine’s sync settings.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.syncthing</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.syncthing">Copy</button>
+    </div>
+
+    <article class="prose"><p><strong>Experimental.</strong> Syncthing is off by default. Try it with a test folder before sharing files you rely on.</p>
+<h2>Start the daemon</h2>
+<p>Install the <a href="https://syncthing.net/downloads/">official Syncthing 2 binary</a> on the Unix host running Pi Roam. Put it in <code>~/.local/bin/syncthing</code> or on the server’s <code>PATH</code>, or set <code>PI_SYNCTHING_BIN</code> to its absolute path in the server environment. Tested with Syncthing 2.2.0 on Linux.</p>
+<p>The plugin starts its own daemon when it loads. It keeps the identity, configuration and index in <code>rcarmo.syncthing</code> under Pi’s data directory. It does not import an existing installation or open a web console. The local API uses a private Unix socket. Leave a sync port free for the daemon. A second Syncthing instance can compete for the same ports.</p>
+<p>The sync root defaults to <code>~/PiSync</code> on the server. To use another location, set <code>PI_SYNCTHING_ROOT</code> to a dedicated absolute path <strong>before</strong> adding folders. Keep it separate from Pi’s data directory. Choose a trusted directory that other accounts cannot modify. Changing the variable does not move existing folders.</p>
+<p><strong>Your preferences → Syncthing → Edit settings</strong> changes the shared device name, discovery, relays, port mapping and transfer limits. Local discovery starts on. Global discovery, relays and automatic port mapping start off. For devices on different networks, review those choices on both devices. Global discovery publishes device IDs and addresses to discovery servers. Relays forward encrypted traffic.</p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/syncthing-pane-dark.png"><img width="290" height="350" src="../../assets/screenshots/syncthing-pane.png" alt="A folder synced to a connected device, with controls to edit, pause or remove each."></picture></p>
+<h2>Pair devices</h2>
+<p>Open <strong>Syncthing</strong> from the session’s <strong>+</strong> menu.</p>
+<ol>
+<li>Open <strong>Device ID</strong> and choose <strong>Copy device ID</strong>, then enter the ID on the other device, or choose <strong>Add device</strong> and paste its ID here. On first run, both actions are shown in the pane.</li>
+<li>In <strong>Requests</strong>, choose <strong>Review device</strong>. Verify the full ID with the person operating the other device before choosing <strong>Pair device</strong>. A device name alone is not proof of identity.</li>
+<li>Accept the pairing on both devices. Pairing alone shares no files. <strong>Dismiss</strong> clears a request without blocking future requests.</li>
+</ol>
+<p>If devices cannot discover each other, enter a <strong>Direct address</strong> when adding or editing a device, for example <code>tcp://studio.example.org:22000</code>. Use a reachable hostname or IP address and the remote sync port. <strong>Sync listeners</strong> in preferences shows local bindings. <code>0.0.0.0</code> means all IPv4 interfaces, not an address to give a peer.</p>
+<h2>Share a folder</h2>
+<p>Choose <strong>Share a folder</strong>. Open <strong>Browse directories</strong> and choose <strong>Use this directory</strong>, or type a new path below the sync root. The path is on the Pi server, even if your session works on another machine. Select the devices and direction, then use <strong>Choose versioning</strong> to set retention. Select <strong>Review changes</strong> and check the full destination, recipients and retention before saving. Syncthing creates missing directories. The pane refuses overlapping sync folders.</p>
+<p>For an incoming folder, choose <strong>Review folder</strong> and pick a destination. The offer supplies the folder ID, never a local path. Prefer a new empty directory. Existing files can merge, and remote changes can replace or delete files. A second offer for the same ID opens the existing folder. Password-protected encrypted offers cannot be accepted here.</p>
+<ul>
+<li><strong>Send and receive</strong> propagates edits and deletions both ways.</li>
+<li><strong>Send only</strong> publishes local changes and ignores incoming changes.</li>
+<li><strong>Receive only</strong> accepts remote changes without publishing local edits. New incoming folders default to this mode.</li>
+</ul>
+<p>To change recipients or versioning later, choose <strong>Edit</strong> beside a folder. <strong>Pause</strong> preserves the configuration. <strong>Remove</strong> stops synchronisation without deleting local files. Removing a device ends every share with it. Copies already sent stay on other devices.</p>
+<h2>Keep earlier versions</h2>
+<p>Syncthing archives files replaced or deleted by <strong>other devices</strong>. Local edits do not create versions. Treat this as a recovery aid and keep separate backups.</p>
+<ul>
+<li><strong>Trash can</strong> keeps the last copy, by default for 30 days.</li>
+<li><strong>Simple</strong> limits both the number of copies per file and their age.</li>
+<li><strong>Staggered</strong> keeps fewer copies as they age.</li>
+<li><strong>Off</strong> stops archiving incoming changes.</li>
+</ul>
+<p>Use 0 days for no age limit. Syncthing cleans up periodically. Archived copies stay in <code>.stversions</code> in the folder on the server. An agent with access can ask you to restore one to a new file; see <a href="#let-agents-help">Let agents help</a>.</p>
+<h2>Check synchronisation</h2>
+<p>The pane refreshes every 15 seconds while the page is visible. Check each recipient beside the folder for acceptance and progress. A folder can be up to date locally while waiting for a peer to accept or finish syncing. If a check fails, the pane shows its last successful results and blocks saves until refresh succeeds. If the daemon cannot start, check the executable, profile permissions, available ports and disk space. The plugin retries after 15 seconds. Manage binary upgrades yourself.</p>
+<p><strong>Your preferences → Syncthing</strong> shows whether the daemon is running. <strong>Restart</strong> and <strong>Stop</strong> ask first. A stopped daemon stays stopped until you choose <strong>Start Syncthing</strong>, here or in the pane, or the plugin loads again. Identity, configuration and files stay on disk. Closing a pane leaves syncing active.</p>
+<h2>Get reminders in Inbox</h2>
+<p>A new pairing request or folder offer appears in your Pi Roam Inbox, even when no Syncthing pane is open. Open it to review the request with the same steps as the pane. Saving the review marks the reminder handled. <strong>Dismiss reminder</strong> only closes the reminder; the request stays pending in Syncthing. The Inbox row shows only the first seven characters of the device ID. Names, labels and paths appear when you open it.</p>
+<p>Syncthing does not close a reminder by itself. If you accepted or dismissed a request elsewhere, the reminder says it is no longer pending; choose <strong>Mark handled</strong>. While a request stays pending, the other device reconnecting does not add reminders. Once it has gone, a request made again later gets a new one. Reminders expire after 14 days.</p>
+<p>If the daemon stays unavailable for five minutes, including when its process runs but stops answering, Inbox shows one alert for that outage with <strong>Start Syncthing</strong> or <strong>Retry now</strong>. Automatic retries do not restart the clock. A stop you asked for is not an outage.</p>
+<h2>Let agents help</h2>
+<p>Agents can inspect and manage Syncthing only for sessions you grant, and only for a limited time. Every grant and every significant change is a separate Inbox approval that only the Pi owner can answer.</p>
+<ol>
+<li>An agent asks for <strong>inspect</strong> access, to read status, devices, folders, directories and retained versions, or <strong>operate</strong> access, which also lets it pause, resume, dismiss requests, edit device names and addresses, start a stopped daemon and propose changes. You choose <strong>Allow</strong> or <strong>Decline</strong> in Inbox. Grants last 1 to 168 hours.</li>
+<li>Pairing a device, sharing or accepting a folder, adding or removing recipients, changing direction, shortening or disabling retention, removing a device or folder, restoring a retained version, and stopping or restarting the daemon each need their own approval. The review lists every detail in labelled rows: the full device ID, the resolved directory and its existing entries, each recipient, direction, retention and every share that stops. Names and labels from other devices appear only there, not in the Inbox row. A proposal too large to show in full is refused.</li>
+<li>When you approve, the server checks that you are still the owner, the session still holds the same grant, and the device, folder, offer, destination and affected shares are unchanged. If any of these changed, the change does not run; the agent sees it as stale and can propose it again. Unrelated changes, such as another folder’s settings, do not invalidate the approval. You have 15 minutes to answer a review. An approval given in time runs at most once, even if it waits briefly behind another change; a change interrupted by a restart is reported as failed, not run again.</li>
+</ol>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 1001px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 1167 203" width="1167" height="203" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Server"><rect x="186.16" y="8" width="772.2" height="187" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="248.39" y="31.4" text-anchor="middle">Pi Roam server</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Agent_Review_0"><path d="M138.16,67.5L153.54,67.5Q162.16,67.5 162.16,76.13Q162.16,84.75 170.79,84.75L219.16,84.75"/><path class="pele-marker" d="M226.16,84.75L218.16,88.11L218.16,81.39Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Grant_Check_0"><path d="M138.16,152.5L153.54,152.5Q162.16,152.5 162.16,143.88Q162.16,135.25 170.79,135.25L414.79,135.25Q423.41,135.25 423.41,126.63L423.41,126.25Q423.41,118 431.66,118L434.41,118"/><path class="pele-marker" d="M441.41,118L433.41,121.36L433.41,114.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Review_Check_0"><path d="M340.75,84.75L414.79,84.75Q423.41,84.75 423.41,93.38L423.41,93.75Q423.41,102 431.66,102L434.41,102"/><path class="pele-marker" d="M441.41,102L433.41,105.36L433.41,98.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Apply_0"><path d="M640.82,102L646.82,102Q658.82,102 658.82,90L658.82,79.5Q658.82,67.5 670.82,67.5L786.65,67.5"/><path class="pele-marker" d="M793.65,67.5L785.65,70.86L785.65,64.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Stale_0"><path d="M640.82,118L646.82,118Q658.82,118 658.82,130L658.82,140.5Q658.82,152.5 670.82,152.5L767.19,152.5"/><path class="pele-marker" d="M774.19,152.5L766.19,155.86L766.19,149.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Apply_Daemon_0"><path d="M898.91,67.5L999.37,67.5"/><path class="pele-marker" d="M1006.37,67.5L998.37,70.86L998.37,64.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="12"><g class="pele-edge-label" data-id="L_Review_Check_0"><rect x="366.75" y="75.75" width="36.67" height="18" rx="3" fill="var(--_bg)"/><text x="385.08" y="88.95" text-anchor="middle">Allow</text></g><g class="pele-edge-label" data-id="L_Check_Apply_0"><rect x="678.82" y="58.5" width="69.37" height="18" rx="3" fill="var(--_bg)"/><text x="713.51" y="71.7" text-anchor="middle">Unchanged</text></g><g class="pele-edge-label" data-id="L_Check_Stale_0"><rect x="685.16" y="143.5" width="56.7" height="18" rx="3" fill="var(--_bg)"/><text x="713.51" y="156.7" text-anchor="middle">Changed</text></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Agent" transform="translate(73.08,67.5)"><rect x="-65.08" y="-22.5" width="130.16" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Agent proposal</text></g><g class="pele-node pele-shape-rect" data-id="Review" transform="translate(283.46,84.75)"><rect x="-57.29" y="-22.5" width="114.58" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Inbox review</text></g><g class="pele-node pele-shape-rect" data-id="Grant" transform="translate(77.37,152.5)"><rect x="-60.8" y="-22.5" width="121.6" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Session grant</text></g><g class="pele-node pele-shape-rect" data-id="Check" transform="translate(541.12,110)"><rect x="-99.7" y="-30" width="199.41" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1">Recheck owner, grant and</tspan><tspan x="0" y="13.9">target</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Apply" transform="translate(846.28,67.5)"><rect x="-52.63" y="-22.5" width="105.26" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Apply once</text></g><g class="pele-node pele-shape-rect" data-id="Stale" transform="translate(846.28,152.5)"><rect x="-72.09" y="-22.5" width="144.18" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Stale, not applied</text></g><g class="pele-node pele-shape-rect" data-id="Daemon" transform="translate(1082.34,67.5)"><rect x="-75.97" y="-22.5" width="151.95" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Syncthing daemon</text></g></g></svg></figure>
+<p>A restore copies the retained file to a new path, by default <code>name.restored-&lt;time&gt;.ext</code> beside the original. It never replaces an existing file. The new file syncs like any added file, except in a receive-only folder, where it stays on this Pi.</p>
+<p><strong>Your preferences → Syncthing → Agent access</strong> lists sessions with access and when it ends, with <strong>Revoke</strong>, and the latest agent changes, reviewed or direct, with their outcome. Revoking refuses changes that still await your approval. Agents cannot read file contents, change discovery or transfer settings, or answer reviews.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h1>Syncthing changes</h1>
+<h2>[0.2.1] - 2027-01-01</h2>
+<ul>
+<li>Show progress in the existing Refresh button and add a tooltip to Settings.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-29</h2>
+<p>Still experimental.</p>
+<ul>
+<li>Pairing requests and folder offers reach the owner’s Inbox, where they can be reviewed with the pane’s steps. A long daemon outage raises one alert.</li>
+<li>Start, stop and restart the daemon from preferences, the pane and Inbox. A stopped daemon stays stopped until started.</li>
+<li>Agents can request time-limited inspect or operate access through Inbox, then inspect sync status, pause and resume, and propose pairings, shares, removals, retention changes, daemon restarts and version restores. Each significant change needs its own owner approval, shows every detail in labelled rows, and runs once, only if its target and the session’s grant are unchanged.</li>
+<li>Restore a retained version to a new file without replacing anything. The copy is checked before it appears.</li>
+<li>Preferences list sessions with agent access, with Revoke, and recent agent changes, reviewed or direct. Directory lists stop at 500 subdirectories and say when more exist.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<p>The first experimental release.</p>
+<ul>
+<li>Start a private Syncthing 2 daemon with the plugin and keep its identity across restarts.</li>
+<li>Pair devices, review incoming folders and choose directories before sharing, pausing or removing them from the session pane.</li>
+<li>Set trash can, simple or staggered retention per folder. Manage discovery, relays, port mapping and transfer limits in preferences.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

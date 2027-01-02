@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Proxmox — pi-roam-plugins</title>
+  <meta name="description" content="Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/proxmox/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/proxmox/"/>
+  <meta property="og:title" content="Proxmox — pi-roam-plugins"/>
+  <meta property="og:description" content="Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/proxmox.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Proxmox — Inspect Proxmox VE clusters and manage QEMU VMs, LXC containers, snapshots and backups."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Proxmox — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Workspace-inheritable Proxmox VE cluster things with pi.secrets API tokens, live cluster inspection, and VM, LXC, snapshot, backup, guest-agent, and RRD metrics workflows."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/proxmox.png"/>
+  <meta name="twitter:image:alt" content="Proxmox — Inspect Proxmox VE clusters and manage QEMU VMs, LXC containers, snapshots and backups."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.proxmox</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="14" rx="3"/>
+    <rect x="14" y="36" width="36" height="14" rx="3"/>
+    <path d="M26 28L38 36M38 28L26 36"/>
+  </g>
+  <rect x="18" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="24" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="30" y="18.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="18" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="24" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="30" y="40.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>Proxmox</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v1.2.4</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--badge-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">See how busy your Proxmox VE nodes and guests have been over the last hour, day or week, and how full each storage pool is, without leaving Pi Roam. The dashboard only reads; agents can change the cluster only when its settings allow it.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.proxmox</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.proxmox">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/proxmox-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/proxmox-pane-dark.png"><img width="800" height="898" src="../../assets/screenshots/proxmox-pane.png" alt="Proxmox pane comparing one hour of resource usage on two nodes, with a running VM, an LXC container and storage usage for ZFS and NFS."></picture></a></p>
+<h2>Find a node, guest or storage pool</h2>
+<p>If no cluster is available yet, start with <a href="#connect-a-cluster">Connect a cluster</a>.</p>
+<p>Choose <strong>+ → Proxmox</strong> in a session and select a cluster. Each section has its own filter. Enter several terms to match them together, such as a guest tag and a node name. <strong>Escape</strong> clears the active search. Collapsing a section keeps its filter.</p>
+<ul>
+<li>Under <strong>Nodes</strong>, compare CPU, RAM and root filesystem usage for up to six nodes per page. Expand <strong>I/O and network</strong> for I/O wait and network rates.</li>
+<li>Under <strong>Guests</strong>, select <strong>VMs</strong> for QEMU virtual machines or <strong>LXC</strong> for containers. Open <strong>Details</strong> to see CPU, RAM, disk activity and network traffic. Opening another guest closes the first.</li>
+<li>Under <strong>Storage</strong>, check each pool’s node, content types, used space and total capacity.</li>
+</ul>
+<p>Use the pin button on a node, QEMU VM or LXC card to move it to the top of its matching list. Use <strong>Unpin</strong> to return it to its original order. Pi Roam saves your pins and which of <strong>Nodes</strong>, <strong>Guests</strong> and <strong>Storage</strong> are collapsed for each cluster, including on read-only dashboards. Closing the pane or reloading keeps these choices. Search text, page number and open guest details are not saved.</p>
+<p>Pi Roam keeps the most recent 24 pins per list and 64 changed sections across your clusters. These choices do not affect other people. If you edit the layout from two browser tabs, the last saved Proxmox layout wins.</p>
+<h2>Connect a cluster</h2>
+<ol>
+<li>In <strong>This Pi</strong>, a project or a session, open <strong>Settings → Things → + New → Proxmox cluster</strong>. Sessions below that workspace can inherit the connection.</li>
+<li>Enter a hostname, IP address or full API URL. A bare hostname uses HTTPS on port 8006. Use a Proxmox API token with access only to the resources and actions you want to share.</li>
+<li>Enter the <strong>Token ID</strong> (for example, <code>monitor@pve!piroam</code>) and <strong>Token secret</strong>. Pasting <code>PVEAPIToken=user@realm!id=secret</code> or <code>user@realm!id=secret</code> into <strong>Token secret</strong> fills in the ID too.</li>
+<li>Select <strong>Stage API token</strong>, then <strong>Make</strong>. Pi saves the connection without contacting the server.</li>
+<li>Open the saved Thing’s <strong>Connection preferences</strong>, or choose it under <strong>Your preferences → Proxmox → Connections</strong>. Select <strong>Test connection</strong>. Pi checks the Proxmox VE version and reads available cluster details. You need <strong>Edit</strong> in the connection’s home workspace, including for inherited connections.</li>
+</ol>
+<p>Pi verifies HTTPS certificates by default. <strong>Skip certificate verification</strong> appears only for saved HTTPS URLs. Use it only on trusted local networks. Guest readiness, QEMU guest Machines and guest consoles require HTTPS and use that setting. Ordinary connections still support explicit HTTP. HTTP sends credentials without encryption. Changing the full API destination resets the certificate setting and requires re-entering the token secret.</p>
+<h2>Review guest readiness</h2>
+<p>When a Pi owner with cluster <strong>Edit</strong> opens the <strong>SSH Machine association</strong> icon on a QEMU VM or LXC guest card, Pi checks the guest’s current registration. Pi reads the live inventory over HTTPS using the saved cluster connection. A successful review shows the cluster Thing, guest type, current node, VMID and unique registration (<code>uid</code> and <code>rtime</code>). The cluster token must have <code>VM.Audit</code> access to the guest. Pi refuses missing or conflicting registration data, templates, locked guests and a selection that no longer matches the inventory. After a move or restore, refresh the dashboard and reopen the association panel, even if a restore preserves the registration.</p>
+<p>This review verifies identity only. It adds no Machine, starts no session and does not ask for a guest account. Checking readiness does not save an SSH association. The result is only shown inside the open association panel and clears when the panel closes, the cluster connection changes or inventory refreshes. Send to Agent does not include it.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Route</th>
+<th>What this review verifies</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Proxmox inventory</td>
+<td>A fresh guest registration through the authorised cluster connection.</td>
+</tr>
+<tr>
+<td>QEMU Guest Agent</td>
+<td>No execution or account check. Existing workflows and their guardrails are unchanged.</td>
+</tr>
+<tr>
+<td>QEMU serial or LXC console</td>
+<td>No console access or login test.</td>
+</tr>
+<tr>
+<td>Native Work and Files</td>
+<td>Not part of this review. A Linux QEMU VM can be enrolled separately as a guest Machine.</td>
+</tr>
+</tbody></table></div>
+<p><a href="https://github.com/rcarmo/pi-roam-plugins/issues/384">Issue #384</a> tracks the guest routes. A registration review alone does not grant guest access.</p>
+<h2>Enrol a Linux QEMU guest as a Machine</h2>
+<p>In a running QEMU VM’s <strong>Details</strong>, select <strong>Enrol QEMU Machine</strong>, or add a <strong>Proxmox guest Machine</strong> in workspace Settings. You must be a Pi owner with cluster <strong>Edit</strong> and permission to add a Machine in the workspace. A card start shows the exact cluster, node and VM. Use <strong>Change target</strong> to edit its details. A direct Add selects the cluster only if one editable cluster is listed. Enter an existing non-root Linux account, approve the standing delegation, then select <strong>Review guest Machine</strong>. Review shows the source Thing, node, VMID, registration when available, and the account’s UID, GID and home. Select <strong>Make</strong> to confirm. Pi checks the source, running guest and account again. The review does not install software or create a VM.</p>
+<p>The saved source needs HTTPS, read-only off and destructive workflows enabled. The token needs <code>VM.Audit</code> and <code>VM.GuestAgent.Unrestricted</code> on the VM. The current VM config must enable the guest agent, and the agent must respond. The guest needs an existing account and standard Linux tools, including a noninteractive <code>sudo</code>, <code>runuser</code> or <code>su</code> route, <code>setsid</code>, GNU coreutils and <code>/proc</code>. Use a restricted account without unnecessary sudo grants. Pi checks the identity after switching accounts; it does not change the guest’s own privilege policy.</p>
+<p>The Machine uses the enrolled owner’s live cluster authority for native Files. People still need the native Machine grants for what they do in Files. Agents need <strong>Work</strong> on the Machine and <strong>Use</strong> on the cluster in the workspace where they work. Pi pins the cluster connection, guest registration, running VM process and guest boot. On older PVE, missing registration fields require the same running VM process and guest boot instead. A source change or guest identity change requires a fresh enrolment. Stop, restart, migrate, restore, rollback and template conversion through the saved Proxmox connection invalidate the affected native Machine and close its consoles. If a restore or rollback was performed outside Pi, revoke and enrol again even if the guest still reports the same identity.</p>
+<p>Work runs commands through bounded guest-agent calls under the approved account. Output arrives on exit; this is not a PTY or a streaming process interface. A command has at most 120 seconds. Pi attempts to cancel the marked process group and never retries a command that might have started. If the source or guest is unreachable, Pi cannot confirm the cancellation; the guest-side watchdog still applies. Processes that detach from the group are outside that guarantee. Files uses binary chunks and stages replacements until commit. A single whole-file operation has a 16 MiB limit, file readers have short leases, and directory watches are not supported.</p>
+<p>The enrolled owner can select <strong>Disconnect</strong> in the Machine’s Settings to end the current connections and runs. New connections can open again. Use <strong>Revoke delegation</strong> to also prevent future Work and Files. Neither action deletes the VM. The route offers no Windows or LXC Machine, console, remote HTTP, or external process attachment. QEMU serial and LXC consoles below are separate. Native Work and Files have synthetic and loopback coverage; live PVE interoperability has not been verified.</p>
+<h2>Open a guest console</h2>
+<p>A Pi owner with cluster <strong>Edit</strong> can open a running guest’s <strong>Details</strong> and select <strong>Open serial console</strong> or <strong>Open LXC console</strong>. This is <strong>Console only</strong>: it does not add a Machine or give agents access. Choose a configured QEMU serial socket, <code>serial0</code> through <code>serial3</code>. LXC uses the container’s configured console mode. In <code>shell</code> mode, it can open as root without a login prompt. Pi forwards your keyboard input and resizes, but does not enter a login or boot input for you.</p>
+<p>The saved cluster connection must use HTTPS, with read-only off and destructive workflows enabled. The WebSocket uses the same certificate verification setting as the API calls. The API token needs <code>VM.Audit</code> and <code>VM.Console</code> on the guest. Pi checks the inventory’s unique registration UID and time. On older PVE where both fields are absent, it checks the running host PID instead. Partial or ambiguous registration is refused. The PVE endpoint and any reverse proxy must pass the authenticated WebSocket upgrade. Pi does not retry a refused or interrupted connection. This route has synthetic protocol and browser coverage; interoperability with a live PVE endpoint has not been verified.</p>
+<p>Select <strong>Disconnect console</strong> to end the connection. Closing Details, losing access, or changing the saved connection also ends it. Pi rechecks the running guest’s registration and console configuration, and closes idle or expired sessions. A console lasts at most 30 minutes. Use a fresh review after a known restore. Tickets stay on the server; neither terminal bytes nor a session reference enter Send to Agent.</p>
+<h2>Use an SSH Machine with a guest</h2>
+<p>On the guest card, select the <strong>SSH Machine association</strong> icon. <strong>Add SSH host</strong> opens Pi’s native SSH form if the workspace lets you add one. Enter the guest’s own SSH destination and approved account, preferably non-root, and verify its host-key fingerprint through a trusted channel before accepting it. <strong>Open workspace settings</strong> lets you find existing SSH hosts. These native controls work without a Proxmox association. Adding a host opens its settings; it does not associate it with the guest or move a conversation.</p>
+<p>An SSH host belongs to the workspace where it is added and follows Pi’s normal inheritance and role rules in workspaces below it. People need native <strong>Use</strong> for hands-on access. Agents need native <strong>Work here</strong> to run commands. The Proxmox plugin makes no sharing or permission changes.</p>
+<p>To save an association, choose an existing Pi SSH Machine, select <strong>Review association</strong>, check the guest’s registration, then select <strong>Save association</strong>. Verify that the Machine points to the intended guest and account. Proxmox does not check the Machine’s SSH address, account or credentials.</p>
+<p>You need <strong>Edit</strong> on the cluster and native <strong>Use</strong> on the Machine in the workspace showing the dashboard. The association applies only there. Closing the panel cancels a pending save or forget where possible; it cannot undo a write that has already committed. <strong>Open associated Machine</strong> verifies the guest registration and your access again before opening Pi’s native Machine settings. It does not change sharing, start SSH, run a command or change where a conversation works. Pi owns the Machine’s settings and access, including edits made under the same Machine ID.</p>
+<p>Associations work for QEMU and LXC guests when the inventory reports a unique registration UID and registration time (<code>uid</code> and <code>rtime</code>). The upstream <a href="https://github.com/proxmox/pve-manager/commit/4f451d4fc08d4eca21ac9fa855678c5da3d33058"><code>pve-manager</code> 9.2.33 release</a> added those fields to the cluster inventory for supported guests with <code>VM.Audit</code> access. For example, 9.2.21 cannot supply them through that inventory. Support depends on the fields returned for the individual guest, including on newer installations. Missing fields, templates, config locks and conflicting identities prevent linking. A VMID, SMBIOS UUID or optional QEMU generation ID does not substitute for the registration.</p>
+<p>A changed registration, moved native Thing or changed cluster connection invalidates the association. <strong>Forget association</strong> removes only Pi’s saved reference, including when you no longer have access to the Machine. If the Machine moves or you lose <strong>Use</strong> during the save, Pi can retain a reference without confirming the save. You cannot open it from there while the required binding or access is missing. A source editor can forget it or explicitly review and save a replacement. Some in-place restores and rollbacks preserve the registration; forget and review the association again after such an operation.</p>
+<h2>Read and refresh the charts</h2>
+<p>The session pane and standalone dashboard share matching overview and chart reads. Each view keeps its own selection and expanded cards.</p>
+<p>Choose <strong>Hour</strong>, <strong>Day</strong> or <strong>Week</strong> for all charts. Give the token permission to read the resource’s history from the Proxmox round-robin database (RRD). Each point is an interval average. <strong>Peak</strong> is the highest of these averages. Gaps mark missing samples. <strong>RAM</strong> plots the used bytes Proxmox reports. Readings below 1 GB use MB; larger readings use GB or TB. The scale goes from zero to the largest reported capacity or reading in the window. <strong>Root</strong> plots the host root filesystem’s used bytes against its reported capacity. Storage amounts use binary units (KiB, MiB, GiB and larger), as do network and disk rates per second. For QEMU guests, the reading can include reclaimable cache; it is not the memory used by an individual process.</p>
+<p>Hover over or tap a chart for the reading and UTC timestamp. With the chart in focus, use the arrow keys to step between samples. The sample time can differ from the inventory timestamp in the header.</p>
+<p>The pane and cluster page mark the inventory <strong>Stale</strong> after one refresh interval. <strong>Refresh</strong> fetches the inventory and reloads visible charts. If the inventory request fails, the previous snapshot keeps its original timestamp.</p>
+<p>In <strong>Your preferences → Proxmox</strong>, choose the initial window (default <strong>Day</strong>), hide the pane from session menus or turn off <strong>Auto-refresh while visible</strong>. With <strong>Refresh minutes per hour of scale</strong> set to the default of 5, <strong>Hour</strong> refreshes every five minutes, <strong>Day</strong> every two hours and <strong>Week</strong> every 14 hours.</p>
+<h2>Share a resource with the agent</h2>
+<p>On a resource dashboard or in the session pane, choose <strong>Send to Agent</strong> on a node, guest or storage card. The preview identifies the cluster by its Pi Roam Thing ID and names the selected resource. A guest reference includes the type, VMID and node. A storage reference includes the node or says the storage is cluster-wide.</p>
+<p>On a standalone dashboard, choose a session and conversation before reviewing the snapshot. In a session pane, the preview goes to that pane’s conversation.</p>
+<p>To share counts instead, use <strong>Send to Agent</strong> in the header. This previews node, VM and container totals and quorum when available, without resource names.</p>
+<p>Check the preview, add an optional note and choose <strong>Send</strong>. Everyone who can read the conversation can see the message. Neither action includes the server URL, credentials, charts or the rest of the inventory.</p>
+<h2>Control what agents can change</h2>
+<p>People with <strong>Edit</strong> manage the connection, token and <strong>Workflow guardrails</strong>. Changes apply to everyone with <strong>Use</strong>, including agents and people who inherit access. Proxmox also checks the token’s permissions.</p>
+<ul>
+<li>New clusters have <strong>Read-only mode</strong> on and <strong>Allow destructive workflows</strong> off. Agents can inspect the cluster and make raw <code>GET</code> requests.</li>
+<li>Turning off <strong>Read-only mode</strong> allows actions such as starting a VM (<code>vm.start</code>).</li>
+<li>Rolling back a snapshot (<code>vm.snapshot.rollback</code>), stopping a VM (<code>vm.stop</code>), running commands through the QEMU guest agent (<code>vm.agent.exec</code>), downloading directly into node storage (<code>storage.download_url</code>) and sending raw requests other than <code>GET</code> also require <strong>Allow destructive workflows</strong>.</li>
+<li>Create workflows (<code>vm.create</code>, <code>lxc.create</code>, <code>storage.create</code>) accept only allowlisted <code>config</code> keys, with identity fields winning over <code>config</code>. Host-passthrough and backend-location keys (bind mounts, device passthrough, hookscripts, raw QEMU args, storage paths, privileged containers) also require <strong>Allow destructive workflows</strong>, and restore keys are refused there — use <code>backup.restore</code>, which restores QEMU guests via <code>archive</code> and LXC guests via <code>ostemplate</code> with <code>restore=1</code>, overwriting an existing guest only with <code>force: true</code>.</li>
+<li>Clearing or replacing the token, or changing the safety settings, stops further local requests and discards stale results. Inspect the service before retrying: it may already have accepted the last request.</li>
+</ul>
+<h2>Run a workflow in Code Mode</h2>
+<p>Under <code>rcarmo__proxmox__cluster</code>, use <code>discover</code> to find available clusters and <code>overview</code> to inspect nodes, VMs, LXC containers and storage. <code>open_pane</code> opens the dashboard beside the conversation. <code>close_pane</code> asks connected browsers to close Proxmox tabs in that session.</p>
+<p>Use <code>capabilities</code> to browse 59 workflows by family (<code>cluster</code>, <code>node</code>, <code>storage</code>, <code>backup</code>, <code>vm</code>, <code>guest-agent</code>, <code>lxc</code>, <code>task</code>, <code>metrics</code>) or <code>recommend</code> to search by task. Check the arguments and restrictions with <code>workflow_help</code> before calling <code>workflow</code>.</p>
+<p>For other operations, see <code>request_help</code>. Use <code>request</code> for raw <code>/api2/json</code> calls, individually or in sequential batches. Batch retries apply only to <code>GET</code> requests, and batches are bounded overall (32 MiB of retained response bodies, five minutes overall, at most 30 seconds per retry wait, and per-request query and body limits).</p>
+<h2>Where the token goes</h2>
+<p>The browser sends the secret to Pi Roam when you enter it. The server stores it in the active vault, checks the workflow rules and authenticates requests to Proxmox VE. It clears the temporary secret buffer after each operation. Dashboard reads and session tools never receive the stored secret.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 762px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 889 212" width="889" height="212" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Server"><rect x="263.18" y="31" width="451.31" height="173" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="325.41" y="54.4" text-anchor="middle">Pi Roam server</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Browser_Cluster_0"><path d="M215.18,38L227.18,38Q239.18,38 239.18,50L239.18,68Q239.18,80 251.18,80L503.91,80"/><path class="pele-marker" d="M510.91,80L502.91,83.36L502.91,76.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Worker_Cluster_0"><path d="M215.18,138L227.18,138Q239.18,138 239.18,126L239.18,108Q239.18,96 251.18,96L503.91,96"/><path class="pele-marker" d="M510.91,96L502.91,99.36L502.91,92.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Vault_Cluster_0"><path d="M469.91,154L474.91,154Q486.91,154 486.91,142L486.91,124Q486.91,112 498.91,112L503.91,112"/><path class="pele-marker" d="M462.91,154L470.91,150.64L470.91,157.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M510.91,112L502.91,115.36L502.91,108.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Cluster_PVE_0"><path d="M681.49,98L755.49,98"/><path class="pele-marker" d="M674.49,98L682.49,94.64L682.49,101.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M762.49,98L754.49,101.36L754.49,94.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Browser" transform="translate(111.59,38)"><rect x="-103.59" y="-30" width="207.18" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Browser</tspan><tspan x="0" y="13.9">Cluster view, pane, settings</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Worker" transform="translate(144.26,138)"><rect x="-70.91" y="-30" width="141.83" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session worker</tspan><tspan x="0" y="13.9">Code Mode tools</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Cluster" transform="translate(592.7,98)"><rect x="-81.79" y="-30" width="163.58" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Proxmox cluster</tspan><tspan x="0" y="13.9">Apply workflow rules</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Vault" transform="translate(383.04,154)"><rect x="-79.87" y="-30" width="159.73" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Active vault</tspan><tspan x="0" y="13.9">Sealed token secret</tspan></text></g><g class="pele-node pele-shape-rect" data-id="PVE" transform="translate(821.73,98)"><rect x="-59.24" y="-30" width="118.47" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Proxmox VE</tspan><tspan x="0" y="13.9">/api2/json</tspan></text></g></g></svg></figure>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[1.2.4] - 2027-01-01</h2>
+<ul>
+<li>Place Send to Agent and Refresh before settings in both dashboards. The empty session pane keeps setup guidance without repeating the tab title.</li>
+</ul>
+<h2>[1.2.3] - 2027-01-01</h2>
+<ul>
+<li>Stage the API token without a probe in New. Test saved connections and manage the HTTPS certificate setting in Preferences.</li>
+<li>Summarise the exact QEMU target in native Machine intake and keep SSH setup separate from association.</li>
+</ul>
+<h2>[1.2.2] - 2027-01-01</h2>
+<ul>
+<li>Move SSH Machine association to a guest-card icon. Guest registration is checked only when a Pi owner opens that panel, not when expanding Details.</li>
+<li>Use the saved <strong>Allow self-signed TLS</strong> setting for guest readiness, QEMU guest Machines, and guest consoles including the WebSocket. These routes still require HTTPS.</li>
+</ul>
+<h2>[1.2.1] - 2027-01-01</h2>
+<ul>
+<li>Document how agents request owner-reviewed guest enrolment and verify the resulting Machine grant.</li>
+</ul>
+<h2>[1.2.0] - 2026-12-31</h2>
+<ul>
+<li>Enrol an owner-reviewed Linux QEMU guest as a Machine for bounded Work and Files using its guest agent and an existing non-root account. Verify source and guest authority at use. Disconnect or revoke in the Machine’s Settings without deleting the VM. Guest lifecycle changes invalidate the native Machine and close consoles.</li>
+<li>Add a person-only <strong>Console only</strong> route for configured QEMU serial sockets and LXC consoles. Pi verifies the running guest and cluster authority, forwards human input, and keeps tickets and console data out of agent tools and previews.</li>
+</ul>
+<h2>[1.1.0] - 2026-12-31</h2>
+<ul>
+<li>Pi owners with cluster <strong>Edit</strong> can review a guest’s current registration in <strong>Details</strong> over verified HTTPS. This read-only check does not enrol a Machine, verify a guest account or offer a console. SSH Machine association is unchanged.</li>
+</ul>
+<h2>[1.0.0] - 2026-12-29</h2>
+<ul>
+<li>Mark the cluster dashboard and permission-checked management tools as the 1.0 release.</li>
+</ul>
+<h2>[0.2.17] - 2026-12-28</h2>
+<ul>
+<li>The dashboard and session pane share matching overview and chart history requests.</li>
+</ul>
+<h2>[0.2.16] - 2026-12-28</h2>
+<ul>
+<li>Keep Nodes, Guests and Storage collapsed or expanded per cluster, and pin nodes and QEMU or LXC guests above other matching cards.</li>
+</ul>
+<h2>[0.2.15] - 2026-12-28</h2>
+<ul>
+<li>Remove expired cluster overview entries after a successful check and keep at most 128 recent overviews in memory.</li>
+</ul>
+<h2>[0.2.14] - 2026-12-27</h2>
+<ul>
+<li>In a guest’s Details, review and associate an existing Pi SSH Machine in the current workspace. Open its native settings after Pi rechecks the guest registration and access.</li>
+<li>Add an SSH host through Pi or open workspace settings when Proxmox cannot supply a guest registration. These actions do not save an association or move a conversation.</li>
+</ul>
+<h2>[0.2.13] - 2026-12-27</h2>
+<ul>
+<li>Show Send to Agent on standalone resource dashboards. Choose a session and conversation before reviewing the snapshot. Session panes continue to use their own conversation.</li>
+</ul>
+<h2>[0.2.12] - 2026-12-27</h2>
+<ul>
+<li>Require destructive opt-in before a node downloads a URL into storage.</li>
+</ul>
+<h2>[0.2.11] - 2026-12-26</h2>
+<ul>
+<li>Require destructive opt-in for guest-agent execution and host-level create options. Keep backup restores separate from ordinary guest creation.</li>
+<li>Send restores through the QEMU or LXC guest API and check the resulting task before reporting success.</li>
+<li>Limit draft connection tests to public addresses. Keep saved LAN connections available to editors and stop local operations when their credential or guardrails change.</li>
+<li>Bound raw request batches by retained response size and total time.</li>
+</ul>
+<h2>[0.2.10] - 2026-12-26</h2>
+<ul>
+<li>Add an agent guide for <code>rcarmo.proxmox:agent-guide</code> in Pi Roam’s built-in Docs.</li>
+</ul>
+<h2>[0.2.9] - 2026-12-26</h2>
+<ul>
+<li>Choose units per reading: RAM below 1 GB displays in MB, and network and disk rates use the right binary unit per second.</li>
+<li>Plot used root storage on each host in binary byte units rather than as a percentage.</li>
+</ul>
+<h2>[0.2.8] - 2026-12-26</h2>
+<ul>
+<li>Plot RAM in MB or GB for nodes, VMs and containers. The chart, sample inspector and resource cards show used memory without converting it to a percentage.</li>
+</ul>
+<h2>[0.2.7] - 2026-12-26</h2>
+<ul>
+<li>Show progress while loading connections or resource history.</li>
+</ul>
+<h2>[0.2.6] - 2026-12-26</h2>
+<ul>
+<li>Send a reference to one node, QEMU VM, LXC container or storage pool from its card. The header still shares cluster totals.</li>
+</ul>
+<h2>[0.2.5] - 2026-12-26</h2>
+<ul>
+<li>Share the selected cluster’s aggregate readings from the session pane without sending cluster or guest names.</li>
+</ul>
+<h2>[0.2.4] - 2026-12-26</h2>
+<ul>
+<li>Hover over a relative time or focus it with the keyboard to see the exact local date and time. Elanor tooltips also label the section, paging and settings icons.</li>
+</ul>
+<h2>[0.2.3] - 2026-12-25</h2>
+<ul>
+<li>Use smaller text for resource cards, readings and status in the session pane. The full dashboard and controls keep their existing sizes.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-25</h2>
+<ul>
+<li>Refresh visible inventory and charts in place at a rate proportional to the selected Hour, Day or Week window. Set the minutes per hour or disable auto-refresh in <strong>Your preferences → Proxmox</strong>.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-25</h2>
+<ul>
+<li>Show a high-contrast guide and sample marker as soon as the pointer enters a chart. Missing buckets show the guide without a marker.</li>
+<li>Use the System meters palette for CPU, RAM, storage, I/O and network charts in both themes.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-25</h2>
+<ul>
+<li>Filter nodes, guests and storage independently in the session pane and cluster page. Collapse sections or page through matching cards.</li>
+<li>Compare CPU, RAM and root disk history across online nodes. Expand one VM or container for CPU, RAM, disk I/O and network charts.</li>
+<li>Inspect individual chart samples by hovering, tapping or using the arrow keys. The charts and tooltips follow the Pi theme.</li>
+<li>Show the inventory age and the latest chart sample separately. A failed refresh keeps the last successful inventory visible.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-25</h2>
+<ul>
+<li>Use labelled address and token fields. Connection checks and secret rotation are unchanged.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-25</h2>
+<ul>
+<li>Use Pi Roam’s search field for guests. Dashboard cards distinguish unavailable readings from zero counts and show connection status as text.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-25</h2>
+<ul>
+<li>Share the cluster and CPU history node picker with Portainer. Selection and refresh behaviour are unchanged.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Add workspace-inheritable Proxmox clusters with vault-backed tokens, a connection test, and separate <strong>Use</strong> and <strong>Edit</strong> permissions. New clusters verify TLS certificates and are read-only by default.</li>
+<li>Add 59 server-side workflows for cluster inspection, QEMU VMs, LXC containers, guest agents, storage, backups, snapshots, tasks, and metrics. Code Mode tools support progressive discovery and bounded raw API requests.</li>
+<li>Add a cluster dashboard and a session pane with guest filters and node CPU history. Agents can open and close the pane. <strong>Your preferences → Proxmox</strong> controls pane visibility and the default history timeframe.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

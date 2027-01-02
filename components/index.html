@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Shared UX components — Pi Roam plugins</title>
+  <meta name="description" content="Explore shared components with examples, previews and adoption guides for plugin authors."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/components/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/components/"/>
+  <meta property="og:title" content="Shared UX components — Pi Roam plugins"/>
+  <meta property="og:description" content="Explore shared components with examples, previews and adoption guides for plugin authors."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/components.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Shared UX components — Explore shared components with examples, previews and adoption guides for plugin authors."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Shared UX components — Pi Roam plugins"/>
+  <meta name="twitter:description" content="Explore shared components with examples, previews and adoption guides for plugin authors."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/components.png"/>
+  <meta name="twitter:image:alt" content="Shared UX components — Explore shared components with examples, previews and adoption guides for plugin authors."/>
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../assets/style.css?v=08380de8d5"/>
+  <link rel="stylesheet" href="../assets/examples-9692059ea5.css"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../" class="">Catalog</a>
+        <a href="../#roadmap">Roadmap</a>
+        <a href="../book/">Book</a>
+        <a href="../design/" >Design</a>
+        <a href="../components/" class="active" aria-current="page">Components</a>
+        <div class="nav-links-aux">
+          <a href="../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+<div class="col-wide gallery" id="top">
+	<header class="hero"><h1>Shared UX components</h1>
+	<p class="hero-lead">Check the <a href="../design/#plugin-controls-and-themes">host controls</a> first. These standalone examples use fictional data and never connect to a workspace.</p><noscript>These are static previews. Enable JavaScript to filter the list and try the controls.</noscript></header>
+	<section class="gallery-start" aria-label="Where to start">
+		<p><strong>Build a zoomable map.</strong> Start with a <a href="#viewport">viewport</a>, then attach <a href="#canvas-gestures">canvas gestures</a> and add <a href="#navigation-controls">zoom and overview controls</a>. Use <a href="#guided-navigation">guided navigation</a> to let someone choose whether to follow a peer.</p>
+		<p><strong>Collect a reviewed choice.</strong> Try the <a href="#decision-form">decision form</a>. The preview keeps answers in this page.</p>
+	</section>
+	<div class="example-filter" hidden><label for="component-filter">Find a component</label><input id="component-filter" type="search" placeholder="Name, task or plugin" autocomplete="off"><output id="match-count" for="component-filter"></output><button type="button" id="reset-filter">Clear</button></div>
+	<nav class="topic-nav" aria-label="On this page"><a href="#choose">Find and choose</a><a href="#inspect">Inspect resources</a><a href="#collaborate">Edit and share</a><a href="#integrate">Manage panes</a></nav>
+	<section id="choose" data-group><h2>Find and choose</h2><section class="example-row" id="model-allowlist" data-component aria-labelledby="heading-model-allowlist">
+	<div class="component-copy"><h3 id="heading-model-allowlist"><a href="#model-allowlist">Model allowlist</a></h3>
+	<p>Normalise a model allowlist and filter, partition and rank the offered models.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/steward/">Steward</a></div>
+	<details><summary>How to use it</summary><p>Use the pure helpers in <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-allowlist/model-allowlist.ts">model-allowlist.ts</a> to keep a bounded list of <code>(provider, model)</code> pairs and apply it to the <code>ProviderRows[]</code> a plugin is offered. The module normalises stored configuration, filters and partitions offered rows for a dual-list editor, merges rows from several sources, and groups and ranks models with the same fuzzy/prefix search as Pi Roam&#39;s standard <code>ModelPicker</code>. It imports only host types, so any facet can use it; it reads no preferences, checks no permissions and stores nothing.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-allowlist/model-allowlist.ts"><code>normalizeModelAllowlistConfig</code>, <code>filterProviderRowsForAllowlist</code>, <code>partitionAllowlistProviderRows</code>, <code>rankedModels</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-allowlist/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-allowlist/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="model-allowlist" data-clarity-mask="true"><div class="demo"><dl><dt>Example provider · Fast model</dt><dd>Allowed</dd><dt>Example provider · Deep model</dt><dd>Allowed</dd><dt>Other provider · Legacy model</dt><dd>Not listed</dd></dl></div><figcaption><strong>Example</strong> · Two of three offered models are allowlisted. Whether an empty list allows everything or nothing is each consumer&#39;s decision.</figcaption></figure>
+	</section><section class="example-row" id="model-order" data-component aria-labelledby="heading-model-order">
+	<div class="component-copy"><h3 id="heading-model-order"><a href="#model-order">Model order</a></h3>
+	<p>Rank models least to most powerful, with the first marked as the fallback.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/steward/">Steward</a></div>
+	<details><summary>How to use it</summary><p>Use <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/model-order.tsx">ModelOrder</a> to rank models from least to most powerful in a pane or Settings, wherever an ordered model list is the setting: routing tiers, a fallback chain, an escalation ladder. The first row can be marked least powerful — and fallback, when you label it so — because that is the model a router can safely fall back to; both end labels are optional, and each row can carry its own <code>tierLabel</code> (least/standard/most, or any scheme) plus provider, price and capability hints. Nothing in the component knows about routing. People reorder by dragging a row&#39;s handle, by focusing the handle and pressing ArrowUp, ArrowDown, Home or End, or with the move buttons; every move is announced in a polite live region. The pure helpers in <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/model-order.ts">model-order.ts</a> do the reordering, so the behaviour is testable without a DOM.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/model-order.ts"><code>reorderModelIds</code>, <code>moveModelId</code>, <code>reconcileModelOrder</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/model-order.tsx"><code>ModelOrder</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/model-order/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="model-order" data-clarity-mask="true"><fieldset class="demo" disabled><div class="container_knPGaA"><ol aria-label="Model order, least to most powerful" class="list_knPGaA">
+		<li class="row_knPGaA" data-first="true" data-model-order-id="fast">
+		<span aria-hidden="true" class="rank_knPGaA">1</span>
+		<button type="button" class="handle_knPGaA" aria-label="Drag Fast model to reorder" data-handle>
+			<span aria-hidden="true" class="grip_knPGaA"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+		</button>
+		<span class="main_knPGaA">
+			<span class="labelLine_knPGaA"><span class="label_knPGaA">Fast model</span>
+			<span data-chip="least"><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Least powerful</span></span></span></span><span data-chip="fallback"><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Fallback</span></span></span></span><span data-chip="most" hidden><span class="chip-module_root__ytvfP" data-variant="outline" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Most powerful</span></span></span></span></span>
+			<span class="hints_knPGaA"><span class="hint_knPGaA">Example provider</span><span class="hint_knPGaA">$0.30 / $1.20 per 1M</span><span class="hint_knPGaA">128k context</span></span>
+		</span>
+		<span class="controls_knPGaA"><button type="button" data-disabled="" tabindex="0" disabled="" aria-label="Move Fast model towards least powerful" title="Move Fast model towards least powerful" data-move="up" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="m291-336-51-51 240-240 240 240-51 51-189-189-189 189Z"></path></svg></button><button type="button" tabindex="0" aria-label="Move Fast model towards most powerful" title="Move Fast model towards most powerful" data-move="down" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></button></span>
+	</li><li class="row_knPGaA" data-model-order-id="standard">
+		<span aria-hidden="true" class="rank_knPGaA">2</span>
+		<button type="button" class="handle_knPGaA" aria-label="Drag Standard model to reorder" data-handle>
+			<span aria-hidden="true" class="grip_knPGaA"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+		</button>
+		<span class="main_knPGaA">
+			<span class="labelLine_knPGaA"><span class="label_knPGaA">Standard model</span>
+			<span data-chip="least" hidden><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Least powerful</span></span></span></span><span data-chip="fallback" hidden><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Fallback</span></span></span></span><span data-chip="most" hidden><span class="chip-module_root__ytvfP" data-variant="outline" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Most powerful</span></span></span></span></span>
+			<span class="hints_knPGaA"><span class="hint_knPGaA">Example provider</span><span class="hint_knPGaA">$1.00 / $4.00 per 1M</span><span class="hint_knPGaA">Reasoning</span></span>
+		</span>
+		<span class="controls_knPGaA"><button type="button" tabindex="0" aria-label="Move Standard model towards least powerful" title="Move Standard model towards least powerful" data-move="up" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="m291-336-51-51 240-240 240 240-51 51-189-189-189 189Z"></path></svg></button><button type="button" tabindex="0" aria-label="Move Standard model towards most powerful" title="Move Standard model towards most powerful" data-move="down" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></button></span>
+	</li><li class="row_knPGaA" data-model-order-id="deep">
+		<span aria-hidden="true" class="rank_knPGaA">3</span>
+		<button type="button" class="handle_knPGaA" aria-label="Drag Deep model to reorder" data-handle>
+			<span aria-hidden="true" class="grip_knPGaA"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+		</button>
+		<span class="main_knPGaA">
+			<span class="labelLine_knPGaA"><span class="label_knPGaA">Deep model</span>
+			<span data-chip="least" hidden><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Least powerful</span></span></span></span><span data-chip="fallback" hidden><span class="chip-module_root__ytvfP" data-variant="soft" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Fallback</span></span></span></span><span data-chip="most"><span class="chip-module_root__ytvfP" data-variant="outline" data-density="compact" data-semantic="neutral"><span class="chip-module_label__MESVV"><span class="chip-module_text__lu-WO">Most powerful</span></span></span></span></span>
+			<span class="hints_knPGaA"><span class="hint_knPGaA">Example provider</span><span class="hint_knPGaA">$5.00 / $20.00 per 1M</span><span class="hint_knPGaA">Reasoning · 200k context</span></span>
+		</span>
+		<span class="controls_knPGaA"><button type="button" tabindex="0" aria-label="Move Deep model towards least powerful" title="Move Deep model towards least powerful" data-move="up" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="m291-336-51-51 240-240 240 240-51 51-189-189-189 189Z"></path></svg></button><button type="button" data-disabled="" tabindex="0" disabled="" aria-label="Move Deep model towards most powerful" title="Move Deep model towards most powerful" data-move="down" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></button></span>
+	</li>
+	</ol><output aria-live="polite" aria-atomic="true" class="visuallyHidden_knPGaA" data-announcer></output></div></fieldset><figcaption><strong>Example</strong> · Drag a handle, focus it and press the arrow keys, or use the move buttons. The first model is the least powerful fallback.</figcaption></figure>
+	</section><section class="example-row" id="workspace-finder" data-component aria-labelledby="heading-workspace-finder">
+	<div class="component-copy"><h3 id="heading-workspace-finder"><a href="#workspace-finder">Shared workspace file finder</a></h3>
+	<p>A path input with fuzzy matches, highlights, keyboard completion, and direct file or folder opens.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/viewer/">Viewer</a></div>
+	<details><summary>How to use it</summary><p>Editor, Flint, Kanban, Mindmap and Viewer use this source for workspace file search. Daisy uses it to complete a scan folder. Pi Roam bundles it from the Git catalog into each plugin&#39;s facets. A consumer does not need another plugin enabled or installed. A detached plugin directory does not include these files; install the catalog root or keep its <code>plugins/</code> and <code>shared/</code> layout when staging one plugin for tests.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/path-typeahead.tsx"><code>WorkspacePathFinder</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/file-pane-target.web.ts"><code>filePaneTarget</code></a>. Server: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/file-search.ts"><code>WorkspaceSearchPool</code>, <code>completeFolderPath</code></a>. Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/typeahead.ts"><code>matchFuzzyPath</code></a>. Wire: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/schema.ts">search schemas</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/workspace-finder/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="workspace-finder" data-clarity-mask="true"><fieldset class="demo" disabled><div class="demo-inline pathBar_pn209A">
+		<span data-density="compact" class="search-module_root__MSAiw inputShell_pn209A"><span class="search-module_icon__vy-XG" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M765-144 526-383q-30 22-65.79 34.5-35.79 12.5-76.18 12.5Q284-336 214-406t-70-170q0-100 70-170t170-70q100 0 170 70t70 170.03q0 40.39-12.5 76.18Q599-464 577-434l239 239-51 51ZM384-408q70 0 119-49t49-119q0-70-49-119t-119-49q-70 0-119 49t-49 119q0 70 49 119t119 49Z"></path></svg></span><input id="finder-query" aria-label="Workspace path" autoComplete="off" spellCheck="false" type="text" class="search-module_input__fF7h0 pathInput_pn209A" value="map"/></span>
+		<output>2 matches</output></div>
+		<div class="dropdown_pn209A path-list"><button type="button" class="demo-inline option_pn209A"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg><span class="optionLabel_pn209A">docs/<mark>map</mark>.md</span></button><button type="button" class="demo-inline option_pn209A"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg><span class="optionLabel_pn209A">src/<mark>map</mark>.ts</span></button><button type="button" class="demo-inline option_pn209A" hidden=""><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg><span class="optionLabel_pn209A">src/index.ts</span></button><button type="button" class="demo-inline option_pn209A" hidden=""><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg><span class="optionLabel_pn209A">docs/release.md</span></button></div></fieldset><figcaption><strong>Example</strong> · Type part of a path. Choose a match to complete the field without opening a file.</figcaption></figure>
+	</section><section class="example-row" id="target-picker" data-component aria-labelledby="heading-target-picker">
+	<div class="component-copy"><h3 id="heading-target-picker"><a href="#target-picker">Target picker</a></h3>
+	<p>Choose a view target or option in a compact dropdown. The plugin owns access, selection, and fallback.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/restic/">Restic</a>, <a href="../plugins/systemmap/">System Map</a>, <a href="../plugins/viewer/">Viewer</a>, <a href="../plugins/webhooks/">Webhooks</a></div>
+	<details><summary>How to use it</summary><p><code>TargetPicker</code> is a controlled, compact Elanor dropdown for choosing an inline view target or option. Portainer uses it for endpoints and Docker environments, Proxmox for clusters and the SSH Machine linked to a guest, Viewer for image backdrops, and Draw.io for read-only diagram pages. Dream and Notify use it to choose a note excerpt or delivery record to send. Daisy uses it to choose a scan machine. Flint, Mindmap, Restic and System Map also use it for inline options.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/target-picker/target-picker.tsx"><code>TargetPicker</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/target-picker/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/target-picker/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="target-picker" data-clarity-mask="true"><fieldset class="demo" disabled>
+		<div class="demo-row"><strong>Host: <span>Harbour</span></strong><span class="demo-choice"><select aria-label="Docker environment"><option>Harbour (#2)</option><option>Workshop (#7)</option></select><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></span></div>
+		<div class="demo-line"><span>Running containers</span><output>7 of 8</output></div></fieldset><figcaption><strong>Example</strong> · Switch hosts to change the reading for this view.</figcaption></figure>
+	</section><section class="example-row" id="transfer-picker" data-component aria-labelledby="heading-transfer-picker">
+	<div class="component-copy"><h3 id="heading-transfer-picker"><a href="#transfer-picker">Transfer picker</a></h3>
+	<p>Search two grouped lists and move one or more items between them.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/steward/">Steward</a></div>
+	<details><summary>How to use it</summary><p>Use <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/transfer-picker.tsx">TransferPicker</a> to move items between two searchable lists in preferences. It uses Elanor’s inline, multiple-selection <code>SearchableDropdown</code> and two <code>IconButton</code> controls. The lists stack when their container is narrow.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/transfer-picker.tsx"><code>TransferPicker</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/transfer-picker/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="transfer-picker" data-clarity-mask="true"><fieldset class="demo" disabled><div class="container_d7OsjQ"><div class="transferGrid_d7OsjQ">
+		<section aria-label="Available repositories" class="transferPane_d7OsjQ">
+		<div class="paneHeader_d7OsjQ"><span class="paneTitle_d7OsjQ">Available repositories</span><output class="countBadge_d7OsjQ">3</output></div>
+		<div class="repos"><span data-density="compact" class="search-module_root__MSAiw"><span class="search-module_icon__vy-XG" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M765-144 526-383q-30 22-65.79 34.5-35.79 12.5-76.18 12.5Q284-336 214-406t-70-170q0-100 70-170t170-70q100 0 170 70t70 170.03q0 40.39-12.5 76.18Q599-464 577-434l239 239-51 51ZM384-408q70 0 119-49t49-119q0-70-49-119t-119-49q-70 0-119 49t-49 119q0 70 49 119t119 49Z"></path></svg></span><input id="repos-Available" aria-label="Search available repositories" placeholder="Search repositories" autoComplete="off" type="search" class="search-module_input__fF7h0"/></span><small>breakwater</small>
+		<label><input type="checkbox" checked>gateway</label><label><input type="checkbox" >web-client</label><label><input type="checkbox" >cache-tools</label>
+		<small data-empty hidden>No matches</small></div></section>
+		<div class="transferControls_d7OsjQ">
+		<button type="button" tabindex="0" aria-label="Track selected repositories" title="Track selected repositories" data-icon-button="" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M522-480 333-669l51-51 240 240-240 240-51-51 189-189Z"></path></svg></button>
+		<button type="button" data-disabled="" tabindex="0" disabled="" aria-label="Stop tracking selected repositories" title="Stop tracking selected repositories" data-icon-button="" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M576-240 336-480l240-240 51 51-189 189 189 189-51 51Z"></path></svg></button></div>
+		<section aria-label="Tracked repositories" class="transferPane_d7OsjQ">
+		<div class="paneHeader_d7OsjQ"><span class="paneTitle_d7OsjQ">Tracked repositories</span><output class="countBadge_d7OsjQ">2</output></div>
+		<div class="repos"><span data-density="compact" class="search-module_root__MSAiw"><span class="search-module_icon__vy-XG" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M765-144 526-383q-30 22-65.79 34.5-35.79 12.5-76.18 12.5Q284-336 214-406t-70-170q0-100 70-170t170-70q100 0 170 70t70 170.03q0 40.39-12.5 76.18Q599-464 577-434l239 239-51 51ZM384-408q70 0 119-49t49-119q0-70-49-119t-119-49q-70 0-119 49t-49 119q0 70 49 119t119 49Z"></path></svg></span><input id="repos-Tracked" aria-label="Search tracked repositories" placeholder="Search repositories" autoComplete="off" type="search" class="search-module_input__fF7h0"/></span><small>breakwater</small>
+		<label><input type="checkbox" >release-notes</label><label><input type="checkbox" >charts</label>
+		<small data-empty hidden>No matches</small></div></section></div></div></fieldset><figcaption><strong>Example</strong> · Filter each list and move selected repositories with the arrows. Filtering keeps your selection.</figcaption></figure>
+	</section></section><section id="inspect" data-group><h2>Inspect resources</h2><section class="example-row" id="canvas-gestures" data-component aria-labelledby="heading-canvas-gestures">
+	<div class="component-copy"><h3 id="heading-canvas-gestures"><a href="#canvas-gestures">Canvas gestures</a></h3>
+	<p>Attach local pan and zoom gestures to a map stage.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/flint/">Flint</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p>Attach navigation to an element, not the document. Mindmap and System Map own different node hit tests, editing gestures and wheel policies; their <code>accepts</code> predicate must give those handlers precedence and reject nested scrollers. The adapter never creates or commits a content edit.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/canvas-gestures/gestures.ts"><code>attachGestures</code>, <code>holdDismissedEscape</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/canvas-gestures/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/canvas-gestures/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="canvas-gestures" data-clarity-mask="true"><div class="demo"><p>On a map using this adapter, a background drag pans and the wheel zooms.</p></div><figcaption><strong>Example</strong> · Navigation remains local to the view.</figcaption></figure>
+	</section><section class="example-row" id="loading-status" data-component aria-labelledby="heading-loading-status">
+	<div class="component-copy"><h3 id="heading-loading-status"><a href="#loading-status">Loading status</a></h3>
+	<p>Show an indeterminate wait with a named task, such as loading a report.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/crm/">CRM</a>, <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/decisions/">Decision requests</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/goals/">Goals</a>, <a href="../plugins/hydra/">Hydra</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/office/">Office</a>, <a href="../plugins/plan/">Plan</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/syncthing/">Syncthing</a>, <a href="../plugins/telemetry/">Telemetry</a>, <a href="../plugins/themes/">Themes</a>, <a href="../plugins/usage/">Usage</a>, <a href="../plugins/viewer/">Viewer</a>, <a href="../plugins/webhooks/">Webhooks</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p>Use <code>LoadingStatus</code> when a pane or a meaningful part of it is waiting for data. It uses the same Pi Roam <code>WorkingMark</code> as chat and the session sidebar. The comet is decorative; the text tells people what is loading. Pi Roam supplies the light and dark marks and stops the animation with reduced motion.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/loading-status/loading-status.tsx"><code>LoadingStatus</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/loading-status/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/loading-status/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="loading-status" data-clarity-mask="true"><div class="demo"><strong>Usage</strong><output>Loading usage ledger…</output></div><figcaption><strong>Example</strong> · In Pi Roam, the chat and sidebar comet appears next to this label. The static preview shows the label only.</figcaption></figure>
+	</section><section class="example-row" id="metric-grid" data-component aria-labelledby="heading-metric-grid">
+	<div class="component-copy"><h3 id="heading-metric-grid"><a href="#metric-grid">Metric grid</a></h3>
+	<p>Present labelled dashboard readings and optional detail in a responsive definition list.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a></div>
+	<details><summary>How to use it</summary><p>Portainer and Proxmox use <code>MetricGrid</code> and <code>MetricCell</code> for short, read-only dashboard measurements. A definition list keeps each label with its reading and optional detail. The grid wraps to fit the pane and breaks long text without truncating it.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/metric-grid/metric-grid.tsx"><code>MetricGrid</code> and <code>MetricCell</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/metric-grid/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/metric-grid/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="metric-grid" data-clarity-mask="true"><div class="demo"><dl class="grid_pUOrRQ"><div class="stack-module_root__GC1Sz stack-module_gapXxs__MDXM1 stack-module_alignStretch__MlHfU cell_pUOrRQ"><dt>Cluster</dt><dd class="reading_pUOrRQ"><span class="value_pUOrRQ">Breakwater</span><span class="detail_pUOrRQ">v9.1</span></dd></div><div class="stack-module_root__GC1Sz stack-module_gapXxs__MDXM1 stack-module_alignStretch__MlHfU cell_pUOrRQ"><dt>Nodes</dt><dd class="reading_pUOrRQ"><span class="value_pUOrRQ">2/3</span><span class="detail_pUOrRQ">online</span></dd></div><div class="stack-module_root__GC1Sz stack-module_gapXxs__MDXM1 stack-module_alignStretch__MlHfU cell_pUOrRQ"><dt>QEMU VMs</dt><dd class="reading_pUOrRQ"><span class="value_pUOrRQ">6/8</span><span class="detail_pUOrRQ">running</span></dd></div><div class="stack-module_root__GC1Sz stack-module_gapXxs__MDXM1 stack-module_alignStretch__MlHfU cell_pUOrRQ"><dt>LXC</dt><dd class="reading_pUOrRQ"><span class="value_pUOrRQ">4/4</span><span class="detail_pUOrRQ">running</span></dd></div></dl></div><figcaption><strong>Example</strong> · The cluster readings wrap into fewer columns as the pane narrows.</figcaption></figure>
+	</section><section class="example-row" id="navigation-controls" data-component aria-labelledby="heading-navigation-controls">
+	<div class="component-copy"><h3 id="heading-navigation-controls"><a href="#navigation-controls">Navigation controls</a></h3>
+	<p>Change scale or recenter a diagram from an overview of its visible world.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/flint/">Flint</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/office/">Office</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p>Use <code>ZoomStrip</code> for zoom, fit and reset actions on a diagram, document or timeline. Use <code>OverviewMap</code> to show where the current view lies within a diagram and let the reader recenter it.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/navigation-controls/zoom-strip.tsx"><code>ZoomStrip</code>, <code>NavigationHint</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/navigation-controls/overview-map.tsx"><code>OverviewMap</code></a>. Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/navigation-controls/overview-projection.ts"><code>projectOverview</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/navigation-controls/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/navigation-controls/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="navigation-controls" data-clarity-mask="true"><fieldset class="demo" disabled><div class="navigation-demo">
+		<svg viewBox="0 0 188 116" data-world role="img" aria-label="Three example services"><g><rect x="12" y="46" width="40" height="24"/><rect x="73" y="18" width="40" height="24"/><rect x="134" y="66" width="40" height="24"/></g></svg>
+		<button type="button" class="overview-trigger" data-overview aria-label="Recenter on services" aria-description="Click to recenter, or pan with the arrow keys"><svg viewBox="0 0 188 116" aria-hidden="true"><rect x="12" y="46" width="40" height="24"/><rect x="73" y="18" width="40" height="24"/><rect x="134" y="66" width="40" height="24"/><rect x="0" y="0" width="188" height="116" data-window/></svg></button>
+		<div class="demo-row" role="group" aria-label="Zoom"><button type="button" tabindex="0" data-zoom="out" aria-label="Zoom out" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">−</button><output>100%</output><button type="button" tabindex="0" data-zoom="in" aria-label="Zoom in" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">+</button><button type="button" tabindex="0" data-zoom="fit" aria-label="Fit" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Fit</button></div>
+	</div></fieldset><figcaption><strong>Example</strong> · Zoom or fit the diagram. Click the overview, or focus it and use the arrow keys to move the view.</figcaption></figure>
+	</section><section class="example-row" id="outbound-http" data-component aria-labelledby="heading-outbound-http">
+	<div class="component-copy"><h3 id="heading-outbound-http"><a href="#outbound-http">Outbound HTTP</a></h3>
+	<p>Pin the destination of a draft probe and bound the results of a raw request batch.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/proxmox/">Proxmox</a></div>
+	<details><summary>How to use it</summary><p>Proxmox and Portainer use these server-only helpers to pin draft probes to one checked set of addresses and to bound sequential raw API batches.</p>
+<p>Server: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/draft.server.ts"><code>prepareDraftPin</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/transport.server.ts"><code>sendNodeHttp</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/batch.server.ts"><code>runOutboundBatch</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/lifetime.server.ts"><code>outboundLifetime</code>, <code>untilAborted</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/outbound-http/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="outbound-http" data-clarity-mask="true"><div class="demo"><strong>Example batch · 2 of 3 attempted</strong>
+		<dl class="trace"><dt>Cluster status</dt><dd>Received</dd><dt>Node inventory</dt><dd>Deadline expired after dispatch</dd><dt>Storage</dt><dd>Skipped</dd></dl></div><figcaption><strong>Example</strong> · A deadline after dispatch counts the request as attempted. Its late response is discarded.</figcaption></figure>
+	</section><section class="example-row" id="pane-read-cache" data-component aria-labelledby="heading-pane-read-cache">
+	<div class="component-copy"><h3 id="heading-pane-read-cache"><a href="#pane-read-cache">Pane read cache</a></h3>
+	<p>Share matching reads between instances of a data pane.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/dream/">Dream</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/usage/">Usage</a></div>
+	<details><summary>How to use it</summary><p>Share a read between pane instances that already hold the same admitted client. Pass that client reference as the weak scope key. The query key must include the resource, scope, window and revision where they apply. Never key a cache by a friendly label or a URL alone.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-read-cache/cache.ts"><code>PaneReadCache</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-read-cache/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-read-cache/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="pane-read-cache" data-clarity-mask="true"><div class="demo"><dl><dt>Session pane · 7 days</dt><dd>18,402 tokens</dd><dt>Second pane · 7 days</dt><dd>18,402 tokens</dd><dt>Shared reads</dt><dd>1</dd></dl></div><figcaption><strong>Example</strong> · The two views use one request. A different window needs its own read.</figcaption></figure>
+	</section><section class="example-row" id="resource-dashboard" data-component aria-labelledby="heading-resource-dashboard">
+	<div class="component-copy"><h3 id="heading-resource-dashboard"><a href="#resource-dashboard">Resource dashboard</a></h3>
+	<p>Search, page and collapse resource cards, share a single reference, show freshness and schedule refreshes.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/hydra/">Hydra</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/syncthing/">Syncthing</a>, <a href="../plugins/usage/">Usage</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p><code>ResourceSection</code> owns an independent SearchField, match count, collapse and pagination. Give it translated labels, the current list, a function that exposes searchable terms, and a renderer using <code>ResourceCard</code>. Pass <code>loading</code> for an initial load and <code>unavailable</code> for a refused or offline source; neither should look like a valid empty inventory. The parent owns permissions, data reads and actions and can reset the page when an extra filter changes.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/dashboard-action.tsx"><code>DashboardAction</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/refresh-action.tsx"><code>RefreshAction</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/resource-section.tsx"><code>ResourceSection</code>, <code>ResourceCard</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/freshness.tsx"><code>Freshness</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/refresh-field.tsx"><code>RefreshMinutesField</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/refresh.web.ts"><code>useDashboardRefresh</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/resource-send.tsx"><code>useDashboardSend</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/view-layout.web.ts"><code>useDashboardLayout</code></a>. Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/view-layout.ts">layout schema and pins</a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/refresh.ts">refresh interval</a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/byte-readings.ts">byte readings</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/resource-dashboard/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="resource-dashboard" data-clarity-mask="true"><fieldset class="demo" disabled><div class="filterRow_QQ4Lfg">
+		<button type="button" tabindex="0" aria-label="Collapse nodes" aria-expanded="true" aria-controls="node-cards" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></button>
+		<strong class="heading_QQ4Lfg">Nodes <output>3 of 3</output></strong>
+		<div class="searchSlot_QQ4Lfg" data-search><span data-density="default" class="search-module_root__MSAiw"><span class="search-module_icon__vy-XG" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M765-144 526-383q-30 22-65.79 34.5-35.79 12.5-76.18 12.5Q284-336 214-406t-70-170q0-100 70-170t170-70q100 0 170 70t70 170.03q0 40.39-12.5 76.18Q599-464 577-434l239 239-51 51ZM384-408q70 0 119-49t49-119q0-70-49-119t-119-49q-70 0-119 49t-49 119q0 70 49 119t119 49Z"></path></svg></span><input id="node-filter" placeholder="Filter nodes…" aria-label="Filter nodes" autoComplete="off" type="search" class="search-module_input__fF7h0"/><span class="search-module_adornment__95OJ4"><button type="button" tabindex="0" hidden="" aria-label="Clear node search" data-icon-button="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="icon-button-module_root__eSrKF"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="m291-240-51-51 189-189-189-189 51-51 189 189 189-189 51 51-189 189 189 189-51 51-189-189-189 189Z"></path></svg></button></span></span></div></div>
+		<div id="node-cards"><ul class="cards_QQ4Lfg">
+		<li class="card_QQ4Lfg"><div class="demo-row"><strong>Harbour</strong><small>Online</small></div>8 cores · CPU 41% · RAM 18 / 32 GiB</li>
+		<li class="card_QQ4Lfg"><div class="demo-row"><strong>Quay</strong><small>Online</small></div>4 cores · CPU 16% · RAM 6 / 16 GiB</li>
+		<li class="card_QQ4Lfg"><div class="demo-row"><strong>Workshop</strong><small>Offline</small></div></li>
+		</ul><small hidden>No matching nodes.</small></div></fieldset><figcaption><strong>Example</strong> · Filter the nodes by name or status. Collapse and reopen the section to keep your filter.</figcaption></figure>
+	</section><section class="example-row" id="saved-connection" data-component aria-labelledby="heading-saved-connection">
+	<div class="component-copy"><h3 id="heading-saved-connection"><a href="#saved-connection">Saved connection guard</a></h3>
+	<p>Keep a saved connection’s requests and results tied to its current settings.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/proxmox/">Proxmox</a></div>
+	<details><summary>How to use it</summary><p>Use <code>createSavedConnectionGate</code> in a server facet that reads or edits credentials for a saved Thing. Proxmox and Portainer use it to share a queue across callers of the same Thing.</p>
+<p>Server: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/saved-connection/guard.server.ts"><code>createSavedConnectionGate</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/saved-connection/credential-cleanup.server.ts"><code>planCredentialRetirement</code>, <code>serveCredentialCleanup</code></a>. Guide: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/saved-connection/credential-cleanup.md">retire saved credentials</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/saved-connection/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/saved-connection/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="saved-connection" data-clarity-mask="true"><div class="demo"><strong>Example · Harbour inventory</strong>
+		<dl class="trace"><dt>Request</dt><dd>Read containers</dd><dt>While waiting</dt><dd>Credential cleared</dd><dt>Result</dt><dd>Read cancelled, inventory unchanged</dd></dl></div><figcaption><strong>Example</strong> · The guard stops further requests. A request accepted by the remote service might still take effect.</figcaption></figure>
+	</section><section class="example-row" id="plan-contract" data-component aria-labelledby="heading-plan-contract">
+	<div class="component-copy"><h3 id="heading-plan-contract"><a href="#plan-contract">Session Plan contract</a></h3>
+	<p>Read the version 1 Plan checklist from the exact session.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/goals/">Goals</a>, <a href="../plugins/plan/">Plan</a></div>
+	<details><summary>How to use it</summary><p>Goals reads the released <code>SessionPlan</code> contract. Plan serves the version 1 contract alongside its guarded version 2 interface. A consumer can import the declaration without enabling Plan, but the service requires Plan to be running.</p>
+<p>Contract: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/plan-contract.ts"><code>SessionPlan</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/plan-contract/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/plan-contract/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="plan-contract" data-clarity-mask="true"><div class="demo"><dl class="trace"><dt>Session</dt><dd>Gateway rollout</dd><dt>Revision</dt><dd>12</dd><dt>In progress</dt><dd>Check rollout metrics</dd><dt>Next</dt><dd>Review the rollback plan</dd></dl></div><figcaption><strong>Example</strong> · Fictional data. This example does not call the service.</figcaption></figure>
+	</section><section class="example-row" id="usage-contract" data-component aria-labelledby="heading-usage-contract">
+	<div class="component-copy"><h3 id="heading-usage-contract"><a href="#usage-contract">Session usage contract</a></h3>
+	<p>Read or report token usage through the version 1 session feed.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/dream/">Dream</a>, <a href="../plugins/steward/">Steward</a>, <a href="../plugins/telemetry/">Telemetry</a>, <a href="../plugins/usage/">Usage</a></div>
+	<details><summary>How to use it</summary><p>Usage serves <code>SessionUsageFeed</code>. Dream reports consolidation usage; Steward reports Auto classifier counters without exposing upstream model IDs. Telemetry is an indirect consumer through its type-only <code>UsageExporter</code> import; it does not call the session feed.</p>
+<p>Contract: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/usage-contract.ts"><code>SessionUsageFeed</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/usage-contract/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/usage-contract/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="usage-contract" data-clarity-mask="true"><div class="demo"><dl class="trace"><dt>Session</dt><dd>Gateway rollout</dd><dt>Period</dt><dd>7 days</dd><dt>Input</dt><dd>12,400 tokens</dd><dt>Output</dt><dd>1,600 tokens</dd></dl></div><figcaption><strong>Example</strong> · Fictional data. This example does not call the service.</figcaption></figure>
+	</section><section class="example-row" id="sparkline" data-component aria-labelledby="heading-sparkline">
+	<div class="component-copy"><h3 id="heading-sparkline"><a href="#sparkline">Sparkline</a></h3>
+	<p>Draw compact histories with gaps and a fixed or dynamic scale.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/hydra/">Hydra</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/telemetry/">Telemetry</a></div>
+	<details><summary>How to use it</summary><p>PowerToys uses the chart for system meters, Proxmox for node history, Hydra for link history, and GitHub Tracker and Gitea Tracker for daily repository activity. The caller owns access checks, sampling, retention and labels. The chart makes no requests.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/path.ts"><code>sparklinePath</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/sparkline.tsx"><code>Sparkline</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/inspector.tsx"><code>SparklineInspector</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sparkline/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="sparkline" data-clarity-mask="true"><fieldset class="demo" disabled><div class="demo-row"><strong>CPU · 0–100%</strong><output>12:12 · 41%</output></div>
+		<span class="chartTrack_e6SoVA" style="--sparkline-height:48px">
+		<svg aria-hidden="true" class="spark_vodTjA" data-meter-tone="cpu" preserveAspectRatio="none" viewBox="0 0 300 48"><line class="sparkBaseline_vodTjA" vector-effect="non-scaling-stroke" x1="0" x2="300" y1="47" y2="47"></line><path class="sparkLine_vodTjA" d="M 0.00 38.72 L 25.00 33.20 L 50.00 35.50 L 75.00 26.30 L 100.00 14.80 L 125.00 23.08 M 175.00 30.44 L 200.00 26.76 L 225.00 32.28 L 250.00 20.78 L 275.00 24.92 L 300.00 28.14" vector-effect="non-scaling-stroke"></path></svg>
+		<span class="chartCrosshair_e6SoVA" data-crosshair aria-hidden="true" style="left:100%"><span class="chartPoint_e6SoVA" style="top:58.62500000000001%"></span></span>
+		<input class="chartInput_e6SoVA" type="range" aria-label="CPU sample time" aria-description="CPU rises from 18% to a peak of 70%, with no sample at 12:06, and ends at 41%." data-series='[18,30,25,45,70,52,null,36,44,32,57,48,41]' min="0" max="12" value="12" aria-valuetext="12:12 · 41%"></span></fieldset><figcaption><strong>Example</strong> · Point at the line or use the arrow keys to inspect one-minute samples. The gap is a missing reading, not zero.</figcaption></figure>
+	</section><section class="example-row" id="steward-contract" data-component aria-labelledby="heading-steward-contract">
+	<div class="component-copy"><h3 id="heading-steward-contract"><a href="#steward-contract">Steward contracts</a></h3>
+	<p>Read Steward model masking and verify an upstream account binding.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/steward/">Steward</a>, <a href="../plugins/subscriptions/">Subscriptions</a></div>
+	<details><summary>How to use it</summary><p>Steward serves <code>StewardMasking</code> and <code>StewardAccountAccess</code> for server facets. Subscriptions reads the masking snapshot and verifies the account binding before showing the corresponding model information.</p>
+<p>Contract: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/steward-contract.ts"><code>StewardMasking</code>, <code>StewardAccountAccess</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/steward-contract/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/steward-contract/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="steward-contract" data-clarity-mask="true"><div class="demo"><dl class="trace"><dt>Provider</dt><dd>Harbour models</dd><dt>Exposed</dt><dd>2 models</dd><dt>Masked</dt><dd>1 model</dd><dt>Account binding</dt><dd>Check revision and scope Use before displaying</dd></dl></div><figcaption><strong>Example</strong> · Fictional data. This example does not call the service.</figcaption></figure>
+	</section><section class="example-row" id="sunburst" data-component aria-labelledby="heading-sunburst">
+	<div class="component-copy"><h3 id="heading-sunburst"><a href="#sunburst">Sunburst</a></h3>
+	<p>Draw a weighted tree as concentric rings, with zoom and a breadcrumb.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a></div>
+	<details><summary>How to use it</summary><p>Draw a weighted tree as concentric rings: each segment&#39;s angle is its share of its parent, deeper rings are smaller parts of the whole. Daisy uses it for storage scans; the same chart fits backup repositories, container layers or any other size breakdown. The caller owns data access, permissions, labels and actions. The chart makes no requests. It assigns one colour role to each top-level branch and shades its descendants toward the theme surface. Zooming preserves the branch hue and absolute-depth shade. It uses Elanor’s six data-visualisation tokens in OKLCH, so the active palette repaints the chart without changing its layout or zoom. Separators use the surface role, selected and focused borders use Elanor’s information and focus roles, and peer outlines use the caller’s themed presence colours. The pointed-at segment gets a two-tone outline above the other arcs without adding a pointer target.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sunburst/sunburst.ts"><code>layoutSunburst</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sunburst/sunburst.tsx"><code>Sunburst</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sunburst/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/sunburst/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="sunburst" data-clarity-mask="true"><div class="demo"><div class="sunburst_VBAmwg" data-sunburst=""><svg class="chart_VBAmwg" viewBox="0 0 360 360" role="img" aria-label="Storage sunburst for /home/example"><title>Total 100 units. Videos 42, Projects 31, Photos 17, Other 10.</title><path class="segment_VBAmwg" d="M 180 62.2 A 117.8 117.8 0 0 1 236.75 283.23 L 207.75 230.48 A 57.6 57.6 0 0 0 180 122.4 Z" fill="var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor))" aria-label="Videos, 42 units" data-sunburst-segment="Videos"><title>Videos, 42 units</title></path><path class="segment_VBAmwg" d="M 180 2 A 178 178 0 0 1 358 180 L 297.8 180 A 117.8 117.8 0 0 0 180 62.2 Z" fill="color-mix(in oklch, var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor)) 90%, var(--semantic-color-background-surface, Canvas))" aria-label="holiday.mp4, 25 units" data-sunburst-segment="holiday.mp4"><title>holiday.mp4, 25 units</title></path><path class="segment_VBAmwg" d="M 358 180 A 178 178 0 0 1 265.75 335.98 L 236.75 283.23 A 117.8 117.8 0 0 0 297.8 180 Z" fill="color-mix(in oklch, var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor)) 90%, var(--semantic-color-background-surface, Canvas))" aria-label="screen-casts, 17 units" data-sunburst-segment="screen-casts"><title>screen-casts, 17 units</title></path><path class="segment_VBAmwg" d="M 236.75 283.23 A 117.8 117.8 0 0 1 63.13 194.76 L 122.85 187.22 A 57.6 57.6 0 0 0 207.75 230.48 Z" fill="var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor))" aria-label="Projects, 31 units" data-sunburst-segment="Projects"><title>Projects, 31 units</title></path><path class="segment_VBAmwg" d="M 265.75 335.98 A 178 178 0 0 1 75.37 324.01 L 110.76 275.3 A 117.8 117.8 0 0 0 236.75 283.23 Z" fill="color-mix(in oklch, var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor)) 90%, var(--semantic-color-background-surface, Canvas))" aria-label="website, 18 units" data-sunburst-segment="website"><title>website, 18 units</title></path><path class="segment_VBAmwg" d="M 75.37 324.01 A 178 178 0 0 1 3.4 202.31 L 63.13 194.76 A 117.8 117.8 0 0 0 110.76 275.3 Z" fill="color-mix(in oklch, var(--semantic-color-background-fill-data-viz-100, var(--semantic-color-background-fill-primary, AccentColor)) 90%, var(--semantic-color-background-surface, Canvas))" aria-label="notes, 13 units" data-sunburst-segment="notes"><title>notes, 13 units</title></path><path class="segment_VBAmwg" d="M 63.13 194.76 A 117.8 117.8 0 0 1 110.76 84.7 L 146.14 133.4 A 57.6 57.6 0 0 0 122.85 187.22 Z" fill="var(--semantic-color-background-fill-data-viz-600, var(--semantic-color-text-code-type, AccentColor))" aria-label="Photos, 17 units" data-sunburst-segment="Photos"><title>Photos, 17 units</title></path><path class="segment_VBAmwg" d="M 110.76 84.7 A 117.8 117.8 0 0 1 180 62.2 L 180 122.4 A 57.6 57.6 0 0 0 146.14 133.4 Z" fill="var(--semantic-color-background-fill-data-viz-600, var(--semantic-color-text-code-type, AccentColor))" aria-label="(other), 10 units" data-sunburst-segment="(other)"><title>(other), 10 units</title></path><foreignObject class="centreLabel_VBAmwg" x="130.464" y="154.07999999999998" width="99.072" height="51.84"><div class="centre_VBAmwg" aria-hidden="true"><div class="centreSize_VBAmwg">100 units</div><div class="centreName_VBAmwg">/home/example</div></div></foreignObject></svg><nav aria-label="Storage sunburst for /home/example" class="breadcrumb_VBAmwg"><span class="crumb_VBAmwg" aria-current="true" title="/home/example">/home/example</span></nav><p class="summary_VBAmwg">Total 100 units. Videos 42, Projects 31, Photos 17, Other 10.</p></div></div><figcaption><strong>Example</strong> · Static example: angles show shares of the parent, so Videos is 42% of this fictional home folder. In Daisy, select a segment to zoom in or select the centre to go up.</figcaption></figure>
+	</section><section class="example-row" id="system-map" data-component aria-labelledby="heading-system-map">
+	<div class="component-copy"><h3 id="heading-system-map"><a href="#system-map">System Map</a></h3>
+	<p>Trace connections between services. Select a node to see its neighbours or follow a named path.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p><code>SystemMap</code> displays services and their connections from a <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/schema.ts">map spec</a>. Select a card to trace its neighbours or a named path to follow several connections. The five <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/examples.ts">examples</a> use illustrative data.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/system-map.tsx"><code>SystemMap</code></a>. Pure SVG: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/svg.ts"><code>renderSystemMapSvg</code></a>. Layout: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/layout.ts"><code>layoutSystemMap</code></a>. Schemas: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/schema.ts"><code>schema.ts</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/system-map/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="system-map" data-clarity-mask="true"><div class="demo"><div class="map-viewport" tabindex="0" role="region" aria-label="Example map, scroll horizontally on narrow screens"><svg id="sample-topology" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 274" width="448" height="274" role="img" aria-label="Browser requests go to the gateway. The gateway reads the cache.">
+<defs>
+<style>#sample-topology { color-scheme: light dark; 
+	--sm-bg: #f6f6f4;
+	--sm-dot: #dedede;
+	--sm-chrome-bg: #ffffff;
+	--sm-chrome-border: #d8d8d4;
+	--sm-zone-bg: rgba(255, 255, 255, 0.76);
+	--sm-zone-border: #dcdcd7;
+	--sm-card-bg: #ffffff;
+	--sm-card-active-bg: #ffffff;
+	--sm-card-border: #dcdcd6;
+	--sm-card-selected-border: #1f2328;
+	--sm-text-strong: #17191c;
+	--sm-text-body: #4b5158;
+	--sm-text-muted: #767d86;
+	--sm-text-note: #23272d;
+	--sm-edge-strong: #1b1f24;
+	--sm-edge-thin: #68707a;
+	--sm-edge-signal: #323840;
+	--sm-edge-request: #323840;
+	--sm-edge-dim: #cfd3d8;
+	--sm-chart-line: #7b838d;
+	--sm-chart-line-active: #3d444d;
+	--sm-chart-base: #e2e4e8;
+	--sm-warn: #b57614;
+	--sm-warn-border: rgba(181, 118, 20, 0.55);
+	--sm-offline: #b4443e;
+ }
+@media (prefers-color-scheme: dark) { #sample-topology { 
+	--sm-bg: #161616;
+	--sm-dot: #292929;
+	--sm-chrome-bg: #1c1c1c;
+	--sm-chrome-border: #303030;
+	--sm-zone-bg: rgba(27, 27, 27, 0.72);
+	--sm-zone-border: #2d2d2d;
+	--sm-card-bg: #222222;
+	--sm-card-active-bg: #262626;
+	--sm-card-border: #333333;
+	--sm-card-selected-border: #b8b8b8;
+	--sm-text-strong: #f2f2f2;
+	--sm-text-body: #b0b0b0;
+	--sm-text-muted: #787878;
+	--sm-text-note: #d8d8d8;
+	--sm-edge-strong: #ededed;
+	--sm-edge-thin: #9e9e9e;
+	--sm-edge-signal: #cfcfcf;
+	--sm-edge-request: #d4d4d4;
+	--sm-edge-dim: #3d3d3d;
+	--sm-chart-line: #7a7a7a;
+	--sm-chart-line-active: #9e9e9e;
+	--sm-chart-base: #353535;
+	--sm-warn: #d8a23b;
+	--sm-warn-border: rgba(216, 162, 59, 0.52);
+	--sm-offline: #b4554f;
+ } }
+#sample-topology {
+	font-family: var(--semantic-font-family-ui, "Niphra Sans", "Helvetica Neue", Arial, sans-serif);
+	user-select: none;
+}
+#sample-topology .sm-zone {
+	fill: var(--sm-zone-bg);
+	stroke: var(--sm-zone-border);
+	stroke-width: 1;
+}
+#sample-topology .sm-zone-offline {
+	stroke-dasharray: 4 4;
+}
+#sample-topology .sm-zone-title {
+	fill: var(--sm-text-strong);
+	font-size: 13px;
+	font-weight: 600;
+}
+#sample-topology .sm-zone-meta {
+	fill: var(--sm-text-muted);
+	font-size: 11.5px;
+	font-weight: 450;
+}
+#sample-topology .sm-sec-label {
+	fill: var(--sm-text-muted);
+	font-size: 11px;
+	font-weight: 450;
+}
+#sample-topology .sm-card-group {
+	transition: opacity 140ms ease;
+}
+#sample-topology .sm-dim {
+	opacity: 0.36;
+}
+#sample-topology .sm-zone-dim {
+	opacity: 0.55;
+}
+#sample-topology .sm-card {
+	fill: var(--sm-card-bg);
+	stroke: var(--sm-card-border);
+	stroke-width: 1;
+}
+#sample-topology .sm-card-active {
+	fill: var(--sm-card-active-bg);
+}
+#sample-topology .sm-card-selected {
+	fill: var(--sm-card-active-bg);
+	stroke: var(--sm-card-selected-border);
+	stroke-width: 1.35;
+}
+#sample-topology .sm-card-warn {
+	stroke: var(--sm-warn-border);
+	stroke-width: 1.15;
+}
+#sample-topology .sm-card-title {
+	fill: var(--sm-text-strong);
+	font-size: 12.5px;
+	font-weight: 600;
+}
+#sample-topology .sm-card-sub {
+	fill: var(--sm-text-body);
+	font-size: 11px;
+	font-weight: 430;
+}
+#sample-topology .sm-card-note {
+	fill: var(--sm-text-note);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+#sample-topology .sm-edge {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#sample-topology .sm-edge-solid-strong {
+	stroke: var(--sm-edge-strong);
+	stroke-width: 1.95;
+}
+#sample-topology .sm-edge-solid-thin {
+	stroke: var(--sm-edge-thin);
+	stroke-width: 1.15;
+}
+#sample-topology .sm-edge-dashed {
+	stroke: var(--sm-edge-signal);
+	stroke-width: 1.45;
+	stroke-dasharray: 5.5 3.8;
+}
+#sample-topology .sm-edge-dotted {
+	stroke: var(--sm-edge-request);
+	stroke-width: 1.5;
+	stroke-dasharray: 1.5 3.2;
+}
+#sample-topology .sm-edge-dim {
+	stroke: var(--sm-edge-dim);
+	opacity: 0.58;
+}
+#sample-topology .sm-arrow-solid-strong {
+	fill: none;
+	stroke: var(--sm-edge-strong);
+	stroke-width: 1.65;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#sample-topology .sm-arrow-solid-thin {
+	fill: none;
+	stroke: var(--sm-edge-thin);
+	stroke-width: 1.15;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#sample-topology .sm-arrow-dashed {
+	fill: none;
+	stroke: var(--sm-edge-signal);
+	stroke-width: 1.35;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#sample-topology .sm-arrow-dotted {
+	fill: none;
+	stroke: var(--sm-edge-request);
+	stroke-width: 1.35;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+#sample-topology .sm-arrow-dim {
+	stroke: var(--sm-edge-dim);
+	opacity: 0.58;
+}</style>
+<pattern id="sample-topology-dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="0.9" fill="var(--sm-dot)" /></pattern>
+</defs>
+<rect x="0" y="0" width="448" height="274" fill="var(--sm-bg)" />
+<rect x="0" y="0" width="448" height="274" fill="url(#sample-topology-dots)" />
+<g transform="translate(0, 0)">
+<g data-zone-id="client">
+<rect class="sm-zone" x="58" y="50" width="150" height="110" rx="12" />
+<text class="sm-zone-title" x="73" y="75">Client</text>
+</g>
+<g data-zone-id="service">
+<rect class="sm-zone" x="240" y="50" width="150" height="174" rx="12" />
+<text class="sm-zone-title" x="255" y="75">Service</text>
+</g>
+<g data-layer="edges-dim">
+</g>
+<g data-layer="nodes">
+<g class="sm-card-group" data-node-id="browser"><rect class="sm-card sm-card-active" x="72" y="96" width="122" height="50" rx="8" /><circle cx="88" cy="114.5" r="3.2" fill="var(--sm-text-strong)" /><text class="sm-card-title" x="98" y="118.5">Browser</text></g>
+<g class="sm-card-group" data-node-id="gateway"><rect class="sm-card sm-card-active" x="254" y="96" width="122" height="50" rx="8" /><circle cx="270" cy="114.5" r="3.1" fill="none" stroke="var(--sm-text-strong)" stroke-width="1.3" /><text class="sm-card-title" x="280" y="118.5">Gateway</text></g>
+<g class="sm-card-group" data-node-id="cache"><rect class="sm-card sm-card-active" x="254" y="160" width="122" height="50" rx="8" /><rect x="266.4" y="174.9" width="7.2" height="7.2" rx="1.5" fill="none" stroke="var(--sm-text-strong)" stroke-width="1.25" /><text class="sm-card-title" x="280" y="182.5">Cache</text></g>
+</g>
+<g data-layer="edges-active">
+<g data-edge-id="e0:browser-&gt;gateway:data"><path class="sm-edge sm-edge-solid-thin" d="M 194 121 L 254 121" /><path class="sm-arrow-solid-thin" d="M 249.4 124.59 L 254 121 L 249.4 117.41" /></g>
+<g data-edge-id="e1:gateway-&gt;cache:data"><path class="sm-edge sm-edge-solid-thin" d="M 315 146 L 315 160" /><path class="sm-arrow-solid-thin" d="M 311.41 155.4 L 315 160 L 318.59 155.4" /></g>
+</g>
+</g>
+</svg></div></div><figcaption><strong>Example</strong> · The shared SVG renderer draws the route from the browser through the gateway to the cache.</figcaption></figure>
+	</section><section class="example-row" id="viewport" data-component aria-labelledby="heading-viewport">
+	<div class="component-copy"><h3 id="heading-viewport"><a href="#viewport">Viewport</a></h3>
+	<p>Keep a private world-space camera for a map view.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/flint/">Flint</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p>Keep a private world-space camera per mounted view. Mindmap uses centre-based nodes and a 0.001–4 zoom range; System Map uses corner rectangles and 0.04–4. Convert nodes to rectangles at the boundary. Both render <code>translate(-x * zoom, -y * zoom) scale(zoom)</code>.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/viewport/geometry.ts"><code>geometry</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/viewport/framing.ts"><code>framing</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/viewport/camera.ts"><code>CameraStore</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/viewport/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/viewport/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="viewport" data-clarity-mask="true"><div class="demo"><div class="viewport-compare"><div class="viewport-panel">
+		<svg viewBox="0 0 220 170" role="img" aria-label="Wide camera bounds over the shared map: Browser and API">
+			<rect class="viewport-world-edge" x="1" y="1" width="218" height="168" rx="6"/>
+			<path class="viewport-world-links" d="M64 74 H80 V87 H97 M131 87 H147 V119 H164"/><rect class="viewport-world-node" x="16" y="62" width="48" height="24" rx="4"/><text x="40" y="74" text-anchor="middle" dominant-baseline="central">Browser</text><rect class="viewport-world-node" x="97" y="75" width="34" height="24" rx="4"/><text x="114" y="87" text-anchor="middle" dominant-baseline="central">API</text><rect class="viewport-world-node" x="164" y="107" width="38" height="24" rx="4"/><text x="183" y="119" text-anchor="middle" dominant-baseline="central">Ledger</text>
+			<rect data-camera-window x="3" y="35" width="160" height="80" rx="3"/>
+		</svg>
+		<strong>Wide view</strong> <small>800 × 400 px · 5 px per world unit</small>
+	</div><div class="viewport-panel">
+		<svg viewBox="0 0 220 170" role="img" aria-label="Narrow camera bounds over the shared map: API and Ledger">
+			<rect class="viewport-world-edge" x="1" y="1" width="218" height="168" rx="6"/>
+			<path class="viewport-world-links" d="M64 74 H80 V87 H97 M131 87 H147 V119 H164"/><rect class="viewport-world-node" x="16" y="62" width="48" height="24" rx="4"/><text x="40" y="74" text-anchor="middle" dominant-baseline="central">Browser</text><rect class="viewport-world-node" x="97" y="75" width="34" height="24" rx="4"/><text x="114" y="87" text-anchor="middle" dominant-baseline="central">API</text><rect class="viewport-world-node" x="164" y="107" width="38" height="24" rx="4"/><text x="183" y="119" text-anchor="middle" dominant-baseline="central">Ledger</text>
+			<rect data-camera-window x="96" y="8" width="106.66666666666667" height="160" rx="3"/>
+		</svg>
+		<strong>Narrow view</strong> <small>320 × 480 px · 3 px per world unit</small>
+	</div></div></div><figcaption><strong>Example</strong> · The dashed outlines show what each camera sees on the same map. One viewer’s zoom does not change the other view.</figcaption></figure>
+	</section></section><section id="collaborate" data-group><h2>Edit and share</h2><section class="example-row" id="compact-markdown" data-component aria-labelledby="heading-compact-markdown">
+	<div class="component-copy"><h3 id="heading-compact-markdown"><a href="#compact-markdown">Compact Markdown</a></h3>
+	<p>Read-only Markdown excerpts and log records in narrow panes, with compact headings, image links, and copy support.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/dream/">Dream</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a></div>
+	<details><summary>How to use it</summary><p><code>CompactMarkdown</code> renders short Markdown bodies in a narrow pane. Dream uses it for search hits, Notify for delivery messages, and Gitea Tracker for issue and pull request descriptions and comments.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/compact-markdown.tsx"><code>CompactMarkdown</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="compact-markdown" data-clarity-mask="true"><div class="demo"><div class="root_IlV2uQ"><h4 class="heading_IlV2uQ" data-depth="2" dir="auto">Gateway rollout</h4><ul class="list-module_root__FWPeS"><li dir="auto" data-reveal="with-next" class="list-module_item__MwCeX">Warm the <strong class="strong-module_root__kt1aC">cache</strong> <span class="markdown-module_together__MvZ0x">on Harbour.</span></li><li dir="auto" data-reveal="with-next" class="list-module_item__MwCeX">Check the error rate before <span class="markdown-module_together__MvZ0x">switching traffic.</span></li></ul></div></div><figcaption><strong>Example</strong> · A read-only log entry with a compact heading and emphasis.</figcaption></figure>
+	</section><section class="example-row" id="decision-form" data-component aria-labelledby="heading-decision-form">
+	<div class="component-copy"><h3 id="heading-decision-form"><a href="#decision-form">Decision form</a></h3>
+	<p>Answer a decision: choices, one&#39;s own words, suggestions, an explicit Send, and Defer apart from Decline.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/decisions/">Decision requests</a>, <a href="../plugins/plan/">Plan</a></div>
+	<details><summary>How to use it</summary><p><code>DecisionForm</code> asks a person one to six questions with choices, notes and suggestions, and returns a projected answer when they submit the form. It owns no permissions, storage, network calls or delivery. The caller supplies the draft, the status and what happens on submit, defer or decline.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-form/decisions.ts"><code>checkReply</code>, <code>withSuggested</code>, <code>formStatus</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-form/decision-form.tsx"><code>DecisionForm</code></a>. Fixtures: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-form/fixtures.ts">checklist and goal blocker</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-form/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-form/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="decision-form" data-clarity-mask="true"><fieldset class="demo" disabled><div class="df">
+		<div data-decision="checklist"><form class="form_LFzCVg" data-decision-form="open" data-many="" data-mode="full"><div class="scroll_LFzCVg" data-decision-scroll=""><h3 class="heading_LFzCVg">Order the release checklist</h3><p class="quiet_LFzCVg">Proposed by the agent. Nothing changes until you send.</p><ol class="questions_LFzCVg"><li class="question_LFzCVg" data-question="0" data-question-id="first"><fieldset aria-labelledby="_decision-full-R_2p_"><p class="words_LFzCVg" id="_decision-full-R_2p_"><span class="number_LFzCVg">1</span><span>Which step goes first?</span></p><p class="because_LFzCVg">The order can be changed later, either way.</p><div class="choices_LFzCVg"><label class="choice_LFzCVg" data-choice="Run the tests"><input type="radio" name="_decision-full-R_2p_"/><span aria-hidden="true" class="mark_LFzCVg">1</span><span>Run the tests</span><span class="hint_LFzCVg" data-decision-hint="" title="Suggested"><span aria-hidden="true">★</span><span class="unseen_LFzCVg">, Suggested</span></span></label><label class="choice_LFzCVg" data-choice="Write the notes"><input type="radio" name="_decision-full-R_2p_"/><span aria-hidden="true" class="mark_LFzCVg">2</span><span>Write the notes</span></label><button class="say_LFzCVg" data-decision-say="" type="button">In your words</button><textarea class="field_LFzCVg" aria-label="In your words: Which step goes first?" data-df-words="" hidden="" maxLength="8000" placeholder="Or in your words" rows="1"></textarea></div></fieldset></li><li class="question_LFzCVg" data-question="1" data-question-id="also"><fieldset aria-labelledby="_decision-full-R_4p_"><p class="words_LFzCVg" id="_decision-full-R_4p_"><span class="number_LFzCVg">2</span><span>Which of these go in?</span></p><p class="because_LFzCVg">Pick as many as you like.</p><div class="choices_LFzCVg"><label class="choice_LFzCVg" data-choice="Changelog"><input type="checkbox" name="_decision-full-R_4p_"/><span aria-hidden="true" class="mark_LFzCVg">1</span><span>Changelog</span><span class="hint_LFzCVg" data-decision-hint="" title="Suggested"><span aria-hidden="true">★</span><span class="unseen_LFzCVg">, Suggested</span></span></label><label class="choice_LFzCVg" data-choice="Version bump"><input type="checkbox" name="_decision-full-R_4p_"/><span aria-hidden="true" class="mark_LFzCVg">2</span><span>Version bump</span><span class="hint_LFzCVg" data-decision-hint="" title="Suggested"><span aria-hidden="true">★</span><span class="unseen_LFzCVg">, Suggested</span></span></label><label class="choice_LFzCVg" data-choice="Announcement"><input type="checkbox" name="_decision-full-R_4p_"/><span aria-hidden="true" class="mark_LFzCVg">3</span><span>Announcement</span></label><button class="say_LFzCVg" data-decision-say="" type="button">In your words</button><textarea class="field_LFzCVg" aria-label="In your words: Which of these go in?" data-df-words="" hidden="" maxLength="8000" placeholder="Or in your words" rows="1"></textarea></div></fieldset></li><li class="question_LFzCVg" data-question="2" data-question-id="name"><fieldset aria-labelledby="_decision-full-R_6p_"><p class="words_LFzCVg" id="_decision-full-R_6p_"><span class="number_LFzCVg">3</span><span>What is the release called?</span></p><div class="choices_LFzCVg"><textarea aria-label="In your words: What is the release called?" class="field_LFzCVg" placeholder="Your answer" rows="1"></textarea></div></fieldset></li></ol><div data-decision-general=""><textarea aria-label="To all of it" class="field_LFzCVg" placeholder="Anything to all of it" rows="1"></textarea></div></div><output class="note_LFzCVg" data-decision-note=""></output><footer class="foot_LFzCVg"><button type="button" tabindex="0" data-decision-decline="" title="Says that no answer comes, which is neither a yes nor a no" data-density="default" data-hierarchy="tertiary" data-semantic="neutral" class="button-module_root__7d-iK">Decline</button><button type="button" tabindex="0" data-decision-defer="" title="Leaves it open. Nothing is sent." data-density="default" data-hierarchy="tertiary" data-semantic="neutral" class="button-module_root__7d-iK">Decide later</button><output class="gap_LFzCVg"></output><button type="button" tabindex="0" data-decision-suggested="" data-density="default" data-hierarchy="tertiary" data-semantic="neutral" class="button-module_root__7d-iK">All as suggested</button><button type="submit" tabindex="0" data-kurowire-send="" data-density="default" data-hierarchy="primary" data-semantic="neutral" class="button-module_root__7d-iK">Send</button></footer></form><output class="df-out" data-df-out></output></div>
+		<div data-decision="blocker"><form class="form_LFzCVg" data-decision-form="open" data-mode="compact"><div class="scroll_LFzCVg" data-decision-scroll=""><ol class="questions_LFzCVg"><li class="question_LFzCVg" data-question="0" data-question-id="blocker"><fieldset aria-labelledby="_decision-compact-R_2p_"><p class="words_LFzCVg" id="_decision-compact-R_2p_"><span>The budget is spent. What should happen?</span></p><p class="because_LFzCVg">Nothing resumes until you say so.</p><div class="choices_LFzCVg"><label class="choice_LFzCVg" data-choice="Raise the budget"><input type="radio" name="_decision-compact-R_2p_"/><span aria-hidden="true" class="mark_LFzCVg">1</span><span>Raise the budget</span></label><label class="choice_LFzCVg" data-choice="Stop the goal"><input type="radio" name="_decision-compact-R_2p_"/><span aria-hidden="true" class="mark_LFzCVg">2</span><span>Stop the goal</span></label><textarea aria-label="In your words: The budget is spent. What should happen?" class="field_LFzCVg" placeholder="Or in your words" rows="1"></textarea></div></fieldset></li></ol></div><output class="note_LFzCVg" data-decision-note=""></output><footer class="foot_LFzCVg"><button type="button" tabindex="0" data-decision-decline="" title="Says that no answer comes, which is neither a yes nor a no" data-density="default" data-hierarchy="tertiary" data-semantic="neutral" class="button-module_root__7d-iK">Decline</button><output class="gap_LFzCVg"></output><button type="submit" tabindex="0" data-kurowire-send="" data-density="default" data-hierarchy="primary" data-semantic="neutral" class="button-module_root__7d-iK">Send</button></footer></form><output class="df-out" data-df-out></output></div>
+	</div></fieldset><figcaption><strong>Example</strong> · Suggestions fill only unanswered questions. Nothing is sent until Send. Decide later leaves it open and Decline is a separate, explicit choice.</figcaption></figure>
+	</section><section class="example-row" id="decision-request" data-component aria-labelledby="heading-decision-request">
+	<div class="component-copy"><h3 id="heading-decision-request"><a href="#decision-request">Decision request</a></h3>
+	<p>Keep unanswered questions open and send reviewed answers to the conversation that asked.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/decisions/">Decision requests</a></div>
+	<details><summary>How to use it</summary><p>Put a reviewed decision in a Pi Roam conversation and Inbox. The native request owns eligibility and final settlement. The shared form keeps a person’s draft separate from replies that are sent to the agent.</p>
+<p>Shared: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/protocol.ts"><code>decisionProtocol</code></a>. Server: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/service.server.ts"><code>serveDecisions</code></a>. Worker: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/delivery.worker.ts"><code>serveDelivery</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/form.web.tsx"><code>decisionRequestForm</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/decision-request/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="decision-request" data-clarity-mask="true"><div class="demo"><dl class="dr-preview">
+		<div><dt>Decision</dt><dd><strong>Workshop booking</strong><br>Which day and which room?</dd></div>
+		<div><dt>Sent to the workshop conversation</dt><dd>Which day? Thursday.</dd></div>
+		<div><dt>Still open in Inbox</dt><dd>Which room?</dd></div>
+	</dl></div><figcaption><strong>Example</strong> · The first answer is visible to the agent. The second question stays in Inbox until it is answered or skipped.</figcaption></figure>
+	</section><section class="example-row" id="draft-keys" data-component aria-labelledby="heading-draft-keys">
+	<div class="component-copy"><h3 id="heading-draft-keys"><a href="#draft-keys">Draft keys</a></h3>
+	<p>Keep a focused draft intact when another pane has already handled the key.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/decisions/">Decision requests</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/goals/">Goals</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/office/">Office</a>, <a href="../plugins/plan/">Plan</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/sample/">Sample counter</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/usage/">Usage</a>, <a href="../plugins/viewer/">Viewer</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p>Keep a draft open when another pane has already handled the key. For example, Escape can cancel a drag in one Mindmap pane while the other pane has focus in a text field.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/draft-keys/draft-keys.ts"><code>keepDraft</code> and <code>draftPopup</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/draft-keys/draft-search.tsx"><code>DraftSearch</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/draft-keys/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/draft-keys/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="draft-keys" data-clarity-mask="true"><div class="demo"><strong>Example · two Mindmap panes</strong>
+ <dl class="trace"><dt>Left pane</dt><dd>Editing “Release date” with “date” selected.</dd><dt>Right pane</dt><dd>Dragging three nodes.</dd><dt>First Escape</dt><dd>Cancel the drag. Keep the text, focus and selection.</dd><dt>Next Escape</dt><dd>Discard the inline edit and focus its node.</dd></dl></div><figcaption><strong>Example</strong> · The first Escape reaches Pi to clear any pending shortcut. Neither press writes to a file.</figcaption></figure>
+	</section><section class="example-row" id="file-revision" data-component aria-labelledby="heading-file-revision">
+	<div class="component-copy"><h3 id="heading-file-revision"><a href="#file-revision">File revision guard</a></h3>
+	<p>Bind UTF-8 file snapshots to their canonical path and raw bytes before saving.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/puck/">Puck</a></div>
+	<details><summary>How to use it</summary><p>Use <code>readRevisionText</code> and <code>createFileRevisionGuard</code> in a server facet that opens and saves bounded UTF-8 workspace files with optimistic revision checks. Each plugin still owns caller admission, live <code>placeReachNow</code> checks, pre- and post-canonicalisation suffix checks, format parsing and the write call itself.</p>
+<p>Server: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/file-revision/server.ts"><code>createFileRevisionGuard</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/file-revision/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/file-revision/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="file-revision" data-clarity-mask="true"><div class="demo"><strong>Example · roadmap board save</strong>
+		<dl class="trace"><dt>Target</dt><dd><code>boards/roadmap.kanban.md</code></dd><dt>Expected</dt><dd><code>9f3a…41c0</code></dd><dt>On disk</dt><dd><code>c71e…08b2</code></dd><dt>Result</dt><dd>Stale revision — draft preserved, disk untouched.</dd></dl></div><figcaption><strong>Example</strong> · A changed hash stops the save and returns the newer bytes without overwriting.</figcaption></figure>
+	</section><section class="example-row" id="guided-navigation" data-component aria-labelledby="heading-guided-navigation">
+	<div class="component-copy"><h3 id="heading-guided-navigation"><a href="#guided-navigation">Guided navigation</a></h3>
+	<p>Offer a place to another viewer: Show, Follow, Back and Dismiss, one local view at a time.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p><code>createGuidedNavigation</code> lets one viewer offer a place to another: a map rectangle, a board card, a path. The receiving view can Show it once, Follow the sender until it navigates by hand, go Back to where it was, or Dismiss the offer. Every decision is local to one mounted view. The component owns no camera, transport, identity or permission.</p>
+<p>Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/guided-navigation/guided.ts"><code>createGuidedNavigation</code></a>. Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/guided-navigation/guide-bar.tsx"><code>GuideBar</code>, <code>useGuidedNavigation</code></a>. Fixtures: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/guided-navigation/fixtures.ts">rectangle and lane/card hosts</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/guided-navigation/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/guided-navigation/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="guided-navigation" data-clarity-mask="true"><fieldset class="demo" disabled><div class="gn">
+		<div class="gn-stage">
+			<svg class="gn-map" viewBox="0 0 480 240" role="img" aria-label="Map with four nodes. The outlined rectangle is your view.">
+				<g><rect class="gn-node" x="38" y="22" width="104" height="46" rx="6"/><text x="90" y="45">Browser</text></g><g><rect class="gn-node" x="270" y="20" width="150" height="60" rx="6"/><text x="345" y="50">Checkout</text></g><g><rect class="gn-node" x="38" y="132" width="104" height="46" rx="6"/><text x="90" y="155">Billing</text></g><g><rect class="gn-node" x="270" y="132" width="150" height="46" rx="6"/><text x="345" y="155">Ledger</text></g>
+				<rect class="gn-view" data-gn-view x="24" y="8" width="150" height="75" rx="6"/>
+			</svg>
+			<ol class="gn-board" aria-label="Board"><li data-card="Draft spec">Draft spec</li><li data-card="Review">Review</li><li data-card="Ship">Ship</li><li data-card="Archive">Archive</li></ol>
+		</div>
+		<div class="demo-row"><button type="button" tabindex="0" data-offer="ann" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Ann points at Checkout</button><button type="button" tabindex="0" data-offer="pi" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Pi points at Ship</button><button type="button" tabindex="0" data-offer="hand" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Pan by hand</button></div>
+		<div data-gn-bars>
+			<div data-state="idle"><section aria-label="Guide" class="bar_xRFmlw" data-guide-bar="" data-empty="" tabindex="-1"><output class="text_xRFmlw" data-guide-text=""></output><div class="actions_xRFmlw"></div></section></div>
+			<div data-state="offer" hidden><section aria-label="Guide" class="bar_xRFmlw" data-guide-bar="" tabindex="-1"><output class="text_xRFmlw" data-guide-text="">Ann wants to show you Checkout</output><div class="actions_xRFmlw"><button type="button" tabindex="0" data-guide-show="" data-density="compact" data-hierarchy="primary" data-semantic="neutral" class="button-module_root__7d-iK">Show</button><button type="button" tabindex="0" data-guide-follow="" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Follow Ann</button><button type="button" tabindex="0" data-guide-dismiss="" data-density="compact" data-hierarchy="tertiary" data-semantic="neutral" class="button-module_root__7d-iK">Dismiss</button></div></section></div>
+			<div data-state="following" hidden><section aria-label="Guide" class="bar_xRFmlw" data-guide-bar="" tabindex="-1"><output class="text_xRFmlw" data-guide-text="">Following Ann</output><div class="actions_xRFmlw"><button type="button" tabindex="0" data-guide-stop="" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Stop following</button></div></section></div>
+			<div data-state="moved" hidden><section aria-label="Guide" class="bar_xRFmlw" data-guide-bar="" tabindex="-1"><output class="text_xRFmlw" data-guide-text="">Pi moved your view</output><div class="actions_xRFmlw"><button type="button" tabindex="0" data-guide-back="" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Back</button></div></section></div>
+		</div>
+		<output class="gn-status" data-gn-status>Nothing offered</output>
+	</div></fieldset><figcaption><strong>Example</strong> · A map rectangle and a board card are two kinds of target. Show moves only this view. Back returns to where you were.</figcaption></figure>
+	</section><section class="example-row" id="shortcut-reference" data-component aria-labelledby="heading-shortcut-reference">
+	<div class="component-copy"><h3 id="heading-shortcut-reference"><a href="#shortcut-reference">Keyboard shortcut reference</a></h3>
+	<p>List active command bindings, remapped chords and read-only navigation inside an editor pane.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a></div>
+	<details><summary>How to use it</summary><p>Show a pane-local table of active command bindings, built-in fallback defaults and local gestures inside an editor pane without changing the document or stealing Escape from other panes.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/shortcut-reference/shortcut-reference.tsx"><code>ShortcutReference</code>, <code>useCommandBinding</code>, <code>commandDefaultLabels</code>, <code>commandShortcutRow</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/shortcut-reference/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/shortcut-reference/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="shortcut-reference" data-clarity-mask="true"><div class="demo"><table class="shortcut-demo-table">
+		<thead><tr><th scope="col">Action</th><th scope="col">Shortcut</th></tr></thead>
+		<tbody>
+			<tr><th scope="row">Keyboard shortcuts</th><td><kbd>?</kbd></td></tr>
+			<tr><th scope="row">Edit card</th><td><kbd>G E</kbd><div class="shortcut-demo-defaults">Other defaults: <kbd>E</kbd>, <kbd>F2</kbd></div></td></tr>
+			<tr><th scope="row">Move card right</th><td><kbd>Alt+Right</kbd></td></tr>
+		</tbody>
+	</table></div><figcaption><strong>Example</strong> · Command rows reflect live remappings and list other built-in defaults.</figcaption></figure>
+	</section><section class="example-row" id="markdown-properties" data-component aria-labelledby="heading-markdown-properties">
+	<div class="component-copy"><h3 id="heading-markdown-properties"><a href="#markdown-properties">Markdown properties</a></h3>
+	<p>Edit Markdown properties without rewriting the rest of the note.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a></div>
+	<details><summary>How to use it</summary><p>Use the Editor property rows to edit a local Markdown draft without rewriting the rest of the document. <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/editor/editor-view.tsx">Editor</a> and <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/flint/flint-view.tsx">Flint</a> share the same controls. Editor also shows read-only properties in Files.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/frontmatter-properties.tsx"><code>EditableFrontmatterProperties</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/frontmatter-dom.tsx"><code>FrontmatterProperties</code>, <code>buildFrontmatterDomElement</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/property-prefix.ts">CodeMirror property prefix</a>. Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/frontmatter.ts"><code>parseMarkdownFrontmatter</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/frontmatter-edit.ts"><code>parseEditableFrontmatter</code>, <code>applyFrontmatterEdit</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-properties/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="markdown-properties" data-clarity-mask="true"><div class="demo"><div data-editor-frontmatter="yaml"><dl data-editor-frontmatter-fields=""><div data-editor-frontmatter-row=""><dt data-editor-frontmatter-key=""><span data-editor-frontmatter-icon=""><svg aria-hidden="true" data-editor-field-mark="" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5V3h10v2M8 3v10M5.5 13h5"></path></svg></span><span data-editor-frontmatter-label="">title</span></dt><dd data-editor-frontmatter-value="">Gateway rollout</dd></div><div data-editor-frontmatter-row=""><dt data-editor-frontmatter-key=""><span data-editor-frontmatter-icon=""><svg aria-hidden="true" data-editor-field-mark="" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V2h6l6 6-6 6zM5 5h.2"></path></svg></span><span data-editor-frontmatter-label="">tags</span></dt><dd data-editor-frontmatter-value=""><span data-editor-frontmatter-pills=""><span data-editor-frontmatter-pill="">deploy</span><span data-editor-frontmatter-pill="">harbour</span></span></dd></div></dl></div></div><figcaption><strong>Example</strong> · The title and tags from a YAML header, shown read-only.</figcaption></figure>
+	</section><section class="example-row" id="markdown-source" data-component aria-labelledby="heading-markdown-source">
+	<div class="component-copy"><h3 id="heading-markdown-source"><a href="#markdown-source">Markdown source</a></h3>
+	<p>Edit a local draft with undo, save shortcuts and Markdown syntax colours.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/plan/">Plan</a>, <a href="../plugins/webhooks/">Webhooks</a></div>
+	<details><summary>How to use it</summary><p>Use <code>CodeMirrorSource</code> for a local draft that needs a caret, undo history and save shortcuts. Add <code>markdownSource()</code> to highlight raw Markdown without hiding the markup. For read-only excerpts, use <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/compact-markdown/README.md">Compact Markdown</a>.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/code-mirror-source.tsx"><code>CodeMirrorSource</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/markdown-source.ts"><code>markdownSource</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/editor-tools.tsx"><code>EditorTools</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/table-editor.ts">Live preview tables</a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/share-context.ts">excerpt guards</a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/shiki-decorations.ts">Shiki decorations</a>. Pure: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/table-model.ts">table model</a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/markdown-source/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="markdown-source" data-clarity-mask="true"><div class="demo"><div class="draft"><strong>## Gateway rollout</strong><br><br><span>-</span> Warm the <b>**cache**</b> on Harbour.<br><span>-</span> Check the error rate before switching traffic.</div></div><figcaption><strong>Example</strong> · The same note as Compact Markdown, shown as a static source excerpt.</figcaption></figure>
+	</section><section class="example-row" id="presence-cursor" data-component aria-labelledby="heading-presence-cursor">
+	<div class="component-copy"><h3 id="heading-presence-cursor"><a href="#presence-cursor">Presence cursor</a></h3>
+	<p>Show where a person or agent is pointing. The pointer follows a curved path and slows down as it reaches the target.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/systemmap/">System Map</a></div>
+	<details><summary>How to use it</summary><p><code>PresenceCursor</code> renders a labelled pointer. Pass <code>shape=&quot;arrow&quot;</code> for an agent or use the default eight-pixel dot for other viewers. The coordinates mark the arrow tip or dot centre. The overlay disables transitions and touch rings for reduced motion. Workers can import <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/motion.ts"><code>motion.ts</code></a> without React or the DOM.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/presence-cursor.tsx"><code>PresenceCursor</code></a>. Motion &amp; walk helpers: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/motion.ts"><code>motion.ts</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/presence-cursor/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="presence-cursor" data-clarity-mask="true"><fieldset class="demo" disabled><div class="pointer-plane" aria-hidden="true"><span>Browser</span><span>Gateway</span>
+		<span aria-hidden="true" draggable="false" data-presence-cursor="agent" data-shape="arrow" class="cursor_iX5FVA" style="transform:translate3d(-4px, -4px, 0);color:var(--semantic-color-text-message-sender-6)"><svg aria-hidden="true" class="arrow_iX5FVA" width="25" height="27" viewBox="0 0 25 27"><path d="M3 3 L22 14 L13.5 15 L17.5 23 L13 25 L9 17 L3.5 23 Z" fill="currentColor" stroke-linejoin="round" stroke-width="1.8"></path></svg><span class="label_iX5FVA" data-above="false"><span>Agent</span></span></span></div>
+		<div><button type="button" tabindex="0" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Point to Gateway</button></div></fieldset><figcaption><strong>Example</strong> · Move the agent pointer along the shared cursor path. Reduced motion skips the animation.</figcaption></figure>
+	</section><section class="example-row" id="send-to-agent" data-component aria-labelledby="heading-send-to-agent">
+	<div class="component-copy"><h3 id="heading-send-to-agent"><a href="#send-to-agent">Send to Agent</a></h3>
+	<p>Review a bounded pane snapshot and optional note before sending to the agent or posting to main chat.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/goals/">Goals</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/office/">Office</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/sample/">Sample counter</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/telemetry/">Telemetry</a>, <a href="../plugins/usage/">Usage</a>, <a href="../plugins/viewer/">Viewer</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p>Let a person review a snapshot from a session pane and add a note before sending it. The same preview can post to the main conversation’s chat without starting a turn. Chat is visible to the agent in the next digest.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/send-to-agent.tsx"><code>SendToAgent</code>, <code>SendToChosenAgent</code>, <code>usePaneSend</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/recipient-picker.tsx"><code>RecipientPicker</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/use-deadline.ts"><code>usePaneSendDeadline</code></a>. Catalogue: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/messages.ts">translated labels</a>. Tests: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/test/stand-in.ts"><code>sendStandIn</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/send-to-agent/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="send-to-agent" data-clarity-mask="true"><fieldset class="demo" disabled><div class="demo-row"><strong>Breakwater · Harbour</strong><button type="button" tabindex="0" aria-expanded="false" aria-controls="review-sample" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Send to Agent</button></div>
+		<div id="review-sample" class="popup_qXvDIA" hidden><strong>Proxmox</strong><div class="preview_qXvDIA">Proxmox cluster: Breakwater<br>Node: Harbour</div>
+		<span>Everyone who can read this conversation can see the message. Check for private details before sending.</span>
+		<textarea aria-label="Optional note" placeholder="Optional note" maxLength="4000" id="sample-note" class="text-area-module_textarea__Bnn6a"></textarea>
+		<div class="actions_qXvDIA"><button type="button" tabindex="0" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Cancel</button><button type="button" data-disabled="" tabindex="0" disabled="" data-density="compact" data-hierarchy="primary" data-semantic="neutral" class="button-module_root__7d-iK">Send</button></div></div></fieldset><figcaption><strong>Example</strong> · Review one reference. This example has no conversation and cannot send.</figcaption></figure>
+	</section><section class="example-row" id="write-target" data-component aria-labelledby="heading-write-target">
+	<div class="component-copy"><h3 id="heading-write-target"><a href="#write-target">Worker write target</a></h3>
+	<p>Check where a worker file write will land before creating its parent folders.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/crm/">CRM</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/images/">Images</a>, <a href="../plugins/office/">Office</a></div>
+	<details><summary>How to use it</summary><p>Use <code>resolveWriteTarget</code> before a worker creates a file or replaces one at a caller-supplied path. Draw.io uses it for validated diagram XML; Office uses it for generated workbooks and documents; Images and CRM use it after enforcing their workspace-relative path policies. Each worker decides which formats and callers to accept and performs its own write.</p>
+<p>Worker: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/write-target/worker.ts"><code>resolveWriteTarget</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/write-target/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/write-target/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="write-target" data-clarity-mask="true"><div class="demo"><strong>Example · existing workbook</strong>
+		<dl class="trace"><dt>Target</dt><dd><code>reports/capacity.xlsx</code></dd><dt>Overwrite</dt><dd><code>false</code></dd><dt>Result</dt><dd>The target already exists. Pass <code>overwrite: true</code> to replace it.</dd></dl></div><figcaption><strong>Example</strong> · A regular file needs explicit approval to overwrite.</figcaption></figure>
+	</section></section><section id="integrate" data-group><h2>Manage panes</h2><section class="example-row" id="document-editor" data-component aria-labelledby="heading-document-editor">
+	<div class="component-copy"><h3 id="heading-document-editor"><a href="#document-editor">Collaborative document editor</a></h3>
+	<p>Connect a CodeMirror surface to Pi Roam’s live Markdown document.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a></div>
+	<details><summary>How to use it</summary><p>Edit a native Markdown document in Editor or Flint. Both use the document&#39;s live text session and can display it in a session pane or as the default document view.</p>
+<p>View: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/document-editor/document.web.tsx"><code>DocumentThingEditor</code></a>. Bridge: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/document-editor/collab.web.ts"><code>attachCollab</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/document-editor/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/document-editor/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="document-editor" data-clarity-mask="true"><div class="demo"><dl><dt>Title property</dt><dd>Workshop agenda</dd><dt>Document body</dt><dd>Confirm room capacity. Set aside time for questions.</dd></dl></div><figcaption><strong>Example</strong> · A property edit changes the YAML prefix, leaving another person’s body edit intact.</figcaption></figure>
+	</section><section class="example-row" id="cron" data-component aria-labelledby="heading-cron">
+	<div class="component-copy"><h3 id="heading-cron"><a href="#cron">Cron and time zones</a></h3>
+	<p>Find the next cron firing in an IANA time zone.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/restic/">Restic</a>, <a href="../plugins/scheduler/">Scheduler</a></div>
+	<details><summary>How to use it</summary><p>Calculate the next firing of a five-field cron expression in an IANA time zone. Scheduler and Restic use the same calendar rules but own their own authorization, storage, and dispatch.</p>
+<p>Pure TypeScript: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/cron/cron.ts"><code>prepareCronSchedule</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/cron/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/cron/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="cron" data-clarity-mask="true"><div class="demo"><dl><dt>Expression</dt><dd><code>0 3 * * *</code></dd><dt>Time zone</dt><dd>Europe/Lisbon</dd><dt>Firing</dt><dd>03:00 local time</dd></dl></div><figcaption><strong>Example</strong> · The evaluator calculates firing times. The consumer decides whether to run or skip them.</figcaption></figure>
+	</section><section class="example-row" id="dom-observer" data-component aria-labelledby="heading-dom-observer">
+	<div class="component-copy"><h3 id="heading-dom-observer"><a href="#dom-observer">DOM change filter</a></h3>
+	<p>Check added and removed subtrees before rescanning the page.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/subscriptions/">Subscriptions</a></div>
+	<details><summary>How to use it</summary><p>Use <code>changesSubtree</code> in a web facet when a host element can move or disappear and the host has no equivalent subscription. It checks the roots and descendants of added and removed nodes, including a whole pane removed in one operation.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/dom-observer/changes.ts"><code>changesSubtree</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/dom-observer/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/dom-observer/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="dom-observer" data-clarity-mask="true"><fieldset class="demo" disabled><div class="demo-inline"><button type="button" tabindex="0" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Toggle pane</button><button type="button" tabindex="0" data-density="compact" data-hierarchy="secondary" data-semantic="neutral" class="button-module_root__7d-iK">Toggle badge</button></div>
+		<div class="demo-line"><span class="demo-inline" data-tabs><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg>notes.md</span><small>2 changes</small></div>
+		<output>Watching for pane tabs</output></fieldset><figcaption><strong>Example</strong> · Toggle the file tab or the change count. Only the tab matches the watched subtree.</figcaption></figure>
+	</section><section class="example-row" id="elyx" data-component aria-labelledby="heading-elyx">
+	<div class="component-copy"><h3 id="heading-elyx"><a href="#elyx">Elyx design blueprints</a></h3>
+	<p>Prototype panes and Thing views with Elanor OKLCH tokens and reusable Elyx controls.</p>
+<p class="consumers">No catalogue plugin uses it yet.</p>
+	<details><summary>How to use it</summary><p>Use <code>shared/elyx/</code> to prototype and review Pi Roam session panes and workspace Thing views with exact Elanor semantic tokens, Pi Roam&#39;s <code>Niphra Sans</code> UI typography and host control geometry before changing plugin code.</p>
+<p>Elyx project: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/elyx.json"><code>elyx.json</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/tokens/colors.elyx"><code>tokens/colors.elyx</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/components/controls.elyx"><code>components/controls.elyx</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/blueprints/pane-ux-overview.elyx"><code>blueprints/pane-ux-overview.elyx</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/elyx/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="elyx" data-clarity-mask="true"><div class="demo"><div style="display:grid;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:0.8125rem">
+		<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+			<span style="padding:3px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface)">homelab-docker · This Pi ▾</span>
+			<span style="display:inline-flex;align-items:center;gap:4px">
+				<span style="padding:3px 7px;border-radius:6px;background:var(--surface)">Send</span>
+				<span style="padding:3px 7px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface)">↻</span>
+				<span style="padding:3px 7px;border-radius:6px;background:var(--surface)">⚙</span>
+			</span>
+		</div>
+		<div style="color:var(--muted);font-size:0.75rem">Checked 2m ago · 390px and 640px blueprints in light and dark</div>
+	</div></div><figcaption><strong>Example</strong> · Dashboard utility actions follow Send → Refresh → Settings, keeping Refresh mounted during updates.</figcaption></figure>
+	</section><section class="example-row" id="folder-terminal" data-component aria-labelledby="heading-folder-terminal">
+	<div class="component-copy"><h3 id="heading-folder-terminal"><a href="#folder-terminal">Folder terminal action</a></h3>
+	<p>Offer a terminal for an exact session, machine and folder.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p>Daisy renders the optional <code>FolderTerminalAction</code> with its session, selected machine and full folder. Webterm supplies the action and checks access before opening a shell in that folder. A missing provider renders nothing.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/folder-terminal.web.ts"><code>FolderTerminalAction</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/folder-terminal/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/folder-terminal/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="folder-terminal" data-clarity-mask="true"><div class="demo"><dl class="trace"><dt>Session</dt><dd>Release planning</dd><dt>Machine</dt><dd>Harbour</dd><dt>Folder</dt><dd>/home/example/releases</dd><dt>Result</dt><dd>Offer a terminal only when Webterm provides the action</dd></dl></div><figcaption><strong>Example</strong> · Fictional data. This example does not call the service.</figcaption></figure>
+	</section><section class="example-row" id="pane-close" data-component aria-labelledby="heading-pane-close">
+	<div class="component-copy"><h3 id="heading-pane-close"><a href="#pane-close">Pane close matching</a></h3>
+	<p>Match closable side tabs or a local Thing in one area and spare unsaved files.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/daisy/">Daisy</a>, <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/dream/">Dream</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/gitea/">Gitea Tracker</a>, <a href="../plugins/github/">GitHub Tracker</a>, <a href="../plugins/goals/">Goals</a>, <a href="../plugins/hydra/">Hydra</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/notify/">Notify</a>, <a href="../plugins/office/">Office</a>, <a href="../plugins/plan/">Plan</a>, <a href="../plugins/portainer/">Portainer</a>, <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/proxmox/">Proxmox</a>, <a href="../plugins/puck/">Puck</a>, <a href="../plugins/sample/">Sample counter</a>, <a href="../plugins/scheduler/">Scheduler</a>, <a href="../plugins/subscriptions/">Subscriptions</a>, <a href="../plugins/syncthing/">Syncthing</a>, <a href="../plugins/systemmap/">System Map</a>, <a href="../plugins/telemetry/">Telemetry</a>, <a href="../plugins/usage/">Usage</a>, <a href="../plugins/viewer/">Viewer</a>, <a href="../plugins/webhooks/">Webhooks</a>, <a href="../plugins/webterm/">Webterm</a></div>
+	<details><summary>How to use it</summary><p><code>closableSidePaneIds</code> in <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/pane-close.ts"><code>pane-close.ts</code></a> selects side-tab IDs from one area&#39;s <code>useSessionTabs().views</code>, including background tabs. It matches the exact <code>side:&lt;part&gt;</code> ID and slash-delimited descendants, in view order, and skips tabs marked non-closable.</p>
+<p><a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/pane-close.ts"><code>closableSidePaneIds</code> and <code>closableThingPaneId</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/use-session-thing-tab.ts">local Thing hook</a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/protection.ts">draft protection</a>. Contract: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/thing-close.ts"><code>thingCloseContract</code></a>. Worker: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/thing-close.worker.ts"><code>thingCloseWorker</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/pane-close/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="pane-close" data-clarity-mask="true"><fieldset class="demo" disabled>
+		<div class="demo-row"><strong>Close request</strong><span class="demo-choice"><select aria-label="Requested file"><option>notes.md</option><option>draft.md</option></select><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M480-333 240-573l51-51 189 189 189-189 51 51-240 240Z"></path></svg></span></div>
+		<div class="demo-line"><span class="demo-inline"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg>notes.md</span><small>Saved</small></div>
+		<div class="demo-line"><span class="demo-inline"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="M336-240h288v-72H336v72Zm0-144h288v-72H336v72ZM263.72-96Q234-96 213-117.15T192-168v-624q0-29.7 21.15-50.85Q234.3-864 264-864h312l192 192v504q0 29.7-21.16 50.85Q725.68-96 695.96-96H263.72ZM528-624v-168H264v624h432v-456H528ZM264-792v189-189 624-624Z"></path></svg>draft.md</span><small>Unsaved</small></div>
+		<output>Would close notes.md only</output></fieldset><figcaption><strong>Example</strong> · Match a tab by route. An unsaved draft stays open.</figcaption></figure>
+	</section><section class="example-row" id="rail-slot" data-component aria-labelledby="heading-rail-slot">
+	<div class="component-copy"><h3 id="heading-rail-slot"><a href="#rail-slot">Rail slots</a></h3>
+	<p>Mount ordered, independently owned slots above the Coding rail footer.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/powertoys/">PowerToys</a>, <a href="../plugins/subscriptions/">Subscriptions</a></div>
+	<details><summary>How to use it</summary><p><code>useRailSlots</code> gives web facets one named portal target per Coding rail, immediately before its footer. Subscriptions uses <code>subscriptions</code> at order <code>10</code>; PowerToys uses <code>powertoys-meters</code> at order <code>20</code>. DOM order and visual order agree regardless of which plugin mounts first.</p>
+<p>Web: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/rail-slot/rail-slot.ts"><code>useRailSlots</code></a>, <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/rail-slot/footer-slot.ts"><code>useRailFooterSlots</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/rail-slot/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/rail-slot/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="rail-slot" data-clarity-mask="true"><fieldset class="demo" disabled><div class="demo-inline"><label><input type="checkbox" checked> Subscriptions</label><label><input type="checkbox" checked> PowerToys</label></div>
+		<div class="rail-sample"><div class="demo-line"><small>Subscriptions</small><span>Weekly · 64% left</span></div>
+		<div class="demo-line"><small>System</small><span>CPU 41% · RAM 56%</span></div>
+		<div class="demo-line"><span class="demo-inline"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="m403-96-22-114q-23-9-44.5-21T296-259l-110 37-77-133 87-76q-2-12-3-24t-1-25q0-13 1-25t3-24l-87-76 77-133 110 37q19-16 40.5-28t44.5-21l22-114h154l22 114q23 9 44.5 21t40.5 28l110-37 77 133-87 76q2 12 3 24t1 25q0 13-1 25t-3 24l87 76-77 133-110-37q-19 16-40.5 28T579-210L557-96H403Zm59-72h36l19-99q38-7 71-26t57-48l96 32 18-30-76-67q6-17 9.5-35.5T696-480q0-20-3.5-38.5T683-554l76-67-18-30-96 32q-24-29-57-48t-71-26l-19-99h-36l-19 99q-38 7-71 26t-57 48l-96-32-18 30 76 67q-6 17-9.5 35.5T264-480q0 20 3.5 38.5T277-406l-76 67 18 30 96-32q24 29 57 48t71 26l19 99Zm18-168q60 0 102-42t42-102q0-60-42-102t-102-42q-60 0-102 42t-42 102q0 60 42 102t102 42Zm0-144Z"></path></svg>Settings</span></div></div></fieldset><figcaption><strong>Example</strong> · Show or hide each slot. The rail footer stays last.</figcaption></figure>
+	</section><section class="example-row" id="thing-editor" data-component aria-labelledby="heading-thing-editor">
+	<div class="component-copy"><h3 id="heading-thing-editor"><a href="#thing-editor">Thing editor targets</a></h3>
+	<p>Keep an admitted workspace Thing and a file route in the same editor pane.</p>
+<div class="consumers"><b>Used by</b> <a href="../plugins/drawio/">Draw.io</a>, <a href="../plugins/editor/">Editor</a>, <a href="../plugins/flint/">Flint</a>, <a href="../plugins/kanban/">Kanban</a>, <a href="../plugins/mindmap/">Mindmap</a>, <a href="../plugins/puck/">Puck</a></div>
+	<details><summary>How to use it</summary><p>Use one side pane for existing file routes and workspace Things. The Thing picker lists admitted targets and separates opening an existing Thing from creating one.</p>
+<p>Route: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/thing-editor/route.web.ts"><code>withThingRoute</code></a>. Picker: <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/thing-editor/picker.web.tsx"><code>ThingEditorPicker</code></a>.</p>
+<a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/thing-editor/preview/index.ts">Preview source ↗</a></details>
+	<a class="guide-link" href="https://github.com/rcarmo/pi-roam-plugins/blob/main/shared/thing-editor/README.md">Adoption guide ↗</a></div>
+	<figure class="specimen" data-example="thing-editor" data-clarity-mask="true"><div class="demo"><dl><dt>File</dt><dd>Notes/Review.md</dd><dt>Workspace document</dt><dd>Workshop agenda</dd></dl></div><figcaption><strong>Example</strong> · The picker lists existing targets. Creating a document is a separate action.</figcaption></figure>
+	</section></section>
+	<nav class="guide-end" aria-label="More design guidance"><a href="../design/#patterns">UX design paradigms</a><a href="../design/#catalogue">Catalogue design system</a><a href="index.json">Component index (JSON)</a><a href="#top">Back to top ↑</a></nav>
+	</div><script src="../assets/examples-25paa0wv.js" defer></script>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../book/">Book</a> · <a href="../book/pi-roam-architecture.pdf">PDF</a> · <a href="../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

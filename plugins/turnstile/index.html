@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Turnstile — pi-roam-plugins</title>
+  <meta name="description" content="Passkey and authenticator-code sign-in for existing Pi Roam accounts."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/turnstile/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/turnstile/"/>
+  <meta property="og:title" content="Turnstile — pi-roam-plugins"/>
+  <meta property="og:description" content="Passkey and authenticator-code sign-in for existing Pi Roam accounts."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/turnstile.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Turnstile — Passkey and authenticator-code sign-in for existing Pi Roam accounts."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Turnstile — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Passkey and authenticator-code sign-in for existing Pi Roam accounts."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/turnstile.png"/>
+  <meta name="twitter:image:alt" content="Turnstile — Passkey and authenticator-code sign-in for existing Pi Roam accounts."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.turnstile</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M22 28V22a6 6 0 0 1 6-6h8a6 6 0 0 1 6 6v6"/>
+    <rect x="14" y="28" width="36" height="20" rx="4"/>
+  </g>
+  <rect x="23.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="35.5" y="35.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+        <h1>Turnstile</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.4</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--badge-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">Sign in to your Pi from a browser with a passkey or a six-digit authenticator code, using the Pi Roam account you already have.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.12.0</span>
+        <span class="stat-pill">Facets: server, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.turnstile</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.turnstile">Copy</button>
+    </div>
+
+    <article class="prose"><p><strong>Experimental.</strong> Marked experimental on 2026-12-29. It guards sign-in to your Pi Roam account. Set up a passkey and keep a second sign-in method until you are confident, or you can lock yourself out.</p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/turnstile-sign-in-dark.png"><img width="360" height="220" src="../../assets/screenshots/turnstile-sign-in.png" alt="Turnstile sign-in page with the passkey and authenticator-code choices"></picture></p>
+<h2>Set up sign-in</h2>
+<ol>
+<li>Use Pi Roam 1.12.0 or later and register a direct HTTPS address for this Pi. Use the exact hostname and port shown in the browser, and install a certificate the browser trusts. Turnstile does not serve sign-in over HTTP or Radius relay URLs.</li>
+<li>If you own the Pi, use a fresh native owner sign-in. Keep authenticated terminal access to the Pi for recovery. Other people can sign in to their existing account and ask an owner for one-time approval. In Turnstile, <strong>Copy ID</strong> gives them their Pi ID to share with the owner through a trusted channel.</li>
+<li>In <strong>Your preferences → Turnstile</strong> on the Pi you want to use, choose <strong>Add passkey</strong> or <strong>Set up authenticator</strong>. The browser handles passkey setup and any phone prompts. For an authenticator app, scan Turnstile’s QR code and enter a code from the app. Keep the setup key private.</li>
+<li>Open your Pi in a private window and choose <strong>Sign in with Turnstile</strong>. Keep your original session open until you have tested your new method. For codes, choose <strong>Use a code instead</strong> and enter your <strong>Code sign-in name</strong> from Preferences if asked. Wait until the app shows a new code after enrolment before testing it.</li>
+</ol>
+<h2>Sign-in address</h2>
+<p>Choose <strong>Sign in with Turnstile</strong> on Pi Roam’s <strong>Signed out</strong> screen. The link appears when Turnstile is enabled and accepting sign-ins at that address.</p>
+<p>For a direct bookmark, append <code>/_pi-roam/sign-in/turnstile/</code> to your Pi’s registered direct HTTPS address. For example, on <code>https://pi.example.test:8799</code>, open <code>https://pi.example.test:8799/_pi-roam/sign-in/turnstile/</code>. Bookmark it or use <strong>Copy address</strong> next to <strong>Turnstile sign-in page</strong> in Preferences.</p>
+<h2>Manage methods and recovery</h2>
+<ul>
+<li>Passkeys are scoped to a hostname. Enrol a passkey on each hostname where you need it. An HTTPS IP address supports codes only. The same authenticator works across the Pi’s registered direct addresses.</li>
+<li>A fresh code sign-in can add a passkey when you have no passkey on any currently registered address. If you have one already, use a fresh passkey sign-in or get fresh native owner authority or approval before adding another. Codes are a fallback and are easier to phish than passkeys.</li>
+<li>Removing a passkey, replacing the authenticator or turning codes off ends Turnstile sessions issued by that method. Turning codes off requires a passkey on a currently registered address. Removing a passkey requires another usable passkey or codes.</li>
+<li>A freshly signed-in native owner can <strong>Pause and end local sign-ins</strong> for the whole Pi. If signing out is interrupted, use <strong>Retry ending local sign-ins</strong>. <strong>Resume local sign-in</strong> completes revocation before accepting new sign-ins. Native Pi sign-in remains available throughout.</li>
+<li>Turning the plugin off removes the sign-in entry point but does not revoke sessions. To retire it, pause and end local sign-ins first. See <a href="SECURITY.md">security and recovery</a> for deployment and backup notes.</li>
+</ul>
+<p>Turnstile adds methods to existing accounts. It cannot create people, change roles or issue native owner links. Earlier pilot enrolments are not imported into the public provider. Keep your previous method working until you have enrolled and tested Turnstile.</p>
+<h2>Upgrading</h2>
+<p>Upgrading Turnstile keeps your passkeys, authenticator enrolments and sign-in names: stored data migrates in place, and anything the new version cannot recognise makes Turnstile refuse to load instead of resetting it. There is no downgrade past a version that changed the stored data, because older code refuses newer data, so back up your Pi before upgrading. If you set <code>PI_TURNSTILE_ORIGIN</code> for passkeys enrolled by an early version, keep it set until each of those keys has signed in once. See <a href="SECURITY.md">security and recovery</a> for the full upgrade contract.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.4] - 2027-01-01</h2>
+<ul>
+<li>Keep Turnstile sign-in in the Android home-screen app and reopen Preferences after signing in there with a passkey from Preferences.</li>
+<li>Match Pi Roam’s sign-in controls and typography. The page follows light and dark mode without losing your place or inputs.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-29</h2>
+<ul>
+<li>Mark the plugin experimental and say so at the top of its README. No behaviour change.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-29</h2>
+<ul>
+<li>Harden stored credentials across upgrades. A legacy passkey that has not yet signed in at its host no longer counts as the last usable sign-in method, so it cannot be the reason codes or another passkey may be removed. It still signs in at the <code>PI_TURNSTILE_ORIGIN</code> host and counts from then on.</li>
+<li>Deleting people now removes their authenticator secrets from the vault before Turnstile forgets them. If the vault is not ready or a removal fails, the accounts stay and Pi&#39;s removal job tries again while Turnstile is on, instead of leaving the secrets behind.</li>
+<li>Replacing or turning off authenticator codes removes the old secret even when ending its sessions fails. Turnstile ends any sessions it could not end the next time it starts.</li>
+<li>Saving checks the whole credential state against its schema and copies every field, so a field added by a later version is saved rather than ignored. Migrating early pilot data still refuses unknown fields.</li>
+<li>No stored-data shape changes: this version can be downgraded to 0.1.1 or 0.1.0.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-29</h2>
+<ul>
+<li>Add <strong>Sign in with Turnstile</strong> to Pi Roam’s <strong>Signed out</strong> screen on registered direct HTTPS addresses. The link is hidden when Turnstile is off or paused. Native owner recovery stays available.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-28</h2>
+<ul>
+<li>First public release. Add passkeys and authenticator-code sign-in to existing Pi Roam accounts from direct, registered HTTPS addresses.</li>
+<li>Manage methods and owner approvals in Preferences. Emergency pause finishes ending Turnstile sessions before it allows sign-in to resume.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

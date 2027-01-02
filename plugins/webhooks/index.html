@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Webhooks — pi-roam-plugins</title>
+  <meta name="description" content="Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/webhooks/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/webhooks/"/>
+  <meta property="og:title" content="Webhooks — pi-roam-plugins"/>
+  <meta property="og:description" content="Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/webhooks.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Webhooks — Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Webhooks — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/webhooks.png"/>
+  <meta name="twitter:image:alt" content="Webhooks — Incoming webhooks as Pi Roam things: token-gated URLs that run an optional sandboxed script and start work in their session."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.webhooks</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M13 41C13 31 20 24 30 24H35"/>
+    <polyline points="31,19 36,24 31,29"/>
+    <circle cx="44" cy="24" r="5.5"/>
+    <path d="M44 29.5V39C44 44.5 40 48 35 48C30 48 27 45 27 41"/>
+  </g>
+  <rect x="13" y="44" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-violet, #8471BE)"/>
+  <rect x="18.2" y="44" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="13" y="49.2" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Webhooks</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.2</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--badge-violet)">BRIDGE</span>
+        </span>
+      </div>
+      <p class="hero-lead">Give another service, a script or a browser bookmark a token-protected URL that can start work in a session or redirect the caller. Each webhook is a thing in a session, with its own address, settings and history.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.webhooks</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.webhooks">Copy</button>
+    </div>
+
+    <article class="prose"><p><strong>Experimental.</strong> Marked experimental on 2026-12-29. The webhook address is token-protected, and a script runs in the sandbox. Still, treat the address as a secret and review its script before sharing the URL outside your own services.</p>
+<p><a href="../../assets/screenshots/webhooks-thing.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/webhooks-thing-dark.png"><img width="640" height="450" src="../../assets/screenshots/webhooks-thing.png" alt="A webhook&#39;s page showing its address with Copy URL, Copy URL with token and Copy bookmarklet, then its delivery settings."></picture></a></p>
+<h2>Create a webhook</h2>
+<p>Open <strong>Webhooks</strong> from the session menu and choose <strong>New webhook</strong>. You can also add one from the session&#39;s <strong>New</strong> menu, under <strong>Configuration</strong>. A webhook delivers only to the session it lives in. If you move it out of a session, it stops delivering and its page says so until you move it back.</p>
+<p>Open the webhook from the session&#39;s <strong>Webhooks</strong> pane to copy its address and token, set what it accepts, add an optional script and review its history. To try one before sharing the address, choose a <strong>Script starter</strong>, select <strong>Load starter</strong>, then choose <strong>Run test</strong> under <strong>Test</strong>. This uses a local script draft and sample request. Configuring and testing need <strong>Edit</strong> on the webhook.</p>
+<p>New webhooks accept <code>POST</code> only and use the session&#39;s own model and folder. On the webhook&#39;s page you can:</p>
+<ul>
+<li>turn it off, or accept <code>GET</code> as well as <code>POST</code>;</li>
+<li>set a default HTTPS redirect and named destinations;</li>
+<li>enforce a model the session offers, and a working folder for prompts;</li>
+<li>set its own rate limit, in requests per minute. Only people can change this; <code>0</code> applies only the Pi-wide limit.</li>
+</ul>
+<p>Webhooks apply the chosen folder and model to the main conversation before submitting a prompt. Other webhook deliveries to that conversation cannot interleave these changes. The settings persist, even if a later step fails. A busy agent queues the prompt as a follow-up; queued prompts share the conversation&#39;s settings.</p>
+<h2>Copy the address and token</h2>
+<p><strong>Address</strong> lists the webhook&#39;s URL once for this page&#39;s address and once for each host name in <strong>Public address</strong>. <strong>Copy URL</strong> copies an address without the token. With Edit on the webhook you also get:</p>
+<ul>
+<li><strong>Copy URL with token</strong> adds <code>?token=</code> for clients that cannot set headers.</li>
+<li><strong>Copy bookmarklet</strong> sends the current page’s address, title and selection in the background. If the webhook only accepts <code>GET</code>, it sends just the address and title. It does not open a tab, even if the webhook redirects.</li>
+<li><strong>Copy redirecting bookmarklet</strong> sends the page data and opens the result in a new tab, leaving the source page open. With <code>POST</code> enabled, it sends a bounded URL-encoded form with the address, title and selection. With only <code>GET</code> enabled, it sends the address and title in the query string, without the selection.</li>
+<li><strong>Copy token</strong> copies the key alone. Send it as <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+<li><strong>Rotate token</strong> issues a new token after you confirm. The old token, URLs and bookmarklets stop working at once.</li>
+</ul>
+<p>Paste the copied bookmarklet as a browser bookmark’s URL. Run it only on trusted pages whose address, title and selected text you want to share. A bookmarklet runs on that page with a URL that includes your webhook token. For a visible thank-you page, save a redirect destination and use <strong>Copy redirecting bookmarklet</strong>. A page’s content security policy, including <code>form-action</code>, or the browser’s popup policy may block it. The bookmarklet leaves those controls in place.</p>
+<p>Pi stores the token in its vault. Anyone with it can send prompts to the session, so share it only with trusted senders. Use a session with only the permissions the automation needs. Prefer the Bearer header: a token in a query string can appear in browser history and proxy logs. Clipboard access requires a secure browser context, such as HTTPS or localhost.</p>
+<h2>Set redirect destinations</h2>
+<p>Under <strong>Redirect destinations</strong>, enter a <strong>Default HTTPS destination</strong>, or choose <strong>Add named destination</strong>. Choose <strong>Save destinations</strong> to apply the changes. A webhook accepts up to eight named destinations. Names start with a lowercase letter, use lowercase letters, digits or hyphens, and contain at most 32 characters. <code>default</code> is reserved for the default destination.</p>
+<p>Use a trusted final HTTPS page without credentials, a query string, a fragment or a webhook route. Pi never constructs a destination URL from the request. The script can select only an exact name from the webhook&#39;s saved list. Pi returns <code>303 See Other</code> with the selected <code>Location</code>, <code>Cache-Control: no-store</code> and <code>Referrer-Policy: no-referrer</code>. A client that follows the redirect uses <code>GET</code>. Pi does not make the destination request or forward the caller&#39;s token, query, headers or body.</p>
+<p>Without a script, a default destination redirects without submitting a prompt. Without either, the webhook sends the legacy framed prompt. A script controls both actions: it can return a prompt only, an explicit redirect only, both, or <code>null</code> to ignore the request. If it returns both, Pi admits the prompt before issuing the redirect. It does not wait for the model to answer. An invalid destination or failed admission returns an error without a redirect.</p>
+<h2>Requests</h2>
+<p>Send <code>GET</code> or <code>POST</code> to <code>/x/rcarmo.webhooks/&lt;webhook id&gt;</code>. Responses other than redirects are JSON.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>200</code></td>
+<td>Sent to the session, or a repeated delivery ID (<code>duplicate: true</code>).</td>
+</tr>
+<tr>
+<td><code>202</code></td>
+<td>The script selected neither a prompt nor a redirect.</td>
+</tr>
+<tr>
+<td><code>303</code></td>
+<td>Redirect to a saved HTTPS destination.</td>
+</tr>
+<tr>
+<td><code>400</code></td>
+<td>The request body could not be read.</td>
+</tr>
+<tr>
+<td><code>401</code></td>
+<td>No token, a wrong token, or no such webhook. These look the same.</td>
+</tr>
+<tr>
+<td><code>403</code></td>
+<td>The webhook is off.</td>
+</tr>
+<tr>
+<td><code>405</code></td>
+<td>The method is unsupported or disabled for this webhook. <code>Allow</code> lists its enabled methods.</td>
+</tr>
+<tr>
+<td><code>413</code></td>
+<td>The body is larger than the Pi-wide maximum.</td>
+</tr>
+<tr>
+<td><code>429</code></td>
+<td>A rate limit was reached. <code>Retry-After</code> gives the seconds to wait.</td>
+</tr>
+<tr>
+<td><code>502</code></td>
+<td>The script failed, a selected destination is unavailable, or delivery could not proceed.</td>
+</tr>
+</tbody></table></div>
+<p>Only <code>GET</code> and <code>POST</code> can invoke a webhook. An authenticated <code>HEAD</code> on an enabled webhook returns <code>405</code> without running the script, adding history or taking a delivery rate slot.</p>
+<p>Requests without a valid token cannot run the script, reach a model or enter the history. After 30 refused token attempts from one peer in a minute, requests that supply a token receive <code>429</code>. Pi counts by the connection&#39;s peer address; clients behind the same reverse proxy can share that limit. Send <code>x-pi-delivery-id</code> or <code>Idempotency-Key</code> to recognise retries of a completed delivery while it is in history. After the same token, method and rate checks, a retry does not run the script or submit another prompt. It repeats a redirect only if the original name and exact destination are still configured and safe. Otherwise it returns <code>200</code> with <code>duplicate: true</code>.</p>
+<h2>Scripts</h2>
+<p>A script is optional JavaScript. It runs in the session worker&#39;s sandbox for at most 10 seconds and 32 MiB, with no network, files, timers, modules or tools. It receives <code>request</code> with <code>method</code>, <code>path</code>, <code>query</code>, <code>headers</code>, <code>body</code>, <code>bodyIsUtf8</code>, <code>json</code>, <code>form</code>, <code>webhook</code> and <code>receivedAt</code>. The token query parameter, <code>Authorization</code>, <code>Cookie</code> and <code>Proxy-Authorization</code> are removed. Pi also redacts literal echoes of the accepted token. Keep other credentials out of scripts, samples and payloads.</p>
+<p><code>request.body</code> preserves the received text, including whitespace. <code>bodyIsUtf8</code> is true if the body contains valid UTF-8 and Pi did not redact it. For signature checks, use <code>request.body</code> only when <code>bodyIsUtf8</code> is true. Do not reserialise <code>request.json</code>. <code>request.form</code> is a parsed <code>application/x-www-form-urlencoded</code> POST or <code>null</code>. Pi accepts up to 8,192 body characters, 32 unique fields, 64 characters per name and 2,048 characters per value for this parser. Malformed escapes and duplicate fields leave <code>form</code> unset (<code>null</code>).</p>
+<p><code>crypto.hash</code>, <code>crypto.hmac</code>, <code>crypto.timingSafeEqual</code>, <code>crypto.randomUUID</code>, <code>crypto.randomBytes</code> and <code>crypto.encode</code> are available. The <strong>CI failure</strong> starter checks a <code>sha256=</code> signature over the raw body with a public demo key. It checks the signature format and compares decoded bytes in constant time. A valid demo signature cannot identify a real sender. Keep Pi&#39;s token check and never paste production signing keys into scripts.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Return</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>{ prompt: &quot;Summarise the event.&quot;, event: request.json?.type }</code></td>
+<td>Submit a prompt with the event as data.</td>
+</tr>
+<tr>
+<td><code>{ redirect: { to: &quot;default&quot; } }</code></td>
+<td>Redirect without model work.</td>
+</tr>
+<tr>
+<td><code>{ prompt: &quot;Classify this event.&quot;, redirect: { to: &quot;thanks&quot; } }</code></td>
+<td>Admit the prompt before redirecting to <code>thanks</code>.</td>
+</tr>
+<tr>
+<td><code>null</code></td>
+<td>Ignore the request.</td>
+</tr>
+</tbody></table></div>
+<p>Other keys beside <code>prompt</code> and <code>redirect</code> are appended to a prompt as JSON. Omit <code>redirect</code>, set it to <code>null</code>, or return <code>null</code> to suppress the default. A prompt and its data may be at most 24,000 characters; a longer result fails. The scriptless framed prompt includes up to 16,000 characters of body.</p>
+<p><a href="../../assets/screenshots/webhooks-script.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/webhooks-script-dark.png"><img width="640" height="450" src="../../assets/screenshots/webhooks-script.png" alt="The script editor with a highlighted draft, and a test result showing the prompt the draft returned."></picture></a></p>
+<h3>Try a starter</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Starter</th>
+<th>Sample behaviour</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Quick test</td>
+<td>Preview an acknowledgement prompt for a synthetic POST ping.</td>
+</tr>
+<tr>
+<td>Shortcut redirect</td>
+<td>Preview a GET with the saved default destination and no prompt.</td>
+</tr>
+<tr>
+<td>Bookmark triage</td>
+<td>Admit a prompt with the bookmark data, then redirect to the saved <code>bookmarks</code> destination. Accepts the redirecting form POST, the background JSON POST and the GET bookmarklet.</td>
+</tr>
+<tr>
+<td>Form intake → thank you</td>
+<td>Admit a triage prompt for the synthetic form topic, then redirect to the saved <code>thanks</code> destination.</td>
+</tr>
+<tr>
+<td>CI failure</td>
+<td>Verify a sample HMAC and prepare a prompt only for a completed failed run. Load the invalid signature sample to test the ignore path.</td>
+</tr>
+<tr>
+<td>Critical service alert</td>
+<td>Prepare a prompt for a critical alert that is still firing. Ignore routine and resolved alerts.</td>
+</tr>
+</tbody></table></div>
+<p>For <strong>Bookmark triage</strong> and <strong>Form intake → thank you</strong>, Pi returns <code>303</code> as soon as the prompt is admitted. It does not wait for model output. If admission fails, Pi does not redirect.</p>
+<p><strong>Load starter</strong> fills the local script draft and Test fields. It asks before replacing a nonempty or changed script or edited sample. <strong>Run test</strong> previews the prompt, redirect or ignore decision with the saved destinations. Test accepts both methods, even if a method is disabled in Delivery. An unconfigured destination is shown without a link. Test does not save settings, send a prompt, follow redirects or add history. Choose <strong>Save script</strong> separately to apply the draft.</p>
+<h2>Limits and history</h2>
+<p><strong>Your preferences → Webhooks</strong> shows the Pi-wide limits: the largest request body (64 KiB by default, 1 KiB to 1 MiB) and requests per minute across all webhooks (60 by default). People at Admin of Pi can change them. Agents cannot.</p>
+<p>The webhook&#39;s page lists up to 50 invocations from the past 30 days. Pi keeps the history in <code>webhooks/invocations.sqlite</code> under its data directory. Each row has a status and up to 280 characters from the POST body or GET query, with the webhook token removed. Webhook viewers can read these previews, so keep other secrets out of the request. Deleting the webhook removes its history and retires its vault token.</p>
+<h2>How it works</h2>
+<p>The server checks the token and limits. It asks the session worker to evaluate a script only if one is set. Only a prompt accesses the conversation. The server sends any redirect after prompt admission, or directly if no prompt was requested.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 697px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 813 105" width="813" height="105" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Request_Check_0"><path d="M96.14,67L137.14,67"/><path class="pele-marker" d="M144.14,67L136.14,70.36L136.14,63.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Check_Decide_0"><path d="M282.06,67L323.06,67"/><path class="pele-marker" d="M330.06,67L322.06,70.36L322.06,63.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Decide_Submit_0"><path d="M464.1,59L477.6,59Q488.1,59 488.1,48.5Q488.1,38 498.6,38L505.1,38"/><path class="pele-marker" d="M512.1,38L504.1,41.36L504.1,34.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Decide_Reply_0"><path d="M464.1,75L477.6,75Q488.1,75 488.1,85.5Q488.1,96 498.6,96L653.37,96Q663.87,96 663.87,85.5Q663.87,75 674.37,75L680.87,75"/><path class="pele-marker" d="M687.87,75L679.87,78.36L679.87,71.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Submit_Reply_0"><path d="M639.87,38L653.37,38Q663.87,38 663.87,48.5Q663.87,59 674.37,59L680.87,59"/><path class="pele-marker" d="M687.87,59L679.87,62.36L679.87,55.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Request" transform="translate(52.07,67)"><rect x="-44.07" y="-22.5" width="88.14" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Request</text></g><g class="pele-node pele-shape-rect" data-id="Check" transform="translate(213.1,67)"><rect x="-68.96" y="-30" width="137.92" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Admit request</tspan><tspan x="0" y="13.9">Token and limits</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Decide" transform="translate(397.08,67)"><rect x="-67.02" y="-30" width="134.04" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Choose action</tspan><tspan x="0" y="13.9">Script or default</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Submit" transform="translate(575.98,38)"><rect x="-63.88" y="-30" width="127.77" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Admit prompt</tspan><tspan x="0" y="13.9">If requested</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Reply" transform="translate(746.33,67)"><rect x="-58.46" y="-22.5" width="116.92" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">JSON or 303</text></g></g></svg></figure>
+<h2>Who may do what</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Viewer</th>
+<th>Editor</th>
+<th>Agents in the session</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Read settings, script, address and history</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Configure, copy or rotate the token, test</td>
+<td>No</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Set the webhook&#39;s rate limit</td>
+<td>No</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Change the Pi-wide limits</td>
+<td>No</td>
+<td>No (Admin of Pi only)</td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<p>A session&#39;s own agents are Editors of things in their session. <a href="docs/agent-guide.md">The agent guide</a> lists their tools.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.2] - 2027-01-01</h2>
+<ul>
+<li>Add default and named HTTPS redirect destinations. A script can select a destination, submit a prompt, do both, or ignore the request. Redirect-only deliveries do not access the target conversation.</li>
+<li>Add six script starters with editable test samples, including GET, form and valid and invalid demo HMAC requests. Loading and testing use local drafts and never follow a redirect or submit a prompt.</li>
+<li>Add an opt-in redirecting bookmarklet that opens the response in a new tab. Bookmark triage and form intake demonstrate admitting a prompt before redirecting.</li>
+<li>Record redirects in invocation history and replay them on same-key retries only while the original destination is still configured.</li>
+<li>Refuse <code>HEAD</code> before running a webhook. Keep keyboard focus when removing a destination or replacing a test sample.</li>
+<li>Place New webhook on its own action row above the session pane guidance.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-29</h2>
+<ul>
+<li>Mark the plugin experimental and say so at the top of its README. No behaviour change.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Add incoming webhooks as things that live in a session and deliver to it, at <code>/x/rcarmo.webhooks/&lt;webhook id&gt;</code> on every admitted host name.</li>
+<li>Keep tokens in Pi&#39;s vault and accept a Bearer header or <code>?token=</code> for bookmarklets. Without the token, no script runs and no model is invoked.</li>
+<li>Add optional JavaScript scripts in the code mode sandbox with <code>crypto.*</code> helpers, a highlighted editor and draft testing.</li>
+<li>Add copy actions for the URL, the URL with its token, a bookmarklet and the token, plus token rotation.</li>
+<li>Add Pi-wide body size and rate limits in Your preferences → Webhooks, a people-only per-webhook rate limit, and <code>429</code> with <code>Retry-After</code>.</li>
+<li>Add the Webhooks side pane, 30-day invocation history and agent tools to make, inspect, configure, test and reveal webhooks.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

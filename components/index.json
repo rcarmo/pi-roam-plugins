@@ -1,0 +1,682 @@
+[
+  {
+    "name": "model-allowlist",
+    "title": "Model allowlist",
+    "group": "Find and choose",
+    "summary": "Normalise a model allowlist and filter, partition and rank the offered models.",
+    "entry": "Pure: [`normalizeModelAllowlistConfig`, `filterProviderRowsForAllowlist`, `partitionAllowlistProviderRows`, `rankedModels`](model-allowlist.ts).",
+    "users": [
+      "powertoys",
+      "steward"
+    ],
+    "guide": "shared/model-allowlist/README.md",
+    "interactive": false
+  },
+  {
+    "name": "model-order",
+    "title": "Model order",
+    "group": "Find and choose",
+    "summary": "Rank models least to most powerful, with the first marked as the fallback.",
+    "entry": "Pure: [`reorderModelIds`, `moveModelId`, `reconcileModelOrder`](model-order.ts). Web: [`ModelOrder`](model-order.tsx).",
+    "users": [
+      "steward"
+    ],
+    "guide": "shared/model-order/README.md",
+    "interactive": true
+  },
+  {
+    "name": "workspace-finder",
+    "title": "Shared workspace file finder",
+    "group": "Find and choose",
+    "summary": "A path input with fuzzy matches, highlights, keyboard completion, and direct file or folder opens.",
+    "entry": "Web: [`WorkspacePathFinder`](path-typeahead.tsx), [`filePaneTarget`](file-pane-target.web.ts). Server: [`WorkspaceSearchPool`, `completeFolderPath`](file-search.ts). Pure: [`matchFuzzyPath`](typeahead.ts). Wire: [search schemas](schema.ts).",
+    "users": [
+      "daisy",
+      "drawio",
+      "editor",
+      "flint",
+      "kanban",
+      "mindmap",
+      "puck",
+      "viewer"
+    ],
+    "guide": "shared/workspace-finder/README.md",
+    "interactive": true
+  },
+  {
+    "name": "target-picker",
+    "title": "Target picker",
+    "group": "Find and choose",
+    "summary": "Choose a view target or option in a compact dropdown. The plugin owns access, selection, and fallback.",
+    "entry": "Web: [`TargetPicker`](target-picker.tsx).",
+    "users": [
+      "daisy",
+      "drawio",
+      "dream",
+      "editor",
+      "flint",
+      "kanban",
+      "mindmap",
+      "notify",
+      "portainer",
+      "proxmox",
+      "puck",
+      "restic",
+      "systemmap",
+      "viewer",
+      "webhooks"
+    ],
+    "guide": "shared/target-picker/README.md",
+    "interactive": true
+  },
+  {
+    "name": "transfer-picker",
+    "title": "Transfer picker",
+    "group": "Find and choose",
+    "summary": "Search two grouped lists and move one or more items between them.",
+    "entry": "Web: [`TransferPicker`](transfer-picker.tsx).",
+    "users": [
+      "gitea",
+      "github",
+      "powertoys",
+      "steward"
+    ],
+    "guide": "shared/transfer-picker/README.md",
+    "interactive": true
+  },
+  {
+    "name": "canvas-gestures",
+    "title": "Canvas gestures",
+    "group": "Inspect resources",
+    "summary": "Attach local pan and zoom gestures to a map stage.",
+    "entry": "Web: [`attachGestures`, `holdDismissedEscape`](gestures.ts).",
+    "users": [
+      "flint",
+      "kanban",
+      "mindmap",
+      "puck",
+      "systemmap"
+    ],
+    "guide": "shared/canvas-gestures/README.md",
+    "interactive": false
+  },
+  {
+    "name": "loading-status",
+    "title": "Loading status",
+    "group": "Inspect resources",
+    "summary": "Show an indeterminate wait with a named task, such as loading a report.",
+    "entry": "Web: [`LoadingStatus`](loading-status.tsx).",
+    "users": [
+      "crm",
+      "daisy",
+      "decisions",
+      "drawio",
+      "dream",
+      "editor",
+      "flint",
+      "gitea",
+      "github",
+      "goals",
+      "hydra",
+      "kanban",
+      "mindmap",
+      "notify",
+      "office",
+      "plan",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "puck",
+      "scheduler",
+      "subscriptions",
+      "syncthing",
+      "telemetry",
+      "themes",
+      "usage",
+      "viewer",
+      "webhooks",
+      "webterm"
+    ],
+    "guide": "shared/loading-status/README.md",
+    "interactive": false
+  },
+  {
+    "name": "metric-grid",
+    "title": "Metric grid",
+    "group": "Inspect resources",
+    "summary": "Present labelled dashboard readings and optional detail in a responsive definition list.",
+    "entry": "Web: [`MetricGrid` and `MetricCell`](metric-grid.tsx).",
+    "users": [
+      "portainer",
+      "proxmox",
+      "puck"
+    ],
+    "guide": "shared/metric-grid/README.md",
+    "interactive": false
+  },
+  {
+    "name": "navigation-controls",
+    "title": "Navigation controls",
+    "group": "Inspect resources",
+    "summary": "Change scale or recenter a diagram from an overview of its visible world.",
+    "entry": "Web: [`ZoomStrip`, `NavigationHint`](zoom-strip.tsx), [`OverviewMap`](overview-map.tsx). Pure: [`projectOverview`](overview-projection.ts).",
+    "users": [
+      "flint",
+      "mindmap",
+      "office",
+      "puck",
+      "systemmap"
+    ],
+    "guide": "shared/navigation-controls/README.md",
+    "interactive": true
+  },
+  {
+    "name": "outbound-http",
+    "title": "Outbound HTTP",
+    "group": "Inspect resources",
+    "summary": "Pin the destination of a draft probe and bound the results of a raw request batch.",
+    "entry": "Server: [`prepareDraftPin`](draft.server.ts), [`sendNodeHttp`](transport.server.ts), [`runOutboundBatch`](batch.server.ts), [`outboundLifetime`, `untilAborted`](lifetime.server.ts).",
+    "users": [
+      "portainer",
+      "proxmox"
+    ],
+    "guide": "shared/outbound-http/README.md",
+    "interactive": false
+  },
+  {
+    "name": "pane-read-cache",
+    "title": "Pane read cache",
+    "group": "Inspect resources",
+    "summary": "Share matching reads between instances of a data pane.",
+    "entry": "Web: [`PaneReadCache`](cache.ts).",
+    "users": [
+      "dream",
+      "notify",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "scheduler",
+      "subscriptions",
+      "usage"
+    ],
+    "guide": "shared/pane-read-cache/README.md",
+    "interactive": false
+  },
+  {
+    "name": "resource-dashboard",
+    "title": "Resource dashboard",
+    "group": "Inspect resources",
+    "summary": "Search, page and collapse resource cards, share a single reference, show freshness and schedule refreshes.",
+    "entry": "Web: [`DashboardAction`](dashboard-action.tsx), [`RefreshAction`](refresh-action.tsx), [`ResourceSection`, `ResourceCard`](resource-section.tsx), [`Freshness`](freshness.tsx), [`RefreshMinutesField`](refresh-field.tsx), [`useDashboardRefresh`](refresh.web.ts), [`useDashboardSend`](resource-send.tsx), [`useDashboardLayout`](view-layout.web.ts). Pure: [layout schema and pins](view-layout.ts), [refresh interval](refresh.ts), [byte readings](byte-readings.ts).",
+    "users": [
+      "daisy",
+      "dream",
+      "gitea",
+      "github",
+      "hydra",
+      "notify",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "scheduler",
+      "subscriptions",
+      "syncthing",
+      "usage",
+      "webterm"
+    ],
+    "guide": "shared/resource-dashboard/README.md",
+    "interactive": true
+  },
+  {
+    "name": "saved-connection",
+    "title": "Saved connection guard",
+    "group": "Inspect resources",
+    "summary": "Keep a saved connection’s requests and results tied to its current settings.",
+    "entry": "Server: [`createSavedConnectionGate`](guard.server.ts), [`planCredentialRetirement`, `serveCredentialCleanup`](credential-cleanup.server.ts). Guide: [retire saved credentials](credential-cleanup.md).",
+    "users": [
+      "gitea",
+      "portainer",
+      "proxmox"
+    ],
+    "guide": "shared/saved-connection/README.md",
+    "interactive": false
+  },
+  {
+    "name": "plan-contract",
+    "title": "Session Plan contract",
+    "group": "Inspect resources",
+    "summary": "Read the version 1 Plan checklist from the exact session.",
+    "entry": "Contract: [`SessionPlan`](../plan-contract.ts).",
+    "users": [
+      "goals",
+      "plan"
+    ],
+    "guide": "shared/plan-contract/README.md",
+    "interactive": false
+  },
+  {
+    "name": "usage-contract",
+    "title": "Session usage contract",
+    "group": "Inspect resources",
+    "summary": "Read or report token usage through the version 1 session feed.",
+    "entry": "Contract: [`SessionUsageFeed`](../usage-contract.ts).",
+    "users": [
+      "dream",
+      "steward",
+      "telemetry",
+      "usage"
+    ],
+    "guide": "shared/usage-contract/README.md",
+    "interactive": false
+  },
+  {
+    "name": "sparkline",
+    "title": "Sparkline",
+    "group": "Inspect resources",
+    "summary": "Draw compact histories with gaps and a fixed or dynamic scale.",
+    "entry": "Pure: [`sparklinePath`](path.ts). Web: [`Sparkline`](sparkline.tsx), [`SparklineInspector`](inspector.tsx).",
+    "users": [
+      "gitea",
+      "github",
+      "hydra",
+      "powertoys",
+      "proxmox",
+      "puck",
+      "telemetry"
+    ],
+    "guide": "shared/sparkline/README.md",
+    "interactive": true
+  },
+  {
+    "name": "steward-contract",
+    "title": "Steward contracts",
+    "group": "Inspect resources",
+    "summary": "Read Steward model masking and verify an upstream account binding.",
+    "entry": "Contract: [`StewardMasking`, `StewardAccountAccess`](../steward-contract.ts).",
+    "users": [
+      "steward",
+      "subscriptions"
+    ],
+    "guide": "shared/steward-contract/README.md",
+    "interactive": false
+  },
+  {
+    "name": "sunburst",
+    "title": "Sunburst",
+    "group": "Inspect resources",
+    "summary": "Draw a weighted tree as concentric rings, with zoom and a breadcrumb.",
+    "entry": "Pure: [`layoutSunburst`](sunburst.ts). Web: [`Sunburst`](sunburst.tsx).",
+    "users": [
+      "daisy"
+    ],
+    "guide": "shared/sunburst/README.md",
+    "interactive": false
+  },
+  {
+    "name": "system-map",
+    "title": "System Map",
+    "group": "Inspect resources",
+    "summary": "Trace connections between services. Select a node to see its neighbours or follow a named path.",
+    "entry": "Web: [`SystemMap`](system-map.tsx). Pure SVG: [`renderSystemMapSvg`](svg.ts). Layout: [`layoutSystemMap`](layout.ts). Schemas: [`schema.ts`](schema.ts).",
+    "users": [
+      "systemmap"
+    ],
+    "guide": "shared/system-map/README.md",
+    "interactive": false
+  },
+  {
+    "name": "viewport",
+    "title": "Viewport",
+    "group": "Inspect resources",
+    "summary": "Keep a private world-space camera for a map view.",
+    "entry": "Pure: [`geometry`](geometry.ts), [`framing`](framing.ts), [`CameraStore`](camera.ts).",
+    "users": [
+      "flint",
+      "kanban",
+      "mindmap",
+      "puck",
+      "systemmap"
+    ],
+    "guide": "shared/viewport/README.md",
+    "interactive": false
+  },
+  {
+    "name": "compact-markdown",
+    "title": "Compact Markdown",
+    "group": "Edit and share",
+    "summary": "Read-only Markdown excerpts and log records in narrow panes, with compact headings, image links, and copy support.",
+    "entry": "Web: [`CompactMarkdown`](compact-markdown.tsx).",
+    "users": [
+      "dream",
+      "gitea",
+      "mindmap",
+      "notify"
+    ],
+    "guide": "shared/compact-markdown/README.md",
+    "interactive": false
+  },
+  {
+    "name": "decision-form",
+    "title": "Decision form",
+    "group": "Edit and share",
+    "summary": "Answer a decision: choices, one's own words, suggestions, an explicit Send, and Defer apart from Decline.",
+    "entry": "Pure: [`checkReply`, `withSuggested`, `formStatus`](decisions.ts). Web: [`DecisionForm`](decision-form.tsx). Fixtures: [checklist and goal blocker](fixtures.ts).",
+    "users": [
+      "decisions",
+      "plan"
+    ],
+    "guide": "shared/decision-form/README.md",
+    "interactive": true
+  },
+  {
+    "name": "decision-request",
+    "title": "Decision request",
+    "group": "Edit and share",
+    "summary": "Keep unanswered questions open and send reviewed answers to the conversation that asked.",
+    "entry": "Shared: [`decisionProtocol`](protocol.ts). Server: [`serveDecisions`](service.server.ts). Worker: [`serveDelivery`](delivery.worker.ts). Web: [`decisionRequestForm`](form.web.tsx).",
+    "users": [
+      "decisions"
+    ],
+    "guide": "shared/decision-request/README.md",
+    "interactive": false
+  },
+  {
+    "name": "draft-keys",
+    "title": "Draft keys",
+    "group": "Edit and share",
+    "summary": "Keep a focused draft intact when another pane has already handled the key.",
+    "entry": "Web: [`keepDraft` and `draftPopup`](draft-keys.ts), [`DraftSearch`](draft-search.tsx).",
+    "users": [
+      "daisy",
+      "decisions",
+      "drawio",
+      "dream",
+      "editor",
+      "flint",
+      "gitea",
+      "github",
+      "goals",
+      "kanban",
+      "mindmap",
+      "notify",
+      "office",
+      "plan",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "puck",
+      "sample",
+      "scheduler",
+      "subscriptions",
+      "usage",
+      "viewer",
+      "webterm"
+    ],
+    "guide": "shared/draft-keys/README.md",
+    "interactive": false
+  },
+  {
+    "name": "file-revision",
+    "title": "File revision guard",
+    "group": "Edit and share",
+    "summary": "Bind UTF-8 file snapshots to their canonical path and raw bytes before saving.",
+    "entry": "Server: [`createFileRevisionGuard`](server.ts).",
+    "users": [
+      "kanban",
+      "mindmap",
+      "puck"
+    ],
+    "guide": "shared/file-revision/README.md",
+    "interactive": false
+  },
+  {
+    "name": "guided-navigation",
+    "title": "Guided navigation",
+    "group": "Edit and share",
+    "summary": "Offer a place to another viewer: Show, Follow, Back and Dismiss, one local view at a time.",
+    "entry": "Pure: [`createGuidedNavigation`](guided.ts). Web: [`GuideBar`, `useGuidedNavigation`](guide-bar.tsx). Fixtures: [rectangle and lane/card hosts](fixtures.ts).",
+    "users": [
+      "kanban",
+      "mindmap",
+      "systemmap"
+    ],
+    "guide": "shared/guided-navigation/README.md",
+    "interactive": true
+  },
+  {
+    "name": "shortcut-reference",
+    "title": "Keyboard shortcut reference",
+    "group": "Edit and share",
+    "summary": "List active command bindings, remapped chords and read-only navigation inside an editor pane.",
+    "entry": "Web: [`ShortcutReference`, `useCommandBinding`, `commandDefaultLabels`, `commandShortcutRow`](shortcut-reference.tsx).",
+    "users": [
+      "kanban",
+      "mindmap"
+    ],
+    "guide": "shared/shortcut-reference/README.md",
+    "interactive": false
+  },
+  {
+    "name": "markdown-properties",
+    "title": "Markdown properties",
+    "group": "Edit and share",
+    "summary": "Edit Markdown properties without rewriting the rest of the note.",
+    "entry": "Web: [`EditableFrontmatterProperties`](frontmatter-properties.tsx), [`FrontmatterProperties`, `buildFrontmatterDomElement`](frontmatter-dom.tsx), [CodeMirror property prefix](property-prefix.ts). Pure: [`parseMarkdownFrontmatter`](frontmatter.ts), [`parseEditableFrontmatter`, `applyFrontmatterEdit`](frontmatter-edit.ts).",
+    "users": [
+      "editor",
+      "flint"
+    ],
+    "guide": "shared/markdown-properties/README.md",
+    "interactive": false
+  },
+  {
+    "name": "markdown-source",
+    "title": "Markdown source",
+    "group": "Edit and share",
+    "summary": "Edit a local draft with undo, save shortcuts and Markdown syntax colours.",
+    "entry": "Web: [`CodeMirrorSource`](code-mirror-source.tsx), [`markdownSource`](markdown-source.ts), [`EditorTools`](editor-tools.tsx), [Live preview tables](table-editor.ts), [excerpt guards](share-context.ts), [Shiki decorations](shiki-decorations.ts). Pure: [table model](table-model.ts).",
+    "users": [
+      "editor",
+      "flint",
+      "plan",
+      "webhooks"
+    ],
+    "guide": "shared/markdown-source/README.md",
+    "interactive": false
+  },
+  {
+    "name": "presence-cursor",
+    "title": "Presence cursor",
+    "group": "Edit and share",
+    "summary": "Show where a person or agent is pointing. The pointer follows a curved path and slows down as it reaches the target.",
+    "entry": "Web: [`PresenceCursor`](presence-cursor.tsx). Motion & walk helpers: [`motion.ts`](motion.ts).",
+    "users": [
+      "daisy",
+      "kanban",
+      "mindmap",
+      "systemmap"
+    ],
+    "guide": "shared/presence-cursor/README.md",
+    "interactive": true
+  },
+  {
+    "name": "send-to-agent",
+    "title": "Send to Agent",
+    "group": "Edit and share",
+    "summary": "Review a bounded pane snapshot and optional note before sending to the agent or posting to main chat.",
+    "entry": "Web: [`SendToAgent`, `SendToChosenAgent`, `usePaneSend`](send-to-agent.tsx), [`RecipientPicker`](recipient-picker.tsx), [`usePaneSendDeadline`](use-deadline.ts). Catalogue: [translated labels](messages.ts). Tests: [`sendStandIn`](test/stand-in.ts).",
+    "users": [
+      "daisy",
+      "drawio",
+      "dream",
+      "editor",
+      "flint",
+      "gitea",
+      "github",
+      "goals",
+      "kanban",
+      "mindmap",
+      "notify",
+      "office",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "puck",
+      "sample",
+      "scheduler",
+      "subscriptions",
+      "telemetry",
+      "usage",
+      "viewer",
+      "webterm"
+    ],
+    "guide": "shared/send-to-agent/README.md",
+    "interactive": true
+  },
+  {
+    "name": "write-target",
+    "title": "Worker write target",
+    "group": "Edit and share",
+    "summary": "Check where a worker file write will land before creating its parent folders.",
+    "entry": "Worker: [`resolveWriteTarget`](worker.ts).",
+    "users": [
+      "crm",
+      "drawio",
+      "images",
+      "office"
+    ],
+    "guide": "shared/write-target/README.md",
+    "interactive": false
+  },
+  {
+    "name": "document-editor",
+    "title": "Collaborative document editor",
+    "group": "Manage panes",
+    "summary": "Connect a CodeMirror surface to Pi Roam’s live Markdown document.",
+    "entry": "View: [`DocumentThingEditor`](document.web.tsx). Bridge: [`attachCollab`](collab.web.ts).",
+    "users": [
+      "editor",
+      "flint"
+    ],
+    "guide": "shared/document-editor/README.md",
+    "interactive": false
+  },
+  {
+    "name": "cron",
+    "title": "Cron and time zones",
+    "group": "Manage panes",
+    "summary": "Find the next cron firing in an IANA time zone.",
+    "entry": "Pure TypeScript: [`prepareCronSchedule`](cron.ts).",
+    "users": [
+      "restic",
+      "scheduler"
+    ],
+    "guide": "shared/cron/README.md",
+    "interactive": false
+  },
+  {
+    "name": "dom-observer",
+    "title": "DOM change filter",
+    "group": "Manage panes",
+    "summary": "Check added and removed subtrees before rescanning the page.",
+    "entry": "Web: [`changesSubtree`](changes.ts).",
+    "users": [
+      "powertoys",
+      "subscriptions"
+    ],
+    "guide": "shared/dom-observer/README.md",
+    "interactive": true
+  },
+  {
+    "name": "elyx",
+    "title": "Elyx design blueprints",
+    "group": "Manage panes",
+    "summary": "Prototype panes and Thing views with Elanor OKLCH tokens and reusable Elyx controls.",
+    "entry": "Elyx project: [`elyx.json`](elyx.json), [`tokens/colors.elyx`](tokens/colors.elyx), [`components/controls.elyx`](components/controls.elyx), [`blueprints/pane-ux-overview.elyx`](blueprints/pane-ux-overview.elyx).",
+    "users": [],
+    "guide": "shared/elyx/README.md",
+    "interactive": false
+  },
+  {
+    "name": "folder-terminal",
+    "title": "Folder terminal action",
+    "group": "Manage panes",
+    "summary": "Offer a terminal for an exact session, machine and folder.",
+    "entry": "Web: [`FolderTerminalAction`](../folder-terminal.web.ts).",
+    "users": [
+      "daisy",
+      "webterm"
+    ],
+    "guide": "shared/folder-terminal/README.md",
+    "interactive": false
+  },
+  {
+    "name": "pane-close",
+    "title": "Pane close matching",
+    "group": "Manage panes",
+    "summary": "Match closable side tabs or a local Thing in one area and spare unsaved files.",
+    "entry": "[`closableSidePaneIds` and `closableThingPaneId`](pane-close.ts), [local Thing hook](use-session-thing-tab.ts), [draft protection](protection.ts). Contract: [`thingCloseContract`](thing-close.ts). Worker: [`thingCloseWorker`](thing-close.worker.ts).",
+    "users": [
+      "daisy",
+      "drawio",
+      "dream",
+      "editor",
+      "flint",
+      "gitea",
+      "github",
+      "goals",
+      "hydra",
+      "kanban",
+      "mindmap",
+      "notify",
+      "office",
+      "plan",
+      "portainer",
+      "powertoys",
+      "proxmox",
+      "puck",
+      "sample",
+      "scheduler",
+      "subscriptions",
+      "syncthing",
+      "systemmap",
+      "telemetry",
+      "usage",
+      "viewer",
+      "webhooks",
+      "webterm"
+    ],
+    "guide": "shared/pane-close/README.md",
+    "interactive": true
+  },
+  {
+    "name": "rail-slot",
+    "title": "Rail slots",
+    "group": "Manage panes",
+    "summary": "Mount ordered, independently owned slots above the Coding rail footer.",
+    "entry": "Web: [`useRailSlots`](rail-slot.ts), [`useRailFooterSlots`](footer-slot.ts).",
+    "users": [
+      "powertoys",
+      "subscriptions"
+    ],
+    "guide": "shared/rail-slot/README.md",
+    "interactive": true
+  },
+  {
+    "name": "thing-editor",
+    "title": "Thing editor targets",
+    "group": "Manage panes",
+    "summary": "Keep an admitted workspace Thing and a file route in the same editor pane.",
+    "entry": "Route: [`withThingRoute`](route.web.ts). Picker: [`ThingEditorPicker`](picker.web.tsx).",
+    "users": [
+      "drawio",
+      "editor",
+      "flint",
+      "kanban",
+      "mindmap",
+      "puck"
+    ],
+    "guide": "shared/thing-editor/README.md",
+    "interactive": false
+  }
+]

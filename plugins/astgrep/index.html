@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ast-grep code search — pi-roam-plugins</title>
+  <meta name="description" content="Structural AST search, rule scanning and dry-run or applied rewrites with ast-grep on the session machine."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/astgrep/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/astgrep/"/>
+  <meta property="og:title" content="ast-grep code search — pi-roam-plugins"/>
+  <meta property="og:description" content="Structural AST search, rule scanning and dry-run or applied rewrites with ast-grep on the session machine."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/astgrep.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="ast-grep code search — Structural AST search, rule scanning and dry-run or applied rewrites with ast-grep on the session machine."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="ast-grep code search — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Structural AST search, rule scanning and dry-run or applied rewrites with ast-grep on the session machine."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/astgrep.png"/>
+  <meta name="twitter:image:alt" content="ast-grep code search — Structural AST search, rule scanning and dry-run or applied rewrites with ast-grep on the session machine."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.astgrep</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="40" cy="40" r="8.5"/>
+    <line x1="46" y1="46" x2="51" y2="51"/>
+    <path d="M28 22L20 34M31 22L36 32"/>
+  </g>
+  <rect x="27" y="14" width="6" height="6" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="15.5" y="35" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="21.5" y="35" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="37.75" y="37.75" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>ast-grep code search</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.0</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-violet) 14%, transparent);color:var(--badge-violet)">DEV</span>
+        </span>
+      </div>
+      <p class="hero-lead">Give session agents structural code search, rule scanning and rewrites with <a href="https://ast-grep.github.io">ast-grep</a>, running on the session&#39;s own machine and confined to its working folder. Unlike text search, patterns match syntax: <code>foo($A)</code> finds calls to <code>foo</code> whatever the argument, in the languages ast-grep supports.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: worker</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.astgrep</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.astgrep">Copy</button>
+    </div>
+
+    <article class="prose"><h2>Choose a Code Mode tool</h2>
+<ul>
+<li><strong><code>rcarmo__astgrep__code__search</code> — find code by shape.</strong> Search with a pattern and meta-variables, optionally limited by language, paths, globs and strictness. Returns bounded matches with file, line, column, matched text and captured meta-variables. Read-only.</li>
+<li><strong><code>rcarmo__astgrep__code__scan</code> — check rules.</strong> Run one or more inline YAML rules (each with <code>id</code>, <code>language</code> and <code>rule</code>) and get bounded findings with severity and message. A rule <code>fix</code> is previewed as a replacement, never applied. Read-only.</li>
+<li><strong><code>rcarmo__astgrep__code__rewrite</code> — change code by shape.</strong> Replace pattern matches using the captured meta-variables. It defaults to <code>dryRun: true</code> and returns a bounded before/after preview per file without writing. Pass <code>dryRun: false</code> to apply.</li>
+</ul>
+<h2>Before you start</h2>
+<p>Install a recent ast-grep on the machine the session works on, so <code>ast-grep</code> (or <code>sg</code>) is on its <code>PATH</code>. The plugin never downloads or installs anything: if no binary reports an ast-grep version, the tools say so and stop. Note that some systems ship an unrelated <code>sg</code> command; the plugin checks the version output and ignores it.</p>
+<p>A person must enable the plugin and grant the agents Work on the session machine. There is no pane or settings page.</p>
+<h2>Limits and safety</h2>
+<p>Paths are workspace-relative; absolute paths, <code>..</code>, symbolic links and results outside the working folder are refused. Patterns, rules, paths and globs are passed as command arguments, never through a shell, and a workspace <code>sgconfig.yml</code> cannot load native custom-language libraries.</p>
+<p>Every run is bounded: at most 500 returned matches, a 30-second timeout and a capped output budget, with truncation reported in the result. Applying a rewrite is refused when the match set was truncated, and is limited to 64 files, 512 replacements and 8 MiB of matched files. Each file is checked against its current bytes before anything is written, then published through a staged sibling file and rename; a file that changed since the scan stops the apply and names any files already written. Rewriting may reset a file&#39;s permissions to the machine defaults, so check executable files afterwards.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.0] - 2026-12-30</h2>
+<ul>
+<li>Add <code>rcarmo__astgrep__code__search</code>, <code>scan</code> and <code>rewrite</code> Code Mode tools. They run the ast-grep binary already installed on the session machine, confined to the working folder with bounded matches, output and time.</li>
+<li>Rewrite defaults to a dry run with a per-file preview. Applying is bounded to 64 files and 512 replacements, checks every file against its current bytes first, and refuses truncated match sets, symbolic links and paths outside the folder.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

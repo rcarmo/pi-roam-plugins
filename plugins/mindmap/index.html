@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Mindmap — pi-roam-plugins</title>
+  <meta name="description" content="Edit native mind map Things and YAML map files with cross-references, four layouts and SVG/PNG export."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/mindmap/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/mindmap/"/>
+  <meta property="og:title" content="Mindmap — pi-roam-plugins"/>
+  <meta property="og:description" content="Edit native mind map Things and YAML map files with cross-references, four layouts and SVG/PNG export."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/mindmap.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Mindmap — Edit native mind map Things and YAML map files with cross-references, four layouts and SVG/PNG export."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Mindmap — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Edit native mind map Things and YAML map files with cross-references, four layouts and SVG/PNG export."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/mindmap.png"/>
+  <meta name="twitter:image:alt" content="Mindmap — Edit native mind map Things and YAML map files with cross-references, four layouts and SVG/PNG export."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.mindmap</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M23 32H31M39 18H31V46H39"/>
+    <rect x="12" y="26.5" width="11" height="11" rx="3"/>
+    <rect x="39" y="12.5" width="13" height="11" rx="3"/>
+    <rect x="39" y="40.5" width="13" height="11" rx="3"/>
+  </g>
+  <rect x="15" y="29.5" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="15.5" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="43" y="43.5" width="5" height="5" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+</svg>
+        <h1>Mindmap</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.7.0</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--badge-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Create a mind map in a Pi Roam workspace or open a YAML map in the Mindmap session pane. Edit nodes and cross-references, follow other viewers, or export the diagram.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.mindmap</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.mindmap">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/mindmap-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/mindmap-pane-dark.png"><img width="902" height="715" src="../../assets/screenshots/mindmap-pane.png" alt="A release plan in Mindmap with node editing tools, the overview and zoom controls."></picture></a></p>
+<h2>Work on a mind map Thing</h2>
+<p>In a session or project, choose <strong>+ New → Mind map</strong>. A new map starts with one node. Open the Thing in its main view or pick it in the <strong>Mindmap</strong> session pane. Choose <strong>New mind map</strong> in the pane to create a starter in that session. Native Things use Pi Roam’s <strong>Read</strong> and <strong>Write</strong> permissions, not machine access or the File editor grant.</p>
+<p>Map edits save automatically. A clean view loads new saved revisions. If you have an edit in progress, the editor keeps it instead of replacing it. Presence, guidance and recent activity are shared only with viewers of the same Thing through the same workspace. <strong>Send to Agent</strong> previews the saved Thing ID, revision and any selected saved node, not your draft.</p>
+<h2>Open a mind map file</h2>
+<p>In Files, start by saving a file such as <code>trip.mindmap.yaml</code> in a workspace folder:</p>
+<pre><code class="language-yaml">title: Trip plan
+children:
+  - title: Travel
+  - title: Stay
+</code></pre>
+<p>Agents with the session-local File editor grant and machine Work can use <code>rcarmo__mindmap__map__create({ path, title })</code> to make a starter map in an existing folder. See the <a href="docs/agent-guide.md">agent guide</a> for the portable <code>mindmap-edit</code> skill.</p>
+<p>Choose <strong>Mindmap</strong> from a session pane’s <strong>+</strong> menu, run <strong>Open mind map</strong>, or enter a <code>.myaml</code>, <code>.mindmap.yaml</code> or <code>.mindmap.yml</code> path in the top bar. Opening a target that already has a <strong>Mindmap</strong> tab in the area focuses that tab instead of creating a duplicate.</p>
+<p>To try an edit, select <strong>Stay</strong> and choose <strong>+ Node</strong> (<strong>Add child</strong>), then press <code>Enter</code> to rename <strong>New node</strong> and <code>Enter</code> again to apply. Changes save automatically. Editing a file needs <strong>Use</strong> access to the machine; with <strong>Read</strong> access the map opens <strong>Read-only</strong>.</p>
+<p><strong>Files</strong> recognises the last extension. Use <code>.myaml</code> for a read-only diagram in Files. Pi Roam 1.12 supplies text up to 1 MiB (1,048,576 bytes, including any UTF-8 byte order mark). Choose <strong>Source</strong> to inspect that text even if the diagram fails. For larger maps up to 2 MiB, open the path directly in Mindmap. Files opens <code>.mindmap.yaml</code> and <code>.mindmap.yml</code> as general YAML. All three names work in Mindmap regardless of case. The format is the same. No rename is required.</p>
+<p>On Pi Roam 1.12, choose <strong>Edit in Mindmap</strong> in the Files preview to open a writable <code>.myaml</code> map. Enabling Mindmap adds the action. It checks the owning tab, machine, path and saved file again on click. If Files opened an alias or the preview cannot verify its tab, open the canonical path on the correct machine in <strong>Mindmap</strong> instead. The preview never opens an editor automatically.</p>
+<p>In Mindmap, <strong>YAML source</strong> shows the current YAML. For file-backed maps, <strong>Open in Files</strong> opens the underlying file. Selecting an unrelated file in the Mindmap path bar also opens it in Files.</p>
+<h2>Navigate the map</h2>
+<p>The map fits the pane until you pan or zoom. At small scales, Mindmap shortens labels. Choose <strong>Find visible nodes</strong> to search the expanded tree, or select the node name above the map to centre it at 100%. Search does not expand folded branches.</p>
+<ul>
+<li>Use <strong>Select</strong> (<code>V</code>) to select a node. Drag a box to select intersecting nodes, hold <code>Shift</code> to extend the box selection or <code>Shift</code>-click to toggle a node. <code>Ctrl+A</code> or <code>Cmd+A</code> selects all visible nodes. By default, <code>Escape</code> returns to the primary node. <code>Escape</code> cancels a node, link or selection drag even after you press <code>Tab</code> to move focus to a button or outside the canvas. It also cancels a pending two-step shortcut. Holding <code>Escape</code> after cancelling a drag cannot trigger a shortcut or clear a search. Release it before pressing it again. The primary node above the map is the target for text edits, presence and Send to Agent.</li>
+<li>Drag with the middle mouse button, use <strong>Move around</strong> (<code>H</code>) or hold <code>Space</code> to pan. Scroll to pan, or hold <code>Shift</code> to scroll sideways.</li>
+<li>In a split view, if you focus an unfinished node edit while dragging in the other map, <code>Escape</code> cancels only the drag. The text, selection and focus stay in the editor. Release <code>Escape</code> and press it again to discard the edit. The first press also leaves an unsent <strong>Send to Agent</strong> note open.</li>
+<li>On a touchscreen, swipe over the background or a node to pan. Pinch with two fingers to zoom. Adding a second finger during a drag cancels the move, even if it lands on a collapse button. Hold a writable node still for 350 ms until its outline appears. Drag to move it or release without moving to open its menu. Right-click opens the same menu. With a node focused, press <code>Shift+F10</code> or the context menu key to open it. Choose <strong>Edit node</strong> to start a draft, centre the node or fit the map. Press <code>Escape</code> before lifting your finger to cancel the hold without opening the menu. Opening the menu does not save anything. Touch devices with a coarse primary pointer hide the Select and Move around buttons.</li>
+<li>Hold <code>Ctrl</code> or <code>Cmd</code> and scroll to zoom at the pointer. The <strong>−</strong> and <strong>+</strong> controls zoom around the centre. Select the percentage for 100%. The range is 0.1% to 400% so large maps still fit.</li>
+<li>Choose <strong>Fit</strong> (<code>Shift+1</code> or <code>F</code>) for the whole map or <strong>Fit branch</strong> (<code>Shift+2</code> or <code>B</code>) for the selected node and its visible descendants. With several nodes selected, the latter fits just those nodes. Both fits leave the floating controls clear. With a node focused, <code>0</code>, <code>+</code> and <code>-</code> change the zoom.</li>
+<li>Press <code>?</code> with the map or a node focused, or choose <strong>Keyboard shortcuts</strong> in the toolbar. The reference opens inside that map’s pane. It shows the first active binding, including remapped chords. Other built-in bindings are labelled <strong>Other defaults</strong> and may have been remapped. Read-only maps omit editing shortcuts. Choose <strong>Open keyboard shortcut settings</strong> and search for Mindmap to see or change all bindings. Pi commands and two-step shortcuts take precedence over <code>?</code> and the default tree keys. Text fields keep <code>?</code> for typing. Press <code>Escape</code> or choose <strong>Close keyboard shortcuts</strong> to return focus to where you opened the reference. Holding <code>Escape</code> after closing cannot run another shortcut, even if you focus a different pane before releasing it.</li>
+<li><strong>Toggle map overview</strong> shows or hides the minimap. It appears by default for two or more visible nodes on canvases at least 780 pixels wide. Click or drag inside it to move. Its arrow keys pan and <code>Enter</code> or <code>Space</code> centres the map.</li>
+</ul>
+<h2>Edit nodes, layouts and cross-references</h2>
+<ul>
+<li>Press <code>Tab</code> and <code>Shift+Tab</code> to move keyboard focus into and out of the tree without modifying the file. Inside the tree, press the arrow keys to move between nodes; the canvas pans to reveal keyboard focus, including when the overview covers a node. <code>Enter</code> dismisses the outer keyboard highlight and opens the focused node for editing if you can write. Clicking the background dismisses the highlight and keeps the selected nodes.</li>
+<li>Select <strong>+ Node</strong> to add a child (<code>Ctrl+Enter</code> / <code>Cmd+Enter</code>) or <strong>Add sibling</strong> (<code>Shift+Enter</code>) to insert nodes, <strong>Edit node</strong> (<code>Enter</code>, <code>F2</code>, or double-click) to edit Markdown text (<code>Enter</code> applies, <code>Shift+Enter</code> adds a line break, <code>Escape</code> cancels), and <strong>Delete node</strong> (<code>Delete</code> or <code>Backspace</code>) to remove a branch and its incident cross-references.</li>
+<li>Press <code>Alt+Left</code> to promote a node one level, <code>Alt+Up</code> or <code>Alt+Down</code> to reorder siblings, <code>C</code> or a tap on <code>Space</code> to fold or open a branch, <code>Shift+C</code> to fold or open all branches, and <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> (or <strong>Undo</strong> and <strong>Redo</strong>) to step through edit history. <code>Ctrl+X</code>, <code>Ctrl+C</code> and <code>Ctrl+V</code> cut, copy and paste subtrees with fresh node IDs while preserving collapsed branches and subtree cross-references.</li>
+<li>To move a selection, finish any pending edits and wait for the save. Drag a selected node to move all selected nodes by the same distance. The cards, connectors and cross-reference labels move together in the preview. The selection and primary node stay the same after the move. This saves the positions in one change, without reparenting or changing branch sides. <strong>Undo</strong> reverses the whole move. A changed map, cancelled drag or out-of-range position cancels the group move.</li>
+<li>When moving nodes, dashed guides show alignment with visible card edges or centres within 7 screen pixels. Otherwise the selection snaps to the 20-unit grid. Hold <code>Alt</code> to move freely. A guide cannot cause a drop onto another node.</li>
+<li>Drag a single node onto another node or open <strong>Move to…</strong> from the toolbar to reparent it with the pointer or keyboard. Reparenting refuses moves that would place a node inside its own subtree, and cancelled pointer gestures (<code>Escape</code> or <code>pointercancel</code>) leave the map unchanged. Dragging a node onto empty canvas stores manual coordinates; <strong>Tidy up</strong> (<code>Shift+T</code>) clears manual overrides and fits the map. This is a saved edit, as is folding a branch. <strong>Undo</strong> restores the previous state. With read-only access, folding is local.</li>
+<li>Open a node’s menu and choose <strong>Link to…</strong> to add a directed cross-reference from that node. Choose a target, including one in a folded branch, and select <strong>Add link</strong>. <strong>Cancel</strong> discards the draft and leaves the map unchanged. If you click away or switch tabs, choose <strong>Resume link draft</strong> to continue. <strong>Undo</strong> removes the link in one step.</li>
+<li>Hold <code>Ctrl</code> (or <code>Cmd</code>) and drag between two nodes to add a cross-reference, or open <strong>Links</strong> in the toolbar to add, label or remove cross-references. They appear as dashed arcs.</li>
+<li>Switch between <strong>Horizontal</strong>, <strong>Vertical</strong>, <strong>Radial</strong> and <strong>Force</strong> in the layout control. The layout is saved if you have edit access. Panning, searching and zooming never change the file.</li>
+<li>Node cards render Markdown formatting through Elanor’s Markdown renderer. Raw HTML tags display as plain text and Markdown images appear as labelled links without fetching external URLs.</li>
+</ul>
+<h2>Work on a map together</h2>
+<p><strong>People</strong> shows viewers of this file in the same session. Follow a viewer to track their viewport, not their selection. Pan, zoom or use the keyboard to stop following. An agent can point to saved nodes or mark them with highlights. Open <strong>Guidance</strong> to read callouts, including those for offscreen or collapsed nodes. When a visible target is offered, choose <strong>Show</strong> to reveal it and <strong>Back to previous view</strong> to return without changing the selection. Use <strong>Dismiss guidance</strong> to hide the current guidance without affecting anyone else. Collapsed or otherwise hidden targets remain in the callout list but cannot be revealed until visible.</p>
+<p>A clean pane refreshes when the file changes. <strong>Activity</strong> shows recent saved changes and can locate affected nodes and links on the current revision. Writes from outside this session appear as <strong>External file update</strong> without a person or agent identity. For browser saves and external edits to maps with implicit IDs, Mindmap can report a file update without a node or link to locate. Agent edits can identify specific changes because the batch tracks which nodes survive. Presence and up to 40 recent changes per open room are held in memory, not in the file or a permanent audit log. A different session editing the same file sees the saved bytes, not your cursors or guidance.</p>
+<p><strong>Send to Agent</strong> opens a preview of the saved map path, revision and selected node. It targets the pane’s conversation and lets you add a note. The preview does not include private drafts, and Mindmap refuses to send it if the file revision or source access changed since you opened it.</p>
+<h2>Export</h2>
+<p>Open <strong>Export</strong> and choose <strong>Export SVG</strong> or <strong>Export PNG</strong> to download the current map in the active light or dark scheme (<code>&lt;name&gt;-mindmap.svg</code> or <code>&lt;name&gt;-mindmap.png</code>, capped at 4,096 pixels per side). Exports run in the browser and never write to the workspace.</p>
+<h2>How Mindmap reads and saves YAML</h2>
+<p>The server checks live workspace and machine permissions on each read and save, validates both the requested path and the canonical path after resolving symbolic links, and serialises saves per target inside the server facet.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 540px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 630 176" width="630" height="176" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Tools_Server_0"><path d="M196.43,38L201.43,38Q213.43,38 213.43,50L213.43,68Q213.43,80 225.43,80L230.43,80"/><path class="pele-marker" d="M189.43,38L197.43,34.64L197.43,41.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M237.43,80L229.43,83.36L229.43,76.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Pane_Server_0"><path d="M196.43,138L201.43,138Q213.43,138 213.43,126L213.43,108Q213.43,96 225.43,96L230.43,96"/><path class="pele-marker" d="M189.43,138L197.43,134.64L197.43,141.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M237.43,96L229.43,99.36L229.43,92.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Server_File_0"><path d="M430.15,88L464.15,88"/><path class="pele-marker" d="M423.15,88L431.15,84.64L431.15,91.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M471.15,88L463.15,91.36L463.15,84.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Tools" transform="translate(98.72,38)"><rect x="-90.72" y="-30" width="181.43" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Agent tools</tspan><tspan x="0" y="13.9">Read · change · guide</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Pane" transform="translate(106.12,138)"><rect x="-83.31" y="-30" width="166.62" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Mindmap pane</tspan><tspan x="0" y="13.9">Edit · follow · export</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Server" transform="translate(330.29,88)"><rect x="-92.86" y="-30" width="185.72" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Server</tspan><tspan x="0" y="13.9">Access · revision check</tspan></text></g><g class="pele-node pele-shape-rect" data-id="File" transform="translate(546.34,88)"><rect x="-75.19" y="-30" width="150.38" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Session machine</tspan><tspan x="0" y="13.9">Saved YAML</tspan></text></g></g></svg></figure>
+<p>Mindmap accepts UTF-8 files up to 2 MiB (both raw and serialised) containing up to 2,000 nodes, 2,000 cross-references, 64 levels of nesting, and finite node coordinates within <code>±100,000</code>. It reads two YAML forms: canonical document envelopes (<code>version: 1</code>, <code>layout</code>, <code>root</code> with <code>id: root</code> and <code>text</code>, and optional <code>links</code>) and root-node shorthand files (<code>title</code> or <code>text</code> with <code>children</code>). Its editable output preserves exact source coordinates, <code>collapsed: false</code>, verbatim <code>image</code> strings, <code>---</code> / <code>...</code> document markers, a leading UTF-8 byte-order mark, and <code>\r\n</code> or <code>\n</code> line endings. Mindmap accepts mixed explicit and implicit IDs. Opening a map leaves the file unchanged. Saving an edit can change indentation, blank lines, quotes, field order and flow-style collections. Mindmap keeps existing quotes on node text and link labels where possible. Adding a link may add IDs to the referenced nodes so the references survive reordering. YAML parsing uses <code>yaml</code> (ISC licence).</p>
+<p>Readers with machine <strong>Read</strong> access open maps in <strong>Read-only</strong> mode and can expand or collapse branches locally, switch layouts locally, inspect <strong>YAML source</strong> and export SVG or PNG. Saving requires machine <strong>Use</strong> access. Read-only layout and branch previews never become part of a later save. If access is lost with edits waiting to save, the pane keeps your draft and lets you retry after access returns. Valid edits autosave sequentially against a SHA-256 revision bound to the canonical path and raw bytes. <code>ExecutionEnv.writeFile</code> has no kernel-level compare-and-swap, so an external process can still write between the revision re-read and <code>writeFile</code>.</p>
+<p>When a file has syntax errors, unsupported properties, duplicate node IDs, cross-references to undeclared node IDs, or YAML constructs that would be lost on re-serialisation (<code>#</code> comments, <code>%YAML</code> / <code>%TAG</code> directives, <code>&amp;</code> anchors, <code>*</code> aliases, explicit <code>!</code> tags or multi-document streams), <strong>Mindmap</strong> displays line-numbered diagnostics alongside the escaped YAML source and <strong>Open in Files</strong> without writing over the file. On an incoming disk change, removed target or write refusal, the pane keeps private edits in memory, confirms before <strong>Reload from disk</strong>, disables <strong>Overwrite file</strong> if the external disk file is malformed, and blocks agent close requests while any edit, link draft or write remains active.</p>
+<p>Agents can read maps, render SVG or publish temporary guidance through the tools described in the Mindmap agent guide in Pi Roam’s <strong>Docs</strong>. To allow edits, make a <strong>Mindmap</strong> tool override in this session and grant <strong>File editor</strong> to its agents in <strong>Share</strong>. The agents also need machine <strong>Work</strong> in the session folders. Agent edits apply to an exact saved revision and do not write into a person&#39;s open form. The cursor may point out saved targets before a batch, but the tree changes only after the save; there are no intermediate structural previews.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.7.0] - 2027-01-01</h2>
+<ul>
+<li>Create, edit and mention workspace mind map Things. Open them in the native view or select them from the session pane. Thing edits use Read and Write permissions and check the saved revision.</li>
+<li>Accept an admitted machine ID or name when targeting files. Switch machines in the file picker without retargeting the open editor.</li>
+</ul>
+<h2>[0.6.2] - 2027-01-01</h2>
+<ul>
+<li>Create a starter map in Code Mode using the existing File editor grant. Ship a portable skill for editing and exporting saved maps.</li>
+</ul>
+<h2>[0.6.1] - 2026-12-31</h2>
+<ul>
+<li>Open a centred <strong>Keyboard shortcuts</strong> reference from the toolbar or with <code>?</code> while the map or a node has focus. It lists the first active binding and labels other built-in keys separately. Read-only maps omit editing shortcuts. Holding Escape to close the reference cannot run a shortcut in another pane before release.</li>
+</ul>
+<h2>[0.6.0] - 2026-12-30</h2>
+<ul>
+<li>Preview <code>.myaml</code> up to 1 MiB in Files without taking over other YAML. The editor and tools accept all three suffixes. Enabling Mindmap adds <strong>Edit in Mindmap</strong> to verified writable previews on Pi Roam 1.12, including UTF-8 files with a byte order mark.</li>
+<li>Swipe across nodes to pan. Hold to lift a node, then drag to move it or release to open its menu. Right-click opens the same menu. A second finger cancels the drag and takes over for pinch, including over a button. Drag with the middle mouse button to pan.</li>
+<li>Select several nodes to fit or move them together. Keep the primary node, focus and selection after a group move. Preview connectors and alignment guides while dragging. Hold Alt to move freely. Undo a group move in one step.</li>
+<li>Remap navigation and node editing in Pi Roam. Active bindings, including two-step shortcuts, take precedence over tree arrows. Escape cancels a drag or touch hold even after focus moves to a button or outside the canvas.</li>
+<li>Keep the focused node draft, link label, search or unsent note when Escape cancels a drag in another pane. Holding the key does not clear a search or run a shortcut after the drag ends.</li>
+<li>Scroll to pan, use Ctrl or Cmd with the wheel to zoom, or pinch with two fingers. Use the floating tools to select, move around, tidy positions or fold branches.</li>
+<li>Fit the map above or beside the measured controls and overview, including on phones. Follow the host palette. Keep keyboard focus in view when panning or showing the overview. Search visible nodes, centre a selection at 100% and edit at reading size even when zoomed out.</li>
+<li>Edit supported YAML regardless of spacing or quoting. Saves may normalise formatting but keep mixed explicit and implicit IDs. Files with comments or unsupported fields still show diagnostics.</li>
+</ul>
+<h2>[0.5.1] - 2026-12-29</h2>
+<ul>
+<li>Add a keyboard-accessible overview, Fit branch and reversible guidance for visible saved targets. Keep viewport navigation local and stop publishing a followed viewport to prevent follow loops.</li>
+</ul>
+<h2>[0.5.0] - 2026-12-29</h2>
+<ul>
+<li>Version milestone for workspace mind maps and revision-checked editing. File format and behaviour are unchanged.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-29</h2>
+<ul>
+<li>Refresh clean panes on disk changes and retain private drafts when a save conflicts. Follow viewers, inspect recent saved changes and see revision-bound cursors, highlights and callouts in the active session.</li>
+<li>Add agent read, SVG view, guidance and revision-checked node, link and layout batches. Writes require a session-local <strong>File editor</strong> grant, machine <strong>Work</strong> and a file inside the session folders.</li>
+<li>Keep materialised node IDs through undo and link removal, retain actionable drafts after write access is lost, and list guidance callouts for offscreen and collapsed nodes.</li>
+<li>Add <strong>Send to Agent</strong> with a saved path, revision and selection preview. Preserve supported YAML forms and refuse visual edits when formatting cannot round-trip.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Add the <strong>Mindmap</strong> session side pane (<code>rcarmo.mindmap</code>) for <code>.mindmap.yaml</code> and <code>.mindmap.yml</code> files while keeping general YAML files in <strong>Files</strong>.</li>
+<li>Support node creation, inline Markdown editing, deletion, sibling reordering, keyboard and drag-and-drop reparenting with cycle refusal, undo/redo, and labelled cross-references.</li>
+<li>Provide <strong>Horizontal</strong>, <strong>Vertical</strong>, <strong>Radial</strong> and <strong>Force</strong> layouts, zoom and fit controls, live light/dark theme updates without losing focus or drafts, and offline <strong>Export SVG</strong> and <strong>Export PNG</strong> downloads.</li>
+<li>Enforce machine <strong>Read</strong> / <strong>Use</strong> access, pre- and post-canonicalisation suffix checks, diagnostics with source fallback for malformed or inconsistent YAML, optimistic revision checks on save, and <code>rcarmo__mindmap__pane__open</code> / <code>rcarmo__mindmap__pane__close</code> tools.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

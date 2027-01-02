@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Webterm — pi-roam-plugins</title>
+  <meta name="description" content="Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/webterm/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/webterm/"/>
+  <meta property="og:title" content="Webterm — pi-roam-plugins"/>
+  <meta property="og:description" content="Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/webterm.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Webterm — Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Webterm — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/webterm.png"/>
+  <meta name="twitter:image:alt" content="Webterm — Persistent Ghostty WASM terminal pane over KeptTerminals with inline Kitty graphics, regex scrollback search, OSC 133 prompt jumps, OSC 7501 status/bell badges, drop/paste file uploads, and HTML/VT capture export."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.webterm</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="13" y="15" width="38" height="34" rx="4.5"/>
+    <path d="M13 22.5H51"/>
+    <circle cx="18" cy="18.8" r="1.1"/>
+    <polyline points="18,29.5 23.5,34.5 18,39.5"/>
+    <line x1="25" y1="40.5" x2="29.5" y2="40.5"/>
+  </g>
+  <rect x="33" y="28.5" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="38.2" y="28.5" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="33" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38.2" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43.4" y="33.7" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="38.2" y="38.9" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="43.4" y="38.9" width="4.2" height="4.2" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg>
+        <h1>Webterm</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.1.16</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--badge-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Keep shells running beside the conversation and come back to them later, even after closing the pane. Webterm adds a pane named <strong>Ghostty</strong>, where programs that use the Kitty graphics protocol can display charts, images and animations alongside their text output.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.webterm</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.webterm">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/webterm-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/webterm-pane-dark.png"><img width="812" height="440" src="../../assets/screenshots/webterm-pane.png" alt="Ghostty showing an inline chart of median and 95th-percentile latency during a one-minute load test, with three terminal windows listed on the right."></picture></a></p>
+<h2>Start a shell or return to one</h2>
+<p>Choose <strong>Ghostty</strong> from a session’s <strong>+</strong> menu to run a shell below the conversation. To open the pane from the command palette, choose <strong>Open Ghostty pane</strong>. In the pane, choose <strong>New…</strong> or run <strong>New Ghostty terminal…</strong> from the palette. Pick the conversation’s working folder or the home folder of a machine you can <strong>Use</strong> in this session. The choice applies to the new shell only; it leaves the conversation’s location and existing windows unchanged. An unavailable machine cannot be picked.</p>
+<p>In Daisy, the terminal icon beside <strong>Rescan</strong> (<strong>Open in Ghostty</strong>) starts a Ghostty shell at the inspected folder on its machine. Daisy offers the action only while Webterm is enabled; the same session and machine admission checks apply. No command is typed.</p>
+<p>Ghostty and Pi Roam’s built-in <strong>Terminals</strong> pane keep separate lists of shells. A session can have up to 12 active Ghostty windows, including windows still opening or whose shell has not been confirmed to exit. Select a window from the list. In narrow panes, use the dropdown to switch windows. If a link names a window that is no longer available, the pane waits for you to select another one. It sends no input or files to another shell. Turn on <strong>Use horizontal terminal tabs</strong> in <strong>Your preferences → PowerToys</strong> to put the list above the terminal.</p>
+<p>Closing the pane or reloading the browser leaves the shells running. To stop the selected shell, choose <strong>End Ghostty terminal</strong>. If the machine cannot confirm the close, the window stays listed so you can retry it.</p>
+<p>Ghostty keeps the output of the 12 most recently ended windows. Older windows may remain listed until their machine confirms cleanup. If the connection falls behind, the pane disconnects without stopping the shell; choose <strong>Retry connection</strong> to see the retained output. Paste up to 256 KiB of text at a time.</p>
+<h2>Watch a terminal or take control</h2>
+<p>If you can read the session but have only <strong>Read</strong> access to the machine, the pane shows <strong>Watching only</strong>. You can search and export output without interrupting the person typing. You cannot type, resize the terminal, upload files or end the shell.</p>
+<p>Webterm checks session and machine access throughout the connection. If you lose the required access or Webterm cannot check it, the pane disconnects. If you lose <strong>Use</strong> but still have <strong>Read</strong>, choose <strong>Retry connection</strong> to watch.</p>
+<p>Only one browser tab at a time controls input and terminal size. If another tab on the same site has control, choose <strong>Resume here</strong> in the paused pane. <strong>Take over</strong> disconnects the active tab, even on another device.</p>
+<h2>Find a command or check its progress</h2>
+<p>With focus in the pane, press <code>Mod+F</code> (<code>Cmd+F</code> or <code>Ctrl+F</code>) or choose <strong>Find in Ghostty</strong>. Search covers the screen and up to 5,000 lines of scrollback. Use <strong>Aa</strong> to match case, <strong>Word</strong> for whole words or <code>.*</code> for linear-time regular expressions. Press <code>Enter</code> (↑) or <code>Shift+Enter</code> (↓) to move between matches and <code>Esc</code> to close the search bar.</p>
+<p>If your shell marks prompts with <code>OSC 133</code>, choose <strong>Previous terminal prompt</strong> or <strong>Next terminal prompt</strong> in the command palette. The window controls show progress when programs send <code>OSC 7501</code> or <code>OSC 9;4</code>.</p>
+<p>A 🔔 beside a window marks an unread bell. Select the window to clear it. Webterm counts standalone <code>BEL</code> characters and ignores those that end an OSC sequence.</p>
+<h2>Pass files to a command</h2>
+<p>Drop files onto a running terminal, paste an image or choose <strong>Upload files to Ghostty…</strong>. Each batch can contain up to eight files, 16 MiB per file and 32 MiB in total. Webterm checks the full batch before creating the session folder or writing any file under <code>&lt;uploads&gt;/&lt;session&gt;/</code> on the terminal’s machine.</p>
+<p>On POSIX, the same connected driver inserts the quoted paths without pressing <code>Enter</code>. If that pane disconnects or changes windows during an upload, Webterm cancels it where possible and never pastes into a different shell. On Windows, choose <strong>Copy quoted paths</strong> and paste into a PowerShell command after reviewing it. Ghostty may be running another shell, so it leaves the terminal input untouched on Windows.</p>
+<h2>Export terminal output</h2>
+<p>The command palette offers three ways to save the most recent 512 KiB of output. This limit applies even if you can scroll further back in the browser.</p>
+<ul>
+<li><strong>Export Ghostty as text</strong> (<code>.txt</code>) strips terminal control sequences.</li>
+<li><strong>Export Ghostty as HTML</strong> (<code>.html</code>) preserves colours and text styles in a self-contained file. Its Content Security Policy blocks scripts and external resources.</li>
+<li><strong>Export Ghostty as VT</strong> (<code>.vt</code>) keeps terminal control sequences. Webterm decodes the stream as UTF-8, so invalid byte sequences become replacement characters.</li>
+</ul>
+<h2>Adjust the display</h2>
+<p>Webterm sets <code>GHOSTTY_RESOURCES_DIR</code> and <code>PI_IMAGE_PROTOCOL=kitty</code> for new shells. Under <strong>Your preferences → Ghostty</strong>, choose a font size from 12 to 16 px or 18 px (default 14 px). <strong>Canvas 2D</strong> is the default renderer. <strong>WebGPU</strong> requires a compatible browser on HTTPS or localhost and falls back to Canvas if unavailable.</p>
+<p>Turn on <strong>Enable row-local RTL / BiDi ordering</strong> to display right-to-left text within each row. Copied text keeps its logical order. This option is off by default.</p>
+<h2>Work with an agent</h2>
+<p>An agent with <strong>Work</strong> access to the machine can use the <code>rcarmo__webterm__terminal__*</code> tools in Code Mode. It can <code>list</code> windows, <code>open</code> a shell with an optional command, <code>send</code> text or keys, <code>read</code> output from a byte offset and <code>capture</code> an export. <code>close</code> ends the shell.</p>
+<p>Use <code>rcarmo__webterm__pane__open</code> to show the pane without starting a shell, or <code>rcarmo__webterm__pane__close</code> to close it without stopping any shells.</p>
+<h2>Share a terminal reference</h2>
+<p>Choose <strong>Send to Agent</strong> in the window controls to preview the window number and terminal ID. You can also highlight text in the terminal before opening the preview. It includes the excerpt only when Ghostty can identify the selection as fully visible. Selections reaching the top or bottom row can extend into scrollback, so they are omitted. The preview does not fetch terminal output, include working directories or send commands. Check the preview for secrets before sending. You need permission to send to the session; sharing does not take control of the shell.</p>
+<h2>Where terminal output goes</h2>
+<p>Ghostty uses Pi Roam’s native machine connections, including This device, SSH and Hydra. The selected machine must provide kept terminals; Ghostty reports an error if it cannot start the shell there. On that machine, <code>pi-env</code> keeps the shell’s pseudo-terminal (PTY) open through <code>KeptTerminals</code> (<code>scope: &quot;rcarmo.webterm&quot;</code>). On the Pi Roam server, <code>WebtermService</code> tracks progress and bells and buffers the latest output for replay and export. The browser connects over a WebSocket with a single-use ticket. The <code>ghostty-web</code> WebAssembly (WASM) renderer displays the replay, then live output.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 592px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 690 233" width="690" height="233" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Browser"><rect x="466.23" y="8" width="215.04" height="217" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="505.9" y="31.4" text-anchor="middle">Browser</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Daemon_Svc_0"><path d="M207.41,75L219.41,75Q231.41,75 231.41,87L231.41,105Q231.41,117 243.41,117L248.41,117"/><path class="pele-marker" d="M255.41,117L247.41,120.36L247.41,113.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Tools_Svc_0"><path d="M207.41,175L219.41,175Q231.41,175 231.41,163L231.41,145Q231.41,133 243.41,133L248.41,133"/><path class="pele-marker" d="M255.41,133L247.41,136.36L247.41,129.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Svc_Ghostty_0"><path d="M418.23,117L430.23,117Q442.23,117 442.23,105L442.23,87Q442.23,75 454.23,75L499.23,75"/><path class="pele-marker" d="M506.23,75L498.23,78.36L498.23,71.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Svc_Downloads_0"><path d="M418.23,133L430.23,133Q442.23,133 442.23,145L442.23,163Q442.23,175 454.23,175L499.23,175"/><path class="pele-marker" d="M506.23,175L498.23,178.36L498.23,171.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Daemon" transform="translate(107.7,75)"><rect x="-99.7" y="-30" width="199.41" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">pi-env KeptTerminals</tspan><tspan x="0" y="13.9">Shell on selected machine</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Svc" transform="translate(336.82,125)"><rect x="-81.41" y="-30" width="162.83" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">WebtermService</tspan><tspan x="0" y="13.9">512 KiB per terminal</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Tools" transform="translate(119.42,175)"><rect x="-87.99" y="-30" width="175.99" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Code Mode tools</tspan><tspan x="0" y="13.9">open · send · capture</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Ghostty" transform="translate(583.76,75)"><rect x="-77.52" y="-30" width="155.04" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Ghostty pane</tspan><tspan x="0" y="13.9">Display and search</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Downloads" transform="translate(581.75,175)"><rect x="-75.52" y="-30" width="151.04" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Downloads</tspan><tspan x="0" y="13.9">Text · HTML · VT</tspan></text></g></g></svg></figure>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.1.16] - 2026-12-30</h2>
+<ul>
+<li>Release expired terminal attach tickets even when nobody requests another ticket.</li>
+</ul>
+<h2>[0.1.15] - 2026-12-29</h2>
+<ul>
+<li>Show <strong>Open in Ghostty</strong> as a terminal icon in Daisy’s toolbar. The tooltip names the destination folder.</li>
+</ul>
+<h2>[0.1.14] - 2026-12-29</h2>
+<ul>
+<li>Label the folder launcher <strong>Open in Ghostty</strong> to distinguish it from the built-in Terminals pane.</li>
+</ul>
+<h2>[0.1.13] - 2026-12-29</h2>
+<ul>
+<li>Offer an optional folder launch action to Daisy. It opens a shell on the explicit machine and folder under the caller’s live access, with no command.</li>
+</ul>
+<h2>[0.1.12] - 2026-12-29</h2>
+<ul>
+<li>Reserve a window number and count it towards the session limit as soon as an open starts.</li>
+<li>Keep a window listed if its machine cannot confirm the shell closed. Losing a terminal connection does not count as a confirmed exit.</li>
+<li>Reject oversized input and disconnect slow terminal sockets without stopping their shells.</li>
+</ul>
+<h2>[0.1.11] - 2026-12-27</h2>
+<ul>
+<li>Disconnect the terminal when session or machine access is lost or can no longer be checked. Watching a terminal leaves the active driver in control.</li>
+<li>If a requested window disappears, wait for a new selection instead of switching to another shell.</li>
+<li>Send quick keys and uploaded POSIX paths through the attached driver. Cancel an upload if its pane moves or loses its connection.</li>
+</ul>
+<h2>[0.1.10] - 2026-12-27</h2>
+<ul>
+<li>Check the whole upload before writing files. Allow up to 32 MiB per batch, and keep destinations inside the session’s uploads folder. On Windows, copy PowerShell-quoted paths explicitly.</li>
+<li>Retain the 12 most recently ended windows per session without touching running shells.</li>
+</ul>
+<h2>[0.1.9] - 2026-12-26</h2>
+<ul>
+<li>Hide the browser’s editing caret without changing Ghostty’s cursor or keyboard input. Apply Pi Roam’s selection colours immediately when the theme changes.</li>
+<li>Remove the footer. The window controls now carry Send to Agent, watch and exit states, and program progress.</li>
+</ul>
+<h2>[0.1.8] - 2026-12-26</h2>
+<ul>
+<li>Add an agent guide for <code>rcarmo.webterm:agent-guide</code> in Pi Roam’s built-in Docs.</li>
+</ul>
+<h2>[0.1.7] - 2026-12-26</h2>
+<ul>
+<li>Show progress while connecting to a terminal.</li>
+</ul>
+<h2>[0.1.6] - 2026-12-26</h2>
+<ul>
+<li>Open the Ghostty pane from Code Mode without starting a shell.</li>
+<li>Send a reference to the current Ghostty terminal, optionally including explicitly selected text proven to be entirely visible. The preview never includes automatic scrollback or command history.</li>
+</ul>
+<h2>[0.1.5] - 2026-12-26</h2>
+<ul>
+<li>Press Enter or ↑ to find an older match and Shift+Enter or ↓ to find a newer one. Escape closes Find from any control.</li>
+<li>Keep the query when switching terminals and refresh the match count. Show invalid or oversized patterns without sending them to the shell.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-25</h2>
+<ul>
+<li>Use shared tab matching for pane-close events. Requests still affect only this plugin’s closable tabs in the receiving area.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-25</h2>
+<ul>
+<li>Use standard Retry, Resume here, and New buttons. Keep focus in the terminal pane without activating input when an action removes its button.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-25</h2>
+<ul>
+<li>Use a standard settings row to choose the terminal renderer.</li>
+</ul>
+<h2>[0.1.1]</h2>
+<ul>
+<li><p>Show terminals opened by agents or other viewers in the same session, including windows opened before the pane was shown. Report connection failures and offer a retry.</p>
+</li>
+<li><p>Name the session tab Ghostty. Use a terminal list on wide panes, a compact switcher on narrow panes, and a quiet status line below the terminal. Search, prompt navigation, upload and export remain in the command palette.</p>
+</li>
+<li><p><code>rcarmo__webterm__pane__close</code> closes the Ghostty pane without ending its shells.</p>
+</li>
+</ul>
+<h2>[0.1.0] - 2026-12-24</h2>
+<ul>
+<li>Added persistent <code>KeptTerminals</code> (<code>scope: &quot;rcarmo.webterm&quot;</code>) server management across <code>This device</code> and SSH <code>pi-env</code> machines with <code>Use</code> vs <code>Read</code> (<strong>Watching only</strong>) RBAC enforcement and single-driver <code>4001</code> WebSocket handoff.</li>
+<li>Added the splittable <strong>Webterm</strong> side-pane (<code>~side/rcarmo.webterm.pane</code>) powered by <code>ghostty-web</code> WASM with inline Kitty graphics (<code>PI_IMAGE_PROTOCOL=kitty</code>, <code>GHOSTTY_RESOURCES_DIR</code>), <code>Mod+F</code> regex/whole-word/case scrollback search, <code>OSC 133</code> prompt navigation, <code>OSC 7501</code> status/progress and <code>BEL</code> bell badges, clipboard image / file drop uploads, and offline-safe Text / HTML / VT capture export.</li>
+<li>Added <code>rcarmo__webterm__terminal__*</code> Code Mode tools (<code>open</code>, <code>send</code>, <code>read</code>, <code>capture</code>, <code>list</code>, <code>close</code>) and <code>Your preferences -&gt; Webterm</code> settings (font size, Canvas 2D vs WebGPU renderer, row-local RTL/BiDi).</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

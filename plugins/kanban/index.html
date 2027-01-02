@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Kanban — pi-roam-plugins</title>
+  <meta name="description" content="Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/kanban/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/kanban/"/>
+  <meta property="og:title" content="Kanban — pi-roam-plugins"/>
+  <meta property="og:description" content="Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/kanban.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Kanban — Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Kanban — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/kanban.png"/>
+  <meta name="twitter:image:alt" content="Kanban — Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.kanban</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="12" y="14" width="40" height="36" rx="4"/>
+    <path d="M12 23H52M25 14V50M39 14V50"/>
+  </g>
+  <rect x="16" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="16" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="16" y="40" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="29.5" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="29.5" y="34" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="43" y="28" width="5" height="5" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+        <h1>Kanban</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.7.2</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--badge-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Create a Kanban board in a Pi Roam workspace or open a <code>.kanban.md</code> file in the Kanban session pane. Edit cards and move them between lanes.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.kanban</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.kanban">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/kanban-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/kanban-pane-dark.png"><img width="940" height="390" src="../../assets/screenshots/kanban-pane.png" alt="Kanban side-pane showing Backlog, In Progress and Done lanes for sprint.kanban.md, with an Ops roadmap board link, a multiline card, a completed card and a collapsed Archive bar."></picture></a></p>
+<h2>Work on a kanban board Thing</h2>
+<p>In a session or project, choose <strong>+ New → Kanban board</strong>. A new board starts with Backlog, In progress and Done. Open the Thing in its main view or pick it in the <strong>Kanban</strong> session pane. Choose <strong>New kanban board</strong> in the pane to create a starter in that session. Native Things use Pi Roam’s <strong>Read</strong> and <strong>Write</strong> permissions, not machine access or the File editor grant.</p>
+<p>Board edits stay in your pane until you choose <strong>Save</strong>. A clean view loads new saved revisions. If you have an edit in progress, the editor keeps it instead of replacing it. Presence, guidance and recent activity are shared only with viewers of the same Thing through the same workspace. <strong>Send to Agent</strong> previews the saved Thing ID, revision and any selected saved card, not your draft.</p>
+<h2>Open a board file without taking over plain Markdown</h2>
+<p>To try it, save this starter board as <code>sprint.kanban.md</code> in a workspace folder:</p>
+<pre><code class="language-md">---
+
+## Backlog
+
+- [ ] Explore new ideas
+- [ ] Read the docs
+
+## In Progress
+
+- [ ] Set up workspace
+- [ ] Try the kanban editor
+
+## Done
+
+- [x] Ship initial board
+</code></pre>
+<p>Choose <strong>Kanban</strong> from a session’s <code>+</code> menu (or run <strong>Open kanban board</strong> from the command palette) and pick any <code>.kanban.md</code> file in the workspace finder. Drag a card to <strong>In Progress</strong>, or choose <strong>Move to In Progress</strong> from its <code>⋯</code> menu. Valid board changes autosave after a short idle delay; <strong>Save</strong> (<code>Mod+S</code>) writes immediately when you do not want to wait. Editing a file needs <strong>Use</strong> access to the machine; with <strong>Read</strong> access the board opens <strong>Read-only</strong>. Plain <code>.md</code> files keep their normal <strong>Files</strong> viewer.</p>
+<p>To inspect the underlying text at any time:</p>
+<ul>
+<li>Switch the toolbar toggle from <strong>Board</strong> to <strong>Source</strong> to read the exact Markdown (including any unsaved draft changes) in a selectable <code>&lt;pre&gt;</code> view.</li>
+<li>Choose <strong>Open in Files</strong> to open the same path in Pi Roam’s native <strong>Files</strong> pane.</li>
+</ul>
+<h2>Edit lanes, cards and board links</h2>
+<p>With <strong>Write</strong> on a Thing or <strong>Use</strong> on a file’s machine, changes stay in a local draft until you choose <strong>Save</strong> (or press <code>Cmd+S</code> / <code>Ctrl+S</code>). <strong>Revert</strong> restores the last opened or saved snapshot without rereading disk.</p>
+<ul>
+<li><strong>Lanes:</strong> The card count appears at the end of each lane heading. Choose <strong>Add lane</strong> to append a <code>## </code> heading. Use a lane’s <code>⋯</code> menu to <strong>Rename lane</strong>, <strong>Move lane left</strong>, <strong>Move lane right</strong> or <strong>Delete lane</strong> (populated lanes ask for confirmation first).</li>
+<li><strong>Cards:</strong> Choose <strong>Add card</strong> at the bottom of a lane, tick a card’s checkbox to toggle <code>- [ ]</code> and <code>- [x]</code>, or open a card’s <code>⋯</code> menu for <strong>Edit card</strong>, <strong>Move card up</strong>, <strong>Move card down</strong>, <strong>Move to <code>&lt;Lane&gt;</code></strong>, <strong>Archive card</strong> and <strong>Delete card</strong>. <code>Shift+Enter</code> adds indented continuation lines inside a card; <code>Enter</code> applies the edit and <code>Escape</code> cancels.</li>
+<li><strong>Drag and keyboard navigation:</strong> Drag any card by its grip to reorder within a lane or drop into another lane. From the keyboard, use the arrow keys and <code>Home</code> or <code>End</code> to move across lane headings, cards, <strong>Add card</strong> controls, the <strong>Archive</strong> list and the toolbar. With a card focused, press <code>Alt+ArrowUp</code> or <code>Alt+ArrowDown</code> to reorder within the lane, <code>Alt+ArrowLeft</code> or <code>Alt+ArrowRight</code> to move to an adjacent lane while keeping focus, <code>E</code> or <code>F2</code> to edit, <code>X</code> to toggle completion, <code>C</code> to add a card, <code>A</code> to archive, <code>Delete</code> or <code>Backspace</code> to delete, and <code>O</code> to open a linked board. With a lane heading or card focused, press <code>Shift+N</code> to add a lane, <code>R</code> to rename the lane, <code>Alt+Shift+ArrowLeft</code> or <code>Alt+Shift+ArrowRight</code> to reorder the lane, and <code>Shift+Delete</code> to delete it. On an archived card, press <code>U</code> to restore it. Press <code>Enter</code> to activate a focused lane or card and dismiss its outer keyboard highlight. Clicking empty board space dismisses the highlight without changing the selection. Press <code>V</code> to switch between <strong>Board</strong> and <strong>Source</strong>, <code>Shift+A</code> to toggle <strong>Archive</strong>, and <code>Escape</code> to cancel an active drag, close an inline form or clear the selection without discarding unsaved board edits.</li>
+<li><strong>Keyboard shortcuts reference:</strong> Press <code>?</code> with the board, a lane or a card focused, or choose <strong>Keyboard shortcuts</strong> in the toolbar. The reference opens inside the owning Kanban pane, shows the first active binding (including remapped two-step chords) alongside other built-in defaults, and hides write actions when the board is read-only. Choose <strong>Open keyboard shortcut settings</strong> and search for Kanban in <strong>Preferences → Keyboard shortcuts</strong> to inspect or change any binding. Pi commands and chords take precedence over <code>?</code> and default arrow navigation, while text fields keep typing keys for the draft. Press <code>Escape</code> or choose <strong>Close keyboard shortcuts</strong> to return focus to where you opened the reference.</li>
+<li><strong>Board file links:</strong> When editing a file, card text supports <code>[[board]]</code>, relative paths such as <code>[[../shared/backlog]]</code>, custom labels with <code>[[../shared/backlog|Shared backlog]]</code>, and relative Markdown links to <code>.kanban.md</code> files. Clicking a link resolves it in the current board’s workspace context and opens or focuses its <strong>Kanban</strong> tab, or reports an inline error when the target is missing or outside your folder access.</li>
+</ul>
+<h2>Preserve surrounding Markdown and handle conflicts</h2>
+<p>Kanban preserves UTF-8 byte-order marks, LF or CRLF line endings, leading YAML frontmatter or preamble prose before the first <code>## </code> lane, <code>---</code> + <code>## Archive</code> sections, and trailing <code>%% kanban:settings ... %%</code> blocks. If a <code>.kanban.md</code> file contains malformed frontmatter or non-task content inside a lane that cannot round-trip without data loss, it opens <strong>Read-only (unsupported Markdown)</strong> with a line-numbered diagnostic so you can inspect <strong>Source</strong> or <strong>Open in Files</strong> safely.</p>
+<h2>How board reads and saves work</h2>
+<p>For a file-backed board, every read, link lookup and save checks your live machine and folder access on the server. Saving re-reads the regular file (<code>noFollow</code>) and verifies its path-bound SHA-256 revision before writing.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 762px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 889 221" width="889" height="221" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_w:var(--pele-bold-weight,bold);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-clusters"><g class="pele-cluster" data-id="Client"><rect x="451.88" y="8" width="428.19" height="205" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-cluster-label" fill="var(--_m)" x="491.55" y="31.4" text-anchor="middle">Browser</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_File_Server_0"><path d="M177.81,119L197.81,119"/><path class="pele-marker" d="M170.81,119L178.81,115.64L178.81,122.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M204.81,119L196.81,122.36L196.81,115.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Server_Board_0"><path d="M422.88,111L425.63,111Q433.88,111 433.88,102.75L433.88,87Q433.88,75 445.88,75L484.88,75"/><path class="pele-marker" d="M415.88,111L423.88,107.64L423.88,114.36Z" fill="var(--_l)" stroke="none"/><path class="pele-marker" d="M491.88,75L483.88,78.36L483.88,71.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Server_Source_0"><path d="M415.88,127L423.76,127Q433.88,127 433.88,137.13L433.88,151Q433.88,163 445.88,163L487.61,163"/><path class="pele-marker" d="M494.61,163L486.61,166.36L486.61,159.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Board_Share_0"><path d="M667.17,75L694.17,75"/><path class="pele-marker" d="M701.17,75L693.17,78.36L693.17,71.64Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="File" transform="translate(89.41,119)"><rect x="-81.41" y="-30" width="162.81" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">.kanban.md file</tspan><tspan x="0" y="13.9">Workspace machine</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Server" transform="translate(310.35,119)"><rect x="-105.53" y="-30" width="211.07" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Pi Roam server</tspan><tspan x="0" y="13.9">Check access and SHA-256</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Board" transform="translate(579.53,75)"><rect x="-87.64" y="-30" width="175.29" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Board view</tspan><tspan x="0" y="13.9">Lanes, cards and links</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Source" transform="translate(579.53,163)"><rect x="-84.91" y="-30" width="169.83" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Source view</tspan><tspan x="0" y="13.9">Selectable Markdown</tspan></text></g><g class="pele-node pele-shape-rect" data-id="Share" transform="translate(780.62,75)"><rect x="-79.45" y="-30" width="158.91" height="60" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.1" font-weight="var(--_w)">Send to Agent</tspan><tspan x="0" y="13.9">Reviewed summary</tspan></text></g></g></svg></figure>
+<ul>
+<li>Viewers with <strong>Read</strong> access see a <strong>Read-only</strong> badge and can browse lanes, follow board links and view <strong>Source</strong>, while editing controls stay disabled. If <strong>Use</strong> access is revoked while a draft is open, saving switches the pane to <strong>Read-only</strong> without discarding your draft so you can still copy it from <strong>Source</strong>, confirm <strong>Revert</strong> to discard local edits, or choose <strong>Reload disk</strong> after access is restored.</li>
+<li>Failed saves and failed disk reloads report the error and keep your unsaved draft (and any conflict notice) in place.</li>
+<li>Autosave and manual <strong>Save</strong> use the same revision check. If the Thing or file changed after you opened it, saving stops without replacing the newer revision and shows a conflict alert; <strong>Reload</strong> asks for confirmation before discarding local edits. External file processes have no kernel-level compare-and-swap between the server’s check and write.</li>
+<li><strong>Send to Agent</strong> previews the saved path, revision, counts and optional selected card summary and ID. It refuses to send if the saved revision or your access changed. It does not share draft text.</li>
+</ul>
+<h2>Work together</h2>
+<p>People who have the same board open in a session see each other’s pointers and which saved item a form is editing. Choose a viewer’s name to follow their focus or pointer. Scrolling or clicking on the board stops following, as does pressing Tab in the editor. Agent guidance can highlight items and add short callouts without changing the file. Open a callout to locate its card or lane, then choose <strong>Back to previous position</strong> to restore your scroll position on the same revision. <strong>Dismiss guidance</strong> hides the current guidance in your tab; a new guide can still appear.</p>
+<p>A clean pane reloads changed files in place. If you have an open form or a local draft, Kanban keeps it and shows the conflict instead. If the exact saved revision comes back, the conflict clears without discarding the draft. If the file disappears or can no longer be checked, editing pauses until Kanban can verify the file again. When a board is unavailable or read-only, <strong>Revert</strong> asks before discarding local work. <strong>Activity</strong> lists recent saves and disk updates with affected lanes and cards where they can be identified. Choose <strong>Locate</strong> next to a change in the current revision to see it on the board. Activity is bounded and stays in the active session; it is not an audit log. File changes made outside that session’s Kanban controls have no attributed author.</p>
+<p>Kanban shows where a saved agent change landed. It does not show the steps of an in-progress batch. Callouts locate their item when selected; they do not have pinned connectors. <strong>Revert</strong> resets the local draft, not individual saved edits.</p>
+<p>Agents can open, close, read and guide boards in the session’s folders with Work on the machine and the relevant tool switch on. To let them save, open <strong>Settings → Agent tools → Kanban</strong> in the session, make a local override, leave <strong>Change board</strong> on and use <strong>Share</strong> to grant <strong>File editor</strong> to the session’s agents. An ordinary <strong>Editor</strong> role or Work alone does not grant writes. See <code>rcarmo.kanban:agent-guide</code> in Docs for the revision-checked batch API and the portable <code>kanban-edit</code> skill. Agents with the same write grant can create a new board with named lanes in an existing session folder.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.7.2] - 2027-01-02</h2>
+<ul>
+<li>Wrap mode and status separately from board actions in both file panes and native boards.</li>
+</ul>
+<h2>[0.7.1] - 2027-01-01</h2>
+<ul>
+<li>Autosave valid Kanban board changes after a short idle delay, for native Things and workspace files. Keep manual Save for immediate writes and preserve conflicts, access loss and save refusals as reviewable local drafts.</li>
+</ul>
+<h2>[0.7.0] - 2027-01-01</h2>
+<ul>
+<li>Navigate lanes, cards, archived items, the toolbar and <strong>Source</strong> from the keyboard with spatial arrow keys, <code>Home</code>/<code>End</code>, <code>Enter</code>/<code>Space</code> activation and <code>Escape</code> cancellation across both native board Things and <code>.kanban.md</code> files.</li>
+<li>Register Kanban navigation and editing actions as Pi Roam commands with editable shortcuts in <strong>Preferences → Keyboard shortcuts</strong>, keeping <code>Alt+Arrow</code> card moves, <code>E</code>/<code>F2</code> card editing and <code>Cmd+S</code>/<code>Ctrl+S</code> save as defaults.</li>
+<li>Open a pane-local <strong>Keyboard shortcuts</strong> reference from the toolbar or with <code>?</code>. It reflects active and remapped bindings, omits editing actions when read-only and returns focus on close.</li>
+</ul>
+<h2>[0.6.0] - 2027-01-01</h2>
+<ul>
+<li>Create, edit and mention workspace kanban board Things. Open them in the native view or select them from the session pane. Thing edits use Read and Write permissions and check the saved revision.</li>
+<li>Accept an admitted machine ID or name when targeting files. Switch machines in the file picker without retargeting the open editor.</li>
+</ul>
+<h2>[0.5.2] - 2027-01-01</h2>
+<ul>
+<li>Create a starter board in Code Mode using the same File editor grant as structured edits.</li>
+<li>Ship a portable skill for revision-checked collaboration.</li>
+</ul>
+<h2>[0.5.1] - 2026-12-29</h2>
+<ul>
+<li>Return to the previous board position after opening an agent’s callout. Following another viewer leaves an open form in place.</li>
+</ul>
+<h2>[0.5.0] - 2026-12-29</h2>
+<ul>
+<li>Version milestone for Markdown boards and revision-checked card edits. File format and behaviour are unchanged.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Add the <strong>Kanban</strong> session side-pane (<code>rcarmo.kanban</code>) for <code>.kanban.md</code> workspace boards while keeping plain <code>.md</code> files in <strong>Files</strong>.</li>
+<li>Support lane creation, renaming, reordering and deletion; card creation, multiline editing, completion, archiving, drag-and-drop movement and keyboard movement (<code>Alt+Arrow</code> and card menu actions).</li>
+<li>Preserve YAML frontmatter, preamble notes, <code>## Archive</code> sections, <code>%% kanban:settings %%</code> blocks, BOMs and line endings on save, and open unsupported Markdown structures read-only instead of making lossy writes.</li>
+<li>Follow <code>[[board]]</code>, relative path and <code>[[board|label]]</code> links across workspace boards, provide <strong>Source</strong> and <strong>Open in Files</strong> access, <strong>Send to Agent</strong> summaries, SHA-256 conflict detection, and <code>rcarmo__kanban__board__open</code> / <code>rcarmo__kanban__board__close</code> pane tools.</li>
+<li>Share item-relative presence, optional following and guidance while keeping drafts local. Clean panes refresh and dirty panes report conflicts. The session’s Activity list distinguishes Kanban saves from unattributed disk updates.</li>
+<li>Add structured agent reads and guidance and atomic semantic edits with full revision checks. Require the session-local File editor grant for agent saves. Pin Send to Agent previews to the saved revision.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

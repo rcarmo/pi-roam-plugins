@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Restic — pi-roam-plugins</title>
+  <meta name="description" content="Manual and scheduled file backups to encrypted Restic repositories. Browse and compare snapshots, check integrity, and review pruning or selected-path restores. Credentials stay sealed in pi.secrets."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/restic/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/restic/"/>
+  <meta property="og:title" content="Restic — pi-roam-plugins"/>
+  <meta property="og:description" content="Manual and scheduled file backups to encrypted Restic repositories. Browse and compare snapshots, check integrity, and review pruning or selected-path restores. Credentials stay sealed in pi.secrets."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/restic.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Restic — Manual and scheduled file backups to encrypted Restic repositories. Browse and compare snapshots, check integrity, and review pruning or selected-path restores. Credentials stay sealed in pi.secrets."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Restic — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Manual and scheduled file backups to encrypted Restic repositories. Browse and compare snapshots, check integrity, and review pruning or selected-path restores. Credentials stay sealed in pi.secrets."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/restic.png"/>
+  <meta name="twitter:image:alt" content="Restic — Manual and scheduled file backups to encrypted Restic repositories. Browse and compare snapshots, check integrity, and review pruning or selected-path restores. Credentials stay sealed in pi.secrets."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.restic</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <polygon points="32,13 49,22.5 49,41.5 32,51 15,41.5 15,22.5"/>
+    <path d="M15 22.5L32 32L49 22.5M32 32V51"/>
+  </g>
+  <polygon points="32,16.42 36.76,19.08 32,21.74 27.24,19.08" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="38.12,19.84 42.88,22.5 38.12,25.16 33.36,22.5" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="32,23.26 36.76,25.92 32,28.58 27.24,25.92" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="18.06,27.63 22.82,30.29 22.82,35.61 18.06,32.95" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="24.18,31.05 28.94,33.71 28.94,39.03 24.18,36.37" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="18.06,34.47 22.82,37.13 22.82,42.45 18.06,39.79" fill="var(--pmw-green, #469B6E)"/>
+  <polygon points="24.18,37.89 28.94,40.55 28.94,45.87 24.18,43.21" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="35.06,33.71 39.82,31.05 39.82,36.37 35.06,39.03" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="41.18,30.29 45.94,27.63 45.94,32.95 41.18,35.61" fill="var(--pmw-green, #469B6E)"/>
+  <polygon points="35.06,40.55 39.82,37.89 39.82,43.21 35.06,45.87" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <h1>Restic</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.4.2</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--badge-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">Keep encrypted backups of folders on your machines, and find or restore a file from an earlier snapshot without leaving Pi Roam. It does not configure Pi Roam’s built-in Backup service or replace its recovery workflow.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.restic</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.restic">Copy</button>
+    </div>
+
+    <article class="prose"><p><strong>Experimental.</strong> Marked experimental on 2026-12-29. Backups, pruning and restores touch data you may not have elsewhere. Verify a repository with a test folder, and keep a second copy of anything you cannot lose.</p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/restic-snapshots-dark.png"><img width="640" height="450" src="../../assets/screenshots/restic-snapshots.png" alt="The Restic Snapshots view with comparison controls, Browse files buttons and expanded snapshot details."></picture></p>
+<h2>Set up a repository</h2>
+<p>Each Restic repository is a Thing connected to a local path or cloud backend on a machine you choose. Back up its paths on demand or on a schedule, and compare or browse its snapshots.</p>
+<p>Install Restic 0.17 or later on a POSIX target machine and make it available on <code>PATH</code>. Pi Roam does not install it. Windows runs are not supported. Creating or editing a repository needs <strong>Use</strong> on its target machine. In workspace <strong>Settings → Things</strong>, add a <strong>Restic repository</strong>. Enter an absolute repository path on the machine or a backend address (<code>s3:</code>, <code>b2:</code>, <code>azure:</code>, <code>gs:</code>, <code>sftp:</code>, <code>rest:</code> or <code>rclone:</code>), and list the absolute paths to back up. Enter repository addresses without URL credentials, query strings or fragments.</p>
+<p>Set <strong>Exclude patterns</strong> and <strong>Backup tags</strong> when adding a repository or in its <strong>Settings</strong>. Enter one value per line, up to 32 of each. Excludes support <code>*</code>, <code>**</code>, <code>?</code> and simple character classes such as <code>[a-z]</code>. Tags cannot contain commas. These settings apply to future backups only.</p>
+<p>Enter the repository password and any needed cloud environment variables, then select <strong>Stage credential</strong> and create the Thing. The draft handle is single-use and expires after 15 minutes. Pi seals the credential in <code>pi.secrets</code>. When a run starts, Pi writes the password in a private temporary directory on the target machine and removes it after the run. Use a target machine you trust. Cloud credentials go in the process environment. The pane and agent tools return structured results, without raw process output.</p>
+<p>If the repository does not exist yet, open the repository Thing’s <strong>Settings</strong> and choose <strong>Initialise repository…</strong>. Changing the repository address or target machine clears the sealed credential, cached snapshots and history. Add a new credential for the new target.</p>
+<h2>Run and verify backups</h2>
+<p>For a first try, use a new local repository and a disposable folder. Choose <strong>Initialise repository…</strong> in the Thing’s <strong>Settings</strong>. In <strong>Snapshots</strong>, choose <strong>Run backup</strong>, then <strong>Refresh snapshots</strong>. Choose <strong>Browse files</strong> on the new snapshot to check that it contains the expected files. You need repository <strong>Run backups</strong> to run the backup and <strong>Inspect snapshots</strong> to browse the result, as well as <strong>Use</strong> on the target machine.</p>
+<p>Open the Thing’s <strong>Snapshots</strong> pane. It shows the last 200 cached snapshots, when they were refreshed, and the most recent 20 runs. <strong>Details</strong> shows a snapshot’s full ID, timestamp, source host, paths and tags. Viewers can inspect the cache and history without starting a run.</p>
+<p><strong>Run backup</strong>, <strong>Check repository</strong> and <strong>Refresh snapshots</strong> require <strong>Run backups</strong> on the repository and <strong>Use</strong> on the target machine (<strong>Work</strong> for agents). One operation runs at a time per repository. The pane shows which operation is running and shows progress when Restic reports it. Run <strong>Refresh snapshots</strong> after a backup, initialisation or prune; these operations clear the cache before running, even if they fail.</p>
+<h2>Schedule backups</h2>
+<p>In <strong>Settings</strong> in the repository Thing’s home workspace, enter a five-field cron expression and an IANA time zone such as <code>Europe/Lisbon</code>, then choose <strong>Enable backup schedule</strong>. Only a person with repository <strong>Edit</strong> and machine <strong>Use</strong> can enable it. Backups use the saved paths, exclude patterns, tags and credential configuration. The server checks that the same person still has both permissions in the original workspace before it runs a backup. Moving the repository out of that workspace, changing its settings or losing access stops scheduled backups until someone reviews and enables the schedule again.</p>
+<p>Settings show the next firing and latest scheduled outcome. Editors can also see up to 20 scheduled attempts with the person ID that authorized each one. The Snapshots run history labels new runs as manual or scheduled. Missed backups are not replayed after downtime or restart. A firing is skipped rather than queued if another operation holds that repository or another scheduled Restic backup is in progress. For multiple repositories, choose different backup times. <strong>Pause backup schedule</strong> stops future firings and requests cancellation of its active run; cancellation cannot undo a backup that already finished on the machine. Scheduling does not initialise, check or restore repositories, and it does not prune unless automated rotation is enabled.</p>
+<p><strong>Automated rotation after scheduled backups</strong> is a separate opt-in in schedule Settings, off by default. Enabling it requires the editor to review the exact repository, target machine, host, backup paths, tags and retention, then approve a fixed maximum of 32 deletions per firing. The approval covers every snapshot in that exact group in the repository; it is not limited to snapshots known to this Thing. The host is never selected silently from a prior snapshot.</p>
+<p>After a successful scheduled backup, never after a failed, missed or skipped one, Pi verifies the complete snapshot listing without display truncation or redaction. A changed host, incomplete evidence, out-of-scope dry-run result or proposed count above 32 disarms rotation without starting <code>forget --prune</code>. The intended full IDs and authorizer are durably recorded immediately before apply. A failed or interrupted apply is shown as uncertain because Restic may already have removed some snapshots; it is never replayed. Rotation needs a fresh review before it runs again. Successful scheduled backups remain successful, and backup-only schedules can continue. Manual pruning below remains independent.</p>
+<h2>Browse files and compare snapshots</h2>
+<p>Choose <strong>Browse files</strong> on a snapshot to open its root, then open a folder to see its files and subfolders. To compare snapshots, set <strong>From snapshot</strong> and <strong>To snapshot</strong>, then choose <strong>Compare snapshots</strong>. The comparison lists additions, removals and changes in that direction.</p>
+<p>Both actions need <strong>Inspect snapshots</strong> on the repository and <strong>Use</strong> on the machine. They do not change snapshots or save file listings in run history. The view shows up to 200 rows per folder or comparison and marks results as partial if limits or redaction hide rows. Browse a subfolder to narrow a listing.</p>
+<p>Agents with the separate <strong>Snapshot inspector</strong> role and machine <strong>Work</strong> can browse or compare saved snapshots in Code Mode. The tools return bounded path metadata and cannot restore or delete anything.</p>
+<h2>Prune and restore</h2>
+<p>Prune and restore are for people with <strong>Prune and restore</strong> permission. They apply only to the reviewed repository configuration; if another person changes its settings, review again.</p>
+<ul>
+<li>In the Thing’s <strong>Settings</strong>, choose <strong>Review pruning…</strong>. This runs a dry run for the whole repository, not just the configured backup paths. Review the saved retention counts and exact snapshot IDs, then type <code>prune</code>. The five-minute review is single-use and only the person who requested it can apply it. Restic removes only those IDs. Saving retention settings alone does not remove snapshots.</li>
+<li>To restore everything, choose <strong>Restore snapshot…</strong> on the snapshot row. To restore part of a snapshot, choose <strong>Browse files</strong>, select up to 32 files or folders from the current folder and choose <strong>Review selected paths…</strong>. A selected folder includes its contents. Links, special files and paths containing glob characters or backslashes cannot be selected directly, and the five-minute review is single-use.</li>
+<li>To confirm either restore, enter an absolute path for a new private folder under an existing, canonical parent on the target machine and type the displayed short snapshot ID. Existing folders, aliases and protected paths are refused. Check the restored files before moving them into place.</li>
+</ul>
+<p>A local repository path must be canonical, not a symbolic alias. Backup sources cannot overlap that repository or contain the temporary password directory. Choose narrower source folders if either overlaps.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.4.2] - 2027-01-01</h2>
+<ul>
+<li>List snapshots and preview retention in repositories with more than a few hundred snapshots. Both failed once Restic’s reply passed 256 KiB. Whole JSON responses are now bounded at 16 MiB and refused when incomplete.</li>
+</ul>
+<h2>[0.4.1] - 2027-01-01</h2>
+<ul>
+<li>Bind automated rotation to a person-reviewed repository, machine, host, path and tag scope, and a fixed 32-snapshot cap. Verify complete lossless snapshot evidence, journal exact intended IDs before <code>forget --prune</code>, disarm after refusals or uncertain apply and never replay interrupted deletion. Existing schedules remain backup-only until rotation is reviewed again.</li>
+</ul>
+<h2>[0.4.0] - 2026-12-31</h2>
+<ul>
+<li>Add opt-in automated snapshot rotation after scheduled backups. It is a separate toggle in the schedule Settings, off by default, and requires a retention policy. After a successful scheduled backup it applies the retention policy (<code>forget</code> keep counts, then <code>prune</code>) only to this repository Thing&#39;s own snapshots — same host, exactly the configured backup paths and tags — removing by exact ID after a scoped dry run and audit-logging the removed IDs and the person who opted in. Failed, missed or skipped backups never rotate, missed rotations are not replayed, and manual exact-ID pruning is unchanged.</li>
+<li>Add bounded browse and compare tools for agents with a separate Snapshot inspector grant and machine Work.</li>
+</ul>
+<h2>[0.3.1] - 2026-12-29</h2>
+<ul>
+<li>Mark the plugin experimental and say so at the top of its README. No behaviour change.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-29</h2>
+<ul>
+<li>Add opt-in scheduled backups to the repository Thing’s Settings. Choose a cron expression and time zone, see the next firing, and pause the schedule. Runs recheck access in the repository’s home workspace and do not replay missed firings. Run history identifies manual and scheduled runs; editors can see who authorized each scheduled attempt. Pruning remains manual and requires the exact snapshot review.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-29</h2>
+<ul>
+<li>Browse snapshot folders and compare two snapshots with bounded, redacted results and a partial-result notice.</li>
+<li>Review exact selected paths before restoring to a new private folder. The short-lived review is single-use and bound to the person, repository settings and snapshot.</li>
+<li>Set exclude patterns and tags per repository. Existing repositories keep their settings and credentials and start with empty lists. An open 0.1.0 view can still read and edit the repository without changing the new options.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-28</h2>
+<ul>
+<li>Add the Restic repository Thing (<code>rcarmo.restic.repository</code>): repository URI, target machine, backup paths, and retention policy, with the password and cloud credentials staged by a person and sealed in pi.secrets.</li>
+<li>Browse snapshots and run backups and integrity checks from the repository view or the <code>rcarmo__restic__repository__snapshots</code>, <code>backup</code>, and <code>check</code> agent tools; runs execute on the target machine with the password in a private temporary directory and are recorded in a structured run history.</li>
+<li>Add people-only, revision-checked settings and destructive actions: show the exact IDs in a repository-wide retention dry run, apply only the reviewed IDs, and restore only to a new directory.</li>
+<li>Show expandable cached snapshots and progress for normal runs. This plugin handles manual file backups separately from Pi Roam’s built-in Backup service.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Steward — pi-roam-plugins</title>
+  <meta name="description" content="Expose a folder-scoped whitelist and a separate Auto routing pool from an existing chat model provider."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/steward/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/steward/"/>
+  <meta property="og:title" content="Steward — pi-roam-plugins"/>
+  <meta property="og:description" content="Expose a folder-scoped whitelist and a separate Auto routing pool from an existing chat model provider."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/steward.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Steward — Expose a folder-scoped whitelist and a separate Auto routing pool from an existing chat model provider."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Steward — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Expose a folder-scoped whitelist and a separate Auto routing pool from an existing chat model provider."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/steward.png"/>
+  <meta name="twitter:image:alt" content="Steward — Expose a folder-scoped whitelist and a separate Auto routing pool from an existing chat model provider."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.steward</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M14 32c5-8 11-12 18-12s13 4 18 12c-5 8-11 12-18 12S19 40 14 32Z"/>
+    <circle cx="32" cy="32" r="5"/>
+    <path d="M16 48L48 16"/>
+  </g>
+  <rect x="27" y="27" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32.5" y="32.5" width="4.5" height="4.5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+</svg>
+        <h1>Steward</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v0.2.2</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-blue) 14%, transparent);color:var(--badge-blue)">STUDIO</span>
+        </span>
+      </div>
+      <p class="hero-lead">Let sessions in one workspace use only the models you approve from a provider, instead of the provider’s full list. An optional Auto model picks among a separate set, including models hidden from direct selection.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.steward</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.steward">Copy</button>
+    </div>
+
+    <article class="prose"><p><strong>Experimental.</strong> Marked experimental on 2026-12-29. It changes which models a place can reach and how their cost is recorded. Try it in one workspace before rolling it out, and keep an eye on usage.</p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/steward-settings-dark.png"><img width="960" height="2142" src="../../assets/screenshots/steward-settings.png" alt="Steward Settings showing the upstream provider, the direct whitelist, a separate routed model picker, the classifier, the fallback and the model order"></picture></p>
+<h2>How it works</h2>
+<p>Make a Steward in the folder you want to limit. In <strong>Settings</strong>, choose an existing provider and move up to 512 chat models from <strong>Available</strong> to <strong>Whitelisted</strong>. You need Configure on the Steward, Manage on the provider, and Share in the provider’s home. Choosing a provider authorises the Steward to use it in this scope. Steward rechecks that approval and the recorded homes before dispatch.</p>
+<p>Open the upstream provider from the restricted folder and choose <strong>Disable here</strong>. This hides its direct entry from sessions in that folder and below. Those sessions can still select whitelisted models through Steward. Other providers and other folders keep their existing access. An empty whitelist exposes no models for direct selection. A direct request for a model outside the whitelist is refused even by ID.</p>
+<p>Steward uses the upstream provider’s installed Pi Roam request adapter. This applies to built-in providers, compatible endpoints and third-party chat providers. Steward cannot wrap another Steward. A private, temporary worker on the Pi runs each upstream request through the native provider code. The allowlist controls which models you can select. You can mention any model in a message or tool argument. Authentication, provider configuration, raw diagnostics and the upstream endpoint stay out of that response. Tools run in the calling session.</p>
+<p>The provider must live in a place that can contain a private session. The temporary worker connects through a local Unix socket before Steward sends the request. A remote runner cannot act as the broker. Requests have a 32 MiB transcript limit and bounded concurrency and event buffers. A server restart ends active requests. The broker does not persist the request transcript in its conversation.</p>
+<p>Steward creates the private workspace without an agent role, records it, then grants the role. Its worker can start only once and only after Steward verifies that no provider is usable there. Steward then authenticates that worker locally and exposes the approved provider. A device policy that makes a provider usable before the worker starts causes Steward to refuse the request.</p>
+<p>On restart, Steward removes recorded workspaces at their original location. If it cannot verify a workspace, it blocks access and reports it in the server log. A crash before the ownership record is saved can leave an empty private workspace with no upstream access. If Steward is removed before it can recover a recorded workspace, ordinary session access remains blocked, but the host no longer has Steward’s one-start check. Enable Steward again to let it reap recorded workspaces before removing the plugin.</p>
+<h2>Auto routing</h2>
+<p>In <strong>Settings → Auto routing</strong>, use <strong>Routed models</strong> to choose up to 512 models from the current upstream provider. They do not have to be on the direct whitelist. Leave a model off the whitelist to make it available through Auto only. The routed list follows the direct whitelist until you first edit it. From then on the two lists are independent.</p>
+<p>Turn on <strong>Expose Auto model</strong> to list Auto when at least one routed model is available. If you clear the routed list, Auto becomes unavailable; it does not revert to the direct whitelist. Unavailable models stay saved but cannot receive requests. Changing or clearing the upstream resets both lists.</p>
+<p>Order the routed models from least to most powerful. Heuristics decide clear cases. The optional <strong>Classifier model</strong> handles uncertain tasks and can be outside both lists. Auto prefers the previous choice for suitable work. A supported tool round stays on the same routed model.</p>
+<p>Auto shows the chosen model in parentheses below the reply and in the composer. The selector stays on Auto. The label stays out of the conversation sent to the model. Usage counts each response once under the chosen model. This also applies to models that are not directly selectable.</p>
+<p>Auto advertises the input types, context size and thinking levels supported by every model it may select. For a new turn, if routing fails (for example, the classifier times out), Auto uses the least powerful model by default. Reorder the models or choose another fallback in Settings. Settings shows the last routing decision. Steward reports classifier usage under <code>steward/auto-classifier</code> without publishing the classifier’s upstream provider or model ID.</p>
+<h2>Masking hook</h2>
+<p>Other plugins can read what each Steward masks from direct selection through the shared <code>rcarmo.steward.masking</code> contract: steward, place, upstream, exposed, masked and unavailable model ids, config revision and state, live as configuration changes. Admission is server-facet code only — never worker/session code, people or agents — so consumers must read it from their server facet and subagents cannot enumerate masked models. Subscriptions also checks the current delegation through the server-only <code>rcarmo.steward.account-access</code> contract before showing a hidden account. The masking list alone grants no access.</p>
+<figure class="diagram-wrap pele-diagram" style="--diagram-min: 486px"><svg xmlns="http://www.w3.org/2000/svg" class="pele pele-flowchart" viewBox="0 0 567 231" width="567" height="231" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_r:var(--pele-radius,4px);--_fm:var(--pele-font-mono,monospace);font:14px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="flowchart"><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge" data-id="L_Upstream_Whitelist_0"><path d="M159.14,111.5L171.14,111.5Q183.14,111.5 183.14,99.5L183.14,85Q183.14,73 195.14,73L202.1,73"/><path class="pele-marker" d="M209.1,73L201.1,76.36L201.1,69.64Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Upstream_Pool_0"><path d="M159.14,127.5L171.14,127.5Q183.14,127.5 183.14,139.5L183.14,188.5Q183.14,200.5 195.14,200.5L200.14,200.5"/><path class="pele-marker" d="M207.14,200.5L199.14,203.86L199.14,197.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Whitelist_Direct_0"><path d="M335.33,65L349.29,65Q361.29,65 361.29,53L361.29,42.5Q361.29,30.5 373.29,30.5L378.29,30.5"/><path class="pele-marker" d="M385.29,30.5L377.29,33.86L377.29,27.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Whitelist_Hook_0"><path d="M335.33,81L349.29,81Q361.29,81 361.29,93L361.29,103.5Q361.29,115.5 373.29,115.5L378.29,115.5"/><path class="pele-marker" d="M385.29,115.5L377.29,118.86L377.29,112.14Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge" data-id="L_Pool_Auto_0"><path d="M337.29,200.5L378.29,200.5"/><path class="pele-marker" d="M385.29,200.5L377.29,203.86L377.29,197.14Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-nodes"><g class="pele-node pele-shape-rect" data-id="Upstream" transform="translate(83.57,119.5)"><rect x="-75.57" y="-22.5" width="151.14" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Upstream provider</text></g><g class="pele-node pele-shape-rect" data-id="Whitelist" transform="translate(272.21,73)"><rect x="-63.11" y="-22.5" width="126.23" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Direct whitelist</text></g><g class="pele-node pele-shape-rect" data-id="Pool" transform="translate(272.21,200.5)"><rect x="-65.07" y="-22.5" width="130.15" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Routed models</text></g><g class="pele-node pele-shape-rect" data-id="Direct" transform="translate(472.14,30.5)"><rect x="-86.85" y="-22.5" width="173.7" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Direct model selection</text></g><g class="pele-node pele-shape-rect" data-id="Hook" transform="translate(446.47,115.5)"><rect x="-61.18" y="-22.5" width="122.37" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Masking hook</text></g><g class="pele-node pele-shape-rect" data-id="Auto" transform="translate(417.69,200.5)"><rect x="-32.4" y="-22.5" width="64.8" height="45" fill="var(--_s)" stroke="var(--_b)" style="rx:var(--_r)"/><text class="pele-label" x="0" y="4.9" text-anchor="middle">Auto</text></g></g></svg></figure>
+<h2>Limits</h2>
+<p>Steward restricts model selection through its own provider. It does not remove model names from replies, tool arguments or the site-wide Usage ledger. Keep <strong>Disable here</strong> in effect where direct access is unwanted. If the recorded approval is lost, use <strong>Renew approval</strong> in Steward Settings.</p>
+<p>Steward omits provider diagnostics and filters the configured authorization returned for each request before a reply reaches the calling worker. Provider adapters are trusted code: Steward cannot inspect credentials they obtain or generate internally, including credentials from Amazon Bedrock&#39;s ambient AWS chain. Choose an upstream adapter only if you trust it not to put those credentials in its output. The temporary broker applies prompt-cache retention to the request but does not run background cache warming. The host does not attest the calling conversation or the account generation used by a provider adapter, so Steward does not retain or restore native continuation handles or signatures. Portable tool rounds use local IDs and stay on their approved route. Steward passes the tool call and result to the adapter even when the response includes signed reasoning. If an adapter requires signed reasoning or other native state, the route changes or the temporary pin expires, start a new turn. Auto does not pick another model for that tool result.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[0.2.2] - 2026-12-30</h2>
+<ul>
+<li>Let Subscriptions check the current delegation at both provider homes before showing an account behind a Steward. Existing masking clients can keep using the same contract.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-29</h2>
+<ul>
+<li>Mark the plugin experimental and say so at the top of its README. No behaviour change.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-29</h2>
+<ul>
+<li>Migrate saved settings on reload without dropping an existing upstream approval.</li>
+<li>Choose Auto’s routed models separately from the directly selectable models. A model can answer through Auto without appearing in the model picker. Its name still appears on the reply and in Usage.</li>
+<li>Keep existing Auto routing until you edit <strong>Routed models</strong>. An explicitly empty list makes Auto unavailable, even when direct models remain.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-29</h2>
+<ul>
+<li>Show the model Auto chose in parentheses under the reply and in the composer. Count usage against that model while keeping Auto selected.</li>
+<li>Apply the allowlist to model selection, not mentions of model names in replies or tool arguments. Keep upstream diagnostics and credentials private.</li>
+<li>Continue portable tool rounds when a provider returns signed reasoning or a native call ID that Steward replaces.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Steward Thing that wraps an upstream model provider in a place and exposes only a whitelist of its models, with the PowerToys dual-list editor, provider-level enforcement, and an empty whitelist exposing nothing.</li>
+<li>Folder-scope hiding through the host&#39;s Disable here on the upstream provider.</li>
+<li>Shared masking hook for Subscriptions and other server facets. Classifier usage is reported without the classifier’s upstream identity.</li>
+<li>Requests use the native provider adapter in a private worker on the Pi. The calling session receives filtered chat responses and never receives upstream authentication. Setting up delegation requires Manage on the provider and Share in its home workspace.</li>
+<li>Optional Auto routing among whitelisted models only, with a selectable low-cost router model, least-to-most-powerful ordering, and least-powerful fallback when routing fails.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

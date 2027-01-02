@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Daisy — pi-roam-plugins</title>
+  <meta name="description" content="Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/daisy/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/daisy/"/>
+  <meta property="og:title" content="Daisy — pi-roam-plugins"/>
+  <meta property="og:description" content="Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/daisy.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Daisy — Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Daisy — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/daisy.png"/>
+  <meta name="twitter:image:alt" content="Daisy — Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.daisy</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <circle cx="32" cy="32" r="20"/>
+    <circle cx="32" cy="32" r="13"/>
+    <circle cx="32" cy="32" r="6"/>
+    <path d="M32 12V26M52 32H39M22 49L25 44M15 22L20 25"/>
+  </g>
+  <polygon points="32,12 42,15 49,22 52,32 49,42 44,39 46,32 44,25 39,20 32,18" fill="var(--pmw-coral, #E26B63)"/>
+  <polygon points="49,42 42,49 32,52 22,49 25,44 32,46 39,44 44,39" fill="var(--pmw-yellow, #DC9D26)"/>
+  <polygon points="22,49 15,42 12,32 15,22 20,25 18,32 20,39 25,44" fill="var(--pmw-green, #469B6E)"/>
+  <polygon points="15,22 22,15 32,12 32,18 25,20 20,25" fill="var(--pmw-blue, #3683AA)"/>
+  <polygon points="32,19 38,21 43,26 45,32 39,32 38,28 36,26 32,25" fill="var(--pmw-cyan, #45A3AE)"/>
+  <polygon points="45,32 43,38 38,43 32,45 26,43 28,38 32,39 36,38 38,36 39,32" fill="var(--pmw-violet, #8471BE)"/>
+  <polygon points="26,43 21,38 19,32 21,26 25,21 32,19 32,25 28,26 26,28 25,32 26,36 28,38" fill="var(--pmw-coral, #E26B63)"/>
+</svg>
+        <h1>Daisy</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v1.2.1</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--badge-yellow)">OBS</span>
+        </span>
+      </div>
+      <p class="hero-lead">When disk space runs low, find the folders taking up room before deciding what to remove. It works on This device and on the SSH, Radius and Hydra machines Pi Roam connects to.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.daisy</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.daisy">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/daisy-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/daisy-pane-dark.png"><img width="380" height="315" src="../../assets/screenshots/daisy-pane.png" alt="Daisy showing a fictional home-folder scan as a sunburst, with Files and folders below the chart."></picture></a></p>
+<h2>Scan a machine</h2>
+<p>Choose <strong>+ → Daisy</strong> in a session or run <strong>Open Daisy pane</strong> from <code>Cmd+K</code> / <code>Ctrl+K</code>. Select a machine and use the toolbar’s <strong>Scan</strong> or <strong>Rescan</strong> action. Daisy scans your home folder unless you change it, and a scan reads sizes without changing any files. To change the target, open <strong>Scan setup</strong> and type in <strong>Folder to scan</strong>. The shared typeahead suggests folders on the selected machine. Tab completes a folder and lists its children; Enter or a click selects a suggestion without scanning. To enter a path directly, type <code>~</code> for home, <code>/</code> for the filesystem root on Unix, or an absolute path. Choose <strong>Scan folder</strong> or use the toolbar scan action to apply the draft. Depth, exclusions and the one-filesystem switch are under <strong>Advanced scan options</strong>.</p>
+<p>The result is a sunburst: each ring is one directory level, and each segment&#39;s angle is its share of its parent. Click a segment or focus it and press Enter or Space to zoom in. Click or activate the centre to go up one level, use a breadcrumb to jump to an ancestor, or press Escape in the chart. Point at a segment to outline it and see its path and size. Keyboard focus also shows the reading. Scan details sit beside the chart on wider panes and below it on narrow panes.</p>
+<p>Choose <strong>Files and folders</strong> below the chart to see the current folder’s retained entries, largest first. Filter by name or page through the results. The pager keeps keyboard focus at the first and last pages. This includes tiny files and entries measured at 0 B, even when they have no visible segment. Select a folder to go into it or a file or link to inspect its path and size. Reopen the list to select a sibling. The list uses the scan snapshot, not a live directory listing, and does not open file contents. GNU <code>du</code> lists at most one name for each hard-linked file, even if it is empty. Use <strong>Open in Files</strong> to check the live folder.</p>
+<p>Use the icons beside <strong>Rescan</strong> to open the current folder. The folder icon (<strong>Open in Files</strong>) opens it on the scanned machine. For a file, link or grouped remainder, this is the containing folder. With Webterm on, the terminal icon (<strong>Open in Ghostty</strong>) appears both in the toolbar and beside the selectable path below the chart instructions. Either button starts a shell in the same folder if the machine supports kept terminals. It does not move the conversation or type a command.</p>
+<p>Scanning and reading retained paths, sizes and snapshots need <strong>Use</strong> access to the machine in that workspace. With <strong>Read</strong> access you can open the pane and see machine status, but not scan or see storage data. A machine last seen unavailable can still be scanned; Daisy tries to connect again and says so plainly when it cannot. One scan runs per machine at a time. Requests for the same folder and options join only within one workspace. <strong>Cancel scan</strong> requests cancellation of a scan you started. If you joined someone else’s scan, Daisy tells you it could not cancel it.</p>
+<h2>Live updates and multiplayer</h2>
+<p><strong>Live updates</strong> is off by default. When enabled in <strong>Your preferences → Daisy</strong>, This device can watch folders for changes; remote machines poll at the configured interval (30 seconds by default), with backoff when a machine is unreachable. Daisy uses polling only for Pi-managed folders, their parents and their subfolders. This also applies to aliases and to scans with <strong>Include Pi files</strong> on. One watcher or poller per workspace, machine, folder and options serves its visible panes. Work stops when their leases leave or expire.</p>
+<p>Daisy can outline a segment another viewer has selected. In <strong>Scan setup</strong>, <strong>Follow shared view</strong> mirrors the machine, folder, zoom and selection being presented; turn it off to explore independently. Changing the shared view needs <strong>Use</strong> access on its machine, and people without <strong>Use</strong> never see its paths or sizes. A retained snapshot can be shown only in the workspace that scanned it and for the matching folder and options. A peer’s update does not replace uncommitted edits. If your shared update is refused, try again or turn off <strong>Follow shared view</strong> to work locally.</p>
+<h2>How sizes are measured</h2>
+<p>When GNU <code>du</code> can return NUL-delimited paths, Daisy measures allocated disk usage on the machine. <code>df</code> supplies capacity and free space when available. <code>du --all</code> reports individual files and links as well as directories. Daisy uses GNU <code>stat</code> to identify entries without following links. On Windows, with non-compatible <code>du</code> (including BSD variants), or for roots that contain Pi-managed data (unless <strong>Include Pi files</strong> is on), a bounded walk measures apparent file sizes and excludes the managed data; a POSIX walk still asks <code>df</code> for capacity. On Windows, capacity and free space for a drive-letter folder come from PowerShell&#39;s <code>Get-PSDrive</code> when it can answer — on a quota-limited drive that is the quota the account sees, not necessarily the volume size — and network (UNC) folders report no capacity. If PowerShell fails or times out, Daisy keeps the scan and warns that capacity is unavailable. <strong>Stay on one filesystem</strong> is only available to <code>du</code> scans; turn it off if Daisy needs to walk. Daisy resolves the requested root and refuses Pi-managed folders, including aliases to them, unless <strong>Include Pi files</strong> is on — then they scan like any other folder and <code>du</code> may measure them. It does not traverse child symbolic links.</p>
+<p>Hard links, sparse files and clones are counted differently by the two methods, and the scan details say which method measured. <code>du</code> counts a hardlinked file once per scan and reports allocated blocks, so a sparse file shows the space it really occupies; APFS clones, btrfs reflinks and snapshots still report their allocated blocks, which can overstate what deleting them would free. The walk has no inode or block data to work with, so it counts every hard link at full apparent size and a sparse file at its full length, and does not distinguish clones, reflinks or snapshots. A walk total can therefore exceed the space actually allocated, and its warning says so rather than presenting apparent sizes as disk usage.</p>
+<p>By default Daisy skips build and cache folders — <code>node_modules</code>, <code>.git</code>, <code>.svn</code>, <code>dist</code>, <code>__pycache__</code> and similar, the default ignore list from the original <a href="https://github.com/rcarmo/daisy">daisy</a> — and Pi Roam&#39;s own hidden data folders. <strong>Include Pi files</strong> shows those managed folders in the scan. To scan one directly, enter its path. Folder suggestions still omit managed folders. Add your own names or patterns (<code>*.iso</code>, <code>backups</code>) in <strong>Scan setup → Advanced scan options</strong>, or turn the defaults off.</p>
+<p><strong>Respect .gitignore files</strong> applies Git patterns, including negation, directory-only patterns, anchoring and <code>**</code>. Because <code>du</code> cannot express those rules, this option always uses the walk: sizes are apparent, ignored entries are excluded from the total outright, and it cannot combine with <strong>Stay on one filesystem</strong>. Only <code>.gitignore</code> files at or below the scanned folder apply; rules from parent folders, the global excludes file and <code>.git/info/exclude</code> are not read. A tracked file that matches a rule is still skipped. On Windows, matching ignores ASCII case.</p>
+<p>Daisy warns and skips a whole <code>.gitignore</code> file if it cannot read it, if it exceeds 128 KiB or if it would take the scan over 4,096 rules or 1 MiB of rule files. Earlier files still apply. If matching a single entry exceeds the work limit, Daisy stops the scan without publishing a total. The live-update toggle and remote rescan interval are in <strong>Your preferences → Daisy</strong>.</p>
+<p>Scans report up to 12 levels and retain at most 20,000 entries. At the depth limit, scan the folder directly to see its children. Folder totals include measured space that is not listed separately. A chart segment labelled <code>(other)</code> can include directory overhead and omitted entries. It is not a file.</p>
+<p>If the <code>du --all</code> output exceeds 8 MiB, or if GNU <code>stat</code> fails or takes more than 15 seconds, Daisy tries a directory-only <code>du</code> scan with the same exclusions and filesystem setting. If the first scan completed, Daisy keeps its totals and uses the retry only to identify folders. A failed or partial retry cannot replace those totals. Check <strong>Scan details</strong> for omissions and partial totals.</p>
+<p>On POSIX, different names can decode to the same text. Daisy refuses a scan or folder lookup if the requested or resolved path contains the Unicode replacement character (U+FFFD). This includes aliases to such folders. Daisy omits child names with this character from suggestions and scans, even when intentional. Their space remains in <code>du</code> totals.</p>
+<p>A walk skips these names and marks the total as partial when it sees them. The machine can also drop names that are not valid UTF-8 before Daisy sees them. Their sizes can be missing even when the skipped count is zero.</p>
+<p>Scans have a ten-minute wait limit. Cancellation of commands and directory reads depends on the machine connection.</p>
+<h2>Ask the agent</h2>
+<p>In Code Mode, <code>rcarmo__daisy__storage__targets</code> lists the machines Daisy can scan in the session&#39;s workspace, and <code>rcarmo__daisy__storage__scan</code> returns a snapshot summary: <code>scanId</code>, total, method, capacity, warnings, change counts and the largest segments. <code>rcarmo__daisy__storage__segments</code> lists segments of a snapshot (filter by parent or search text, sort, paginate) and <code>rcarmo__daisy__storage__segment</code> describes one segment by id — its path — with children and largest descendants. Segment ids, paths and sizes are exactly what the pane shows for that <code>scanId</code>. The agent needs <strong>Work</strong> access on the machine, and the tools are read-only. <code>rcarmo__daisy__pane__open</code> and <code>rcarmo__daisy__pane__close</code> control the pane. In the pane, <strong>Send to Agent</strong> beside <strong>Scan details</strong> shares a reviewed summary. The chat icon immediately before the path (<strong>Send path to chat</strong>) previews the displayed path, machine ID, scan ID and segment ID. Choose <strong>Post to chat</strong> to add the reference without starting a turn, or add an instruction and choose <strong>Send</strong> to ask the agent to act on it. A grouped remainder uses its real containing folder as the path and keeps its own segment ID. A live refresh leaves the reviewed text and note intact. If that exact snapshot is no longer available or you lose access, Daisy refuses to send it.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[1.2.1] - 2027-01-01</h2>
+<ul>
+<li>Show scan progress, cancellation and errors next to the toolbar instead of below the chart.</li>
+</ul>
+<h2>[1.2.0] - 2026-12-30</h2>
+<ul>
+<li>Use <strong>Files and folders</strong> to find and select individual files, folders and links in a scan, including entries too small to draw. Filter by name or page through the results without losing focus when the last page is short.</li>
+<li>Show individual files in GNU <code>du</code> results and report allocated bytes without rounding each entry up to a KiB. Warn when only folders or partial results are available.</li>
+<li>Keep completed totals if file type checks stall or a folder-only retry returns partial results. Warn about hard-link aliases omitted by <code>du</code>.</li>
+<li>Refuse ambiguous POSIX paths in folder suggestions and scans, including aliases. Skip ambiguous child names and warn that a walk can miss names that are not valid UTF-8.</li>
+<li>Put the selectable path below the chart instructions and add <strong>Open in Ghostty</strong> beside it. Keep the toolbar actions, breadcrumbs and path sharing.</li>
+</ul>
+<h2>[1.1.0] - 2026-12-30</h2>
+<ul>
+<li>Add <strong>Include Pi files</strong> to <strong>Scan setup → Advanced scan options</strong> (and <code>includePiFiles</code> to the agent scan tool), off by default. When on, Pi Roam&#39;s managed folders are scanned and shown like any other folder — including as the scan root — instead of being skipped and refused. Live updates for these folders, their parents, subfolders and aliases use polling only.</li>
+<li>Add <strong>Respect .gitignore files</strong> to <strong>Scan setup → Advanced scan options</strong> (and <code>gitignore</code> to the agent scan tool). It skips what <code>.gitignore</code> files in the scanned folder ignore, with git&#39;s pattern rules, and always uses the walk so ignored entries are excluded from the total; sizes are apparent and it cannot combine with <strong>Stay on one filesystem</strong>. Daisy skips whole rule files that exceed the scan limits and warns you.</li>
+<li>Report capacity and free space on Windows drive-letter folders via PowerShell <code>Get-PSDrive</code>, with a plain warning when it cannot answer or the folder is on a network (UNC) path. A failed or timed-out PowerShell probe keeps the scan result. A POSIX walk now asks <code>df</code> for capacity too.</li>
+<li>Correct command timeouts for <code>du</code>, <code>df</code> and PowerShell.</li>
+<li>Explain how Daisy counts space: walk results warn that apparent sizes count every hard link and the full length of sparse files, with clones, reflinks and snapshots not distinguished, so the total can exceed allocated space. The README documents how <code>du</code> counts the same cases.</li>
+</ul>
+<h2>[1.0.0] - 2026-12-29</h2>
+<ul>
+<li>Use one <strong>Folder to scan</strong> field for suggestions and direct paths. It replaces the Home, Root and Browse folders buttons. Selecting a match changes the draft without scanning.</li>
+<li>Move Files and Ghostty to the toolbar beside Rescan. Use the chat icon before the current path to review and share it.</li>
+</ul>
+<h2>[0.1.4] - 2026-12-29</h2>
+<ul>
+<li>Use the shared workspace typeahead for <strong>Folder to scan</strong>. Matches stay on the selected machine; picking a folder does not start a scan.</li>
+</ul>
+<h2>[0.1.3] - 2026-12-29</h2>
+<ul>
+<li>Browse with Pi Roam’s folder picker and reuse the dashboard’s scan and freshness controls.</li>
+<li>Outline the pointed-at segment and remove the viewer roster and presenter line.</li>
+<li>Post the current path and scan reference to chat. Open its folder in Ghostty when Webterm is active.</li>
+</ul>
+<h2>[0.1.2] - 2026-12-29</h2>
+<ul>
+<li>Put the sunburst directly below a compact toolbar. Move folder and Follow controls into <strong>Scan setup</strong>, and move scan details and actions beside the chart or below it on narrow panes.</li>
+<li>Keep chart bounds and scroll position stable during drill-down and shared-view updates. Show each scan warning once.</li>
+<li>Give each top-level branch a consistent Elanor hue and shade its descendants by depth.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-29</h2>
+<ul>
+<li>Use native machine and preference controls. Keep the main scan actions in the toolbar and group advanced scan options separately.</li>
+<li>Keep folder and scan option edits local until applied. Report refused shared-view updates and cancellations. Keep a reviewed Send to Agent preview on its original scan during a live refresh.</li>
+<li>Derive chart fills and outlines from Elanor’s active palette. A segment keeps its colour role when its size or position changes.</li>
+<li>Replace the in-pane segment list with <strong>Open in Files</strong> for the current folder. The agent’s segment tools are unchanged.</li>
+<li>Click the centre of the sunburst to go up one level. Keep keyboard focus after zooming, label the zoom percentage against its actual denominator and distinguish partial totals from truncated detail. Draw a full ring when a single segment fills it.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-29</h2>
+<ul>
+<li>Add Daisy: a storage sunburst pane that scans This device and every machine Pi Roam can connect to (SSH, Radius, Hydra and future machine kinds) with compatible GNU <code>du</code> for allocated sizes or a bounded walk for apparent sizes. Managed Pi paths are excluded.</li>
+<li>Add read-only agent tools to list scan targets and summarise storage use, plus pane open and close.</li>
+<li>Extract the sunburst chart as a reusable shared component (<code>shared/sunburst</code>) with a pure layout API, adapted from rcarmo/daisy.</li>
+<li>Optional live updates watch eligible folders on This device or poll the machine while an authorised pane is visible. Snapshots and update leases stay in their originating workspace.</li>
+<li>Multiplayer panes: presence chips show who is in the session and which segment they selected, with peer outlines on the chart; a shared view (machine, folder, zoom, selection) can be followed or presented, revision-checked and redacted per viewer by machine access.</li>
+<li>Segment consistency for agents: scans are snapshots with a <code>scanId</code>; <code>rcarmo__daisy__storage__segments</code> and <code>rcarmo__daisy__storage__segment</code> list and describe the same segment ids, paths and sizes the pane shows, with deltas against the previous snapshot. The pane can ask the agent about the selected segment.</li>
+<li>Pane segment explorer with search, sorting, copy-path, changed-segment highlighting and keyboard navigation.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

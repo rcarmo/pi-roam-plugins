@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Gitea Tracker — pi-roam-plugins</title>
+  <meta name="description" content="Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/gitea/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/gitea/"/>
+  <meta property="og:title" content="Gitea Tracker — pi-roam-plugins"/>
+  <meta property="og:description" content="Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/gitea.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Gitea Tracker — Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Gitea Tracker — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/gitea.png"/>
+  <meta name="twitter:image:alt" content="Gitea Tracker — Track recent issues, pull requests and daily activity on a self-hosted Gitea instance, and manage repositories."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.gitea</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M15 20H40V34A10 10 0 0 1 30 44H25A10 10 0 0 1 15 34ZM40 24H46A6 6 0 0 1 46 36H40M14 48H42"/>
+    <path d="M22.5 29V37M22.5 33H32.5V29"/>
+  </g>
+  <rect x="20.5" y="25" width="4" height="4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+  <rect x="30.5" y="25" width="4" height="4" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="20.5" y="35" width="4" height="4" rx="0.8" fill="var(--pmw-green, #469B6E)"/>
+</svg>
+        <h1>Gitea Tracker</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v1.3.3</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-yellow) 14%, transparent);color:var(--badge-yellow)">OBS</span>
+        </span>
+      </div>
+      <p class="hero-lead">See what changed across the repositories on your own Gitea server in one place, instead of opening each one. The tracker is for Pi owners.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.gitea</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.gitea">Copy</button>
+    </div>
+
+    <article class="prose"><p><a href="../../assets/screenshots/gitea-pane.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/gitea-pane-dark.png"><img width="360" height="390" src="../../assets/screenshots/gitea-pane.png" alt="Tracked repositories with issue and pull request status, daily charts including commits, recent commits, grouped branch pushes, releases and the refresh toolbar."></picture></a></p>
+<h2>Connect and choose repositories</h2>
+<ol>
+<li>Open <strong>Your preferences → Gitea Tracker</strong> as a Pi owner.</li>
+<li>Enter the <strong>HTTPS origin</strong>, such as <code>https://git.example.com</code> or <code>https://gitea.local</code>. Use the server origin without a repository path. Leave <strong>Trust this certificate</strong> off for a normally trusted server or one with an issuing CA configured below. For a standalone self-signed certificate, enable it only on trusted local networks. With this option and no configured CA, Pi checks the hostname and validity dates before sending the token. It remembers the certificate on a successful connection and requires the same one on later requests.</li>
+<li>Enter a Gitea personal access token in <strong>Access token</strong> and choose <strong>Connect</strong>. The tracker stores it on the Pi server using Pi Secrets. For tracking, use <code>read:user</code>, <code>read:repository</code> and <code>read:issue</code>. Commenting needs <code>write:issue</code>. Forking and editing need <code>write:repository</code>. Personal repository creation needs <code>write:user</code> and <code>write:repository</code>; organisation repository creation needs <code>write:organization</code>. The account also needs permission for the operation.</li>
+<li>Search <strong>Available repositories</strong> by owner or name and move your selection to <strong>Tracked repositories</strong>. The list comes from the connected Gitea account. You can track up to 30 repositories.</li>
+</ol>
+<p>Pi owners share the connection, selection and refresh schedule. Confirming a reconnect or disconnect clears the selection, schedule and cached activity. Other session viewers cannot read the tracker data.</p>
+<h2>Trust a private certificate authority</h2>
+<p>If Gitea renews its certificate regularly, the Pi server operator can trust its issuing certificate authority (CA) for that HTTPS origin. The tracker then accepts replacement certificates automatically after checking the chain and hostname. This works for existing connections, including those with a saved certificate. <strong>Do not reconnect</strong> to apply it.</p>
+<ol>
+<li>Obtain one public CA certificate (root or intermediate) from the administrator. Verify its SHA-256 fingerprint through an independent trusted channel. Never copy a private key or import a certificate from an unverified connection.</li>
+<li>In the Pi server’s data directory, create a temporary file in <code>gitea/</code> beside <code>tracker.json</code>. Use a regular file readable only by the Pi service account (mode <code>0600</code>). Write a JSON object with exactly these fields:<ul>
+<li><code>origin</code>: the exact HTTPS origin, for example <code>https://git.example.com:8443</code>. Use a lowercase hostname, omit port 443 and leave off the trailing slash.</li>
+<li><code>ca</code>: the single PEM certificate as a JSON string, with newlines escaped as <code>\n</code>.</li>
+<li><code>fingerprint</code>: the verified SHA-256 fingerprint of the CA certificate, in uppercase colon-separated hex as printed after <code>=</code> by <code>openssl x509 -in ca.pem -noout -fingerprint -sha256</code>.</li>
+</ul>
+</li>
+<li>Rename the temporary file to <code>trust.json</code> in the same directory. The next operation uses the CA without changing the saved token, certificate, repositories or schedule. Choose <strong>Refresh now</strong> to check immediately.</li>
+</ol>
+<p>For this origin the configured CA takes precedence over both the checkbox and any saved certificate. Invalid configuration or an expired CA stops requests. Replace the file atomically before the CA expires or changes. Removing it restores the saved certificate check, or normal system trust if no certificate was saved. New connections made with a configured CA do not save a server certificate.</p>
+<h2>Read recent activity</h2>
+<p>Choose <strong>+ → Gitea Tracker</strong> in a session to see recent issues, pull requests, commits, branch pushes and releases from your tracked repositories. The pane groups issues and pull requests updated in the past 24 hours by repository, in the same table as GitHub Tracker: number, title, then fixed columns for actions and age. Gitea’s state and comment count sit after the title. In a pane narrower than about 38rem they join the number line above a two-line title. Commits and releases use compact tables like branch pushes. A commit message stays beside its hash at every width, and the author moves under the message in a narrow column. The 30-day charts show daily star samples, counts of issues and pull requests created on each UTC day, and commits from Gitea’s date-filtered default-branch history, grouped by commit time. Each refresh requests up to 10 pages of 50 commits from Gitea for the chart. Missing samples and incomplete reads appear as gaps.</p>
+<p><strong>Commits on</strong> shows up to five entries from the first page of the default branch, using commit time. <strong>Branch pushes</strong> shows up to five recorded branch push events from Gitea&#39;s repository activity feed, using the event time. The table shows each branch once and gives each push its own row, newest first within each branch. Gitea reports the commit count for each push; different pushes can include the same commits. An older commit can appear in a new push. The feed can omit events because of Gitea&#39;s visibility settings. The tracker checks up to three pages of 20 events and marks an incomplete scan. It excludes tags, mirrors and the separate branch-creation entries. <strong>Published releases</strong> uses publication time and reads up to five entries from the first page. All three feeds use the same rolling 24-hour window.</p>
+<p><strong>Last 24 hours</strong> shows only repositories with a reported issue or pull request update, default-branch commit, branch push or published release in that window. Chart history and empty feeds do not count. A repository with activity stays visible when you hide its activity type in <strong>Activity display</strong>. On visible repositories, the commit and push sections distinguish an empty sample, a failed or unavailable read, and a retained sample marked stale. On upgrade from 0.2.0, the tracker refreshes all watched repositories once at the next allowed scheduled check, even if it already checked during that hour. A paused or out-of-hours schedule still waits; <strong>Refresh now</strong> can run the check manually.</p>
+<p>Use <strong>Refresh now</strong> to check tracked repositories immediately or set <strong>Refresh hourly</strong>, <strong>From</strong> and <strong>Until</strong> in preferences. The schedule uses the Pi server’s time zone. The end hour is excluded; equal hours run all day. When a refresh fails, the pane marks any retained results as stale. If the server rate-limits the tracker, wait until the indicated time before refreshing again.</p>
+<p>A refresh reads at most 20 pages of issues and pull requests per repository for the previous 30 days. The recent list keeps up to 300 items per repository; a notice identifies a clipped list.</p>
+<h2>Browse older issues and pull requests</h2>
+<p>Below the recent activity, <strong>Browse older items</strong> reads one page of up to 25 issues or pull requests at a time from a tracked repository, beyond the recent window. Choose the repository, item type and state, then <strong>Browse</strong>; <strong>Previous page</strong> and <strong>Next page</strong> each read one further page, up to page 100. Nothing is fetched until you ask, and browsing does not change the refresh schedule or write pages to the tracker cache. The page shows the repository&#39;s visibility, archived status, default branch, open issue count, stars and description as reported to the connected account. Visibility is unverified when Gitea omits the internal visibility flag on a repository it does not mark private.</p>
+<p>Choose <strong>Show details</strong> on a browsed item to inspect it like a recent item, including a pull request diff. Only items you have just browsed can be inspected this way; the tracker forgets the list after 15 minutes, when tracking or the connection changes, or when refresh marks a repository unavailable. Refresh successfully before browsing an unavailable repository again. Browsed items have no <strong>Send to Agent</strong> action: sharing still requires a recent public observation and a fresh anonymous check, exactly as for recent rows. Only Pi owners can browse, and only repositories they already track.</p>
+<h2>Choose what the pane shows</h2>
+<p>To choose which charts and activity appear, use the gear in the tracker toolbar (<strong>Gitea Tracker preferences</strong>). <strong>Activity display</strong> is the first section. You can also reach it from <strong>Your preferences → Gitea Tracker</strong>. All five options start on:</p>
+<ul>
+<li><strong>Stars</strong> shows the 30-day star series where the tracker has observations.</li>
+<li><strong>Issues</strong> shows recent issue rows and their header count, and the 30-day series of issues opened.</li>
+<li><strong>Pull requests</strong> shows recent PR rows and their header count, and the 30-day series of PRs opened.</li>
+<li><strong>Commit chart</strong> shows the 30-day series of default-branch commits.</li>
+<li><strong>Commits</strong> shows the sampled default-branch commit feed and its status.</li>
+</ul>
+<p>Changes apply to open panes and Pi saves them as personal preferences. Turning every option off still shows branch pushes and releases where available. These options leave the shared connection, token, repository selection and refresh schedule unchanged.</p>
+<h2>Inspect an issue or change</h2>
+<p>Choose <strong>Show details</strong>, the arrow on an issue or pull request row. The pane reads its description and up to 12 conversation comments. For a pull request it also shows base, head and merge base when available, total changes reported by Gitea, and the first page of reviews and changed filenames, with up to 12 entries each. File rows show status and line counts where available. Descriptions and comments render Markdown inside the details. Long bodies are shortened and images appear as links.</p>
+<p>Choose the <strong>View diff</strong> icon on a commit, or <strong>View diff</strong> in pull request details to read the current unified diff. The pane uses the old and new filenames to colour supported source languages on each side. Other files stay plain, and <code>+</code> and <code>-</code> identify changes in either view. Focus the patch to scroll it with the keyboard. The pane requests text only, up to 128 KiB and 2,000 lines. Follow the item title or commit link for the full view on Gitea. Details and diffs load on demand and are not written to the tracker cache. Only Pi owners can read them.</p>
+<p><a href="../../assets/screenshots/gitea-details.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/gitea-details-dark.png"><img width="360" height="554" src="../../assets/screenshots/gitea-details.png" alt="Pull request details with base and head, changed file totals, a unified diff, comments and reviews."></picture></a></p>
+<h2>Create, fork or edit a repository</h2>
+<p>Open <strong>Your preferences → Gitea Tracker</strong>, or the gear in the tracker toolbar, and choose <strong>Repository actions</strong> below the connection settings:</p>
+<ul>
+<li><strong>Create repository</strong> creates a private repository with an optional description.</li>
+<li><strong>Fork repository</strong> requests a fork of a tracked repository under the chosen owner and name.</li>
+<li><strong>Edit repository metadata</strong> changes the description or website of a tracked repository. It does not change repository visibility.</li>
+</ul>
+<p>Choose <strong>Review changes</strong> and check the instance, owner or organisation, target repository and proposed changes before confirming. Gitea applies the connected account’s permissions. Before editing, the tracker checks that the fields still match the draft. Gitea does not offer a conditional metadata update, so an external edit can still occur between the check and the write. If a write fails or its result is uncertain, check the target in Gitea before trying again.</p>
+<h2>Review a proposed comment</h2>
+<p>An agent can propose exact text for an issue or pull request in a tracked repository. In that agent&#39;s session, a Pi owner with Read and Send access can open <strong>Gitea Tracker → Comment proposals → Review comment</strong>. Check the requesting session, Gitea instance and account, repository and its reported visibility, item and complete comment text. Choose <strong>Post comment</strong> to publish it once, or <strong>Cancel</strong> to discard it. The preview shows literal text, including Markdown syntax. It does not render links, images or markup.</p>
+<p>The tracker keeps up to four proposals per session for ten minutes. It drops proposals on restart, reconnect, changes to tracked repositories or loss of the relevant access. It rechecks the account, repository visibility and item before posting. If any of these changes, request a new proposal. The item must be unlocked and its repository and item type must accept comments. Gitea checks the token’s <code>write:issue</code> scope when the owner posts. If the result is uncertain, check the item on Gitea before requesting another comment. The tracker never retries the post automatically.</p>
+<h2>Share a public issue or pull request</h2>
+<p>Hover over an issue or pull request, or move keyboard focus to its row, to find the <strong>Send to Agent</strong> bubble at the right. On touch screens it stays visible. Open it and review the URL. You need Send permission in the pane’s conversation. Sharing requires a public observation on this server run less than an hour ago. When you submit, the tracker checks the repository and item again without the token. If the check fails, it sends nothing. The snapshot contains only the reviewed URL.</p>
+<p>Agents can request that the pane open or close in their session or propose a comment for owner review. These tools do not read tracker data, refresh Gitea or post comments. An agent close request skips an open comment review or an in-progress approval.</p>
+<h2>API compatibility</h2>
+<p>The tracker uses Gitea REST API v1 for account and repository reads, issue and pull request activity, commits, repository activity events, releases, selected item details and text diffs. The same API handles repository creation, forking, metadata edits and approved issue and pull request comments. The routes and schemas were checked against the tagged OpenAPI specs for <a href="https://raw.githubusercontent.com/go-gitea/gitea/v1.22.0/templates/swagger/v1_json.tmpl">Gitea 1.22.0</a> <a href="https://raw.githubusercontent.com/go-gitea/gitea/v1.25.0/templates/swagger/v1_json.tmpl">1.25.0</a> and <a href="https://raw.githubusercontent.com/go-gitea/gitea/v1.26.1/templates/swagger/v1_json.tmpl">1.26.1</a>. An unauthenticated version request verified HTTPS against Gitea 1.26.1 on a LAN instance. Authenticated reads and writes are covered by fixtures; no minimum server release has been verified end to end.</p>
+<p>Neither <code>tea</code> nor <code>gh</code> is required. <a href="https://gitea.com/gitea/tea/releases/tag/v0.16.0"><code>tea</code> v0.16.0</a> can <a href="https://gitea.com/gitea/tea/raw/tag/v0.16.0/cmd/repos/list.go">list repositories</a> in machine-readable form, but its <a href="https://gitea.com/gitea/tea/raw/tag/v0.16.0/cmd/repos/fork.go">fork command</a> does not take a destination name. Its create, fork and edit commands fetch topics after the write and print human-readable repository details. REST lets the tracker validate the write response directly and use the credential from Pi Secrets without a second login store.</p>
+<h2>Connector parity</h2>
+<p>The owner pane is the first step of the <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/plugins/gitea/docs/connector-parity.md">connector parity plan</a>. Owners can browse older items and review individual comment proposals. Private agent reads and Git push proposals are still open.</p>
+<h2>Credits</h2>
+<p>The plugin draws on the <a href="https://github.com/oddship/pi-roam-plugins/tree/9b14139aee3cf1dee2bec2205ea8aca42a196f1c/plugins/oddship.gitea">oddship Gitea connector</a>, released under the MIT licence. See <code>THIRD-PARTY-NOTICES.md</code> for the upstream licence text.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[1.3.3] - 2027-01-01</h2>
+<ul>
+<li>Show first-load and refresh progress while retaining the Activity display hint and rate-limit guard.</li>
+</ul>
+<h2>[1.3.2] - 2027-01-01</h2>
+<ul>
+<li>Label the owner Preferences control <strong>Trust this certificate</strong> and keep the local-network guidance with the checkbox.</li>
+</ul>
+<h2>[1.3.1] - 2026-12-31</h2>
+<ul>
+<li>Remove the private read grant panel and its scoped private-read service, restoring the previous overview. Browsing older items and reviewed comment posting are unchanged; the agent has no private read access.</li>
+</ul>
+<h2>[1.2.0] - 2026-12-31</h2>
+<ul>
+<li>Review and post an individual issue or pull request comment proposed by an agent in the same session. Only an owner with session Read and Send access can post, after checking the exact text. Proposals expire after ten minutes and can be used once.</li>
+</ul>
+<h2>[1.1.0] - 2026-12-30</h2>
+<ul>
+<li>Browse older issues and pull requests in a tracked repository one bounded page at a time, with repository metadata, and inspect a browsed item&#39;s details or pull request diff. Browsing is explicit and owner-only: it is not polled, cached or shared with the agent.</li>
+</ul>
+<h2>[1.0.0] - 2026-12-29</h2>
+<ul>
+<li>Mark the self-hosted repository tracker and reviewed repository actions as the 1.0 release.</li>
+</ul>
+<h2>[0.2.11] - 2026-12-28</h2>
+<ul>
+<li>Hide repositories without reported activity in <strong>Last 24 hours</strong>. Tracking, display preferences and refresh warnings stay unchanged.</li>
+<li>Render Markdown in expanded issue and pull request descriptions and comments. Images appear as links.</li>
+</ul>
+<h2>[0.2.10] - 2026-12-28</h2>
+<ul>
+<li>Lay out issues and pull requests in GitHub Tracker&#39;s table, so titles, ages and <strong>Send to Agent</strong> line up with its columns at every pane width. State and comment count take a column after the title and join the number line in narrow panes. <strong>Show details</strong> is an arrow in its own column.</li>
+<li>Show <strong>Send to Agent</strong> on row hover or keyboard focus, as GitHub Tracker does. It stays visible on touch screens.</li>
+<li>Show both issue and PR totals in the toolbar, including zero, when both are displayed.</li>
+<li>Put recent commits and releases in compact tables like branch pushes. Commit messages stay beside their hashes, with the diff icon level with the row.</li>
+<li>Keep the four 30-day charts level when a count wraps, and keep their readings above the sparklines in wide panes so each chart stays at least as wide as GitHub Tracker&#39;s.</li>
+</ul>
+<h2>[0.2.9] - 2026-12-28</h2>
+<ul>
+<li>Let the Pi server operator trust a private CA for one HTTPS origin. Gitea can renew its certificate without interrupting tracking or requiring owners to reconnect. The tracker still verifies the hostname and certificate chain.</li>
+</ul>
+<h2>[0.2.8] - 2026-12-28</h2>
+<ul>
+<li>Show each branch once in a compact push table. Each push keeps its own actor, reported commit count and age.</li>
+</ul>
+<h2>[0.2.7] - 2026-12-28</h2>
+<ul>
+<li>Add a 30-day default-branch commit chart beside stars, issues and PRs, with its own <strong>Commit chart</strong> option in <strong>Activity display</strong>. The chart shows gaps when a refresh cannot complete the read within 10 pages.</li>
+</ul>
+<h2>[0.2.6] - 2026-12-28</h2>
+<ul>
+<li>Match GitHub Tracker&#39;s pane header: the toolbar shows the title, totals, refresh status, <strong>Refresh now</strong> and the preferences gear in the same order and type. The status reads <strong>Refreshing…</strong> during a check instead of a separate row.</li>
+<li>Lay out the 30-day charts side by side as in GitHub Tracker, and use its heading and row type sizes.</li>
+<li>Move the connection note and <strong>Repository actions</strong> (create, fork and edit, with the same review and confirmation) into Gitea Tracker preferences.</li>
+</ul>
+<h2>[0.2.5] - 2026-12-27</h2>
+<ul>
+<li>Keep the commit diff icon in its own column beside the hash instead of wrapping it below the commit in narrow panes.</li>
+</ul>
+<h2>[0.2.4] - 2026-12-27</h2>
+<ul>
+<li>Fix the tracker pane failing to build when loading the commit diff icon.</li>
+</ul>
+<h2>[0.2.3] - 2026-12-27</h2>
+<ul>
+<li>Keep wrapped commit messages aligned beside their hashes and use an icon for the commit diff action.</li>
+</ul>
+<h2>[0.2.2] - 2026-12-27</h2>
+<ul>
+<li>Highlight source syntax in read-only diffs by old and new file, with explicit change signs and plain text for unsupported languages.</li>
+<li>Use smaller type, aligned issue and PR numbers, and compact activity lists. Titles and changed filenames wrap in narrow panes.</li>
+<li>Open <strong>Activity display</strong> from the tracker’s preferences gear to choose stars, issues, pull requests and the default-branch commit feed. Branch pushes and shared tracking stay unchanged.</li>
+</ul>
+<h2>[0.2.1] - 2026-12-27</h2>
+<ul>
+<li>Show recent branch pushes from Gitea&#39;s repository activity feed, with branch and event time separate from default-branch commit time.</li>
+<li>Keep commit and push sections visible when the feeds are empty, stale or unavailable. Refresh pre-push caches once within the existing schedule.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-27</h2>
+<ul>
+<li>Show issue and pull request state and comment counts, plus recent default-branch commits and published releases where Gitea supplies them.</li>
+<li>Read selected descriptions, comments, reviews, changed files and pull request base and head in the owner pane. Open bounded, read-only commit and pull request diffs on demand.</li>
+<li>Group create, fork and edit under <strong>Repository actions</strong>. The pane retains its review and confirmation checks. Sharing still sends only a reviewed public URL after an anonymous check.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-27</h2>
+<ul>
+<li>Add an owner-only session pane and repository picker for a configured Gitea instance. Store its access token using Pi Secrets and offer optional certificate pinning through <strong>Allow self-signed TLS</strong>.</li>
+<li>Show recent issues and pull requests with links to Gitea. Refresh manually or on an hourly schedule and leave gaps in daily charts where no sample exists.</li>
+<li>Create private repositories, fork repositories and edit descriptions or websites after reviewing the target and confirming the change.</li>
+<li>Let agents request pane open or close without access to tracker data. Share a reviewed issue or pull request URL only after a public visibility check.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>

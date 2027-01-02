@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Hydra — pi-roam-plugins</title>
+  <meta name="description" content="Connect Linux machines to Pi Roam over Iroh with a single-use installation command."/>
+  <link rel="canonical" href="https://rcarmo.github.io/pi-roam-plugins/plugins/hydra/"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="pi-roam-plugins"/>
+  <meta property="og:url" content="https://rcarmo.github.io/pi-roam-plugins/plugins/hydra/"/>
+  <meta property="og:title" content="Hydra — pi-roam-plugins"/>
+  <meta property="og:description" content="Connect Linux machines to Pi Roam over Iroh with a single-use installation command."/>
+  <meta property="og:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/hydra.png"/>
+  <meta property="og:image:type" content="image/png"/>
+  <meta property="og:image:width" content="1280"/>
+  <meta property="og:image:height" content="640"/>
+  <meta property="og:image:alt" content="Hydra — Connect Linux machines to Pi Roam over Iroh with a single-use installation command."/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:title" content="Hydra — pi-roam-plugins"/>
+  <meta name="twitter:description" content="Connect Linux machines to Pi Roam over Iroh with a single-use installation command."/>
+  <meta name="twitter:image" content="https://rcarmo.github.io/pi-roam-plugins/assets/og/hydra.png"/>
+  <meta name="twitter:image:alt" content="Hydra — Connect Linux machines to Pi Roam over Iroh with a single-use installation command."/>
+  <link rel="icon" type="image/svg+xml" href="../../assets/icons/brand.svg"/>
+  <link rel="stylesheet" href="../../assets/style.css?v=08380de8d5"/>
+  <script type="text/javascript">
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "zyux09kn2e");
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="topbar-inner" aria-label="Site navigation">
+      <a class="brand-link" href="../../">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="30" height="30" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="14" y="14" width="36" height="36" rx="6"/>
+    <path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>
+  </g>
+  <rect x="20" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="26" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="32" y="20" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="32" y="26" width="5" height="5" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+  <rect x="20" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="26" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="32" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+  <rect x="20" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="38" y="38" width="5" height="5" rx="0.8" fill="var(--pmw-yellow, #DC9D26)"/>
+</svg>
+        <span>pi-roam-plugins</span>
+      </a>
+      <div class="nav-links">
+        <a href="../../" class="active">Catalog</a>
+        <a href="../../#roadmap">Roadmap</a>
+        <a href="../../book/">Book</a>
+        <a href="../../design/" >Design</a>
+        <a href="../../components/">Components</a>
+        <div class="nav-links-aux">
+          <a href="../../catalog.json">JSON</a>
+          <a href="https://github.com/rcarmo/pi-roam-plugins">GitHub</a>
+        </div>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="hero col-prose">
+      <div class="topical">
+        <a href="../../">← All plugins</a>
+        <span>·</span>
+        <span>rcarmo.hydra</span>
+      </div>
+      <div class="hero-title-row">
+        <svg class="icon-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" aria-hidden="true">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="var(--pmw-bg, #F7F7F5)" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.5"/>
+  <path d="M10 13V10H13M54 13V10H51M10 51V54H13M54 51V54H51" stroke="var(--pmw-frame, #D4D7DF)" stroke-width="1.2" stroke-linecap="round"/>
+  <g stroke="var(--pmw-wire, #1D2330)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M16 21V27L32 36L48 27V21M32 21V43"/>
+    <rect x="22" y="43" width="20" height="8" rx="2"/>
+  </g>
+  <rect x="12" y="13" width="8" height="8" rx="0.8" fill="var(--pmw-cyan, #45A3AE)"/>
+  <rect x="28" y="13" width="8" height="8" rx="0.8" fill="var(--pmw-blue, #3683AA)"/>
+  <rect x="44" y="13" width="8" height="8" rx="0.8" fill="var(--pmw-coral, #E26B63)"/>
+</svg>
+        <h1>Hydra</h1>
+        <span class="hero-badges">
+          <span class="version-pill">v1.2.4</span>
+          <span class="tier-badge" style="background:color-mix(in srgb, var(--pmw-green) 14%, transparent);color:var(--badge-green)">INFRA</span>
+        </span>
+      </div>
+      <p class="hero-lead">Use the Linux machine that already has the files and tools for the job, without leaving Pi Roam. A paired host appears in the machine picker for sessions, agent work, Files and terminals, with the permissions you already set in the workspace.</p>
+      <div class="hero-meta">
+        <a href="https://github.com/rcarmo" target="_blank" rel="noopener" class="person-link"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>@rcarmo</a>
+        <span class="stat-pill">Pi Roam ^1.10.0</span>
+        <span class="stat-pill">Facets: server, worker, web</span>
+        <span class="stat-pill">Default: off</span>
+      </div>
+    </section>
+
+    <div class="cmd-box col-media">
+      <pre><code>pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.hydra</code></pre>
+      <button class="copy-btn" type="button" data-copy="pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes &amp;&amp; pi-roam plugin on rcarmo.hydra">Copy</button>
+    </div>
+
+    <article class="prose"><p>Unlike Tailscale, Hydra is designed to not bring remote machines into your network, and you never have to worry about IPs, DNS, routings, etc. just to get work done, and you can use Pi Roam to define who gets access to which machines by simply moving them to the right places in your project tree.</p>
+<p>Hydra grew out of increasing frustration with managing too many ways to connect to servers to just get work done, and it shows--it&#39;s meant to be dead simple to use.</p>
+<h2>Before you pair the first machine</h2>
+<p>Installing the plugin adds the machine type and dashboard. <strong>The Pi operator sets up one parent per Pi.</strong> After that, pair each remote host in machine settings or request installation through a trusted native Machine connection.</p>
+<ol>
+<li>Find the <a href="https://github.com/rcarmo/pi-roam-plugins/releases">release</a> matching this plugin. In the source at its <code>pi-roam-hydra-v&lt;VERSION&gt;</code> tag, follow <strong>Set up the parent</strong> in <code>tools/hydra/README.md</code> on the Linux server that runs Pi. If the matching release is not available, wait for it or use your own verified build, instructions and distribution mirror.</li>
+<li>Choose who runs the parent. Pi can supervise a locally installed, checksum-pinned executable, including in a container without systemd. Alternatively, run it under your service manager. Use one supervisor, not both. Keep the parent’s private state on persistent storage.</li>
+<li>Enable Hydra. For rooted Android, use the separate <a href="https://github.com/rcarmo/pi-roam-plugins/blob/main/tools/hydra/ANDROID.md">Termux and ADB instructions</a>. On a Linux host, check for x86-64 or ARM64 Linux, systemd 250 or later and the installer prerequisites in <code>tools/hydra/installation.md</code> at that tag. You need root for installation, not for daily use.</li>
+</ol>
+<p>Agents with machine Work can call <code>rcarmo__hydra__link__read</code> to inspect the current link and its bounded hour, day or week history. It does not start a shell or a persistent poll.</p>
+<h2>Choose how the machines connect</h2>
+<p>The default setup uses public Iroh relays with rendezvous discovery off. Allow outbound DNS and HTTPS. When UDP works, Iroh can move the encrypted connection to a direct QUIC path. A relayed connection also supports the full machine interface. Hydra does not (yet) provide general TCP port forwarding, although it is in the roadmap.</p>
+<ul>
+<li><strong>Relay</strong> carries traffic when a direct path is unavailable. The operator can use a private Iroh relay instead of the public network. In machine settings, <strong>Custom</strong> changes only that machine’s home relay. Enter an HTTPS origin without a path or credentials.</li>
+<li><strong>Rendezvous discovery</strong> helps a machine find its parent by its pinned identity. The operator can enable signed publication independently of the relay choice. This publishes the parent’s public endpoint ID and relay location, even for a private relay. A machine can opt out of lookup without disabling relay fallback, direct connections or publication for other machines.</li>
+</ul>
+<p>Relay operators can observe endpoint IDs, network addresses, timing and traffic volume, but not the command stream. Existing direct IPv4 installations stay direct and still need a reachable parent UDP port.</p>
+<h2>Pair a machine</h2>
+<ol>
+<li>As a Pi owner, create a named <strong>Hydra machine</strong>. A machine created in a session is only pickable in that session. To use it in new sessions, create it in their parent project. Check who gains <strong>Use</strong> and <strong>Work</strong> there before pairing.</li>
+<li>Open machine Settings and choose the <strong>Installation method</strong>. The optional <strong>Relay settings</strong> disclosure shows the selected relay and whether discovery is on. Leave <strong>Linux execution account</strong> blank for the managed <code>pi-hydra</code> account on a fresh install or to keep a retained binding. To use an existing local non-root account, enter its name and use a matching archive with <code>--user</code> support. The installer leaves that account and its home unchanged.</li>
+<li>For <strong>Automatic installation</strong>, choose <strong>Create installation command</strong> and <strong>Copy installation command</strong>. Run it in a private root shell with history, verbose input and tracing off, or use one of the remote setup methods below. The command needs <code>curl</code>, GNU <code>timeout</code> and util-linux <code>prlimit</code>. It downloads the matching archive over HTTPS, verifies it, installs Hydra and the unmodified <code>pi-env</code> daemon, and starts the services.</li>
+<li>Check <strong>Link status</strong> in machine settings. Both <strong>Connected · Direct</strong> and <strong>Connected · Relay</strong> are valid. Select the machine and a project folder for a session, then run <code>id -un</code> in its terminal. Expect <code>pi-hydra</code> or the retained or selected account.</li>
+</ol>
+<p>For <strong>Manual installation</strong>, verify the matching archive against its release’s <code>SHA256SUMS</code> and extract it in a private directory. In the same settings, choose <strong>Create pairing record</strong> and <strong>Copy pairing record</strong>. Run the installer invocation shown there as root in a private terminal. Paste the record and press Enter only at the installer’s <code>Enter pairing record:</code> prompt. See <strong>Manual installation</strong> in <code>tools/hydra/installation.md</code> at the matching release tag for the terminal steps. Either method issues a single-use invitation that expires after ten minutes. Creating another replaces it. Keep commands and records out of chat and logs.</p>
+<p>The folder picker offers the execution account’s home. Terminals start in the selected folder and use the account’s login shell (or <code>/bin/sh</code> for managed <code>pi-hydra</code>). The separate <code>pi-hydra-link</code> account holds the remote identity. Pi Roam commands use the execution account’s permissions; give it access only to the project folders it needs. Agents also need <strong>Work</strong> on the machine. A reconnect does not replay an interrupted command. Check what finished before trying again.</p>
+<h2>Provision with an agent</h2>
+<p>Ask the agent to provision the intended machine. It selects a trusted native root Machine connection or a configured delivery profile, then submits a request. In <strong>Inbox</strong>, the Pi owner checks the destination, runtime account and any payload retention. Hydra prepares and delivers the verified setup after approval, keeps the invitation out of chat, and reports when the guest claims the slot. Neither the owner nor the agent needs to copy the setup block.</p>
+<p>Profiles use transport tools configured on This device. They can reach SSH with existing sudo, Proxmox QEMU or LXC, a Docker or Portainer container, and first-boot systems such as cloud-init. Hydra uses no platform plugin dependencies and never handles the platform’s credentials. Read <code>rcarmo.hydra:hydra-provision</code> for route selection and <code>rcarmo.hydra:hydra-handoffs</code> for profile setup. The owner can still use Machine Settings for offline installation or recovery.</p>
+<p>For automatic skill discovery, copy <code>SKILL.md</code> from the verified release archive or <code>skills/hydra-provision/SKILL.md</code> from the plugin. Run this from the project root on the machine where the agent works, after checking for an existing skill:</p>
+<pre><code class="language-sh">install -Dm644 /path/to/SKILL.md .pi/skills/hydra-provision/SKILL.md
+</code></pre>
+<p>For all projects on that machine, use <code>~/.config/pi/skills/hydra-provision/SKILL.md</code> instead. Enabling Hydra does not write to either skill directory.</p>
+<h2>Inspect the link</h2>
+<p>Choose <strong>Hydra</strong> in the session’s add menu or <strong>Open Hydra dashboard</strong> in the command palette. The pane lists machines you can read in this session. Make a <strong>Hydra dashboard</strong> Thing in a folder and open it to see readable machines that live in that folder or below it. Moving the dashboard changes its scope. This includes machines you can read in sessions below the folder. The dashboard does not grant access to any machine. The list follows name, access and placement changes. Choose <strong>Load more machines</strong> to browse later pages, or search by name. <strong>Offline</strong> means the parent has no live link. <strong>Status unavailable</strong> means Pi could not obtain a report. Opening the pane does not start a remote process.</p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="../../assets/screenshots/hydra-dashboard-dark.png"><img width="195" height="229" src="../../assets/screenshots/hydra-dashboard.png" alt="Hydra pane showing one connected machine and eight Iroh charts with example data"></picture></p>
+<p>Choose <strong>Hour</strong>, <strong>Day</strong> or <strong>Week</strong> for one-minute, 15-minute or hourly averages. <strong>Hour</strong> is the default. Set <strong>Default chart window</strong> under <strong>Your preferences → Hydra</strong>. This changes your starting view, not how long Hydra stores data. <strong>Peak</strong> is the highest interval average. Gaps mean no samples. Hover, touch or focus a chart and use the arrow keys to inspect an interval and its last observed path.</p>
+<p>The charts show round-trip time, streams, traffic and datagrams in each direction, packets declared lost per second and the congestion window. They measure the Iroh link, not the host’s CPU or RAM. The parent samples every 15 seconds even with the pane closed. Hydra keeps up to one hour of one-minute averages, one day of 15-minute averages and seven days of hourly averages. A fixed 36,288-byte file per machine keeps those windows across reconnects and restarts.</p>
+<p>Use a card’s <strong>Refresh link</strong> button to reread that machine’s status and the selected history window. Views of the same machine and window share the read, with a one-second pause between reads. This uses the parent’s local diagnostics and starts no remote process. The <strong>Open machine settings</strong> button appears when you have edit access for that machine; pairing still requires a Pi owner.</p>
+<p>Agents can open the pane with <code>rcarmo__hydra__pane__open({})</code> or request closure with <code>rcarmo__hydra__pane__close({})</code>. Each action is paced separately in the session. Neither tool returns chart data or grants access.</p>
+<h2>Revoke or replace a machine</h2>
+<p>A Pi owner with edit access can choose <strong>Revoke pairing</strong> and confirm. This disconnects the host, invalidates the pairing and clears its history. The machine and its workspace permissions remain. To reconnect the same host, issue a fresh invitation for the same parent and machine. You can choose a different route for the fresh invitation; the installer keeps the remote identity and restores the former route if local activation fails. Check permissions again before pairing a replacement host.</p>
+<p>Deleting the machine in Pi also revokes access. Neither operation uninstalls services or erases remote files. To stop retries on a retired host, run <code>systemctl disable --now pi-hydra.service pi-hydra-env.socket</code>. For upgrade, rollback or removal, see <code>tools/hydra/installation.md</code> at the matching release tag. The installer will not take over accounts from an unmanaged preview.</p>
+</article>
+    <section class="prose">
+      <h2>Changelog</h2>
+      <h2>[1.2.4] - 2027-01-01</h2>
+<ul>
+<li>Place Refresh before machine settings and show progress on that card during the read.</li>
+</ul>
+<h2>[1.2.3] - 2027-01-01</h2>
+<ul>
+<li>Put installation and account first in pairing. Optional relay settings show the selected route and discovery state while collapsed.</li>
+</ul>
+<h2>[1.2.2] - 2027-01-01</h2>
+<ul>
+<li>Read the current Hydra transport and bounded link history from Code Mode with Work on the machine.</li>
+</ul>
+<h2>[1.2.1] - 2026-12-31</h2>
+<ul>
+<li>Show readable machines that live in descendant sessions on the folder dashboard. Existing machine permissions still apply.</li>
+</ul>
+<h2>[1.2.0] - 2026-12-31</h2>
+<ul>
+<li>Add a Hydra dashboard Thing with a live, searchable list of readable machines that live in its home folder or below it. The session pane stays scoped to its session. Session-local machines stay in their session.</li>
+</ul>
+<h2>[1.1.1] - 2026-12-30</h2>
+<ul>
+<li>Fix a false “Another installer is running” error that blocked installation, upgrades and removal on Android.</li>
+</ul>
+<h2>[1.1.0] - 2026-12-30</h2>
+<ul>
+<li>Pair a rooted Android development device through ADB. The separate Termux installer runs the link and terminals as the app user and starts them at boot without systemd.</li>
+</ul>
+<h2>[1.0.0] - 2026-12-29</h2>
+<ul>
+<li>Release the plugin and matching Linux x64 and arm64 packages as 1.0. The pairing protocol and upgrade procedure are unchanged.</li>
+</ul>
+<h2>[0.3.5] - 2026-12-27</h2>
+<ul>
+<li>Change a paired host’s existing Linux execution account with <code>rebind --user NAME</code>. Hydra keeps the pairing, both homes and the retained release for binary rollback, and refuses while Work sessions are running.</li>
+</ul>
+<h2>[0.3.4] - 2026-12-27</h2>
+<ul>
+<li>Fix enrolment on Fedora with SELinux enforcing. The installer corrects the library label on Hydra’s two systemd executables before starting them.</li>
+</ul>
+<h2>[0.3.3] - 2026-12-27</h2>
+<ul>
+<li>Diagnose enrolment with stage labels in the guest journal and aggregate counters on the private parent socket. Neither includes addresses, peer IDs, slots or invitations.</li>
+</ul>
+<h2>[0.3.2] - 2026-12-27</h2>
+<ul>
+<li>Install and maintain Hydra on immutable Linux hosts with the standard root-owned <code>/usr/local</code> link to <code>/var/usrlocal</code>. Other redirected or writable system paths remain refused.</li>
+</ul>
+<h2>[0.3.1] - 2026-12-27</h2>
+<ul>
+<li>Request installation over a trusted native Machine connection. A Pi owner approves it in Inbox; the pairing record stays on the installer’s private input.</li>
+<li>Bound worker channels and pairing work, reserve capacity for authenticated reconnects and check revocation independently of admission.</li>
+<li>Recheck pairing authority when state changes, keep invitation rotations durable and allow owners to revoke unusable pins.</li>
+<li>Bound automatic archive downloads and require HTTPS. Refuse accidental downgrades during an upgrade; verified rollback still works.</li>
+</ul>
+<h2>[0.3.0] - 2026-12-27</h2>
+<ul>
+<li>Choose an existing non-root Linux account for commands, Files and terminals, or keep the managed <code>pi-hydra</code> account.</li>
+<li>Use a shorter automatic setup block, or install a verified archive and paste the pairing record at the installer’s private prompt.</li>
+</ul>
+<h2>[0.2.0] - 2026-12-26</h2>
+<ul>
+<li>Connect without publishing a UDP port. Choose public or private relays independently of rendezvous discovery, or keep a direct IPv4 route.</li>
+<li>Inspect accessible machines, connection paths and persistent Hour, Day and Week charts in the Hydra session pane.</li>
+<li>Check the live link path and revoke pairing in machine settings without deleting the machine.</li>
+<li>Guide an agent through setup and recovery with the bundled hydra-provision skill.</li>
+<li>Close active channels when a machine loses its pairing. Reconnecting never repeats input from an earlier connection.</li>
+<li>Change routes with a fresh invitation for the same parent and machine. Upgrade, roll back or remove services without deleting the machine identity or remote files.</li>
+<li>Let Pi supervise a locally verified parent on Linux without systemd.</li>
+<li>Use the Pi data directory when the server has no explicit parent path.</li>
+</ul>
+<h2>[0.1.1] - 2026-12-26</h2>
+<ul>
+<li>Add an agent guide for <code>rcarmo.hydra:agent-guide</code> in Pi Roam’s built-in Docs.</li>
+</ul>
+<h2>[0.1.0] - 2026-12-26</h2>
+<ul>
+<li>Pair Linux x64 and ARM64 machines with a single-use command in machine settings.</li>
+<li>Connect Pi Roam’s machine and worker interfaces to the upstream pi-env daemon over Iroh.</li>
+</ul>
+
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>Community &amp; operator plugins for Pi Roam · <a href="../../book/">Book</a> · <a href="../../book/pi-roam-architecture.pdf">PDF</a> · <a href="../../design/">Design</a></span>
+      <span><a href="https://github.com/rcarmo/pi-roam-plugins">rcarmo/pi-roam-plugins</a> · MIT License · Telemetry via <a href="https://clarity.microsoft.com/" rel="noopener noreferrer">Microsoft Clarity</a></span>
+    </div>
+  </footer>
+  <script>
+    for (const img of document.querySelectorAll('a > picture > img')) {
+      const link = img.closest('a');
+      if (link.href !== img.src) continue;
+      const sync = () => { if (img.currentSrc) link.href = img.currentSrc; };
+      img.addEventListener('load', sync);
+      sync();
+    }
+    for (const btn of document.querySelectorAll('[data-copy]')) {
+      btn.addEventListener('click', async () => {
+        const text = btn.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    }
+  </script>
+</body>
+</html>
