@@ -1,0 +1,452 @@
+{
+	"catalogue": {
+		"blocks": [
+			{
+				"name": "Frame",
+				"group": "Layout",
+				"defaultWidth": 240,
+				"defaultHeight": 150
+			},
+			{
+				"name": "Stack",
+				"group": "Layout",
+				"defaultWidth": 240,
+				"defaultHeight": 150
+			},
+			{
+				"name": "Grid",
+				"group": "Layout",
+				"defaultWidth": 240,
+				"defaultHeight": 150
+			},
+			{
+				"name": "Card",
+				"group": "Elanor",
+				"defaultWidth": 240,
+				"defaultHeight": 150
+			},
+			{
+				"name": "Heading",
+				"group": "Content",
+				"defaultWidth": 208,
+				"defaultHeight": 38
+			},
+			{
+				"name": "Text",
+				"group": "Content",
+				"defaultWidth": 208,
+				"defaultHeight": 52
+			},
+			{
+				"name": "Rectangle",
+				"group": "Content",
+				"defaultWidth": 96,
+				"defaultHeight": 72
+			},
+			{
+				"name": "Ellipse",
+				"group": "Content",
+				"defaultWidth": 96,
+				"defaultHeight": 72
+			},
+			{
+				"name": "Divider",
+				"group": "Content",
+				"defaultWidth": 180,
+				"defaultHeight": 12
+			},
+			{
+				"name": "Svg",
+				"group": "Content",
+				"defaultWidth": 140,
+				"defaultHeight": 96
+			},
+			{
+				"name": "Button",
+				"group": "Elanor",
+				"defaultWidth": 138,
+				"defaultHeight": 36
+			},
+			{
+				"name": "Input",
+				"group": "Elanor",
+				"defaultWidth": 180,
+				"defaultHeight": 64
+			},
+			{
+				"name": "Switch",
+				"group": "Elanor",
+				"defaultWidth": 150,
+				"defaultHeight": 36
+			},
+			{
+				"name": "Checkbox",
+				"group": "Elanor",
+				"defaultWidth": 150,
+				"defaultHeight": 36
+			},
+			{
+				"name": "Sparkline",
+				"group": "Shared",
+				"defaultWidth": 220,
+				"defaultHeight": 55
+			},
+			{
+				"name": "MetricGrid",
+				"group": "Shared",
+				"defaultWidth": 220,
+				"defaultHeight": 75
+			},
+			{
+				"name": "TargetPicker",
+				"group": "Shared",
+				"defaultWidth": 180,
+				"defaultHeight": 38
+			},
+			{
+				"name": "ZoomStrip",
+				"group": "Shared",
+				"defaultWidth": 204,
+				"defaultHeight": 38
+			}
+		],
+		"maximumOperations": 32,
+		"maximumDepth": 10,
+		"maximumLayers": 320
+	},
+	"inspect": [
+		{
+			"board": "board-1",
+			"type": "Artboard",
+			"name": "Frozen board",
+			"index": 0,
+			"x": 0,
+			"y": 0,
+			"width": 760,
+			"height": 540,
+			"background": "#101b3055"
+		},
+		{
+			"board": "board-1",
+			"node": "card",
+			"type": "Card",
+			"name": "Card",
+			"index": 0,
+			"x": 12,
+			"y": 20,
+			"width": 380,
+			"height": 340,
+			"properties": {
+				"layout": "free",
+				"gap": 8,
+				"padding": 12,
+				"fill": "$sea",
+				"border": "#99aacccc",
+				"borderWidth": 2,
+				"opacity": 0.9
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "frame",
+			"parent": "card",
+			"type": "Frame",
+			"name": "Frame",
+			"index": 0,
+			"x": 20,
+			"y": 22,
+			"width": 310,
+			"height": 280,
+			"properties": {
+				"layout": "free",
+				"gap": 8,
+				"padding": 7
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "stack",
+			"parent": "frame",
+			"type": "Stack",
+			"name": "Stack",
+			"index": 0,
+			"x": 14,
+			"y": 18,
+			"width": 268,
+			"height": 240,
+			"properties": {
+				"layout": "row",
+				"gap": 5,
+				"padding": 9,
+				"wrap": true
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "grid",
+			"parent": "stack",
+			"type": "Grid",
+			"name": "Grid",
+			"index": 0,
+			"x": 16,
+			"y": 16,
+			"width": 210,
+			"height": 126,
+			"properties": {
+				"layout": "grid",
+				"gap": 7,
+				"padding": 8,
+				"columns": 2,
+				"align": "center"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "heading",
+			"parent": "grid",
+			"type": "Heading",
+			"name": "Heading",
+			"index": 0,
+			"x": 16,
+			"y": 16,
+			"width": 87,
+			"height": 30,
+			"properties": {
+				"text": "Weather"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "text",
+			"parent": "grid",
+			"type": "Text",
+			"name": "Text",
+			"index": 1,
+			"x": 16,
+			"y": 16,
+			"width": 97,
+			"height": 32,
+			"properties": {
+				"text": "Dry & bright",
+				"ink": "$sea"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "rectangle",
+			"type": "Rectangle",
+			"name": "Rectangle",
+			"index": 1,
+			"x": 426,
+			"y": 40,
+			"width": 88,
+			"height": 64,
+			"properties": {
+				"fill": "$sea",
+				"opacity": 0.62
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "ellipse",
+			"type": "Ellipse",
+			"name": "Ellipse",
+			"index": 2,
+			"x": 534,
+			"y": 40,
+			"width": 64,
+			"height": 64,
+			"properties": {
+				"fill": "#88aacc66"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "divider",
+			"type": "Divider",
+			"name": "Divider",
+			"index": 3,
+			"x": 426,
+			"y": 127,
+			"width": 168,
+			"height": 12,
+			"properties": {}
+		},
+		{
+			"board": "board-1",
+			"node": "svg",
+			"type": "Svg",
+			"name": "Svg",
+			"index": 4,
+			"x": 426,
+			"y": 156,
+			"width": 100,
+			"height": 60,
+			"properties": {}
+		},
+		{
+			"board": "board-1",
+			"node": "button",
+			"type": "Button",
+			"name": "Button",
+			"index": 5,
+			"x": 426,
+			"y": 230,
+			"width": 138,
+			"height": 36,
+			"properties": {
+				"text": "Apply",
+				"hierarchy": "primary"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "input",
+			"type": "Input",
+			"name": "Input",
+			"index": 6,
+			"x": 426,
+			"y": 280,
+			"width": 180,
+			"height": 64,
+			"properties": {
+				"text": "Name",
+				"detail": "Example"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "switch",
+			"type": "Switch",
+			"name": "Switch",
+			"index": 7,
+			"x": 426,
+			"y": 355,
+			"width": 150,
+			"height": 36,
+			"properties": {
+				"text": "Switch",
+				"checked": true
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "checkbox",
+			"type": "Checkbox",
+			"name": "Checkbox",
+			"index": 8,
+			"x": 426,
+			"y": 400,
+			"width": 150,
+			"height": 36,
+			"properties": {
+				"text": "Checkbox",
+				"checked": false
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "sparkline",
+			"type": "Sparkline",
+			"name": "Sparkline",
+			"index": 9,
+			"x": 52,
+			"y": 398,
+			"width": 220,
+			"height": 55,
+			"properties": {
+				"values": "3, 9, 2, 11"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "metric-grid",
+			"type": "MetricGrid",
+			"name": "MetricGrid",
+			"index": 10,
+			"x": 52,
+			"y": 456,
+			"width": 220,
+			"height": 75,
+			"properties": {
+				"text": "Temperature",
+				"detail": "18°"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "target-picker",
+			"type": "TargetPicker",
+			"name": "TargetPicker",
+			"index": 11,
+			"x": 608,
+			"y": 40,
+			"width": 132,
+			"height": 38,
+			"properties": {
+				"text": "Machine"
+			}
+		},
+		{
+			"board": "board-1",
+			"node": "zoom-strip",
+			"type": "ZoomStrip",
+			"name": "ZoomStrip",
+			"index": 12,
+			"x": 608,
+			"y": 105,
+			"width": 132,
+			"height": 38,
+			"properties": {}
+		},
+		{
+			"board": "alternate",
+			"type": "Artboard",
+			"name": "Alternate board",
+			"index": 1,
+			"x": 814,
+			"y": -18,
+			"width": 300,
+			"height": 320
+		}
+	],
+	"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 24\"><defs><linearGradient id=\"wash\"><stop offset=\"0%\" stop-color=\"#334466\" stop-opacity=\"0.5\"/><stop offset=\"100%\" stop-color=\"#aaccee\"/></linearGradient></defs><rect x=\"1\" y=\"1\" width=\"38\" height=\"22\" rx=\"3\" fill=\"url(#wash)\"/></svg>",
+	"operations": [
+		{
+			"op": "set",
+			"board": "board-1",
+			"node": "button",
+			"patch": {
+				"text": "Continue",
+				"hierarchy": "secondary"
+			}
+		},
+		{
+			"op": "move",
+			"board": "board-1",
+			"node": "rectangle",
+			"toBoard": "alternate",
+			"index": 0,
+			"x": 10,
+			"y": 20
+		}
+	],
+	"preview": {
+		"changedIds": [
+			"rectangle",
+			"ellipse",
+			"divider",
+			"svg",
+			"button",
+			"input",
+			"switch",
+			"checkbox",
+			"sparkline",
+			"metric-grid",
+			"target-picker",
+			"zoom-strip"
+		],
+		"bytes": 5980,
+		"artboards": 2
+	}
+}

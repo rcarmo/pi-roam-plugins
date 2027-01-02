@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -20,6 +21,38 @@ it("uses actual Code Mode to create, inspect, preview, render and change a canva
 					fauxAssistantMessage("Done."),
 				]);
 			}
+			const fixture = (name: string) => readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+			const legacyThing = JSON.parse(await fixture("legacy-v1-thing-input.json"));
+			const legacyPayloads = JSON.parse(await fixture("legacy-v1-agent-payloads.json"));
+			respond(`
+const expected = ${JSON.stringify(legacyPayloads)};
+const legacy = await tools.rcarmo__puck__canvas__make(${JSON.stringify(legacyThing)});
+const canvas = legacy.canvas;
+const cat = await tools.rcarmo__puck__design__catalogue({});
+const first = await tools.rcarmo__puck__design__inspect({canvas});
+const entries = [...first.entries];
+for (let offset=first.next; offset !== undefined;) {
+ const page = await tools.rcarmo__puck__design__inspect({canvas,offset});
+ entries.push(...page.entries); offset = page.next;
+}
+const art = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:"svg",includeSvg:true});
+const preview = await tools.rcarmo__puck__design__preview({canvas,expectedRevision:first.revision,operations:expected.operations});
+const saved = await tools.rcarmo__puck__design__export({canvas,format:"json"});
+const keys = (value) => Array.isArray(value) ? value.map(keys) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,keys(value[k])])) : value;
+const same = (a,b) => JSON.stringify(keys(a))===JSON.stringify(keys(b));
+return {catalogue:same(cat,expected.catalogue), inspect:same(entries,expected.inspect), rawSvg:art.svg===expected.svg,
+ saved:saved.content===${JSON.stringify(legacyThing.content)}, preview:same({changedIds:preview.changedIds,bytes:preview.bytes,artboards:preview.artboards},expected.preview)};
+`);
+			assert.equal((await h.ask("Check frozen v1 Puck payloads", ctx)).status, "done");
+			const legacyResult = h.results().at(-1)?.text ?? "";
+			assert.deepEqual(JSON.parse(legacyResult.slice(legacyResult.indexOf("{"))), {
+				catalogue: true,
+				inspect: true,
+				rawSvg: true,
+				saved: true,
+				preview: true,
+			});
+
 			respond(`
 const { canvas } = await tools.rcarmo__puck__canvas__make({name:"Mock trail"});
 const info = await tools.rcarmo__puck__design__inspect({canvas});
