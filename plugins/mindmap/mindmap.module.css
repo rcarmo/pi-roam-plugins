@@ -248,10 +248,16 @@
 	box-shadow: 0 0 0 2px var(--mm-cross-edge);
 }
 
+/* Let the field own focus while preserving the node's selected fill and guidance. */
+.nodeCard[data-selected="true"]:where(:has(.inlineTextarea:focus)) {
+	border-color: var(--mm-node-border);
+	box-shadow: none;
+}
+
 .nodeCard:focus-visible {
-	box-shadow:
-		0 0 0 2px var(--mm-canvas-bg),
-		0 0 0 4px var(--semantic-color-text-information);
+	outline: calc(var(--semantic-dimension-border-width-focus-ring) * var(--mm-inverse)) solid
+		var(--semantic-color-focus-ring);
+	outline-offset: calc(2px * var(--mm-inverse));
 }
 
 .nodeCard[data-drop-target="true"],
@@ -308,20 +314,13 @@
 	min-inline-size: 0;
 }
 
-.inlineTextarea {
-	inline-size: 100%;
+.inlineEditorWrap .inlineTextarea {
 	min-block-size: 52px;
 	block-size: 82px;
 	padding: 6px 8px;
-	box-sizing: border-box;
-	border-radius: 6px;
-	border: 1px solid var(--semantic-color-text-information);
-	background: var(--mm-node-bg);
-	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 14px;
 	line-height: 1.4;
-	resize: vertical;
 }
 
 .inlineTextarea::selection {
@@ -416,6 +415,26 @@
 	font: var(--semantic-typography-ui-primary);
 	font-size: 13px;
 	font-weight: 600;
+}
+
+.linkComposer {
+	min-inline-size: 0;
+	inline-size: min(22rem, var(--available-width, 90vw));
+}
+
+.linkComposerForm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.linkComposer .popoverHeading {
+	overflow-wrap: anywhere;
+}
+
+.linkComposer .nativeSelect:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
 }
 
 .targetList {
@@ -725,10 +744,15 @@
 	box-shadow: 0 0 0 calc(0.8px * var(--mm-inverse)) color-mix(in srgb, var(--mm-tree-edge) 58%, transparent);
 }
 .nodeCard[data-far][data-selected],
-.nodeCard[data-far][data-live-highlight],
-.nodeCard[data-far]:focus-visible {
+.nodeCard[data-far][data-live-highlight] {
 	box-shadow: 0 0 0 calc(2px * var(--mm-inverse)) var(--mm-cross-edge);
 }
+/* Leave selection fills and edit, link, drop and guidance cues in place. */
+.editorRoot[data-mindmap-keyboard-highlight-dismissed]
+.nodeCard[data-selected="true"]:where(:not([data-live-highlight], [data-drop-target], [data-link-target])) {
+	box-shadow: none;
+}
+
 .farLabel {
 	display: block;
 	overflow: hidden;

@@ -1,5 +1,5 @@
 // Adapted from Kurowire v0.16.1 controls/minimap.tsx. See ../kurowire-MIT.txt.
-import { type PointerEvent, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useMemo, useRef } from "react";
 import { type Box, boundsOf, centreOf, type Placed, type Point } from "../viewport/geometry.ts";
 import styles from "./navigation-controls.module.css";
 import { OVERVIEW_SIZE, type OverviewProjection, projectOverview, validBox } from "./overview-projection.ts";
@@ -27,10 +27,14 @@ export function OverviewMap({
 	readonly onCentre: (point: Point) => void;
 }) {
 	const pointer = useRef<{ id: number; projection: OverviewProjection } | undefined>(undefined);
-	const [frozen, setFrozen] = useState<OverviewProjection>();
+	// If the diagram becomes unsized, the capture element goes away with it.
+	const clearDetachedCapture = useCallback((button: HTMLButtonElement | null) => {
+		if (!button) pointer.current = undefined;
+	}, []);
 	const content = useMemo(() => marks.filter(validBox), [marks]);
 	const home = useMemo(() => boundsOf(content), [content]);
-	const projection = frozen ?? (home && projectOverview([home], visible));
+	// Draw against the live camera while the pointer retains its capture-time inverse.
+	const projection = home && projectOverview([home], visible);
 	if (!home || !projection) return null;
 	const go = (event: PointerEvent<HTMLButtonElement>, mapping: OverviewProjection) => {
 		const rect = event.currentTarget.getBoundingClientRect();
@@ -45,7 +49,6 @@ export function OverviewMap({
 	const finish = (target: HTMLButtonElement, id: number) => {
 		if (pointer.current?.id !== id) return;
 		pointer.current = undefined;
-		setFrozen(undefined);
 		if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
 	};
 	const end = (event: PointerEvent<HTMLButtonElement>) => finish(event.currentTarget, event.pointerId);
@@ -95,7 +98,6 @@ export function OverviewMap({
 					return;
 				}
 				pointer.current = { id: event.pointerId, projection };
-				setFrozen(projection);
 				go(event, projection);
 			}}
 			onPointerMove={(event) => {
@@ -104,6 +106,7 @@ export function OverviewMap({
 				go(event, pointer.current.projection);
 			}}
 			onPointerUp={end}
+			ref={clearDetachedCapture}
 			type="button"
 		>
 			<svg

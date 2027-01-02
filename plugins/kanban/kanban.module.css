@@ -157,7 +157,6 @@
 	display: flex;
 	flex: 1 1 auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
@@ -200,6 +199,10 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.laneActions {
+	flex: none;
 }
 
 .laneCount {
@@ -266,7 +269,8 @@
 		background-color var(--semantic-transition-feedback);
 }
 
-.card:focus-within {
+.editorRoot:not([data-kanban-keyboard-highlight-dismissed])
+	.card:focus-within:not(:has([data-kanban-card-textarea]:focus)) {
 	border-color: var(--semantic-color-border-focus);
 }
 
@@ -301,6 +305,26 @@
 
 .cardSelected {
 	border-color: var(--semantic-color-border-focus);
+}
+
+/* The inline field owns the focus ring; keep the card selection visible as a fill. */
+.cardSelected:has([data-kanban-card-textarea]:focus) {
+	border-color: var(--semantic-color-border-primary);
+	background-color: var(--semantic-color-background-fill-selected);
+}
+
+/* Retain selection without the supplementary card or lane border. */
+.editorRoot[data-kanban-keyboard-highlight-dismissed] .cardSelected {
+	border-color: var(--semantic-color-border-primary);
+	background-color: var(--semantic-color-background-fill-selected);
+}
+
+.editorRoot[data-kanban-keyboard-highlight-dismissed] .laneSelected:not(.laneDropActive) {
+	border-color: var(--semantic-color-border-secondary);
+}
+
+.editorRoot[data-kanban-keyboard-highlight-dismissed] .laneSelected > .laneHeader {
+	background-color: var(--semantic-color-background-fill-selected);
 }
 
 .cardDragging {
@@ -442,9 +466,14 @@
 	transition: border-color var(--semantic-transition-feedback);
 }
 
-.archiveRow:focus-within,
+.editorRoot:not([data-kanban-keyboard-highlight-dismissed]) .archiveRow:focus-within,
 .archiveRowSelected {
 	border-color: var(--semantic-color-border-focus);
+}
+
+.editorRoot[data-kanban-keyboard-highlight-dismissed] .archiveRowSelected {
+	border-color: var(--semantic-color-border-secondary);
+	background-color: var(--semantic-color-background-fill-selected);
 }
 
 .archiveCardButton {

@@ -1031,28 +1031,26 @@ function KanbanLaneColumn({
 									<span className={styles.laneTitle}>{lane.title}</span>
 								</button>
 							</h3>
-							<span className={styles.laneCount}>{lane.cards.length}</span>
 						</div>
 
-						{canEdit ? (
-							<Stack align="center" direction="row" gap="xxSmall">
-								{confirmDeleteOpen && laneDeletable && canMutate ? (
-									<ConfirmPopover
-										act={t("deleteLaneConfirmAct")}
-										onConfirm={async () => onConfirmDeleteLane()}
-										text={t("deleteLaneConfirmText", lane.title, lane.cards.length)}
-										title={t("deleteLaneConfirmTitle")}
-										trigger={
-											<Button
-												data-kanban-confirm-delete-lane={lane.id}
-												density="compact"
-												hierarchy="secondary"
-											>
-												{t("deleteLaneConfirmAct")}
-											</Button>
-										}
-									/>
-								) : null}
+						<Stack align="center" className={styles.laneActions} direction="row" gap="xxSmall">
+							{canEdit && confirmDeleteOpen && laneDeletable && canMutate ? (
+								<ConfirmPopover
+									act={t("deleteLaneConfirmAct")}
+									onConfirm={async () => onConfirmDeleteLane()}
+									text={t("deleteLaneConfirmText", lane.title, lane.cards.length)}
+									title={t("deleteLaneConfirmTitle")}
+									trigger={
+										<Button data-kanban-confirm-delete-lane={lane.id} density="compact" hierarchy="secondary">
+											{t("deleteLaneConfirmAct")}
+										</Button>
+									}
+								/>
+							) : null}
+							<span aria-hidden="true" className={styles.laneCount}>
+								{lane.cards.length}
+							</span>
+							{canEdit ? (
 								<Menu.Root
 									onOpenChangeComplete={(open) => {
 										if (open || !pendingLaneMenu.current) return;
@@ -1115,8 +1113,8 @@ function KanbanLaneColumn({
 										</Menu.Positioner>
 									</Menu.Portal>
 								</Menu.Root>
-							</Stack>
-						) : null}
+							) : null}
+						</Stack>
 					</>
 				)}
 			</header>
@@ -1398,6 +1396,7 @@ function KanbanEditorSurfaceInner({
 	const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
 	const [activeLaneId, setActiveLaneId] = useState<string | null>(null);
 	const [focusZone, setFocusZone] = useState<BoardFocusZone | undefined>(undefined);
+	const [keyboardHighlightDismissed, setKeyboardHighlightDismissed] = useState(false);
 	const [editingCard, setEditingCard] = useState<{ laneId: string; cardId: string; draft: string } | null>(null);
 	const [addingCard, setAddingCard] = useState<{ laneId: string; draft: string } | null>(null);
 	const [addingLane, setAddingLane] = useState<{ draft: string } | null>(null);
@@ -2519,7 +2518,29 @@ function KanbanEditorSurfaceInner({
 			return;
 		}
 
+		const ownsBoardKey =
+			shown &&
+			!loading &&
+			!hasOpenForm &&
+			!dragStateRef.current &&
+			!confirmDeleteLaneId &&
+			root.ownerDocument.activeElement === target;
+		if (ownsBoardKey && event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			setKeyboardHighlightDismissed(false);
+		}
+
 		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+		if (
+			event.key === "Enter" &&
+			!event.repeat &&
+			ownsBoardKey &&
+			target.matches("[data-kanban-card], [data-kanban-lane-focus], [data-kanban-archive-item], [data-kanban-link]")
+		) {
+			// The native button still activates once, including after Escape cleared the selection.
+			setKeyboardHighlightDismissed(true);
+			return;
+		}
 
 		if (event.key === "Escape") {
 			if (confirmDeleteLaneId !== null) {
@@ -2548,14 +2569,20 @@ function KanbanEditorSurfaceInner({
 			key === "End";
 		if (!isArrowOrEdge) return;
 
+		const focusByKey = (...selectors: readonly (string | null | undefined)[]) => {
+			const moved = focusFirstUsable(...selectors);
+			if (moved && ownsBoardKey) setKeyboardHighlightDismissed(false);
+			return moved;
+		};
+
 		// Toolbar arrow navigation
 		const toolbar = target.closest<HTMLElement>("[data-kanban-toolbar]");
 		if (toolbar) {
 			if (key === "ArrowDown") {
 				const moved =
 					viewMode === "source"
-						? focusFirstUsable("[data-kanban-source-view]")
-						: focusFirstUsable(...preferredBoardSelectors());
+						? focusByKey("[data-kanban-source-view]")
+						: focusByKey(...preferredBoardSelectors());
 				if (moved) event.preventDefault();
 				return;
 			}
@@ -2582,6 +2609,7 @@ function KanbanEditorSurfaceInner({
 					if (nextIdx !== idx) {
 						event.preventDefault();
 						items[nextIdx]?.focus();
+						if (ownsBoardKey) setKeyboardHighlightDismissed(false);
 					}
 				}
 			}
@@ -2610,7 +2638,7 @@ function KanbanEditorSurfaceInner({
 					const refLane = board.lanes[refIdx >= 0 ? refIdx : 0];
 					const lastCard = refLane?.cards.at(-1);
 					if (
-						focusFirstUsable(
+						focusByKey(
 							refLane ? `[data-kanban-add-card="${CSS.escape(refLane.id)}"]` : null,
 							lastCard ? `[data-kanban-card="${CSS.escape(lastCard.id)}"]` : null,
 							refLane ? `[data-kanban-lane-focus="${CSS.escape(refLane.id)}"]` : null,
@@ -2620,7 +2648,7 @@ function KanbanEditorSurfaceInner({
 						event.preventDefault();
 					}
 				} else if (key === "ArrowDown" && showArchive && board.archive.length > 0) {
-					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
+					if (focusByKey(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
 						event.preventDefault();
 					}
 				}
@@ -2633,20 +2661,20 @@ function KanbanEditorSurfaceInner({
 				if (key === "ArrowUp") {
 					const moved =
 						archIdx > 0
-							? focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx - 1]!.id)}"]`)
-							: focusFirstUsable("[data-kanban-archive-toggle]");
+							? focusByKey(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx - 1]!.id)}"]`)
+							: focusByKey("[data-kanban-archive-toggle]");
 					if (moved) event.preventDefault();
 				} else if (key === "ArrowDown" && archIdx < board.archive.length - 1) {
-					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx + 1]!.id)}"]`)) {
+					if (focusByKey(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx + 1]!.id)}"]`)) {
 						event.preventDefault();
 					}
 				} else if (key === "Home") {
-					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
+					if (focusByKey(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
 						event.preventDefault();
 					}
 				} else if (key === "End") {
 					const last = board.archive.at(-1);
-					if (last && focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(last.id)}"]`)) {
+					if (last && focusByKey(`[data-kanban-archive-item="${CSS.escape(last.id)}"]`)) {
 						event.preventDefault();
 					}
 				}
@@ -2659,7 +2687,7 @@ function KanbanEditorSurfaceInner({
 		const laneId = laneEl?.dataset.kanbanLane;
 		const laneIdx = laneId ? board.lanes.findIndex((l) => l.id === laneId) : -1;
 		if (laneIdx === -1) {
-			if (focusFirstUsable(...preferredBoardSelectors())) {
+			if (focusByKey(...preferredBoardSelectors())) {
 				event.preventDefault();
 			}
 			return;
@@ -2671,7 +2699,7 @@ function KanbanEditorSurfaceInner({
 			if (key === "ArrowUp") {
 				const lastCard = lane.cards.at(-1);
 				if (
-					focusFirstUsable(
+					focusByKey(
 						lastCard ? `[data-kanban-card="${CSS.escape(lastCard.id)}"]` : null,
 						`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
 					)
@@ -2681,7 +2709,7 @@ function KanbanEditorSurfaceInner({
 			} else if (key === "ArrowDown") {
 				const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
 				if (
-					focusFirstUsable(
+					focusByKey(
 						nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
 						"[data-kanban-archive-toggle]",
 					)
@@ -2693,7 +2721,7 @@ function KanbanEditorSurfaceInner({
 				const adjLastCard = adjLane?.cards.at(-1);
 				if (
 					adjLane &&
-					focusFirstUsable(
+					focusByKey(
 						`[data-kanban-add-card="${CSS.escape(adjLane.id)}"]`,
 						adjLastCard ? `[data-kanban-card="${CSS.escape(adjLastCard.id)}"]` : null,
 						`[data-kanban-lane-focus="${CSS.escape(adjLane.id)}"]`,
@@ -2702,11 +2730,11 @@ function KanbanEditorSurfaceInner({
 					event.preventDefault();
 				}
 			} else if (key === "Home") {
-				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
+				if (focusByKey(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
 					event.preventDefault();
 				}
 			} else if (key === "End") {
-				if (focusFirstUsable("[data-kanban-archive-toggle]")) {
+				if (focusByKey("[data-kanban-archive-toggle]")) {
 					event.preventDefault();
 				}
 			}
@@ -2722,18 +2750,18 @@ function KanbanEditorSurfaceInner({
 			if (key === "ArrowUp") {
 				const moved =
 					cardIdx > 0
-						? focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx - 1]!.id)}"]`)
-						: focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`);
+						? focusByKey(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx - 1]!.id)}"]`)
+						: focusByKey(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`);
 				if (moved) event.preventDefault();
 			} else if (key === "ArrowDown") {
 				if (cardIdx < lane.cards.length - 1) {
-					if (focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx + 1]!.id)}"]`)) {
+					if (focusByKey(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx + 1]!.id)}"]`)) {
 						event.preventDefault();
 					}
 				} else {
 					const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
 					if (
-						focusFirstUsable(
+						focusByKey(
 							`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
 							nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
 							"[data-kanban-archive-toggle]",
@@ -2748,7 +2776,7 @@ function KanbanEditorSurfaceInner({
 					const adjCard =
 						adjLane.cards.length > 0 ? adjLane.cards[Math.min(cardIdx, adjLane.cards.length - 1)] : undefined;
 					if (
-						focusFirstUsable(
+						focusByKey(
 							adjCard ? `[data-kanban-card="${CSS.escape(adjCard.id)}"]` : null,
 							`[data-kanban-lane-focus="${CSS.escape(adjLane.id)}"]`,
 						)
@@ -2757,12 +2785,12 @@ function KanbanEditorSurfaceInner({
 					}
 				}
 			} else if (key === "Home") {
-				if (focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[0]!.id)}"]`)) {
+				if (focusByKey(`[data-kanban-card="${CSS.escape(lane.cards[0]!.id)}"]`)) {
 					event.preventDefault();
 				}
 			} else if (key === "End") {
 				const last = lane.cards.at(-1);
-				if (last && focusFirstUsable(`[data-kanban-card="${CSS.escape(last.id)}"]`)) {
+				if (last && focusByKey(`[data-kanban-card="${CSS.escape(last.id)}"]`)) {
 					event.preventDefault();
 				}
 			}
@@ -2772,34 +2800,34 @@ function KanbanEditorSurfaceInner({
 		// Lane header navigation (`[data-kanban-lane-focus]`, `[data-kanban-lane-menu]`, `[data-kanban-confirm-delete-lane]`)
 		if (key === "ArrowLeft") {
 			if (!target.hasAttribute("data-kanban-lane-focus")) {
-				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
+				if (focusByKey(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
 					event.preventDefault();
 				}
 			} else if (laneIdx > 0) {
-				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx - 1]!.id)}"]`)) {
+				if (focusByKey(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx - 1]!.id)}"]`)) {
 					event.preventDefault();
 				}
 			}
 		} else if (key === "ArrowRight") {
 			if (laneIdx < board.lanes.length - 1) {
-				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx + 1]!.id)}"]`)) {
+				if (focusByKey(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx + 1]!.id)}"]`)) {
 					event.preventDefault();
 				}
 			}
 		} else if (key === "Home") {
-			if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[0]!.id)}"]`)) {
+			if (focusByKey(`[data-kanban-lane-focus="${CSS.escape(board.lanes[0]!.id)}"]`)) {
 				event.preventDefault();
 			}
 		} else if (key === "End") {
 			const lastLane = board.lanes.at(-1);
-			if (lastLane && focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lastLane.id)}"]`)) {
+			if (lastLane && focusByKey(`[data-kanban-lane-focus="${CSS.escape(lastLane.id)}"]`)) {
 				event.preventDefault();
 			}
 		} else if (key === "ArrowDown") {
 			const firstCard = lane.cards[0];
 			const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
 			if (
-				focusFirstUsable(
+				focusByKey(
 					firstCard ? `[data-kanban-card="${CSS.escape(firstCard.id)}"]` : null,
 					`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
 					nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
@@ -2813,7 +2841,7 @@ function KanbanEditorSurfaceInner({
 				const prevLane = board.lanes[laneIdx - 1]!;
 				const prevLastCard = prevLane.cards.at(-1);
 				if (
-					focusFirstUsable(
+					focusByKey(
 						`[data-kanban-add-card="${CSS.escape(prevLane.id)}"]`,
 						prevLastCard ? `[data-kanban-card="${CSS.escape(prevLastCard.id)}"]` : null,
 						`[data-kanban-lane-focus="${CSS.escape(prevLane.id)}"]`,
@@ -2821,7 +2849,7 @@ function KanbanEditorSurfaceInner({
 				) {
 					event.preventDefault();
 				}
-			} else if (focusFirstUsable('[data-kanban-mode="board"]')) {
+			} else if (focusByKey('[data-kanban-mode="board"]')) {
 				event.preventDefault();
 			}
 		}
@@ -2882,6 +2910,25 @@ function KanbanEditorSurfaceInner({
 			className={styles.editorRoot}
 			data-kanban-board={io.label}
 			data-kanban-editable={canEdit ? "true" : "false"}
+			data-kanban-keyboard-highlight-dismissed={keyboardHighlightDismissed || undefined}
+			onClick={(event) => {
+				const target = event.target;
+				if (
+					shown &&
+					!shortcutPopup.open &&
+					!sendPreview &&
+					!dragStateRef.current &&
+					!confirmDeleteLaneId &&
+					!hasOpenForm &&
+					!event.defaultPrevented &&
+					event.detail > 0 &&
+					target instanceof HTMLElement &&
+					(target === event.currentTarget ||
+						target.matches("[data-kanban-viewport], [data-kanban-lanes], [data-kanban-empty-board]"))
+				) {
+					setKeyboardHighlightDismissed(true);
+				}
+			}}
 			onBlurCapture={(event: FocusEvent<HTMLDivElement>) => {
 				const related = event.relatedTarget;
 				if (related instanceof Node && !rootRef.current?.contains(related)) {
@@ -2893,6 +2940,17 @@ function KanbanEditorSurfaceInner({
 				lastFocusedInsideRef.current = true;
 				const zone = classifyFocusTarget(target, rootRef.current);
 				setFocusZone(zone);
+				if (
+					shown &&
+					zone &&
+					zone.kind !== "form" &&
+					target?.matches(":focus-visible") &&
+					event.relatedTarget instanceof HTMLElement &&
+					!event.currentTarget.contains(event.relatedTarget) &&
+					!event.relatedTarget.closest('[role="dialog"], [role="menu"]')
+				) {
+					setKeyboardHighlightDismissed(false);
+				}
 				if (zone && "laneId" in zone && zone.laneId) {
 					setActiveLaneId(zone.laneId);
 				}

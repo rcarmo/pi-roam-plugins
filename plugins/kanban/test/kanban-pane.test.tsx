@@ -213,6 +213,132 @@ function StatefulTabbedKanban({ initialPiece }: { readonly initialPiece: readonl
 	);
 }
 
+it("keeps lane counts next to actions and long titles ahead of them", async () => {
+	const emptyTitle = "An empty lane with a long title used to check where the zero count appears";
+	const fullTitle = "A populated lane with a long title used to check where the two-digit count appears";
+	const markdown = `## ${emptyTitle}\n\n## ${fullTitle}\n\n${Array.from(
+		{ length: 12 },
+		(_, n) => `- [ ] Fixture card ${n + 1}\n`,
+	).join("")}`;
+	let writable = true;
+	const page = await fixturePage(
+		{
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Kanban" }],
+			},
+			builtIns: BUILT_INS,
+			facets: [{ name: "rcarmo.kanban", facet: kanbanWeb }],
+			serve: [
+				machineDirectoryStandIn(),
+				PI_KEYS,
+				OFFLINE_FEED,
+				{
+					serve: (host) => {
+						host.serve(
+							KanbanService,
+							() => ({
+								findFiles: async () => ({ machine, rootFolder: "/workspace", items: [], truncated: false }),
+								resolveTarget: async () => ({
+									kind: "board" as const,
+									machine,
+									resolvedPath: INITIAL_BOARD_PATH,
+								}),
+								openBoard: async () => makeSnapshot(markdown, INITIAL_BOARD_PATH, writable),
+								saveBoard: async () => {
+									throw forbidden("This fixture does not write.");
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						);
+					},
+				},
+			],
+		},
+		ctx,
+	);
+	const piece = [machine, ...pathSegments(INITIAL_BOARD_PATH)];
+	const getLane = (title: string) => within(document.body).getByRole("region", { name: title });
+	const actionName = (title: string) => `Actions for lane ${title}`;
+	const headingName = (title: string, count: number) => `Lane ${title}, ${count} cards`;
+	const assertHeader = (title: string, count: number) => {
+		const lane = within(getLane(title));
+		const heading = lane.getByRole("button", { name: headingName(title, count) });
+		const label = within(heading).getByText(title);
+		const header = heading.closest("header")!;
+		const countText = within(header).getByText(String(count), { exact: true });
+		const action = lane.queryByRole("button", { name: actionName(title) });
+		assert.equal(countText.getAttribute("aria-hidden"), "true");
+		assert.equal(!!action, writable);
+		const headerBox = header.getBoundingClientRect();
+		const titleBox = label.getBoundingClientRect();
+		const countBox = countText.getBoundingClientRect();
+		const actionBox = action?.getBoundingClientRect();
+		assert.ok(label.scrollWidth > label.clientWidth, "full label truncates visually");
+		assert.ok(titleBox.width > 100 && countBox.width > 0);
+		assert.ok(headerBox.left < titleBox.left && titleBox.right <= countBox.left);
+		if (actionBox) {
+			assert.ok(countBox.right <= actionBox.left && actionBox.left - countBox.right < 12);
+			assert.ok(actionBox.width >= 24 && actionBox.height >= 24);
+		}
+		const trailing = (actionBox ?? countBox).right;
+		assert.ok(trailing < headerBox.right && headerBox.right - trailing <= 16);
+	};
+
+	await setBrowserViewport(1040, 740, "light");
+	await page.render(<HostedKanban height="700px" piece={piece} />);
+	await waitFor(() => assert.equal(document.querySelectorAll("[data-kanban-lane]").length, 2));
+	const heading = within(getLane(fullTitle)).getByRole("button", { name: headingName(fullTitle, 12) });
+	heading.focus();
+	for (const width of [1040, 390]) {
+		await setBrowserViewport(width, 740);
+		for (const scheme of ["light", "dark"] as const) {
+			await changeScheme(scheme);
+			assert.equal(matchMedia(`(prefers-color-scheme: ${scheme})`).matches, true);
+			assertHeader(emptyTitle, 0);
+			assertHeader(fullTitle, 12);
+			assert.equal(document.activeElement === heading, true);
+		}
+	}
+
+	const actions = () => within(getLane(fullTitle)).getByRole("button", { name: actionName(fullTitle) });
+	actions().focus();
+	await page.user.keyboard("{Enter}");
+	await within(document.body).findByRole("menuitem", { name: "Rename lane" });
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(actions().getAttribute("aria-expanded"), "false"));
+	await page.user.click(actions());
+	await page.user.click(await within(document.body).findByRole("menuitem", { name: "Rename lane" }));
+	const rename = await within(getLane(fullTitle)).findByRole("textbox", { name: "Lane title" });
+	await waitFor(() => assert.equal(document.activeElement === rename, true));
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.equal(document.activeElement === actions(), true));
+	assertHeader(fullTitle, 12);
+
+	await page.user.click(actions());
+	await page.user.click(await within(document.body).findByRole("menuitem", { name: "Delete lane" }));
+	const confirm = await within(getLane(fullTitle)).findByRole("button", { name: "Delete lane" });
+	await page.user.click(confirm);
+	await within(document.body).findByText(`Remove "${fullTitle}" and its 12 cards from this draft?`);
+	await page.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(!confirm.isConnected || confirm.getAttribute("aria-expanded") === "false"));
+	assertHeader(fullTitle, 12);
+
+	writable = false;
+	await page.render(<HostedKanban height="700px" key="read-only" piece={piece} />);
+	await within(document.body).findByText("Read-only", { exact: true });
+	for (const width of [390, 1040]) {
+		await setBrowserViewport(width, 740);
+		for (const scheme of ["dark", "light"] as const) {
+			await changeScheme(scheme);
+			assertHeader(emptyTitle, 0);
+			assertHeader(fullTitle, 12);
+		}
+	}
+});
+
 it("edits, drags by card grip with before/after slot ordering, preserves focus & selection across real narrow/wide light/dark switches, saves and reopens UI", async () => {
 	const revisionFor = (save: number) => save.toString(16).padStart(64, "0");
 	let diskText = INITIAL_MARKDOWN;
@@ -484,14 +610,49 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.equal(document.activeElement === textarea, true);
 	});
 
+	const editedCard = textarea.closest<HTMLElement>("[data-kanban-card-item]")!;
+	const grip = editedCard.querySelector("[data-kanban-card]")!;
+	const apply = within(editedCard).getByRole("button", { name: "Apply" });
+	const cancel = within(editedCard).getByRole("button", { name: "Cancel" });
+	const assertFieldFocus = () => {
+		assert.equal(document.activeElement === textarea, true);
+		assert.equal(getComputedStyle(textarea).outlineStyle, "solid");
+		assert.ok(Number.parseFloat(getComputedStyle(textarea).outlineWidth) > 0);
+		assert.equal(getComputedStyle(editedCard).outlineStyle, "none");
+		assert.equal(grip.getAttribute("aria-pressed"), "true");
+	};
+	await page.user.click(textarea);
+	assertFieldFocus();
 	await page.user.type(textarea, " — updated in draft");
+	const textDraft = textarea.value;
+	await page.user.keyboard("{Shift>}{Enter}{/Shift}");
+	assert.equal(textarea.value, `${textDraft}\n`);
+	await page.user.keyboard("{Backspace}");
+	fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+	fireEvent.keyDown(textarea, { key: "Escape", isComposing: true });
+	assertFieldFocus();
+	assert.equal(textarea.value, textDraft);
+	fireEvent.change(textarea, { target: { value: "" } });
+	assert.equal((apply as HTMLButtonElement).disabled, true);
+	fireEvent.change(textarea, { target: { value: textDraft } });
+
+	const fieldBorder = getComputedStyle(editedCard).borderColor;
+	await page.user.tab();
+	assert.equal(document.activeElement === apply, true);
+	await page.user.tab();
+	assert.equal(document.activeElement === cancel, true);
+	await waitFor(() => assert.notEqual(getComputedStyle(editedCard).borderColor, fieldBorder));
+	await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+	await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+	await waitFor(() => assert.equal(getComputedStyle(editedCard).borderColor, fieldBorder));
+	assertFieldFocus();
 	textarea.setSelectionRange(6, 13);
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 
 	// Wide dark mode
 	await changeScheme("dark");
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 	assert.match(textarea.value, /Draft release checklist — updated in draft/);
@@ -502,12 +663,12 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		const narrowScroller = document.querySelector<HTMLElement>("[data-kanban-lanes]")!;
 		assert.equal(window.getComputedStyle(narrowScroller).flexDirection, "column");
 	});
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 
 	await changeScheme("light");
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 	assert.match(textarea.value, /Draft release checklist — updated in draft/);
@@ -526,18 +687,34 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.equal(checkbox.getAttribute("aria-checked"), "true");
 	});
 
+	await setBrowserViewport(1040, 740);
+	await waitFor(() => {
+		const lanes = document.querySelector<HTMLElement>("[data-kanban-lanes]")!;
+		assert.equal(window.getComputedStyle(lanes).flexDirection, "row");
+	});
 	const backlogAddBtn = within(document.body).getByRole("button", { name: "Add card to Backlog" });
 	await page.user.click(backlogAddBtn);
 	const newCardBox = document.querySelector<HTMLTextAreaElement>("[data-kanban-new-card-input]")!;
 	await page.user.type(newCardBox, "Links [[missing-board]] and [[../private/restricted]]");
 	await page.user.click(within(document.body).getByRole("button", { name: "Add card" }));
 
-	await page.user.click(await within(document.body).findByRole("button", { name: "Open board missing-board" }));
+	// Let the save banner settle first, then bring each link fully into the scrollport before clicking.
+	await waitFor(() => assert.ok(document.querySelector('[data-kanban-status="saved"]')));
+	const clickBoardLink = async (name: string) => {
+		const link = await within(document.body).findByRole("button", { name });
+		link.scrollIntoView({ block: "center", inline: "nearest" });
+		await waitFor(() => {
+			const box = link.getBoundingClientRect();
+			assert.ok(link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)));
+		});
+		await page.user.click(link);
+	};
+	await clickBoardLink("Open board missing-board");
 	await waitFor(() => {
 		assert.match(document.body.textContent ?? "", /Linked board not found/);
 	});
 
-	await page.user.click(within(document.body).getByRole("button", { name: "Open board restricted" }));
+	await clickBoardLink("Open board restricted");
 	await waitFor(() => {
 		assert.match(document.body.textContent ?? "", /Outside this workspace's folders/);
 	});
