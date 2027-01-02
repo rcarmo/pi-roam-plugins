@@ -1,0 +1,23 @@
+id: no-bare-empty-catch
+language: TypeScript
+severity: error
+message: Handle or document the catch.
+files: ["plugins/**/*", "shared/**/*"]
+ignores: ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/preview/**", "**/scripts/**", "**/vendor/**"]
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    regex: '^\{\s*\}$'
+---
+id: no-bare-empty-catch-tsx
+language: Tsx
+severity: error
+message: Handle or document the catch.
+files: ["plugins/**/*", "shared/**/*"]
+ignores: ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/preview/**", "**/scripts/**", "**/vendor/**"]
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    regex: '^\{\s*\}$'

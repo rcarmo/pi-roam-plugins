@@ -206,7 +206,10 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 	}
 
 	const dirEntries = await readdir(pluginsDir, { withFileTypes: true });
-	const slugs = dirEntries.filter((d) => d.isDirectory() && !d.name.startsWith(".")).map((d) => d.name).sort();
+	const slugs = dirEntries
+		.filter((d) => d.isDirectory() && !d.name.startsWith("."))
+		.map((d) => d.name)
+		.sort();
 
 	const plugins: CatalogEntry[] = [];
 	const seenPluginNames = new Set<string>();
@@ -237,9 +240,7 @@ export async function generateCatalog(repoRoot: string): Promise<Catalog> {
 			);
 		}
 		if (manifest.name !== `rcarmo.${slug}`) {
-			throw new Error(
-				`plugins/${slug}: plugin.json name ("${manifest.name}") must equal "rcarmo.${slug}"`,
-			);
+			throw new Error(`plugins/${slug}: plugin.json name ("${manifest.name}") must equal "rcarmo.${slug}"`);
 		}
 		if (seenPluginNames.has(manifest.name)) {
 			throw new Error(`Duplicate plugin name "${manifest.name}"`);

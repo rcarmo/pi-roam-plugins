@@ -2,6 +2,7 @@
 // Loads `/x/rcarmo.webterm/runtime/ghostty-web.js` and `ghostty-vt.wasm` on first mount,
 // keeping `web.tsx` free of dynamic `import()` and zero-overhead when `Webterm` is closed.
 
+import { reportError } from "@earendil-works/pi-roam/v1";
 import type {
 	FitAddon,
 	Ghostty,
@@ -382,8 +383,16 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 			return;
 		}
 		if (typeof ev.data === "string") {
+			let message: unknown;
 			try {
-				const [kind, payload] = JSON.parse(ev.data) as [string, Record<string, unknown>];
+				message = JSON.parse(ev.data);
+			} catch {
+				// Ignore malformed control messages without logging the terminal traffic.
+				return;
+			}
+			if (!Array.isArray(message) || typeof message[0] !== "string") return;
+			try {
+				const [kind, payload] = message as [string, Record<string, unknown>];
 				if (kind === "claim" && access === "use") {
 					opts.onDriverGranted?.();
 				} else if (kind === "stream") {
@@ -402,7 +411,9 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 					streamReady = true;
 					try {
 						fitAddon.fit();
-					} catch {}
+					} catch {
+						// Fitting can race a hidden or already-detached terminal. A later resize can retry.
+					}
 					onStateChange?.("ready");
 				} else if (kind === "exit" && admitted) {
 					terminalEnded = true;
@@ -410,7 +421,9 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 					clearTimeout(connectTimeout);
 					onStateChange?.("ended");
 				}
-			} catch {}
+			} catch (error) {
+				reportError("Webterm: cannot apply terminal control", error);
+			}
 		}
 	};
 
@@ -470,7 +483,9 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 					if (!disposed && streamReady) {
 						try {
 							fitAddon.fit();
-						} catch {}
+						} catch {
+							// A queued resize may observe the terminal after its container is hidden.
+						}
 					}
 				})
 			: undefined;
@@ -509,7 +524,9 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 			terminal.remeasureFont();
 			try {
 				fitAddon.fit();
-			} catch {}
+			} catch {
+				// Font changes can race a hidden terminal. The next visible resize will fit it.
+			}
 		},
 		focus() {
 			if (access === "use") terminal.focus();
@@ -523,7 +540,9 @@ export async function mountGhosttySession(opts: MountWebtermOptions): Promise<Mo
 			if (themeFrame !== null) win?.cancelAnimationFrame(themeFrame);
 			try {
 				ws.close();
-			} catch {}
+			} catch {
+				// The socket may already be closing after a disconnect.
+			}
 			searchAddon.dispose();
 			terminal.dispose();
 			mountPoint.remove();

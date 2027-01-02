@@ -21,6 +21,7 @@ import {
 	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
+	reportError,
 	type SessionId,
 	str,
 	type ThingId,
@@ -363,7 +364,7 @@ export default defineFacet((host: FacetHost<PiRoamPrincipal>) => {
 			try {
 				listener();
 			} catch (error) {
-				console.error(`rcarmo.webhooks: history refresh failed: ${errorText(error)}`);
+				reportError("rcarmo.webhooks: history refresh failed", errorText(error));
 			}
 		}
 	};

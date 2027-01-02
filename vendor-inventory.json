@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "scope": "tracked third-party files under plugins/*/vendor/",
+  "files": [
+    {
+      "path": "plugins/drawio/vendor/drawio-client-31.4.2.zip",
+      "bytes": 39234630,
+      "sha256": "42bf333237552886d837666767ebf8ec75bc9208f0f015d5df09c2a97eb3183d"
+    },
+    {
+      "path": "plugins/images/vendor/PICLAW-MIT.txt",
+      "bytes": 1066,
+      "sha256": "c09bf5cb2060107b38f8a30b0c4e06f225d07ff2c81ea7d1097d3f7ea038695a"
+    },
+    {
+      "path": "plugins/images/vendor/component-notices/GLib-PCRE-COPYING.txt",
+      "bytes": 95,
+      "sha256": "17abe1dbb92b21ab173cf9757dd57b0b15cd8d863b2ccdef635fdbef03077fb0"
+    },
+    {
+      "path": "plugins/images/vendor/component-notices/LibRaw-COPYRIGHT.txt",
+      "bytes": 1153,
+      "sha256": "574c88f5dd59414cfc896293a63defbc2d525a418ed413d7ab7dcc43cf79c509"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/Inter-Bold.ttf",
+      "bytes": 420428,
+      "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/Inter-OFL-1.1.txt",
+      "bytes": 4380,
+      "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/Inter-Regular.ttf",
+      "bytes": 411640,
+      "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraMono-Bold.ttf",
+      "bytes": 44888,
+      "sha256": "2ecc24d91bf2ee7457b94d7955a41bf0727f8681f5eec7917fc445cfeee2b64d"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraMono-Regular.ttf",
+      "bytes": 44928,
+      "sha256": "f800a944d5650da0ef9e79dc980eca936077bb21e87f3da385e4f34c6676289f"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraSans-Bold.ttf",
+      "bytes": 33304,
+      "sha256": "d410971a163bcf98a1b691b7f100584d7ed4347ea4b80714e4d2448890e25a3e"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraSans-Regular.ttf",
+      "bytes": 33304,
+      "sha256": "aedb233fdead9940aa5398b54a135c4f88b46f0bb43d3dafd32ec0198ffa05a6"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraSerif-Bold.ttf",
+      "bytes": 108412,
+      "sha256": "0a68ea4dd4f64f302d34a4ef7c6076ee791dd821dbfb73985476c290888cb43c"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/NiphraSerif-Regular.ttf",
+      "bytes": 106080,
+      "sha256": "5335df84c003605cc21cd43fdcd6e2b87ee6e2fdd02935079fbfbc71db03feb6"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/niphra-mono.txt",
+      "bytes": 4919,
+      "sha256": "e6aa128dd99ffa64c2f2c239e31d6e0ccc2c4c6a4cfc08f481540e0a837dc2f7"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/niphra-sans.txt",
+      "bytes": 5161,
+      "sha256": "3e141de564ffac179a0c13b7dddacd8cc69888df781f47334ca2b415ad688184"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/niphra-serif.txt",
+      "bytes": 4489,
+      "sha256": "06f6b50a535b31cf243bbe277e5c4a17497f9e9cfe5c463431329aa061f6c64b"
+    },
+    {
+      "path": "plugins/images/vendor/fonts/resvg-MPL-2.0.txt",
+      "bytes": 16724,
+      "sha256": "4b89d4518bd135ab4ee154a7bce722246b57a98c3d7efc1a09409898160c2bd1"
+    },
+    {
+      "path": "plugins/images/vendor/raster-codec-notices/LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "plugins/images/vendor/raster-codec-notices/NOTICE",
+      "bytes": 221910,
+      "sha256": "4f7c50cb112f291af221ec162181e10965aa958f72cac589100de880a7ab44da"
+    },
+    {
+      "path": "plugins/images/vendor/raster-codec-notices/README.md",
+      "bytes": 2545,
+      "sha256": "cf51183e58cf05ea7d1caebbb39136da253e4e65d94cddf1bfa83a7eae0ad719"
+    },
+    {
+      "path": "plugins/images/vendor/raster-codec-scalar.wasm",
+      "bytes": 15626489,
+      "sha256": "13398230634755ad009ec79b6d3bf7ceff3bc1a836a94edf6bcd39ff020bddd2"
+    },
+    {
+      "path": "plugins/viewer/vendor/stepwright/LICENSE.txt",
+      "bytes": 1080,
+      "sha256": "a9db0319a8e0e536571b0d75929a3c31181fa3ce83f40ebd34740e0f80afed49"
+    },
+    {
+      "path": "plugins/viewer/vendor/stepwright/stepwright_wasm_bg.wasm",
+      "bytes": 703281,
+      "sha256": "44233e50277a570edb29d9b5611bbbeeda3bcb716cb4a9a8ca42b9603eaf1716"
+    }
+  ]
+}

@@ -237,6 +237,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 	const target = resolve(output);
 	mkdirSync(dirname(target), { recursive: true });
 	await writeFile(target, renderTimeline(snapshot), { mode: 0o600 });
+	// biome-ignore lint/suspicious/noConsole: The standalone CLI returns JSON on stdout.
 	console.log(
 		JSON.stringify({
 			output: target,

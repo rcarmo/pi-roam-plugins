@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { checkPaneChrome } from "../test/pane-chrome.ts";
 import { RefreshAction } from "./refresh-action.tsx";
 
@@ -11,7 +11,7 @@ it("keeps the refresh button, accessible name and keyboard focus while progress 
 	const page = await componentPage({ colorScheme: "light" });
 	let update: (state: { busy?: boolean; showProgress?: boolean; disabled?: boolean }) => void = () => {};
 	let calls = 0;
-	let button: HTMLButtonElement | null = null;
+	const button = createRef<HTMLButtonElement>();
 	function Toolbar() {
 		const [state, setState] = useState({});
 		update = setState;
@@ -26,9 +26,7 @@ it("keeps the refresh button, accessible name and keyboard focus while progress 
 						calls++;
 						setState({ busy: true });
 					}}
-					ref={(element) => {
-						button = element;
-					}}
+					ref={button}
 					tooltip="Read new samples"
 				/>
 			</header>
@@ -36,7 +34,7 @@ it("keeps the refresh button, accessible name and keyboard focus while progress 
 	}
 	await page.render(<Toolbar />);
 	const refresh = await page.screen.findByRole("button", { name: "Refresh samples" });
-	assert.ok(button === refresh);
+	assert.ok(button.current === refresh);
 	assert.ok(refresh.classList.contains("refresh-test"));
 	assert.ok(refresh.hasAttribute("data-fixture-refresh"));
 	await page.user.tab();

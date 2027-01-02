@@ -111,9 +111,10 @@ export function validateExample(name: string, example: Example) {
 	let links = 0;
 	marked.walkTokens(marked.lexer(example.entry), (token) => {
 		if (token.type !== "link") return;
+		const { href } = token as Tokens.Link;
 		links++;
 		const parent = join(shared, name);
-		const [target, fragment, extra] = token.href.split("#");
+		const [target, fragment, extra] = href.split("#");
 		const normal =
 			/^[\w.-]+(?:\/[\w.-]+)*$/.test(target!) &&
 			!target!.split("/").some((segment) => segment === "." || segment === "..");

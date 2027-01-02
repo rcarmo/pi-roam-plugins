@@ -73,12 +73,14 @@ function range(lines: string[], pair: unknown, context: string) {
 	if (
 		!Array.isArray(pair) ||
 		pair.length !== 2 ||
+		typeof pair[0] !== "number" ||
+		typeof pair[1] !== "number" ||
 		!pair.every(Number.isSafeInteger) ||
 		pair[0] < 1 ||
 		pair[1] < pair[0] ||
 		pair[1] > lines.length
 	)
-		fail(`Invalid line range ${JSON.stringify(pair)}: ${context} (${lines.length} lines)`);
+		return fail(`Invalid line range ${JSON.stringify(pair)}: ${context} (${lines.length} lines)`);
 	return lines.slice(pair[0] - 1, pair[1]).join("\n");
 }
 /** Reader-facing source name: explicit label, else the repository path after /blob|tree/<rev>/, else the ID. */
@@ -617,11 +619,10 @@ export async function buildBook(input: string, browserOptions: BookBrowserOption
 		await page.emulateMedia({ media: "screen", colorScheme: "light" });
 		await page.setContent(html, { waitUntil: "load", timeout: 30000 });
 		await page.evaluate(() => {
-			(window as PagedWindow).PagedConfig = { auto: false };
+			(window as Partial<PagedWindow>).PagedConfig = { auto: false };
 		});
 		await page.addScriptTag({
 			path: resolve(dirname(require.resolve("pagedjs/package.json")), "dist/paged.polyfill.js"),
-			timeout: 30000,
 		});
 		await page.evaluate(async () => {
 			const bounded = (p: Promise<unknown>, ms: number, label: string) =>
@@ -631,7 +632,8 @@ export async function buildBook(input: string, browserOptions: BookBrowserOption
 			await bounded(Promise.all([...document.images].map((i) => i.decode())), 30000, "Image decode timeout");
 			// Paged.js 0.4.3 rebuilds a split table without its <thead>. Repeat the header on every continuation
 			// during layout (not afterwards), so the rows that follow are measured below it and cannot overflow.
-			const P = (window as PagedWindow).Paged;
+			const P = (window as Partial<PagedWindow>).Paged;
+			if (!P) throw new Error("Paged.js did not initialise");
 			P.registerHandlers(
 				class extends P.Handler {
 					renderNode(clone: Element | undefined, node: Element | undefined) {
@@ -736,7 +738,6 @@ export async function buildBook(input: string, browserOptions: BookBrowserOption
 			printBackground: true,
 			tagged: true,
 			outline: true,
-			timeout: 60000,
 		});
 		const finished = await finishPDF(
 			bytes,

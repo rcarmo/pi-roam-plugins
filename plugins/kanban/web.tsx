@@ -22,6 +22,7 @@ import {
 	type SessionPart,
 	SessionParts,
 	type SideCommandsProps,
+	type SidePartProps,
 	sidePart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
@@ -39,13 +40,17 @@ import {
 } from "./contract.ts";
 import { KanbanPane, type KanbanPaneSpot, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
 import { KanbanIcon } from "./icon.tsx";
-import { KanbanSidePane } from "./kanban-view.tsx";
+import { KanbanSidePaneView } from "./kanban-view.tsx";
 import { navigationCommands } from "./navigation-keys.ts";
 import { kanbanPlugin } from "./plugin.ts";
-import { KANBAN_THING_READ, KanbanThingScreen } from "./thing.web.tsx";
+import { KANBAN_THING_READ, KanbanThingScreen, KanbanThingSurface } from "./thing.web.tsx";
 
 export { KanbanIcon } from "./icon.tsx";
-export { KanbanBoardEditor, KanbanSidePane } from "./kanban-view.tsx";
+export { KanbanBoardEditor } from "./kanban-view.tsx";
+
+export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>) {
+	return <KanbanSidePaneView {...props} ThingSurface={KanbanThingSurface} />;
+}
 
 const CLOSE_READ = [] as const;
 const handledByArea = new WeakMap<object, { id: number; at: number }>();

@@ -1,0 +1,109 @@
+id: preference-migration-version
+language: TypeScript
+severity: error
+message: Declare migrate on preference versions above 1 only.
+files: ["plugins/**/*"]
+rule:
+  kind: object
+  nthChild: 2
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          regex: '^preference$'
+  any:
+    - all:
+        - has:
+            matches: version-pair
+            has:
+              field: value
+              regex: '^(?:[2-9][0-9]*|1[0-9]+)$'
+        - not:
+            has:
+              matches: migrate-member
+    - all:
+        - has:
+            matches: version-pair
+            has:
+              field: value
+              regex: '^[01]$'
+        - has:
+            matches: migrate-member
+utils:
+  version-pair:
+    kind: pair
+    has:
+      field: key
+      regex: '^(["''])?version(["''])?$'
+  migrate-member:
+    any:
+    - kind: pair
+      has:
+        field: key
+        regex: '^(["''])?migrate(["''])?$'
+    - kind: method_definition
+      has:
+        field: name
+        regex: '^(["''])?migrate(["''])?$'
+    - kind: shorthand_property_identifier
+      regex: '^migrate$'
+---
+id: preference-migration-version-tsx
+language: Tsx
+severity: error
+message: Declare migrate on preference versions above 1 only.
+files: ["plugins/**/*"]
+rule:
+  kind: object
+  nthChild: 2
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        has:
+          field: property
+          regex: '^preference$'
+  any:
+    - all:
+        - has:
+            matches: version-pair
+            has:
+              field: value
+              regex: '^(?:[2-9][0-9]*|1[0-9]+)$'
+        - not:
+            has:
+              matches: migrate-member
+    - all:
+        - has:
+            matches: version-pair
+            has:
+              field: value
+              regex: '^[01]$'
+        - has:
+            matches: migrate-member
+utils:
+  version-pair:
+    kind: pair
+    has:
+      field: key
+      regex: '^(["''])?version(["''])?$'
+  migrate-member:
+    any:
+    - kind: pair
+      has:
+        field: key
+        regex: '^(["''])?migrate(["''])?$'
+    - kind: method_definition
+      has:
+        field: name
+        regex: '^(["''])?migrate(["''])?$'
+    - kind: shorthand_property_identifier
+      regex: '^migrate$'

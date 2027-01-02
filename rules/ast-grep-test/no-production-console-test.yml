@@ -1,0 +1,15 @@
+id: no-production-console
+valid:
+  - "reportError(\"read failed\", error);"
+  - "const help = \"console.log(value)\";"
+invalid:
+  - "console.warn(\"retry\");"
+  - "console[\"log\"](data);"
+---
+id: no-production-console-tsx
+valid:
+  - "reportError(\"read failed\", error);"
+  - "const help = \"console.log(value)\";"
+invalid:
+  - "console.warn(\"retry\");"
+  - "console[\"log\"](data);"

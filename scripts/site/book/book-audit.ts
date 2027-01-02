@@ -1,3 +1,5 @@
+import type { PDFDict as Dictionary } from "pdf-lib";
+
 /** Full-book gates. Browser evaluator deliberately has no module-scope dependencies. */
 export function inspectBook() {
 	const errors: string[] = [],
@@ -126,7 +128,7 @@ export function inspectBook() {
 		pages: pageDetails,
 		anchorPages: anchors,
 		fonts,
-		diagramMinimumPt,
+		diagramMinimumPt: diagramMinimumPt as number | null,
 		missingTargets,
 	};
 }
@@ -199,12 +201,12 @@ export async function finishPDF(
 			throw new Error(`Invalid PDF destination: ${context}`);
 		}
 	}
-	const get = (dict: InstanceType<typeof PDFDict>, key: string) => dict.lookupMaybe(name(key), PDFDict);
+	const get = (dict: Dictionary, key: string) => dict.lookupMaybe(name(key), PDFDict);
 	const outline = get(pdf.catalog, "Outlines");
 	const head = outline && get(outline, "First");
 	if (!head) throw new Error("PDF has no bookmarks");
-	const seen = new Set<InstanceType<typeof PDFDict>>();
-	function checkOutline(item: InstanceType<typeof PDFDict> | undefined) {
+	const seen = new Set<Dictionary>();
+	function checkOutline(item: Dictionary | undefined) {
 		while (item) {
 			if (seen.has(item)) throw new Error("PDF bookmark tree has a cycle");
 			seen.add(item);

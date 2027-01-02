@@ -1,15 +1,23 @@
 /** Pi Mosaic & Wire artwork and diagram styling for the architecture book. */
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import THEME from "../../../book/themes/catalog.json";
+import catalogTheme from "../../../book/themes/catalog.json" with { type: "json" };
 import { palette as R, renderDiagram, type Scene } from "./diagram.ts";
 import { figureOutput, type Structure } from "./structure.ts";
-export { THEME };
 
 type Hues = Record<
 	"tileBg" | "frame" | "wire" | "coral" | "blue" | "yellow" | "cyan" | "green" | "violet" | "claw",
 	string
 >;
+type SchemeLogo = Record<"coral" | "blue" | "yellow", string>;
+type Theme = typeof catalogTheme & {
+	brand: typeof catalogTheme.brand & { image?: string };
+	plate?: typeof catalogTheme.palette.darkSurface;
+	plateHues?: Hues;
+	plateLogo?: SchemeLogo;
+};
+export const THEME: Theme = catalogTheme;
+
 /** Palette tokens: light and dark accent hues, surfaces, badge (text-safe) and tint (fill) colours. */
 export const PMW = THEME.palette as {
 	light: Hues;
@@ -158,7 +166,7 @@ export function scatterPalette(scheme: "light" | "dark" | "plate"): string[] {
 /** Render the static Pi Mosaic & Wire brand mark (`64×64` viewBox, zero IDs) in the light or dark icon variant. */
 export function renderBrandTileSvg(size = 36, scheme: "light" | "dark" | "plate" = "light"): string {
 	// A theme with an image brand mark ({"mark": "image", "image": "<repo path>"}) uses the image; paths resolve from book/.
-	if (THEME.brand?.mark === "image")
+	if (THEME.brand.mark === "image" && THEME.brand.image)
 		return `<img class="brand-mark" src="../${THEME.brand.image}" width="${size}" height="${size}" alt="" aria-hidden="true">`;
 	const t = scheme === "plate" ? PLATE.hues : PMW[scheme];
 	const cells = PI_SYMBOL_CELLS.map(([r, c, color]) => {
