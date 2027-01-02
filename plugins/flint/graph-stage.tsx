@@ -5,10 +5,10 @@ import { ZoomStrip } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { CameraStore } from "../../shared/viewport/camera.ts";
 import { type Camera, fitted } from "../../shared/viewport/geometry.ts";
 import styles from "./graph.module.css";
-import { graphMessages } from "./graph-messages.ts";
 import { type RetainedTransform, retainedCss, retainedPick, retainedTransform } from "./graph-motion.ts";
 import { type Backend, type Display, GraphRenderer, graphPalette } from "./graph-render.ts";
 import { type GraphForces, GraphLayout, type Group, type Scene } from "./graph-scene.ts";
+import { messages as graphMessages } from "./messages.ts";
 
 export interface GraphPose {
 	camera: Camera | null;

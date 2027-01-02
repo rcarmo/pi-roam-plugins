@@ -4,10 +4,12 @@ import { documentLabels } from "../../shared/document-editor/messages.ts";
 import { propertyLabels } from "../../shared/markdown-properties/messages.ts";
 import { tableLabels } from "../../shared/markdown-source/table-messages.ts";
 import { sendLabels } from "../../shared/send-to-agent/messages.ts";
+import { graphLabels } from "./graph-messages.ts";
 import { flintPlugin } from "./plugin.ts";
 
 export const messages = flintPlugin.messages({
 	en: {
+		...graphLabels,
 		...documentLabels,
 		fileMachine: "File machine",
 		...sendLabels,

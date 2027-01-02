@@ -92,10 +92,9 @@ import {
 } from "./contract.web.ts";
 import { FlintDocumentEditor, FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
 import { FlintGraphClose } from "./graph-contract.ts";
-import { graphMessages } from "./graph-messages.ts";
 import { FlintGraphSidePane } from "./graph-pane.tsx";
 import { FlintIcon } from "./icon.tsx";
-import { messages } from "./messages.ts";
+import { messages as graphMessages, messages } from "./messages.ts";
 import { flintPlugin } from "./plugin.ts";
 
 export { FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
@@ -252,7 +251,7 @@ export default defineFacet((host, self) => {
 		</>
 	);
 
-	self.contribute(Translations, [...messages.translations, ...graphMessages.translations]);
+	self.contribute(Translations, messages.translations);
 	pageHold(self, Hold);
 	command(self, OpenFlintPaneCommand);
 	command(self, OpenFlintGraph);

@@ -31,7 +31,6 @@ import { FlintVaultPreference } from "./contract.ts";
 import { FlintPane, LocalGraphStartSlot } from "./contract.web.ts";
 import styles from "./graph.module.css";
 import { FlintGraph, type GraphNode, type GraphProjection, type GraphQueryInput } from "./graph-contract.ts";
-import { graphMessages } from "./graph-messages.ts";
 import { GRAPH_GROUP_MAX, GRAPH_QUERY_MAX } from "./graph-query.ts";
 import { DEFAULT_DISPLAY, type Display } from "./graph-render.ts";
 import {
@@ -44,6 +43,7 @@ import {
 	graphScene,
 } from "./graph-scene.ts";
 import { type GraphPose, GraphStage } from "./graph-stage.tsx";
+import { messages as graphMessages } from "./messages.ts";
 
 type Vault = { readonly machine: MachineId; readonly folder: string };
 const TAKE = 40;
@@ -130,7 +130,7 @@ export function FlintGraphSidePane({ session }: SidePartProps<undefined>) {
 						sheet.open("graph-vault");
 					}}
 				>
-					{t("chooseFolder")}
+					{t("graphChooseFolder")}
 				</Button>
 			</div>
 			{selected && pickerKey && pickerOpenFor?.key === pickerKey && sheet.isOpen("graph-vault") && (
@@ -157,9 +157,9 @@ export function FlintGraphSidePane({ session }: SidePartProps<undefined>) {
 					shown={shown}
 				/>
 			) : desired && (machine === undefined || machine === desired.machine) ? (
-				<ErrorLine text={t("unavailable")} />
+				<ErrorLine text={t("graphUnavailable")} />
 			) : (
-				<p>{t("selectVault")}</p>
+				<p>{t("graphSelectVault")}</p>
 			)}
 		</div>
 	);
@@ -339,8 +339,8 @@ function GraphScope({
 		});
 	};
 	if (!shown) return null;
-	if (hold.kind === "loading") return <LoadingStatus label={t("loading")} />;
-	if (hold.kind === "failed") return <ErrorLine text={t("unavailable")} />;
+	if (hold.kind === "loading") return <LoadingStatus label={t("graphLoading")} />;
+	if (hold.kind === "failed") return <ErrorLine text={t("graphUnavailable")} />;
 	if (hold.kind === "unavailable") return <NotAvailable />;
 	const selectedLinks =
 		note && scene
@@ -476,7 +476,7 @@ function GraphScope({
 											<div className={styles.groupActions}>
 												<Button
 													density="compact"
-													aria-label={t("moveUp", index + 1)}
+													aria-label={t("graphMoveUp", index + 1)}
 													disabled={!index}
 													onClick={() => move(-1)}
 												>
@@ -484,7 +484,7 @@ function GraphScope({
 												</Button>
 												<Button
 													density="compact"
-													aria-label={t("moveDown", index + 1)}
+													aria-label={t("graphMoveDown", index + 1)}
 													disabled={index === groups.length - 1}
 													onClick={() => move(1)}
 												>
@@ -582,9 +582,9 @@ function GraphScope({
 					/>
 				</div>
 			)}
-			{failure?.request === request && <ErrorLine text={failure.syntax ? t("searchHelp") : t("unavailable")} />}
-			<ErrorLine text={openAction.error ? t("unavailable") : undefined} />
-			{changing && <LoadingStatus label={valid ? t("pending") : t("loading")} />}
+			{failure?.request === request && <ErrorLine text={failure.syntax ? t("searchHelp") : t("graphUnavailable")} />}
+			<ErrorLine text={openAction.error ? t("graphUnavailable") : undefined} />
+			{changing && <LoadingStatus label={valid ? t("pending") : t("graphLoading")} />}
 			{valid && scene && (
 				<>
 					<p className={styles.path}>

@@ -115,9 +115,8 @@ import {
 	LocalGraphStartSlot,
 } from "./contract.web.ts";
 import styles from "./flint.module.css";
-import { graphMessages } from "./graph-messages.ts";
 import type { FlintImageEditRequest, FlintLivePreviewHandlers } from "./live-preview.ts";
-import { messages } from "./messages.ts";
+import { messages as graphMessages, messages } from "./messages.ts";
 import {
 	attachmentFileName,
 	clampCrop,
