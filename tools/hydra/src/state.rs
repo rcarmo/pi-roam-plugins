@@ -183,6 +183,24 @@ impl State {
             .transpose()?)
     }
 
+    // The installer's per-namespace Bonjour toggle: a `bonjour` file in
+    // this namespace's state directory (the legacy namespace's state
+    // directory is the link home itself) containing `on` or `off`.
+    // Absence means on. Anything unreadable or malformed also means off:
+    // lookup queries are a presence signal, so a corrupt flag must not
+    // silently enable them, and it must not break the link either.
+    pub(crate) fn bonjour_lookup(&self) -> bool {
+        match self.read("bonjour", 4) {
+            Ok(None) => true,
+            Ok(Some(entry)) if entry.bytes == b"on\n" || entry.bytes == b"on" => true,
+            Ok(Some(entry)) if entry.bytes == b"off\n" || entry.bytes == b"off" => false,
+            _ => {
+                eprintln!("Hydra: invalid bonjour setting; Bonjour lookup is off");
+                false
+            }
+        }
+    }
+
     pub(crate) fn config(&self) -> Result<String> {
         Ok(String::from_utf8(
             self.read("parent", 768)?
@@ -671,5 +689,29 @@ mod tests {
         fs::write(folder.join(PEER), &peer).unwrap();
         assert!(pin.check(&root, SLOT).is_err());
         assert!(txn.admit(SLOT, &peer, &RESUME).is_ok());
+    }
+
+    #[test]
+    fn bonjour_flag_defaults_on_and_fails_closed() {
+        let tmp = TestDir::new();
+        let state = State::open(&tmp.0).unwrap();
+        // Absence is the installer's default: lookup on.
+        assert!(state.bonjour_lookup());
+        for (contents, expected) in [
+            ("on\n", true),
+            ("on", true),
+            ("off\n", false),
+            ("off", false),
+            ("", false),
+            ("yes\n", false),
+            ("on\nextra", false),
+        ] {
+            fs::write(tmp.0.join("bonjour"), contents).unwrap();
+            assert_eq!(state.bonjour_lookup(), expected, "{contents:?}");
+        }
+        // A symlink is never followed, and reads as off.
+        fs::remove_file(tmp.0.join("bonjour")).unwrap();
+        std::os::unix::fs::symlink("/etc/hostname", tmp.0.join("bonjour")).unwrap();
+        assert!(!state.bonjour_lookup());
     }
 }

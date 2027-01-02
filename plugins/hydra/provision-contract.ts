@@ -5,6 +5,7 @@ import { hydraPlugin } from "./plugin.ts";
 
 export const reviewMs = 5 * 60_000;
 const ExecutionUser = opt(str({ max: 32 }));
+const NamespaceLabel = opt(str({ max: 32 }));
 const HandoffId = str({ min: 1, max: 48, pattern: "^[a-z][a-z0-9-]*$" });
 const Delivery = oneOf("private-stdin", "retained-payload");
 export const Handoffs = obj({ handoffs: arr(obj({ id: HandoffId, label: str(), delivery: Delivery }), { max: 32 }) });
@@ -13,6 +14,7 @@ export const Proposal = obj({
 	transport: opt(MachineId),
 	handoff: opt(HandoffId),
 	execution_user: ExecutionUser,
+	namespace_label: NamespaceLabel,
 });
 export const ProvisionReceipt = obj({ operation: str({ min: 36, max: 36 }) });
 export const ProvisionStatus = oneOf("awaiting approval", "installing", "paired", "refused", "failed", "unknown");
@@ -25,7 +27,7 @@ function unchangedReview<T>(value: unknown): T {
 
 // Existing Pis retain the earlier form fingerprint after their first review.
 export const ProvisionReview = hydraPlugin.request("provision-review", {
-	version: 2,
+	version: 3,
 	migrate: { input: unchangedReview, answer: unchangedReview },
 	input: obj({
 		machine: str(),
@@ -37,6 +39,7 @@ export const ProvisionReview = hydraPlugin.request("provision-review", {
 		transportName: str(),
 		transportKind: str(),
 		execution_user: ExecutionUser,
+		namespace_label: NamespaceLabel,
 	}),
 	answer: obj({ allow: bool() }),
 	// The native request is addressed only to the Pi owner. The server checks
@@ -55,10 +58,14 @@ export const ProvisionReview = hydraPlugin.request("provision-review", {
 		destination,
 		delivery,
 		execution_user,
+		namespace_label,
 	}) => {
 		const account = execution_user
 			? `Run Hydra work as the existing Linux account ${execution_user}.`
 			: "Run Hydra work as the managed or retained Linux account.";
+		const namespace = namespace_label
+			? ` Pair into the machine namespace “${namespace_label}”; any other masters keep working and share the same home.`
+			: "";
 		const target = handoff
 			? `${transportName} (${handoff}) → ${destination}`
 			: `${transportName} (${transportKind}, ${transport})`;
@@ -66,13 +73,13 @@ export const ProvisionReview = hydraPlugin.request("provision-review", {
 			delivery === "retained-payload"
 				? " This channel may retain the setup block, including its single-use invitation."
 				: "";
-		return `Pair ${machineName} (${machine}) by installing Hydra as root on ${target}. ${account} Rendezvous lookup stays off.${retention}`;
+		return `Pair ${machineName} (${machine}) by installing Hydra as root on ${target}. ${account}${namespace} Rendezvous lookup stays off.${retention}`;
 	},
 });
 
 // Worker-only. A caller never supplies its session or a person's approval.
 export const Provision = hydraPlugin.remote("provision", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

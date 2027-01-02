@@ -25,7 +25,7 @@ import { messages } from "./messages.ts";
 import { contributeHydraPane } from "./pane-web.tsx";
 import { ProvisionReview } from "./provision-contract.ts";
 import { validOrigin } from "./relay.ts";
-import { installerCommand, validExecutionUser } from "./setup.ts";
+import { installerCommand, validExecutionUser, validNamespaceLabel } from "./setup.ts";
 
 const RELEASES = "https://github.com/rcarmo/pi-roam-plugins/releases";
 
@@ -33,13 +33,35 @@ function Status({ held }: ThingSettingsProps<typeof Hydra, readonly ["linkPath"]
 	const { t } = useMessages(messages);
 	return <Text>{t(held.data.linkPath)}</Text>;
 }
-type SetupProps = ThingSettingsProps<typeof Hydra, readonly ["paired", "setupMode", "linkPath", "pairingRevision"]>;
+type SetupProps = ThingSettingsProps<
+	typeof Hydra,
+	readonly [
+		"paired",
+		"setupMode",
+		"linkPath",
+		"pairingRevision",
+		"suggestedLabel",
+		"orphanedLabel",
+		"bonjourAdvertise",
+	]
+>;
+type Pair = NonNullable<SetupProps["held"]["can"]["pair"]>;
 
 function Settings({ thing, held, workspace, readOnly }: SetupProps) {
 	const { t } = useMessages(messages);
 	const me = useMe();
+	// Pairing, labels and the Masters section are owner-only: a person with
+	// the pair tick. Everyone else, agents included, sees link status only.
 	const pair = !readOnly && me?.kind === "person" && me.owner ? held.can.pair : undefined;
-	const { paired, setupMode: mode, pairingRevision: revision, linkPath } = held.data;
+	const {
+		paired,
+		setupMode: mode,
+		pairingRevision: revision,
+		linkPath,
+		suggestedLabel,
+		orphanedLabel,
+		bonjourAdvertise,
+	} = held.data;
 	return (
 		<>
 			<div>
@@ -48,10 +70,111 @@ function Settings({ thing, held, workspace, readOnly }: SetupProps) {
 					<output aria-label={t("linkStatus")}>{t(linkPath)}</output>
 				</RowNote>
 			</div>
+			{!paired && pair && orphanedLabel ? <Cleanup label={orphanedLabel} /> : null}
 			{!paired && pair && mode && linkPath === "unpaired" ? (
-				<Pairing key={`${thing}:${mode}`} mode={mode} pair={pair} />
+				<Pairing key={`${thing}:${mode}`} mode={mode} pair={pair} suggestedLabel={suggestedLabel} />
 			) : null}
-			{paired && pair && revision ? (
+			{paired && pair ? (
+				<Masters pair={pair} revision={revision} linkPath={linkPath} suggestedLabel={suggestedLabel} />
+			) : null}
+			{pair && mode !== "unavailable" ? <Bonjour pair={pair} advertise={bonjourAdvertise} /> : null}
+			<MachineSettingsExtras machine={thing} workspace={workspace} readOnly={readOnly} />
+		</>
+	);
+}
+
+// After revocation the guest namespace keeps redialling until root removes
+// it there. Keep the exact cleanup command visible in the unpaired state so
+// it is not lost when the confirmation closes.
+function Cleanup({ label }: { label: string }) {
+	const { t } = useMessages(messages);
+	const command = `sh install.sh unpair --name ${label}`;
+	return (
+		<Stack gap="small">
+			<div>
+				<RowHeading>{t("cleanup")}</RowHeading>
+				<RowNote>{t("cleanupNote", label)}</RowNote>
+				<RowNote>
+					<code>{command}</code>
+				</RowNote>
+			</div>
+			<CopyButton copiedLabel={t("copied")} value={() => command}>
+				{t("copyCleanup")}
+			</CopyButton>
+		</Stack>
+	);
+}
+
+// Parent advertise is an instance-wide disclosure decision, so it lives
+// with the other owner-only settings and is labelled as this instance's,
+// not this machine's. The agent side is lookup-only and is toggled per
+// namespace on the machine itself.
+function Bonjour({ pair, advertise }: { pair: Pair; advertise: boolean }) {
+	const { t } = useMessages(messages);
+	const action = useAction(pair);
+	return (
+		<Stack gap="small">
+			<div>
+				<RowHeading>{t("bonjour")}</RowHeading>
+				<RowList>
+					<CheckRow
+						label={t("bonjourAdvertise")}
+						description={t("bonjourNote")}
+						checked={advertise}
+						disabled={action.pending}
+						onChange={(next) => void action.run((ctx) => pair.setBonjourAdvertise(next, ctx))}
+					/>
+				</RowList>
+			</div>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
+
+function Masters({
+	pair,
+	revision,
+	linkPath,
+	suggestedLabel,
+}: {
+	pair: Pair;
+	revision: number;
+	linkPath: SetupProps["held"]["data"]["linkPath"];
+	suggestedLabel: string;
+}) {
+	const { t } = useMessages(messages);
+	const [label, setLabel] = useState("");
+	const invalidLabel = label !== "" && !validNamespaceLabel(label);
+	return (
+		<Stack gap="small">
+			<div>
+				<RowHeading>{t("masters")}</RowHeading>
+				<RowNote>{t("thisInstance")}</RowNote>
+				<RowNote>
+					{suggestedLabel
+						? t("thisInstanceLabel", suggestedLabel, t(linkPath))
+						: t("thisInstanceUnknown", t(linkPath))}
+				</RowNote>
+				{suggestedLabel ? <RowNote>{t("suggestedLabelNote")}</RowNote> : null}
+				<RowNote>{t("otherMasters")}</RowNote>
+			</div>
+			<details>
+				<summary>{t("addMaster")}</summary>
+				<Stack gap="small" style={{ marginBlockStart: "var(--semantic-dimension-space-gap-small)" }}>
+					<RowNote>{t("addMasterNote")}</RowNote>
+					<RowList>
+						<InputRow label={t("addMasterLabel")} value={label} onChange={setLabel} />
+					</RowList>
+					{invalidLabel ? <ErrorLine text={t("invalidLabel")} /> : null}
+					<RowNote>{t("addMasterCommand", invalidLabel ? "" : label)}</RowNote>
+					<RowNote>
+						<code>{`sh ./install.sh --name ${invalidLabel || !label ? "<label>" : label}`}</code>
+					</RowNote>
+					<RowNote>{t("sharedHomeWarning")}</RowNote>
+					<RowNote>{t("addMasterUpgradeNote")}</RowNote>
+				</Stack>
+			</details>
+			{revision ? (
 				<ConfirmPopover
 					key={revision}
 					trigger={
@@ -60,20 +183,19 @@ function Settings({ thing, held, workspace, readOnly }: SetupProps) {
 						</Button>
 					}
 					title={t("revokeQuestion")}
-					text={t("revokeNote")}
+					text={t("revokeNote", suggestedLabel)}
 					act={t("revoke")}
 					onConfirm={async (ctx) => {
 						await pair.revoke(revision, ctx);
 					}}
 				/>
 			) : null}
-			<MachineSettingsExtras machine={thing} workspace={workspace} readOnly={readOnly} />
-		</>
+		</Stack>
 	);
 }
 
 // Setup choices belong to this invitation, not to the person's other machines.
-function Pairing({ mode, pair }: { mode: string; pair: NonNullable<SetupProps["held"]["can"]["pair"]> }) {
+function Pairing({ mode, pair, suggestedLabel }: { mode: string; pair: Pair; suggestedLabel: string }) {
 	const { t } = useMessages(messages);
 	const action = useAction(pair);
 	const canDiscover = mode === "auto" || mode === "private-auto";
@@ -85,6 +207,13 @@ function Pairing({ mode, pair }: { mode: string; pair: NonNullable<SetupProps["h
 	const [method, setMethod] = useState<"automatic" | "manual">("automatic");
 	const [executionUser, setExecutionUser] = useState("");
 	const invalidAccount = !validExecutionUser(executionUser);
+	const [label, setLabel] = useState(suggestedLabel);
+	const labelEdited = useRef(false);
+	// The suggestion can arrive after first render; follow it until edited.
+	useEffect(() => {
+		if (!labelEdited.current) setLabel(suggestedLabel);
+	}, [suggestedLabel]);
+	const invalidLabel = !validNamespaceLabel(label);
 	const manual = method === "manual";
 	const copy = useRef<HTMLButtonElement>(null);
 	const moveFocus = useRef(false);
@@ -124,9 +253,21 @@ function Pairing({ mode, pair }: { mode: string; pair: NonNullable<SetupProps["h
 								if (!action.pending) setExecutionUser(user);
 							}}
 						/>
+						<InputRow
+							label={t("namespaceLabel")}
+							value={label}
+							onChange={(value) => {
+								if (!action.pending) {
+									labelEdited.current = true;
+									setLabel(value);
+								}
+							}}
+						/>
 					</RowList>
 					<RowNote>{t("accountNote")}</RowNote>
 					{invalidAccount ? <ErrorLine text={t("invalidAccount")} /> : null}
+					<RowNote>{t("labelNote")}</RowNote>
+					{invalidLabel ? <ErrorLine text={t("invalidLabel")} /> : null}
 				</div>
 			) : null}
 			{mode !== "direct" && !secret ? (
@@ -182,10 +323,10 @@ function Pairing({ mode, pair }: { mode: string; pair: NonNullable<SetupProps["h
 							{t("releaseDownloads")}
 						</Link>
 					</RowNote>
-					{invalidAccount ? null : (
+					{invalidAccount || invalidLabel ? null : (
 						<>
 							<RowNote>
-								<code>{installerCommand(executionUser)}</code>
+								<code>{installerCommand(executionUser, label)}</code>
 							</RowNote>
 							<RowNote>{t("manualPrompt")}</RowNote>
 						</>
@@ -195,18 +336,19 @@ function Pairing({ mode, pair }: { mode: string; pair: NonNullable<SetupProps["h
 				<RowNote>{t("instructions")}</RowNote>
 			)}
 			<RowNote>{t("grantNote")}</RowNote>
+			{secret ? <RowNote>{t("waitingClaim")}</RowNote> : null}
 			{secret ? (
 				<CopyButton ref={copy} copiedLabel={t("copied")} value={() => secret}>
 					{t(manual ? "copyRecord" : "copy")}
 				</CopyButton>
 			) : (
 				<Button
-					disabled={invalidRelay || invalidAccount}
+					disabled={invalidRelay || invalidAccount || invalidLabel}
 					pending={action.pending}
 					onClick={(event) => {
 						const trigger = event.currentTarget;
 						void action.run(async (ctx) => {
-							const options = { mode, rendezvous: discover, relay: selected, executionUser };
+							const options = { mode, rendezvous: discover, relay: selected, executionUser, label };
 							const value = manual ? await pair.inviteRecord(options, ctx) : await pair.inviteWith(options, ctx);
 							moveFocus.current = document.activeElement === trigger;
 							setSecret(value);
@@ -243,7 +385,18 @@ export default defineFacet((host, self) => {
 		views: [],
 		configuration: true,
 		status: { component: Status, read: ["linkPath"] as const },
-		settings: { component: Settings, read: ["paired", "setupMode", "linkPath", "pairingRevision"] as const },
+		settings: {
+			component: Settings,
+			read: [
+				"paired",
+				"setupMode",
+				"linkPath",
+				"pairingRevision",
+				"suggestedLabel",
+				"orphanedLabel",
+				"bonjourAdvertise",
+			] as const,
+		},
 	});
 	self.contribute(Translations, messages.translations);
 });

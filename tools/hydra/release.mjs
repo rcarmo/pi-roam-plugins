@@ -115,6 +115,25 @@ const licenseFallbacks = {
 		"netwatch-0.20.3.MIT",
 		"n0-computer/net-tools@900a2e64d244f21bbf0dfd610506d511fae5a45a/LICENSE-MIT",
 	],
+	// Bonjour (iroh-mdns-peer-lookup) transitive crates that omit their
+	// license files. Dual-licensed crates take the Apache-2.0 option.
+	"agnostic-io@0.2.0": ["Apache-2.0", "al8n/agnostic; Cargo.toml declares MIT OR Apache-2.0."],
+	"agnostic-lite@0.6.2": ["Apache-2.0", "al8n/agnostic; Cargo.toml declares MIT OR Apache-2.0."],
+	"agnostic-net@0.3.1": ["Apache-2.0", "al8n/agnostic; Cargo.toml declares MIT OR Apache-2.0."],
+	"builder-pattern@0.4.2": [
+		"builder-pattern-0.4.2.MIT",
+		"SeokminHong/builder-pattern LICENSE; Cargo.toml declares MIT.",
+	],
+	"builder-pattern-macro@0.4.2": [
+		"builder-pattern-0.4.2.MIT",
+		"SeokminHong/builder-pattern LICENSE; Cargo.toml declares MIT.",
+	],
+	"hick@0.2.0": ["Apache-2.0", "al8n/hick; Cargo.toml declares MIT OR Apache-2.0."],
+	"hick-reactor@0.2.0": ["Apache-2.0", "al8n/hick; Cargo.toml declares MIT OR Apache-2.0."],
+	"hick-trace@0.1.0": ["Apache-2.0", "al8n/hick; Cargo.toml declares MIT OR Apache-2.0."],
+	"hick-udp@0.1.0": ["Apache-2.0", "al8n/hick; Cargo.toml declares MIT OR Apache-2.0."],
+	"mdns-proto@0.3.0": ["Apache-2.0", "al8n/hick; Cargo.toml declares MIT OR Apache-2.0."],
+	"portmapper@0.20.3": ["Apache-2.0", "n0-computer/net-tools; Cargo.toml declares MIT OR Apache-2.0."],
 };
 
 export function nativeDependencies({ packages, resolve: graph }) {
@@ -175,10 +194,37 @@ export function cargoNotice(pkg) {
 		}),
 	);
 	let notices = [...paths.keys()].sort().map((name) => `${name}:\n\n${text(paths.get(name)).trimEnd()}`);
+	// A placeholder is not a license, and this guard still refuses one
+	// for every crate except the single temporary exception below.
+	// Rui's decision, 2027-01-02: keep iroh-mdns-peer-lookup 0.1.2 as-is
+	// for Bonjour ("the license will get sorted"), poke upstream
+	// (https://codeberg.org/nfnitloop/sned) to pick a licence, and
+	// remove the crate and this exception if the licence lands
+	// unfavourable or is not sorted. The exception is exact-version
+	// only: any other version, or any other TBD placeholder, still
+	// fails here. It records the absence of a licence; it is not a
+	// licence grant and must not be read as one.
+	const temporaryException = id === "iroh-mdns-peer-lookup@0.1.2";
+	if (notices.some((notice) => /^[^:]*:\n\nTBD\b/.test(notice))) {
+		assert.ok(temporaryException, `${id}: supply a reviewed license notice`);
+		notices = [
+			"Temporary licence exception (Rui, 2027-01-02): upstream " +
+				"iroh-mdns-peer-lookup 0.1.2 ships LICENSE as \"TBD (open to " +
+				"suggestions)\" and declares no licence. Hydra ships it for " +
+				"Bonjour pending upstream picking a licence " +
+				"(https://codeberg.org/nfnitloop/sned); if the licence lands " +
+				"unfavourable or is not sorted, the crate and this exception " +
+				"are removed. This notice is not a licence grant.",
+			...notices,
+		];
+	}
 	// An ancillary notice in a subdirectory does not replace the crate's license.
 	if (!pkg.license_file && !files.some((file) => /^(licen[cs]e|copying|unlicense)[^/]*$/i.test(file))) {
 		const fallback = licenseFallbacks[id];
-		assert.ok(fallback && pkg.license === "MIT OR Apache-2.0", `${id}: supply a reviewed license notice`);
+		assert.ok(
+			fallback && (pkg.license === "MIT OR Apache-2.0" || pkg.license === "MIT"),
+			`${id}: supply a reviewed license notice`,
+		);
 		notices = [`${fallback[1]}\n\n${text(join(src, "release-licenses", fallback[0])).trimEnd()}`, ...notices];
 	}
 	assert.ok(pkg.license || pkg.license_file, `${id}: missing license metadata`);
@@ -217,11 +263,13 @@ function stage(arch, binary, dest) {
 			0o644,
 		]),
 		...["install.sh", "run-env"].map((file) => [file, join(src, file), 0o755]),
-		...["LICENSE.pi-env", "pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service"].map((file) => [
-			file,
-			join(src, file),
-			0o644,
-		]),
+		...[
+			"LICENSE.pi-env",
+			"pi-hydra.service",
+			"pi-hydra@.service",
+			"pi-hydra-env.socket",
+			"pi-hydra-env@.service",
+		].map((file) => [file, join(src, file), 0o644]),
 	]) {
 		copyFileSync(from, join(dest, file));
 		chmodSync(join(dest, file), mode);

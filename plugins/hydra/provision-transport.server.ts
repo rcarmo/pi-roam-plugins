@@ -21,12 +21,16 @@ const script = [
 	...archivePreparation({ base: "$1", x64: "$2", arm64: "$3" }),
 	`} >&2`,
 	`printf '%s\\n' '${readyLine.trimEnd()}'`,
-	`if [ -n "$4" ]; then /bin/sh ./install.sh --user "$4"; else /bin/sh ./install.sh; fi`,
+	`user=$4; label=$5; set --`,
+	`if [ -n "$user" ]; then set -- "$@" --user "$user"; fi`,
+	`if [ -n "$label" ]; then set -- "$@" --name "$label"; fi`,
+	`/bin/sh ./install.sh "$@"`,
 ].join("\n");
 
 export function machineInstaller(
 	connection: Parameters<typeof openProcess>[0],
 	executionUser: string,
+	label: string,
 ): InstallTransport {
 	return async (setup, stdin, ctx) => {
 		ctx.abortSignal?.throwIfAborted();
@@ -38,7 +42,18 @@ export function machineInstaller(
 		let settled = false;
 		const opening = openProcess(connection, {
 			cwd: "/",
-			argv: ["/bin/sh", "-eu", "-c", script, "hydra-install", setup.base, setup.x64, setup.arm64, executionUser],
+			argv: [
+				"/bin/sh",
+				"-eu",
+				"-c",
+				script,
+				"hydra-install",
+				setup.base,
+				setup.x64,
+				setup.arm64,
+				executionUser,
+				label,
+			],
 			inheritEnv: false,
 			env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" },
 			onStdout: (bytes) => {

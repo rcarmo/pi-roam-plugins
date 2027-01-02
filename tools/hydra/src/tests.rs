@@ -141,8 +141,16 @@ async fn loopback_reconnect_does_not_replay_and_revoke_closes_active_channels() 
 async fn loopback() -> Result<()> {
     let tmp = TestDir::new();
     let folder = tmp.slot(TICKET);
-    let builder = |parent| Route::Direct(None).builder("127.0.0.1:0", parent);
-    let server = bind(SecretKey::generate(), builder(true)?, true).await?;
+    let route = Route::Direct {
+        addr: None,
+        bonjour: false,
+    };
+    let server = bind(
+        SecretKey::generate(),
+        route.builder("127.0.0.1:0", true, false).await?,
+        true,
+    )
+    .await?;
     let addr = EndpointAddr::new(server.id()).with_ip_addr(server.bound_sockets()[0]);
     let loc = tmp.0.join("connect");
     let socket = UnixListener::bind(&loc)?;
@@ -152,7 +160,12 @@ async fn loopback() -> Result<()> {
     let service_path = tmp.0.join("service");
     let service = UnixListener::bind(&service_path)?;
     let service_path: Arc<str> = Arc::from(service_path.to_str().unwrap());
-    let agent = bind(SecretKey::generate(), builder(false)?, false).await?;
+    let agent = bind(
+        SecretKey::generate(),
+        route.builder("127.0.0.1:0", false, false).await?,
+        false,
+    )
+    .await?;
     // A short management transaction must not cost a new handshake.
     let lock = parent.state.transaction()?;
     let (conn, ()) = tokio::join!(login(&agent, &addr, TICKET), async {
@@ -175,7 +188,12 @@ async fn loopback() -> Result<()> {
     old.read_exact(&mut bytes).await?;
     assert_eq!(&bytes, b"eof");
 
-    let other = bind(SecretKey::generate(), builder(false)?, false).await?;
+    let other = bind(
+        SecretKey::generate(),
+        route.builder("127.0.0.1:0", false, false).await?,
+        false,
+    )
+    .await?;
     assert!(
         login(&other, &addr, TICKET).await.is_err(),
         "different identity replayed a spent ticket"
@@ -328,5 +346,104 @@ async fn watchdog_and_reconnect_io_do_not_wait_for_unknown_work() -> Result<()> 
     release_diagnostics.send(())?;
     admit.await??;
     diag.await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_agents_with_separate_state_and_sockets_run_concurrently() -> Result<()> {
+    timeout(Duration::from_secs(20), concurrent_agents()).await?
+}
+
+// Multi-master on one machine is one agent process per namespace, each
+// with its own state directory, identity and env socket. Prove two of
+// them hold links to the same parent at once and that a stream opened
+// for one slot reaches that namespace's service socket, not the other's.
+async fn concurrent_agents() -> Result<()> {
+    const SLOT2: &str = "fedcba9876543210fedcba9876543210";
+    let tmp = TestDir::new();
+    tmp.slot(TICKET);
+    let folder2 = tmp.0.join(SLOT2);
+    mkdir_private(&folder2);
+    fs::write(folder2.join("invite"), NEXT)?;
+    let route = Route::Direct {
+        addr: None,
+        bonjour: false,
+    };
+    let server = bind(
+        SecretKey::generate(),
+        route.builder("127.0.0.1:0", true, false).await?,
+        true,
+    )
+    .await?;
+    let parent_addr = server.bound_sockets()[0];
+    let loc = tmp.0.join("connect");
+    let socket = UnixListener::bind(&loc)?;
+    let parent = Arc::new(Parent::new(State::open(&tmp.0)?)?);
+    let parent_task = tokio::spawn(run_parent(server.clone(), socket, parent, false));
+
+    let mut agents = Vec::new();
+    let mut services = Vec::new();
+    let mut dirs = Vec::new();
+    for (slot, ticket, reply) in [(SLOT, TICKET, &b"one"[..]), (SLOT2, NEXT, &b"two"[..])] {
+        let dir = TestDir::new();
+        fs::write(
+            dir.0.join("parent"),
+            format!("{} {parent_addr} {slot}\n", server.id()),
+        )?;
+        fs::write(dir.0.join("invite"), ticket)?;
+        // No multicast in the test environment; the flag file is also
+        // what the installer writes for `bonjour --name LABEL off`.
+        fs::write(dir.0.join("bonjour"), "off\n")?;
+        let service_path = dir.0.join("service");
+        let service = UnixListener::bind(&service_path)?;
+        services.push(tokio::spawn(async move {
+            let (mut stream, _) = service.accept().await.unwrap();
+            let mut buf = [0; 4];
+            stream.read_exact(&mut buf).await.unwrap();
+            assert_eq!(&buf, b"ping");
+            stream.write_all(reply).await.unwrap();
+        }));
+        agents.push(tokio::spawn(agent(
+            SecretKey::generate(),
+            "127.0.0.1:0",
+            Arc::new(State::open(&dir.0)?),
+            Arc::from(service_path.to_str().unwrap()),
+        )));
+        dirs.push(dir);
+    }
+
+    // Both links come up while the other is already running.
+    for slot in [SLOT, SLOT2] {
+        timeout(WAIT, async {
+            loop {
+                let mut probe = UnixStream::connect(&loc).await?;
+                probe.write_all(format!("?{slot}").as_bytes()).await?;
+                let mut answer = String::new();
+                probe.read_to_string(&mut answer).await?;
+                if answer == "direct\n" {
+                    break;
+                }
+                sleep(Duration::from_millis(50)).await;
+            }
+            Ok::<_, anyhow::Error>(())
+        })
+        .await??;
+    }
+    for (slot, expected) in [(SLOT, &b"one"[..]), (SLOT2, &b"two"[..])] {
+        let mut channel = UnixStream::connect(&loc).await?;
+        channel.write_all(slot.as_bytes()).await?;
+        channel.write_all(b"ping").await?;
+        let mut reply = [0; 3];
+        timeout(WAIT, channel.read_exact(&mut reply)).await??;
+        assert_eq!(&reply, expected);
+    }
+    for service in services {
+        timeout(WAIT, service).await??;
+    }
+    for agent in agents {
+        agent.abort();
+    }
+    parent_task.abort();
+    server.close().await;
     Ok(())
 }

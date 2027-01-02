@@ -86,9 +86,12 @@ it("starts Portainer once, waits for a running exec, and refuses oversize or amb
 
 it("accepts only the generated Android delivery inputs", () => {
 	const dist = { base: "https://fixture.invalid", x64: "a".repeat(64), arm64: "b".repeat(64) };
-	for (const user of ["", "app_user"]) {
-		const input = installationBlock(dist, user, "fixture input");
-		assert.deepEqual(androidBlock(Buffer.from(`${input}\n`)), { ...dist, user, record: "fixture input" });
+	for (const [user, label] of [
+		["", ""],
+		["app_user", "lab-pi"],
+	] as const) {
+		const input = installationBlock(dist, user, label, "fixture input");
+		assert.deepEqual(androidBlock(Buffer.from(`${input}\n`)), { ...dist, user, label, record: "fixture input" });
 		assert.throws(() => androidBlock(Buffer.from(input.replace("curl", "something-else"))));
 		assert.throws(() => androidBlock(Buffer.from(`${input}\n${input}`)));
 		assert.throws(() => transferAdb("-d", Buffer.from(input)));
@@ -129,7 +132,7 @@ process.exit(spawnSync('/bin/sh',['-c',command],{input}).status ?? 1);
 	await writeFile(
 		join(dir, "install-android.sh"),
 		`set -eu
-[ "$1 $2" = '--user app_user' ]
+[ "$1 $2 $3 $4" = '--user app_user --name lab-pi' ]
 [ -z "\${record+x}" ]
 IFS= read -r line
 [ "$line" = 'private fixture' ]
@@ -141,7 +144,7 @@ echo called >> '${dir}/calls'
 	const archive = await readFile(join(dir, "archive"));
 	const arm64 = createHash("sha256").update(archive).digest("hex");
 	const dist = { base: "https://fixture.invalid", x64: "a".repeat(64), arm64 };
-	const input = Buffer.from(installationBlock(dist, "app_user", "private fixture"));
+	const input = Buffer.from(installationBlock(dist, "app_user", "lab-pi", "private fixture"));
 	const fetchArchive = (url: string) => {
 		assert.equal(url, `${dist.base}/pi-roam-hydra-linux-arm64.tar.gz`);
 		return archive;

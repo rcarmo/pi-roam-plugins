@@ -89,11 +89,16 @@ it("requires a live owner approval, then installs once via private native stdin"
 				);
 			const machine = (await make(Hydra.name, "Hydra endpoint")) as HydraId;
 			const transport = (await make(Fixture.name, "Trusted Linux guest")) as MachineId;
-			const propose = (machine: HydraId, via = transport, execution_user?: string) =>
+			const propose = (machine: HydraId, via = transport, execution_user?: string, namespace_label?: string) =>
 				server.host.root(
 					async (c) =>
 						(await c.get(Provision, {})).propose(
-							{ machine, transport: via, ...(execution_user === undefined ? {} : { execution_user }) },
+							{
+								machine,
+								transport: via,
+								...(execution_user === undefined ? {} : { execution_user }),
+								...(namespace_label === undefined ? {} : { namespace_label }),
+							},
 							c,
 						),
 					ctx,
@@ -136,6 +141,8 @@ it("requires a live owner approval, then installs once via private native stdin"
 			for (const invalid of ["root", "pi-hydra-link", "not an account", "--bad", "me\n"]) {
 				await assert.rejects(propose(machine, transport, invalid));
 			}
+			for (const invalid of ["-lab", "lab-", "Lab", "current", "previous", "lab pi"])
+				await assert.rejects(propose(machine, transport, undefined, invalid));
 			harness.respond([
 				() =>
 					fauxAssistantMessage(
@@ -154,14 +161,14 @@ it("requires a live owner approval, then installs once via private native stdin"
 			const row = await review();
 			assert.match(
 				row.description,
-				/Hydra endpoint.*as root on Trusted Linux guest.*existing Linux account me\. Rendezvous lookup stays off/,
+				/Hydra endpoint.*as root on Trusted Linux guest.*existing Linux account me\. Pair into the machine namespace “00000000”.*Rendezvous lookup stays off/,
 			);
 			assert.equal((row.input as { execution_user?: string }).execution_user, "me");
 			assert.equal(
 				Object.keys(row.input as object)
 					.sort()
 					.join(),
-				"execution_user,machine,machineName,transport,transportKind,transportName",
+				"execution_user,machine,machineName,namespace_label,transport,transportKind,transportName",
 			);
 			await assert.rejects(answer(row.request, true, other));
 			await assert.rejects(status(operation, { kind: "worker", session: "different-session" as SessionId }));
@@ -181,7 +188,7 @@ it("requires a live owner approval, then installs once via private native stdin"
 			assert.deepEqual(argv.slice(0, 3), ["/bin/sh", "-eu", "-c"]);
 			assert.match(
 				argv[3],
-				/id -u\)[\s\S]*sha256sum -c[\s\S]*hydra-installer-ready-v1[\s\S]*\/bin\/sh \.\/install\.sh --user "\$4"/,
+				/id -u\)[\s\S]*sha256sum -c[\s\S]*hydra-installer-ready-v1[\s\S]*--user "\$user"[\s\S]*--name "\$label"[\s\S]*\/bin\/sh \.\/install\.sh "\$@"/,
 			);
 			assert.ok(argv[3].includes(archivePreparation({ base: "$1", x64: "$2", arm64: "$3" }).join("\n")));
 			assert.deepEqual(argv.slice(4), [
@@ -190,7 +197,9 @@ it("requires a live owner approval, then installs once via private native stdin"
 				"1".repeat(64),
 				"2".repeat(64),
 				"me",
+				"00000000",
 			]);
+			assert.equal(await readFile(join(dir, slotOf(machine), "label"), "utf8"), "00000000");
 
 			for (const [mode, expected] of [
 				["reject", "refused"],
@@ -207,7 +216,7 @@ it("requires a live owner approval, then installs once via private native stdin"
 				await finished(receipt.operation, expected);
 				await assert.rejects(stat(join(dir, slotOf(next), "invite")), { code: "ENOENT" });
 			}
-			assert.ok((await trace()).slice(1).every(({ argv }) => argv.at(-1) === ""));
+			assert.ok((await trace()).slice(1).every(({ argv }) => argv.at(-2) === "" && argv.at(-1) === "00000000"));
 			for (const mode of ["nonroot", "no-ready", "unexpected"]) {
 				const next = (await make(Hydra.name, mode)) as HydraId;
 				await writeFile(join(dir, "mode"), mode);
@@ -311,7 +320,7 @@ it("requires a live owner approval, then installs once via private native stdin"
 set -f
 record=
 while IFS= read -r line; do
-  case "$line" in '  sh ./install.sh --user me '*) IFS= read -r record;; esac
+  case "$line" in '  sh ./install.sh --user me --name lab-pi '*) IFS= read -r record;; esac
 done
 set -- $record
 [ "$#" = 4 ] && [ "$2" = public ] && [ "$3" = '${slotOf(waiting)}' ]
@@ -341,6 +350,7 @@ printf '%s\n' "$record" >&2`;
 							machine: waiting,
 							handoff: "guest",
 							execution_user: "me",
+							namespace_label: "lab-pi",
 							...extra,
 						},
 						c,
@@ -354,7 +364,10 @@ printf '%s\n' "$record" >&2`;
 			await assert.rejects(ask({ handoff: "unknown" }));
 			const pendingProfile = await ask();
 			const handoffReview = await review();
-			assert.match(handoffReview.description, /Lab cluster, VM 42.*Linux account me.*may retain the setup block/);
+			assert.match(
+				handoffReview.description,
+				/Lab cluster, VM 42.*Linux account me.*namespace “lab-pi”.*may retain the setup block/,
+			);
 			assert.equal("script" in (handoffReview.input as object), false);
 			await assert.rejects(stat(signalFile), { code: "ENOENT" });
 			await assert.rejects(stat(join(pinFolder, "invite")), { code: "ENOENT" });
@@ -367,13 +380,14 @@ printf '%s\n' "$record" >&2`;
 			await answer((await review()).request, true);
 			await finished(chosenProfile.operation, "paired");
 			assert.equal(await readFile(signalFile, "utf8"), "handoff\n");
+			assert.equal(await readFile(join(pinFolder, "label"), "utf8"), "lab-pi");
 			await assert.rejects(stat(join(pinFolder, "invite")), { code: "ENOENT" });
 
 			// An automatic install cannot replace a live manual invite or be displaced mid-run by one.
 			const setup = await provisionDistribution(dir, revoked);
 			assert.equal(setup.route, "public");
 			const allowed = async () => {};
-			const automated = await provisionInvitation(dir, revoked, setup, allowed);
+			const automated = await provisionInvitation(dir, revoked, setup, "lab-pi", allowed);
 			await assert.rejects(invite(dir, revoked), /installation is in progress/);
 			await assert.rejects(inviteRecord(dir, revoked, manualOptions), /installation is in progress/);
 			const expired = new Date(Date.now() - 11 * 60_000);
@@ -383,7 +397,10 @@ printf '%s\n' "$record" >&2`;
 			const newer = await readFile(join(dir, slotOf(revoked), "invite"), "utf8");
 			await automated.retire();
 			assert.equal((await readFile(join(dir, slotOf(revoked), "invite"), "utf8")) === newer, true);
-			await assert.rejects(provisionInvitation(dir, revoked, setup, allowed), /invitation is already pending/);
+			await assert.rejects(
+				provisionInvitation(dir, revoked, setup, "lab-pi", allowed),
+				/invitation is already pending/,
+			);
 			const folder = join(dir, slotOf(revoked));
 			await rm(join(folder, "invite"));
 
@@ -395,6 +412,7 @@ printf '%s\n' "$record" >&2`;
 					dir,
 					revoked,
 					setup,
+					"lab-pi",
 					async (_archive, stdin) => {
 						abort.abort();
 						await assert.rejects(stdin());
@@ -415,7 +433,7 @@ printf '%s\n' "$record" >&2`;
 			// Losing authority after durable publication cannot leave a redeemable record.
 			let authorityChecks = 0;
 			await assert.rejects(
-				provisionInvitation(dir, revoked, setup, async () => {
+				provisionInvitation(dir, revoked, setup, "lab-pi", async () => {
 					if (++authorityChecks === 3) throw new Error("fixture revoked authority");
 				}),
 				/fixture revoked authority/,
@@ -424,7 +442,7 @@ printf '%s\n' "$record" >&2`;
 				await assert.rejects(stat(join(folder, name)), { code: "ENOENT" });
 			}
 
-			const thatAttempt = await provisionInvitation(dir, revoked, setup, allowed);
+			const thatAttempt = await provisionInvitation(dir, revoked, setup, "lab-pi", allowed);
 			await thatAttempt.validate();
 			await utimes(join(folder, ".provisioning"), expired, expired);
 			await assert.rejects(thatAttempt.validate());

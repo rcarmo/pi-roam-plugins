@@ -143,7 +143,7 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 			const command = await ref.invite(c);
 			assert.ok(command.includes("x86_64") && command.includes("aarch64") && !command.includes("--user"));
 			const legacy = await ref.inviteWith(pairingOptions, c);
-			assert.ok(legacy.includes("sh ./install.sh <<") && !legacy.includes("--user"));
+			assert.ok(legacy.includes("sh ./install.sh --name 00000000 <<") && !legacy.includes("--user"));
 			const firstTicket = await readFile(grant, "utf8");
 			for (const executionUser of ["root", "pi-hydra-link", "A", "-x", "x;id", "x\n", "x ", "x".repeat(33)]) {
 				const options = { ...pairingOptions, executionUser };
@@ -151,12 +151,18 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 				await assert.rejects(ref.inviteRecord(options, c));
 				assert.equal((await readFile(grant, "utf8")) === firstTicket, true);
 			}
-			const manual = await ref.inviteRecord({ ...pairingOptions, executionUser: "_test-2" }, c);
+			for (const label of ["-lab", "lab-", "Lab", "current", "previous", "lab pi", "x".repeat(33)]) {
+				const options = { ...pairingOptions, label };
+				await assert.rejects(ref.inviteWith(options, c));
+				await assert.rejects(ref.inviteRecord(options, c));
+				assert.equal((await readFile(grant, "utf8")) === firstTicket, true);
+			}
+			const manual = await ref.inviteRecord({ ...pairingOptions, executionUser: "_test-2", label: "lab-pi" }, c);
 			const secondTicket = await readFile(grant, "utf8");
 			assert.notEqual(firstTicket, secondTicket);
 			assert.equal(manual === `${"0".repeat(64)} 127.0.0.1:41234 ${slotOf(thing)} ${secondTicket}`, true);
-			const fresh = await ref.inviteWith({ ...pairingOptions, executionUser: "_test-2" }, c);
-			assert.ok(fresh.includes("sh ./install.sh --user _test-2"));
+			const fresh = await ref.inviteWith({ ...pairingOptions, executionUser: "_test-2", label: "lab-pi" }, c);
+			assert.ok(fresh.includes("sh ./install.sh --user _test-2 --name lab-pi"));
 			assert.equal(fresh.includes(secondTicket), false);
 		});
 		const pin = join(folder, "peer");
@@ -182,6 +188,8 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 		assert.ok(!command.includes(first));
 		await k.holding(admin, k.pi, thing, async (ref, c) => {
 			assert.ok(ref.paired && ref.linkPath && ref.pairingRevision && ref.revoke && ref.invite);
+			assert.ok(ref.suggestedLabel && ref.orphanedLabel);
+			await until(ref.suggestedLabel, (value) => value === "00000000", within("derived suggested label", c));
 			assert.equal(ref.paired.value, false);
 			await until(ref.linkPath, (value) => value === "unpaired", within("unpaired before claiming", c));
 			assert.equal(probes.length, 0);
@@ -232,6 +240,8 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 			await k.holding(editor, k.pi, thing, async (other, editorCtx) => {
 				assert.ok(other.revoke && other.pairingRevision && other.linkPath);
 				assert.equal(other.pairingRevision.value, 0);
+				assert.equal(other.suggestedLabel?.value, "");
+				assert.equal(other.orphanedLabel?.value, "");
 				assert.equal(other.linkPath.value, "relay");
 				await assert.rejects(other.revoke(staleRevision, editorCtx));
 			});
@@ -258,6 +268,7 @@ it("only owners pair or revoke; live path is redacted and deletion retires the s
 			for (const removed of [pin, grant, history]) await assert.rejects(stat(removed), { code: "ENOENT" });
 			assert.ok((await stat(folder)).isDirectory());
 			await until(ref.linkPath, (value) => value === "unpaired", within("unpaired after revoke", c));
+			await until(ref.orphanedLabel, (value) => value === "00000000", within("orphaned namespace label", c));
 			await assert.rejects(ref.revoke(revision, c));
 			const fresh = await ref.invite(c);
 			assert.ok(fresh.includes(await readFile(grant, "utf8")));

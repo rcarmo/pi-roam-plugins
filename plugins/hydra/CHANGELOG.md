@@ -1,3 +1,7 @@
+## [1.3.0] - 2027-01-02
+
+- Bonjour (mDNS) LAN bootstrap: the parent can opt in per instance to advertise its endpoint ID and LAN addresses (owner-only toggle in machine settings, off by default, suppressed under `relay-only`), and agents look up their pinned parent by default without ever announcing, with a per-namespace opt-out (`sh install.sh bonjour --name LABEL off`). Relay fallback is unchanged when UDP 5353 is blocked.
+- Pair one machine to several Pi instances at once. The generated installation command and provisioning transports carry a namespace label (`--name`), machine settings gain an owner-only **Masters** section with add-another-master guidance, and revoking shows the exact `unpair --name` cleanup command for the orphaned namespace. All masters share one execution account and home.
 ## [1.2.4] - 2027-01-01
 
 - Place Refresh before machine settings and show progress on that card during the read.

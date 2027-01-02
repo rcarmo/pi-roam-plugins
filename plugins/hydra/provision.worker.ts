@@ -27,7 +27,7 @@ export function contributeProvisionTools(host: FacetHost<PiRoamPrincipal>): void
 					defineTool({
 						name: "rcarmo__hydra__provision__request",
 						description:
-							"Provision and pair the unpaired Hydra Machine Thing after one owner approval in Inbox. Supply exactly one of transport (a trusted native root Machine Thing ID) or handoff (a configured delivery profile from the handoffs tool). Optionally set execution_user to an existing non-root Linux account. Read rcarmo.hydra:hydra-provision in Pi Docs for route selection. Hydra generates and delivers the private bootstrap; do not ask the owner to run it. No invitation is returned.",
+							"Provision and pair the unpaired Hydra Machine Thing after one owner approval in Inbox. Supply exactly one of transport (a trusted native root Machine Thing ID) or handoff (a configured delivery profile from the handoffs tool). Optionally set execution_user to an existing non-root Linux account and namespace_label to name this instance's namespace on a machine that may have other masters (all masters share one home). Read rcarmo.hydra:hydra-provision in Pi Docs for route selection. Hydra generates and delivers the private bootstrap; do not ask the owner to run it. No invitation is returned.",
 						parameters: Proposal,
 						structuredOutputSchema: ProvisionReceipt,
 						replay: "unsafe",

@@ -1,0 +1,25 @@
+[Unit]
+ConditionPathExists=!/etc/systemd/system/.pi-hydra-rebind-closed
+Description=Hydra link to Pi Roam (namespace %i)
+Requires=pi-hydra-env-%i.socket
+After=network.target pi-hydra-env-%i.socket
+RequiresMountsFor=/var /usr/local/lib/pi-hydra /var/lib/pi-hydra-link/%i
+[Service]
+Type=exec
+User=pi-hydra-link
+Group=pi-hydra-link
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pi-hydra-link/%i
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ExecStart=/usr/local/lib/pi-hydra/current/pi-roam-hydra agent /var/lib/pi-hydra-link/%i 0.0.0.0:0 /run/pi-hydra-env-%i.sock
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

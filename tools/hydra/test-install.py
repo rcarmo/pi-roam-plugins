@@ -3,9 +3,15 @@
 
 The fixture copies the script and substitutes its fixed system paths and search
 path. No test-mode environment variables are accepted by the shipped installer.
+
+Each test gets an isolated fixture tree, so tests run in parallel (up to four
+workers) by default: every installer run spawns hundreds of stub commands, and
+serially the suite outgrew the CI job timeout. Set HYDRA_INSTALL_TEST_JOBS=1
+for the plain serial unittest runner.
 """
 
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import pty
@@ -17,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import termios
+import time
 import unittest
 
 SOURCES = Path(__file__).resolve().parent
@@ -35,6 +42,21 @@ home = root / 'var' / 'pi-hydra-link'
 work = root / 'var' / 'pi-hydra'
 bin = root / 'usr/local/lib/pi-hydra'
 
+def fragment(unit):
+    # The on-disk fragment backing a unit (template for instances).
+    if unit.startswith('pi-hydra@') and unit != 'pi-hydra@.service':
+        return units / 'pi-hydra@.service'
+    if '@' in unit and not unit.endswith('@.service'):
+        return units / (unit.split('@')[0] + '@.service')
+    return units / unit
+
+def state_dir(unit):
+    if unit == link:
+        return home
+    if unit.startswith('pi-hydra@') and unit.endswith('.service'):
+        return home / unit[len('pi-hydra@'):-len('.service')]
+    return None
+
 def save(event):
     d['events'].append(event)
     db.write_text(json.dumps(d))
@@ -51,7 +73,8 @@ if op == 'uname':
     print('Linux' if args[0] == '-s' else d['arch'])
 elif op == 'id':
     if args[0] == '-u':
-        print(d['accounts']['pi-hydra-link']['uid'] if Path.cwd() == home else os.geteuid())
+        cwd = Path.cwd()
+        print(d['accounts']['pi-hydra-link']['uid'] if cwd == home or home in cwd.parents else os.geteuid())
     else:
         print(d['accounts'][args[1]]['gid'])
 elif op == 'getent':
@@ -149,8 +172,8 @@ elif op == 'systemd-analyze':
 elif op == 'busctl':
     assert args[:3] == ['--system', 'get-property', 'org.freedesktop.systemd1']
     assert args[-2:] == ['org.freedesktop.systemd1.Unit', 'Conditions']
-    unit = {'pi_2dhydra_2eservice': link, 'pi_2dhydra_2denv_2esocket': sock}[args[3].rsplit('/', 1)[1]]
-    if not d.get('missing_loaded_gate') and 'ConditionPathExists=!/etc/systemd/system/.pi-hydra-rebind-closed' in (units / unit).read_text():
+    unit = args[3].rsplit('/', 1)[1].replace('_2d', '-').replace('_2e', '.').replace('_40', '@').replace('_5f', '_')
+    if not d.get('missing_loaded_gate') and fragment(unit).exists() and 'ConditionPathExists=!/etc/systemd/system/.pi-hydra-rebind-closed' in fragment(unit).read_text():
         print(f'a(sbbsi) 1 "ConditionPathExists" false true "{units / ".pi-hydra-rebind-closed"}" 0')
     else:
         print('a(sbbsi) 0')
@@ -160,15 +183,15 @@ elif op == 'systemctl':
         if '--property=Version' in rest:
             print(d['systemd'])
         elif rest[:2] == ['--property=LoadState', '--value']:
-            print('loaded' if (units / rest[-1]).exists() else 'not-found')
+            print('loaded' if fragment(rest[-1]).exists() else 'not-found')
         elif '--property=ActiveState' in rest:
             unit = rest[-1]
             print('active' if unit in d['active'] else 'inactive')
-            if not (units / unit).exists():
+            if not fragment(unit).exists():
                 sys.exit(1)
         else:
             unit = rest[-1]
-            frag = units / unit
+            frag = fragment(unit)
             if frag.exists():
                 print(f'LoadState=loaded\nFragmentPath={frag.resolve()}')
             else:
@@ -176,8 +199,8 @@ elif op == 'systemctl':
                 sys.exit(1)
     elif cmd == 'start':
         unit = rest[-1]
-        assert (units / unit).exists()
-        if (units / '.pi-hydra-rebind-closed').is_file() and 'ConditionPathExists=!/etc/systemd/system/.pi-hydra-rebind-closed' in (units / unit).read_text():
+        assert fragment(unit).exists(), unit
+        if (units / '.pi-hydra-rebind-closed').is_file() and 'ConditionPathExists=!/etc/systemd/system/.pi-hydra-rebind-closed' in fragment(unit).read_text():
             save('gated start ' + unit)
             sys.exit(0)
         if d.get('kill_start') == unit:
@@ -191,18 +214,19 @@ elif op == 'systemctl':
             sys.exit(1)
         if unit not in d['active']:
             d['active'].append(unit)
-        if unit == link and not (home / 'key').exists():
-            (home / 'key').write_bytes(b'k' * 32)
-            (home / 'key').chmod(0o600)
-        if unit == link and d['ack'] and (home / 'invite').exists():
-            (home / 'invite').unlink()
+        state = state_dir(unit)
+        if state is not None and state.is_dir() and not (state / 'key').exists():
+            (state / 'key').write_bytes(b'k' * 32)
+            (state / 'key').chmod(0o600)
+        if state is not None and d['ack'] and (state / 'invite').exists():
+            (state / 'invite').unlink()
         save('start ' + unit)
     elif cmd == 'stop':
         for unit in rest:
-            assert unit in (link, sock)
+            assert unit.startswith('pi-hydra'), unit
             if unit in d['active']:
                 d['active'].remove(unit)
-            if unit == sock and d.pop('accept_while_stopping', False):
+            if unit.endswith('.socket') and d.pop('accept_while_stopping', False):
                 d['jobs'] = True
             save('stop ' + unit)
     elif cmd == 'daemon-reload':
@@ -212,9 +236,11 @@ elif op == 'systemctl':
             sys.exit(1)
         save(cmd)
     elif cmd == 'list-units':
-        assert rest[-1] == 'pi-hydra-env@*.service'
-        if d['channels']:
-            print('pi-hydra-env@one.service loaded active running')
+        import fnmatch
+        channel = d.get('channels_unit', 'pi-hydra-env@one.service')
+        assert rest[-1].startswith('pi-hydra-env'), rest
+        if d['channels'] and fnmatch.fnmatch(channel, rest[-1]):
+            print(channel + ' loaded active running')
     elif cmd == 'list-jobs':
         assert rest == ['--no-legend', '--no-pager']
         if d.get('jobs'):
@@ -234,17 +260,24 @@ class Installer(unittest.TestCase):
         self.commands = self.root / "commands"
         self.bundle = self.root / "bundle"
         self.bin = self.root / "usr/local/lib/pi-hydra"
-        self.home = self.root / "var/pi-hydra-link"
+        self.linkhome = self.root / "var/pi-hydra-link"
+        # Fresh installs pair into a named namespace derived from the
+        # parent ID; the default fixture peer is 'a' * 64.
+        self.ns = "aaaaaaaa"
+        self.home = self.linkhome / self.ns
         self.work = self.root / "var/pi-hydra"
         self.units = self.root / "systemd"
-        for d in (self.commands, self.bundle, self.bin.parent, self.home.parent,
+        for d in (self.commands, self.bundle, self.bin.parent, self.linkhome.parent,
                   self.units, self.root / "run/systemd/system", self.root / "vendor"):
             d.mkdir(parents=True, mode=0o700)
         self.db = self.root / "mock.json"
         self.db.write_text(json.dumps(dict(systemd="252", arch="x86_64", accounts={},
                                           events=[], active=[], ack=True, channels=False)))
         stub = self.commands / "stub"
-        stub.write_text(f"#!{sys.executable}\n" + STUB)
+        # The stub is spawned for every stat/getent/systemctl/... call the
+        # installer makes (hundreds per test), so skip site initialisation;
+        # it only uses the standard library.
+        stub.write_text(f"#!{sys.executable} -S\n" + STUB)
         stub.chmod(0o700)
         for c in "uname id getent groupadd useradd install stat chcon od systemd-analyze systemctl busctl".split():
             (self.commands / c).symlink_to(stub.name)
@@ -262,23 +295,23 @@ exec "$@"
             "bindir=/usr/local/lib": f"bindir={shlex.quote(str(self.bin.parent))}",
             "mutable_local=/var/usrlocal": f"mutable_local={shlex.quote(str(self.root / 'var/usrlocal'))}",
             "unitdir=/etc/systemd/system": f"unitdir={shlex.quote(str(self.units))}",
-            "vardir=/var/lib": f"vardir={shlex.quote(str(self.home.parent))}",
+            "vardir=/var/lib": f"vardir={shlex.quote(str(self.linkhome.parent))}",
             "rundir=/run": f"rundir={shlex.quote(str(self.root / 'run'))}",
             "selinux_enforce=/sys/fs/selinux/enforce": f"selinux_enforce={shlex.quote(str(self.root / 'selinux-enforce'))}",
         }.items():
             self.assertEqual(script.count(before), 1)
             script = script.replace(before, after)
         # Interrupt between the link-owned and root-owned parent renames.
-        rename_parent = 'write_metadata .parent "$pairing"'
+        rename_parent = 'write_metadata "$target_parent_meta" "$pairing"'
         self.assertEqual(script.count(rename_parent), 1)
         kill_flag = shlex.quote(str(self.root / "kill-route-rename"))
         script = script.replace(rename_parent, f'if [ -e {kill_flag} ]; then rm -- {kill_flag}; kill -KILL $$; fi\n        ' + rename_parent)
         # Interrupt after both labels are durable but before stopping the old process.
-        label_before_stop = 'label_entrypoints "$new" "$labels" || fail "$label_error"\nbl='
+        label_before_stop = 'label_entrypoints "$new" "$labels" || fail "$label_error"\nif [ "$label_restart" = yes ]; then'
         self.assertEqual(script.count(label_before_stop), 1)
         kill_flag = shlex.quote(str(self.root / "kill-labelled-activation"))
         script = script.replace(label_before_stop, label_before_stop.replace(
-            '\nbl=', f'\nif [ -e {kill_flag} ]; then rm -- {kill_flag}; kill -KILL $$; fi\nbl='))
+            '\nif', f'\nif [ -e {kill_flag} ]; then rm -- {kill_flag}; kill -KILL $$; fi\nif'))
         # Interrupt the durable receipt rename before syncing its parent.
         metadata_move = 'mv -fT -- "$mt" "$bin/$1" && sync "$bin"'
         self.assertEqual(script.count(metadata_move), 1)
@@ -286,17 +319,17 @@ exec "$@"
         commit_kill = shlex.quote(str(self.root / "kill-before-account-sync"))
         hook = (
             'mv -fT -- "$mt" "$bin/$1" && { case "$1:$2" in '
-            f'.managed:hydra-install-v3-prepared*) if [ -e {prepare_kill} ]; then rm -- {prepare_kill}; kill -KILL $$; fi;; '
-            f'.managed:hydra-install-v3-applied*) if [ -e {commit_kill} ]; then rm -- {commit_kill}; kill -KILL $$; fi;; '
+            f'.managed:hydra-install-v4-prepared*) if [ -e {prepare_kill} ]; then rm -- {prepare_kill}; kill -KILL $$; fi;; '
+            f'.managed:hydra-install-v4-applied*) if [ -e {commit_kill} ]; then rm -- {commit_kill}; kill -KILL $$; fi;; '
             'esac; sync "$bin"; }'
         )
         script = script.replace(metadata_move, hook)
-        commit_account = '    write_metadata .managed "hydra-install-v3-applied'
+        commit_account = '    write_metadata .managed "hydra-install-v4-applied'
         self.assertEqual(script.count(commit_account), 1)
         kill_flag = shlex.quote(str(self.root / "kill-before-account-commit"))
         script = script.replace(commit_account, f'    if [ -e {kill_flag} ]; then rm -- {kill_flag}; kill -KILL $$; fi\n' + commit_account)
         (self.bundle / "install.sh").write_text(script)
-        for f in ("run-env", "pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service"):
+        for f in ("run-env", "pi-hydra.service", "pi-hydra@.service", "pi-hydra-env.socket", "pi-hydra-env@.service"):
             shutil.copyfile(SOURCES / f, self.bundle / f)
         self.fake_binary("pi-roam-hydra", "0.1.0")
         self.fake_binary("pi-env", "1.12.0")
@@ -320,7 +353,7 @@ exec "$@"
         return json.loads(self.db.read_text())
 
     def run_installer(self, *args, route="public", token="d" * 64, code=0, peer="a" * 64, slot="b" * 32):
-        record = f"{peer} {route} {slot} {token}\n" if not args or args[0] == "--user" else ""
+        record = f"{peer} {route} {slot} {token}\n" if not args or args[0] in ("--user", "--name") else ""
         p = subprocess.run(["/bin/sh", "install.sh", *args], input=record, cwd=self.bundle,
                            text=True, capture_output=True, timeout=90)
         for field in (peer, slot, token):
@@ -331,11 +364,37 @@ exec "$@"
 
     def no_mutation(self):
         self.assertFalse(self.bin.exists())
-        self.assertFalse(self.home.exists())
+        self.assertFalse(self.linkhome.exists())
         self.assertFalse(self.work.exists())
         self.assertEqual(self.state()["events"], [])
 
-    def assert_deployment(self, release):
+    def assert_deployment(self, release, name=None):
+        name = name or self.ns
+        self.assertEqual(os.readlink(self.bin / "current"), release)
+        # Templated link unit + generated per-namespace env units, all
+        # installer-owned files in the unit directory.
+        for unit in ("pi-hydra@.service", f"pi-hydra-env-{name}.socket",
+                     f"pi-hydra-env-{name}@.service"):
+            fragment = self.units / unit
+            self.assertFalse(fragment.is_symlink(), unit)
+            self.assertEqual(stat.S_IMODE(fragment.stat().st_mode), 0o644, unit)
+        self.assertEqual((self.units / "pi-hydra@.service").read_bytes(),
+                         (self.bin / release / "pi-hydra@.service").read_bytes())
+        self.assertIn(f"ListenStream=/run/pi-hydra-env-{name}.sock",
+                      (self.units / f"pi-hydra-env-{name}.socket").read_text())
+        self.assertNotIn("Service=",
+                         (self.units / f"pi-hydra-env-{name}.socket").read_text())
+        self.assertEqual(os.readlink(self.units / f"multi-user.target.wants/pi-hydra@{name}.service"),
+                         str(self.units / "pi-hydra@.service"))
+        self.assertEqual(os.readlink(self.units / f"sockets.target.wants/pi-hydra-env-{name}.socket"),
+                         str(self.units / f"pi-hydra-env-{name}.socket"))
+        self.assertCountEqual(self.state()["active"],
+                              [f"pi-hydra@{name}.service", f"pi-hydra-env-{name}.socket"])
+        self.assertFalse((self.bin / ".transaction").exists())
+        self.assertFalse((self.bin / ".label-restart").exists())
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
+
+    def assert_legacy_deployment(self, release):
         self.assertEqual(os.readlink(self.bin / "current"), release)
         for unit in ("pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service"):
             fragment = self.units / unit
@@ -352,6 +411,63 @@ exec "$@"
         self.assertCountEqual(self.state()["active"], ["pi-hydra.service", "pi-hydra-env.socket"])
         self.assertFalse((self.bin / ".transaction").exists())
         self.assertFalse((self.bin / ".label-restart").exists())
+
+    def make_legacy(self, custom=False):
+        """Rewrite a fresh namespaced install into the pre-multi-master
+        legacy layout: state at the link-home root, non-templated units,
+        v1 (managed) or v2 (custom) receipt, no namespace registry."""
+        release = os.readlink(self.bin / "current")
+        for f in ("parent", "key", "invite"):
+            src = self.home / f
+            if src.exists():
+                src.rename(self.linkhome / f)
+        self.home.rmdir()
+        for unit in ("pi-hydra@.service", f"pi-hydra-env-{self.ns}.socket",
+                     f"pi-hydra-env-{self.ns}@.service"):
+            (self.units / unit).unlink()
+        (self.units / f"multi-user.target.wants/pi-hydra@{self.ns}.service").unlink()
+        (self.units / f"sockets.target.wants/pi-hydra-env-{self.ns}.socket").unlink()
+        for unit in ("pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service"):
+            if self.bin == self.bin.resolve():
+                (self.units / unit).symlink_to(self.bin / "current" / unit)
+            else:
+                shutil.copyfile(self.bin / release / unit, self.units / unit)
+                (self.units / unit).chmod(0o644)
+        (self.units / "multi-user.target.wants/pi-hydra.service").symlink_to(
+            self.units / "pi-hydra.service")
+        (self.units / "sockets.target.wants/pi-hydra-env.socket").symlink_to(
+            self.units / "pi-hydra-env.socket")
+        (self.bin / f".parent-{self.ns}").rename(self.bin / ".parent")
+        (self.bin / f".submitted-{self.ns}").rename(self.bin / ".submitted")
+        (self.bin / ".namespaces").unlink()
+        (self.bin / ".managed").write_text(
+            "hydra-install-v2\n" if custom else "hydra-install-v1\n")
+        (self.bin / ".managed").chmod(0o600)
+        state = self.state()
+        state["active"] = ["pi-hydra.service", "pi-hydra-env.socket"]
+        state["events"] = []
+        self.db.write_text(json.dumps(state))
+        # Legacy state lives at the link-home root from here on.
+        self.home = self.linkhome
+        return release
+
+    def snapshot(self):
+        """Byte-level snapshot of the fixture tree (excluding the mock db
+        and the bundle) for refusal-atomicity assertions."""
+        result = {}
+        for path in sorted(self.root.rglob("*")):
+            rel = path.relative_to(self.root)
+            if rel.parts[0] in ("bundle", "commands") or rel.name == "mock.json":
+                continue
+            if path.is_symlink():
+                result[str(rel)] = ("link", os.readlink(path))
+            elif path.is_dir():
+                result[str(rel)] = ("dir", stat.S_IMODE(path.stat().st_mode))
+            elif path.is_file():
+                result[str(rel)] = ("file", stat.S_IMODE(path.stat().st_mode), path.read_bytes())
+        result["<active>"] = tuple(sorted(self.state()["active"]))
+        result["<events>"] = tuple(self.state()["events"])
+        return result
 
     def test_preflight_invalid_route_and_compatibility(self):
         for route in ("https://with@host", "https://relay.example/path", "https://relay.example/",
@@ -450,7 +566,7 @@ exec "$@"
     def assert_custom_deployment(self, release):
         self.assert_deployment(release)
         self.assertFalse(self.work.exists())
-        unit = (self.units / "pi-hydra-env@.service").read_text().splitlines()
+        unit = (self.units / f"pi-hydra-env-{self.ns}@.service").read_text().splitlines()
         self.assertIn("User=work-user", unit)
         self.assertIn("Group=7020", unit)
         self.assertIn("WorkingDirectory=~", unit)
@@ -460,8 +576,9 @@ exec "$@"
         self.assertIn("CapabilityBoundingSet=", unit)
         self.assertIn("StandardInput=socket", unit)
         self.assertFalse(any(line.startswith(("Environment=HOME=", "Environment=SHELL=")) for line in unit))
-        self.assertEqual((self.units / "pi-hydra.service").read_bytes(), (SOURCES / "pi-hydra.service").read_bytes())
-        self.assertEqual((self.units / "pi-hydra-env.socket").read_bytes(), (SOURCES / "pi-hydra-env.socket").read_bytes())
+        self.assertEqual((self.units / "pi-hydra@.service").read_bytes(), (SOURCES / "pi-hydra@.service").read_bytes())
+        self.assertIn(f"ListenStream=/run/pi-hydra-env-{self.ns}.sock",
+                      (self.units / f"pi-hydra-env-{self.ns}.socket").read_text())
 
     def immutable_local(self):
         alias = self.bin.parent.parent
@@ -485,10 +602,10 @@ exec "$@"
         target.rename(hidden)
         try:
             self.assertFalse(self.bin.exists())
-            self.assertIn("RequiresMountsFor=/var ", (self.units / "pi-hydra.service").read_text())
-            self.assertIn("RequiresMountsFor=/var ", (self.units / "pi-hydra-env@.service").read_text())
-            self.assertTrue((self.units / "sockets.target.wants/pi-hydra-env.socket").is_file())
-            self.assertTrue((self.units / "multi-user.target.wants/pi-hydra.service").is_file())
+            self.assertIn("RequiresMountsFor=/var ", (self.units / "pi-hydra@.service").read_text())
+            self.assertIn("RequiresMountsFor=/var ", (self.units / f"pi-hydra-env-{self.ns}@.service").read_text())
+            self.assertTrue((self.units / f"sockets.target.wants/pi-hydra-env-{self.ns}.socket").is_file())
+            self.assertTrue((self.units / f"multi-user.target.wants/pi-hydra@{self.ns}.service").is_file())
         finally:
             hidden.rename(target)
         self.assertEqual(os.readlink(alias), "../var/usrlocal")
@@ -499,17 +616,17 @@ exec "$@"
         env_unit = self.bundle / "pi-hydra-env@.service"
         fresh = "# fixture upgrade"
         env_unit.write_text(env_unit.read_text() + fresh + "\n")
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         failure = self.run_installer("upgrade", code=1)
         self.assertNotIn("recovery incomplete", failure, failure)
         self.assert_custom_deployment(first)
-        self.assertNotIn(fresh, (self.units / env_unit.name).read_text())
+        self.assertNotIn(fresh, (self.units / f"pi-hydra-env-{self.ns}@.service").read_text())
         self.run_installer("upgrade")
         self.assert_custom_deployment(os.readlink(self.bin / "current"))
-        self.assertIn(fresh, (self.units / env_unit.name).read_text())
+        self.assertIn(fresh, (self.units / f"pi-hydra-env-{self.ns}@.service").read_text())
         self.run_installer("rollback")
         self.assert_custom_deployment(first)
-        self.assertNotIn(fresh, (self.units / env_unit.name).read_text())
+        self.assertNotIn(fresh, (self.units / f"pi-hydra-env-{self.ns}@.service").read_text())
         self.run_installer("uninstall")
         self.assertFalse((self.bin / "current").exists())
         self.assertEqual((self.home / "key").read_bytes(), b"k" * 32)
@@ -524,14 +641,14 @@ exec "$@"
         state = self.state()
         self.assertEqual(state["labels"], dict.fromkeys(files, "bin_t"))
         for name in ("pi-roam-hydra", "run-env"):
-            self.assertLess(state["events"].index("label " + name), state["events"].index("start pi-hydra.service"))
+            self.assertLess(state["events"].index("label " + name), state["events"].index(f"start pi-hydra@{self.ns}.service"))
         identity = (self.home / "key").read_bytes()
         # A system-wide relabel has restored the stock library context.
         self.config(labels={}, events=[])
         self.run_installer("upgrade")
         self.assert_deployment(first)
         self.assertEqual(self.state()["labels"], dict.fromkeys(files, "bin_t"))
-        self.assertEqual(self.state()["events"].count("stop pi-hydra.service"), 1)
+        self.assertEqual(self.state()["events"].count(f"stop pi-hydra@{self.ns}.service"), 1)
         self.assertEqual((self.home / "key").read_bytes(), identity)
         self.config(events=[])
         self.run_installer("upgrade")
@@ -549,8 +666,8 @@ exec "$@"
         self.assertEqual(self.state()["events"], ["label pi-roam-hydra", "label run-env"])
         self.run_installer("upgrade")
         self.assert_deployment(first)
-        self.assertEqual(self.state()["events"].count("stop pi-hydra.service"), 1)
-        self.assertEqual(self.state()["events"].count("start pi-hydra.service"), 1)
+        self.assertEqual(self.state()["events"].count(f"stop pi-hydra@{self.ns}.service"), 1)
+        self.assertEqual(self.state()["events"].count(f"start pi-hydra@{self.ns}.service"), 1)
 
     def test_selinux_failed_same_release_repair_allows_uninstall(self):
         (self.root / "selinux-enforce").write_text("1\n")
@@ -559,7 +676,8 @@ exec "$@"
         self.config(labels={}, events=[], deny_label="run-env")
         self.assertIn("SELinux executable labels", self.run_installer("upgrade", code=1))
         self.assertEqual(self.state()["events"], ["label pi-roam-hydra", "label denied run-env"])
-        self.assertCountEqual(self.state()["active"], ["pi-hydra.service", "pi-hydra-env.socket"])
+        self.assertCountEqual(self.state()["active"],
+                              [f"pi-hydra@{self.ns}.service", f"pi-hydra-env-{self.ns}.socket"])
         self.assertFalse((self.bin / ".transaction").exists())
         self.assertTrue((self.bin / ".label-restart").is_file())
         self.run_installer("uninstall")
@@ -591,7 +709,7 @@ exec "$@"
         # The failure path also prepares the previous release before starting it.
         labels = self.state()["labels"]
         del labels[first_exe]
-        self.config(labels=labels, events=[], fail_start="pi-hydra.service")
+        self.config(labels=labels, events=[], fail_start=f"pi-hydra@{self.ns}.service")
         failure = self.run_installer("upgrade", code=1)
         self.assertNotIn("recovery incomplete", failure)
         self.assert_deployment(first)
@@ -631,6 +749,10 @@ exec "$@"
 
     def test_existing_account_rerun_upgrade_rollback_and_uninstall(self):
         external, accounts = self.existing_account()
+        # Prime atime: on relatime mounts the reads below would otherwise
+        # bump ctime themselves and mask (or fake) installer mutation.
+        list(external.iterdir())
+        (external / "keep").read_bytes()
         before = (external.stat(), (external / "keep").stat())
         self.config(accounts=accounts)
         self.run_installer("--user", "work-user")
@@ -646,10 +768,10 @@ exec "$@"
         self.assertEqual(self.state()["events"], events)
 
         self.fake_binary("pi-roam-hydra", "0.2.0")
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         self.assertIn("restoring", self.run_installer("upgrade", code=1))
         self.assert_custom_deployment(old)
-        self.config(kill_start="pi-hydra.service")
+        self.config(kill_start=f"pi-hydra@{self.ns}.service")
         self.run_installer("upgrade", code=-9)
         self.assertIn("recovering", self.run_installer("upgrade"))
         new = os.readlink(self.bin / "current")
@@ -697,10 +819,10 @@ exec "$@"
     def assert_rebound(self, target_home):
         current = os.readlink(self.bin / "current")
         self.assert_deployment(current)
-        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v3\n")
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
         self.assertEqual((self.bin / ".run-account").read_text(), f"agent 7030 7040 agent-group\n{target_home}\n")
         self.assertFalse((self.units / ".pi-hydra-rebind-closed").exists())
-        unit = (self.units / "pi-hydra-env@.service").read_text().splitlines()
+        unit = (self.units / f"pi-hydra-env-{self.ns}@.service").read_text().splitlines()
         for field in ("User=agent", "Group=7040", "WorkingDirectory=~", "NoNewPrivileges=yes",
                       "CapabilityBoundingSet=", "ExecStart=/usr/local/lib/pi-hydra/current/run-env 7030 7040"):
             self.assertIn(field, unit)
@@ -720,7 +842,7 @@ exec "$@"
         self.fake_binary("pi-roam-hydra", "0.1.1")
         self.run_installer("upgrade")
         old, oldprev = [os.readlink(self.bin / key) for key in ("current", "previous")]
-        tracked = (self.home / "key", self.home / "parent", self.bin / ".submitted", first_home / "keep", target_home / "keep")
+        tracked = (self.home / "key", self.home / "parent", self.bin / f".submitted-{self.ns}", first_home / "keep", target_home / "keep")
         before = [(p.stat().st_ino, p.read_bytes()) for p in tracked]
         self.assertIn("pairing and both homes were retained", self.run_installer("rebind", "--user", "agent"))
         new = self.assert_rebound(target_home)
@@ -756,7 +878,7 @@ exec "$@"
         self.config(channels=False, jobs=False, accept_while_stopping=True)
         self.assertIn("Close active Hydra sessions", self.run_installer("rebind", "--user", "agent", code=1))
         self.assertEqual(sorted(x.name for x in self.bin.iterdir()), retained)
-        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v2\n")
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
         self.assertFalse((self.units / ".pi-hydra-rebind-closed").exists())
         self.assert_custom_deployment(release)
         self.assertTrue(self.state()["jobs"])
@@ -767,13 +889,13 @@ exec "$@"
         before = (self.bin / ".run-account").read_bytes()
         (self.root / "kill-before-account-commit").touch()
         self.run_installer("rebind", "--user", "agent", code=-9)
-        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v3-prepared")
+        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v4-prepared")
         self.assertNotEqual(before, (self.bin / ".run-account").read_bytes())
         self.assertEqual(self.state()["active"], [])
-        self.assertTrue((self.units / "multi-user.target.wants/pi-hydra.service").is_symlink())
-        self.assertTrue((self.units / "sockets.target.wants/pi-hydra-env.socket").is_symlink())
+        self.assertTrue((self.units / f"multi-user.target.wants/pi-hydra@{self.ns}.service").is_symlink())
+        self.assertTrue((self.units / f"sockets.target.wants/pi-hydra-env-{self.ns}.socket").is_symlink())
         self.assertTrue((self.units / ".pi-hydra-rebind-closed").is_file())
-        for unit in ("pi-hydra.service", "pi-hydra-env.socket"):
+        for unit in (f"pi-hydra@{self.ns}.service", f"pi-hydra-env-{self.ns}.socket"):
             subprocess.run([self.commands / "systemctl", "start", unit], check=True)
             self.assertIn("gated start " + unit, self.state()["events"])
         self.assertEqual(self.state()["active"], [])
@@ -783,18 +905,19 @@ exec "$@"
         self.assertTrue((self.units / ".pi-hydra-rebind-closed").exists())
         self.config(events=[])
         self.assertIn("Restored the old binding", self.run_installer("rebind", "--user", "agent", code=1))
-        self.assertLess(self.state()["events"].index("daemon-reload"), self.state()["events"].index("start pi-hydra-env.socket"))
+        self.assertLess(self.state()["events"].index("daemon-reload"),
+                        self.state()["events"].index(f"start pi-hydra-env-{self.ns}.socket"))
         self.assert_custom_deployment(old)
         self.assertEqual(before, (self.bin / ".run-account").read_bytes())
-        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v2\n")
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
         self.assertEqual((self.home / "key").read_bytes(), b"k" * 32)
 
     def test_rebind_recovery_after_commit_keeps_new_binding_and_work(self):
         _, target_home = self.install_rebind_fixture()
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         self.assertIn("new binding is committed", self.run_installer("rebind", "--user", "agent", code=1))
-        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v3-applied")
-        self.assertEqual(self.state()["active"], ["pi-hydra-env.socket"])
+        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v4-applied")
+        self.assertEqual(self.state()["active"], [f"pi-hydra-env-{self.ns}.socket"])
         self.config(events=[], channels=True)
         self.run_installer("rebind", "--user", "agent")
         self.assert_rebound(target_home)
@@ -807,11 +930,11 @@ exec "$@"
         old = os.readlink(self.bin / "current")
         (self.root / "kill-before-account-sync").touch()
         self.run_installer("rebind", "--user", "agent", code=-9)
-        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v3-applied")
+        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v4-applied")
         self.assertTrue((self.units / ".pi-hydra-rebind-closed").exists())
-        fragment = self.units / "pi-hydra-env@.service"
+        fragment = self.units / f"pi-hydra-env-{self.ns}@.service"
         new_unit = fragment.read_bytes()
-        fragment.write_bytes((self.bin / old / fragment.name).read_bytes())
+        fragment.write_bytes((self.bin / old / "pi-hydra-env@.service").read_bytes())
         self.assertIn("committed", self.run_installer("rebind", "--user", "agent", code=1))
         self.assertTrue((self.units / ".pi-hydra-rebind-closed").exists())
         self.assertEqual(self.state()["active"], [])
@@ -828,11 +951,11 @@ exec "$@"
         old = os.readlink(self.bin / "current")
         (self.root / "kill-before-prepare-sync").touch()
         self.run_installer("rebind", "--user", "agent", code=-9)
-        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v3-prepared")
+        self.assertEqual((self.bin / ".managed").read_text().splitlines()[0], "hydra-install-v4-prepared")
         self.assertEqual(sorted(p.name for p in self.bin.iterdir()), original)
         self.assertFalse((self.units / ".pi-hydra-rebind-closed").exists())
         self.assertIn("Restored the old binding", self.run_installer("rebind", "--user", "agent", code=1))
-        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v2\n")
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
         self.assert_custom_deployment(old)
 
     def test_rebind_refuses_global_condition_override_without_mutating(self):
@@ -903,28 +1026,35 @@ exec "$@"
         self.assertEqual(self.state()["events"], events)
 
     def test_legacy_managed_bundle_can_upgrade_and_roll_back_but_not_adopt(self):
-        service = self.bundle / "pi-hydra-env@.service"
-        template = service.read_text()
-        service.write_text(template.replace("# Hydra execution account v1\n", ""))
-        _, accounts = self.existing_account()
-        self.config(accounts=accounts)
-        self.assertIn("matching newer Hydra archive", self.run_installer("--user", "work-user", code=1))
-        self.no_mutation()
+        # A pre-multi-master managed install: v1 receipt, legacy paths.
         self.run_installer()
-        old = os.readlink(self.bin / "current")
+        old = self.make_legacy()
+        self.assert_legacy_deployment(old)
         self.assertFalse((self.bin / ".run-account").exists())
         self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v1\n")
         self.assertTrue(self.work.is_dir())
-        unit = (self.units / service.name).read_text()
+        unit = (self.units / "pi-hydra-env@.service").read_text()
         for line in ("User=pi-hydra", "Group=pi-hydra", "WorkingDirectory=/var/lib/pi-hydra",
                      "Environment=HOME=/var/lib/pi-hydra", "Environment=SHELL=/bin/sh"):
             self.assertIn(line, unit.splitlines())
+        _, accounts = self.existing_account()
+        state = self.state()
+        self.config(accounts=state["accounts"] | accounts)
         self.assertIn("Omit --user", self.run_installer("--user", "work-user", code=1))
-        service.write_text(template)
+        # Upgrade migrates the receipt to v4 and records the legacy
+        # namespace, but nothing moves: same paths, units and identity.
+        self.fake_binary("pi-roam-hydra", "0.1.1")
         self.run_installer("upgrade")
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
+        registry = (self.bin / ".namespaces").read_text().splitlines()
+        self.assertEqual(registry[0], "hydra-namespaces-v1 managed")
+        fields = registry[1].split()
+        self.assertEqual(fields[:3], ["default", "legacy", "active"])
+        self.assertEqual((self.home / "key").read_bytes(), b"k" * 32)
+        self.assert_legacy_deployment(os.readlink(self.bin / "current"))
         self.run_installer("rollback")
-        self.assert_deployment(old)
-        self.assertEqual((self.units / service.name).read_text(), unit)
+        self.assert_legacy_deployment(old)
+        self.assertEqual((self.units / "pi-hydra-env@.service").read_text(), unit)
 
     def test_run_env_requires_nonzero_and_bound_ids_before_exec(self):
         wrapper = self.bundle / "run-env"
@@ -955,14 +1085,15 @@ exec "$@"
         original = (self.home / "parent").read_bytes()
         inode = (self.home / "key").stat().st_ino
         for other in (dict(peer="c"*64), dict(slot="c"*32)):
-            self.assertIn("Already configured", self.run_installer(route=new, token="e"*64, code=1, **other))
-        receipt = self.bin / ".submitted"
+            self.assertIn("already paired to a different parent",
+                          self.run_installer("--name", self.ns, route=new, token="e"*64, code=1, **other))
+        receipt = self.bin / f".submitted-{self.ns}"
         old_receipt = receipt.read_bytes()
         pending = self.home / "invite"
         backup = self.home / ".install-route-invite"
 
         def original_state(expected_invite, expected_receipt=old_receipt):
-            for path in (self.home / "parent", self.bin / ".parent"):
+            for path in (self.home / "parent", self.bin / f".parent-{self.ns}"):
                 self.assertEqual(path.read_bytes(), original)
             self.assertEqual(receipt.read_bytes(), expected_receipt)
             if expected_invite is None:
@@ -972,11 +1103,11 @@ exec "$@"
             self.assertFalse(backup.exists())
             self.assertEqual((self.home / "key").stat().st_ino, inode)
 
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         self.assertIn("restoring", self.run_installer(route=new, token="e"*64, code=1))
         original_state(b"d" * 64)
         # Recover an interrupted route change after it wrote both parent files and the new ticket.
-        self.config(kill_start="pi-hydra.service")
+        self.config(kill_start=f"pi-hydra@{self.ns}.service")
         self.run_installer(route=new, token="e"*64, code=-9)
         self.assertEqual(pending.read_bytes(), b"e" * 64)
         self.assertIn("recovering", self.run_installer("upgrade"))
@@ -984,18 +1115,18 @@ exec "$@"
         # Recover a mismatch between the two parent files without overwriting an older pending offer.
         (self.root / "kill-route-rename").touch()
         self.run_installer(route=new, token="e"*64, code=-9)
-        self.assertNotEqual((self.home / "parent").read_bytes(), (self.bin / ".parent").read_bytes())
+        self.assertNotEqual((self.home / "parent").read_bytes(), (self.bin / f".parent-{self.ns}").read_bytes())
         self.assertIn("recovering", self.run_installer("upgrade"))
         original_state(b"d" * 64)
         # A legacy receipt carries no ticket digest, and an absent old offer must be restored as absent.
         self.config(ack=True)
         self.run_installer(route=old)
         receipt.write_bytes(b"yes\n")
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         self.assertIn("restoring", self.run_installer(route=new, token="e"*64, code=1))
         original_state(None, b"yes\n")
         self.run_installer(route=new, token="e"*64)
-        for path in (self.home / "parent", self.bin / ".parent"):
+        for path in (self.home / "parent", self.bin / f".parent-{self.ns}"):
             self.assertEqual(path.read_bytes(), original.replace(old.encode(), new.encode()))
         self.assertEqual((self.home / "key").stat().st_ino, inode)
         self.assertFalse(backup.exists())
@@ -1047,10 +1178,10 @@ exec "$@"
         self.run_installer(route="auto")
         old = os.readlink(self.bin / "current")
         self.fake_binary("pi-roam-hydra", "0.2.0")
-        self.config(fail_start="pi-hydra.service")
+        self.config(fail_start=f"pi-hydra@{self.ns}.service")
         self.assertIn("restoring the previous deployment", self.run_installer("upgrade", code=1))
         self.assert_deployment(old)
-        self.config(kill_start="pi-hydra.service")
+        self.config(kill_start=f"pi-hydra@{self.ns}.service")
         self.run_installer("upgrade", code=-9)
         self.assertTrue((self.bin / ".transaction").exists())
         self.assertNotEqual(os.readlink(self.bin / "current"), old)
@@ -1083,6 +1214,306 @@ exec "$@"
         self.run_installer(route="https://relay.example")
         self.assertEqual((self.home / "key").stat().st_ino, identity)
 
+    def pair_beta(self, **kw):
+        kw.setdefault("token", "e" * 64)
+        return self.run_installer("--name", "beta", peer="c" * 64, slot="d" * 32, **kw)
+
+    def pair_gamma(self, **kw):
+        kw.setdefault("token", "1" * 64)
+        return self.run_installer("--name", "gamma", peer="e" * 64, slot="f" * 32, **kw)
+
+    def registry(self):
+        lines = (self.bin / ".namespaces").read_text().splitlines()
+        return lines[0], [line.split() for line in lines[1:]]
+
+    def test_second_namespace_on_legacy_keeps_legacy_untouched(self):
+        self.run_installer()
+        release = self.make_legacy()
+        legacy_key = (self.linkhome / "key").stat().st_ino
+        legacy_parent = (self.linkhome / "parent").read_bytes()
+        legacy_units = {u: (self.units / u).read_bytes()
+                        for u in ("pi-hydra.service", "pi-hydra-env.socket", "pi-hydra-env@.service")}
+        events = self.state()["events"]
+        self.pair_beta()
+        # Legacy namespace: same paths, units, identity, still running.
+        self.assertEqual((self.linkhome / "key").stat().st_ino, legacy_key)
+        self.assertEqual((self.linkhome / "parent").read_bytes(), legacy_parent)
+        for unit, content in legacy_units.items():
+            self.assertEqual((self.units / unit).read_bytes(), content)
+        self.assertFalse((self.linkhome / "default").exists())
+        new_events = self.state()["events"][len(events):]
+        self.assertNotIn("stop pi-hydra.service", new_events)
+        self.assertNotIn("stop pi-hydra-env.socket", new_events)
+        self.assertCountEqual(self.state()["active"],
+                              ["pi-hydra.service", "pi-hydra-env.socket",
+                               "pi-hydra@beta.service", "pi-hydra-env-beta.socket"])
+        self.assertEqual((self.linkhome / "beta" / "key").read_bytes(), b"k" * 32)
+        self.assertEqual(stat.S_IMODE((self.linkhome / "beta").stat().st_mode), 0o700)
+        header, rows = self.registry()
+        self.assertEqual(header, "hydra-namespaces-v1 managed")
+        self.assertEqual([row[:3] for row in rows],
+                         [["default", "legacy", "active"], ["beta", "named", "active"]])
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
+        self.assertEqual(os.readlink(self.bin / "current"), release)
+
+    def test_third_namespace_and_unpair_middle(self):
+        self.run_installer()
+        self.pair_beta()
+        self.pair_gamma()
+        self.assertEqual(len(self.state()["active"]), 6)
+        alpha_key = (self.home / "key").stat().st_ino
+        gamma_key = (self.linkhome / "gamma" / "key").stat().st_ino
+        (self.work / "file").write_text("work")
+        out = self.run_installer("unpair", "--name", "beta")
+        self.assertIn("Deleting namespace beta state", out)
+        self.assertFalse((self.linkhome / "beta").exists())
+        self.assertFalse((self.units / "pi-hydra-env-beta.socket").exists())
+        self.assertFalse((self.units / "pi-hydra-env-beta@.service").exists())
+        self.assertCountEqual(self.state()["active"],
+                              [f"pi-hydra@{self.ns}.service", f"pi-hydra-env-{self.ns}.socket",
+                               "pi-hydra@gamma.service", "pi-hydra-env-gamma.socket"])
+        self.assertEqual((self.home / "key").stat().st_ino, alpha_key)
+        self.assertEqual((self.linkhome / "gamma" / "key").stat().st_ino, gamma_key)
+        self.assertEqual((self.work / "file").read_text(), "work")
+        _, rows = self.registry()
+        self.assertEqual([row[0] for row in rows], [self.ns, "gamma"])
+        self.assertIn("No Hydra namespace named beta",
+                      self.run_installer("unpair", "--name", "beta", code=1))
+        # Re-pairing the removed master creates a fresh namespace.
+        self.pair_beta(token="2" * 64)
+        self.assertIn("pi-hydra@beta.service", self.state()["active"])
+
+    def test_collision_matrix_and_refusal_atomicity(self):
+        self.run_installer()
+        refusals = [
+            (("--name", self.ns), dict(peer="c" * 64, slot="d" * 32), "already paired to a different parent"),
+            (("--name", "other"), dict(), "already paired as namespace"),
+            (("--name", "Bad"), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "current"), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "previous"), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "-x"), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "x-"), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "x" * 33), dict(peer="c" * 64, slot="d" * 32), "valid namespace label"),
+            (("--name", "default"), dict(peer="c" * 64, slot="d" * 32), "reserved for the legacy"),
+            (("--name", "beta", "--user", "other"), dict(peer="c" * 64, slot="d" * 32), "managed pi-hydra for every namespace"),
+            ((), dict(peer="aaaaaaaa" + "c" * 56, slot="d" * 32), "Derived namespace"),
+        ]
+        for args, kw, message in refusals:
+            with self.subTest(args=args, kw=kw):
+                before = self.snapshot()
+                self.assertIn(message, self.run_installer(*args, code=1, **kw))
+                self.assertEqual(before, self.snapshot())
+        # Same parent, different slot: allowed under a different name, loudly.
+        out = self.run_installer("--name", "second", slot="c" * 32, token="e" * 64)
+        self.assertIn("WARNING", out)
+        self.assertIn("share one execution account and home", out)
+        self.assertIn("pi-hydra@second.service", self.state()["active"])
+        self.assertIn(f"pi-hydra@{self.ns}.service", self.state()["active"])
+
+    def test_unpair_keep_state_and_repair_same_identity(self):
+        self.run_installer()
+        self.pair_beta()
+        beta_key = (self.linkhome / "beta" / "key").stat().st_ino
+        out = self.run_installer("unpair", "--name", "beta", "--keep-state")
+        self.assertIn("retained", out)
+        self.assertEqual((self.linkhome / "beta" / "key").stat().st_ino, beta_key)
+        self.assertNotIn("pi-hydra@beta.service", self.state()["active"])
+        _, rows = self.registry()
+        self.assertEqual({row[0]: row[2] for row in rows}["beta"], "kept")
+        self.assertIn("already unpaired",
+                      self.run_installer("unpair", "--name", "beta", "--keep-state"))
+        self.pair_beta(token="2" * 64)
+        self.assertEqual((self.linkhome / "beta" / "key").stat().st_ino, beta_key)
+        self.assertIn("pi-hydra@beta.service", self.state()["active"])
+        # uninstall --name is unpair, not a machine-wide removal.
+        self.run_installer("uninstall", "--name", "beta")
+        self.assertFalse((self.linkhome / "beta").exists())
+        self.assertTrue((self.bin / "current").is_symlink())
+        self.assertIn(f"pi-hydra@{self.ns}.service", self.state()["active"])
+
+    def test_uninstall_guards_with_multiple_namespaces(self):
+        self.run_installer()
+        self.pair_beta()
+        before = self.snapshot()
+        self.assertIn("Plain uninstall would remove every master",
+                      self.run_installer("uninstall", code=1))
+        self.assertEqual(before, self.snapshot())
+        self.run_installer("uninstall", "--all")
+        self.assertFalse((self.bin / "current").exists())
+        self.assertFalse(list(self.units.rglob("pi-hydra*")))
+        self.assertEqual(self.state()["active"], [])
+        # Identities and homes are retained for every namespace.
+        self.assertTrue((self.home / "key").exists())
+        self.assertTrue((self.linkhome / "beta" / "key").exists())
+        # Re-pairing one master reactivates only that namespace.
+        self.run_installer()
+        self.assertCountEqual(self.state()["active"],
+                              [f"pi-hydra@{self.ns}.service", f"pi-hydra-env-{self.ns}.socket"])
+        _, rows = self.registry()
+        self.assertEqual({row[0]: row[2] for row in rows},
+                         {self.ns: "active", "beta": "kept"})
+
+    def test_upgrade_rollback_three_namespaces(self):
+        self.run_installer()
+        self.pair_beta()
+        self.pair_gamma()
+        old = os.readlink(self.bin / "current")
+        self.fake_binary("pi-roam-hydra", "0.2.0")
+        self.config(events=[])
+        out = self.run_installer("upgrade")
+        self.assertIn("restarted links:", out)
+        new = os.readlink(self.bin / "current")
+        self.assertNotEqual(new, old)
+        self.assertEqual(len(self.state()["active"]), 6)
+        for name in (self.ns, "beta", "gamma"):
+            self.assertIn(f"stop pi-hydra@{name}.service", self.state()["events"])
+            self.assertIn(f"start pi-hydra@{name}.service", self.state()["events"])
+        # Registry checksums match the regenerated unit files.
+        import hashlib
+        _, rows = self.registry()
+        for row in rows:
+            name = row[0]
+            for unit, checksum in zip(
+                    ("pi-hydra@.service", f"pi-hydra-env-{name}.socket",
+                     f"pi-hydra-env-{name}@.service"), row[5:8]):
+                self.assertEqual(hashlib.sha256((self.units / unit).read_bytes()).hexdigest(),
+                                 checksum)
+        self.run_installer("rollback")
+        self.assertEqual(os.readlink(self.bin / "current"), old)
+        self.assertEqual(len(self.state()["active"]), 6)
+
+    def test_pair_new_namespace_from_newer_bundle_upgrades_shared_client(self):
+        self.run_installer()
+        old = os.readlink(self.bin / "current")
+        self.fake_binary("pi-roam-hydra", "0.2.0")
+        out = self.pair_beta()
+        self.assertIn("will upgrade the shared client", out)
+        self.assertIn("restart links: " + self.ns, out)
+        self.assertNotEqual(os.readlink(self.bin / "current"), old)
+        self.assertEqual(os.readlink(self.bin / "previous"), old)
+        self.assertCountEqual(self.state()["active"],
+                              [f"pi-hydra@{self.ns}.service", f"pi-hydra-env-{self.ns}.socket",
+                               "pi-hydra@beta.service", "pi-hydra-env-beta.socket"])
+        # An older bundle cannot pair a new namespace, and a different
+        # bundle cannot re-pair an active namespace; both refuse atomically.
+        self.fake_binary("pi-roam-hydra", "0.1.0")
+        before = self.snapshot()
+        self.assertIn("older than the installed release", self.pair_gamma(code=1))
+        self.assertEqual(before, self.snapshot())
+        self.fake_binary("pi-roam-hydra", "0.3.0")
+        before = self.snapshot()
+        self.assertIn("different Hydra release is installed", self.run_installer(code=1))
+        self.assertEqual(before, self.snapshot())
+
+    def test_rebind_multiple_namespaces_and_interrupted_recovery(self):
+        _, target_home = self.install_rebind_fixture()
+        self.pair_beta()
+        # Interrupt before commit: gate closes for every namespace.
+        (self.root / "kill-before-account-commit").touch()
+        self.run_installer("rebind", "--user", "agent", code=-9)
+        self.assertEqual(self.state()["active"], [])
+        self.assertTrue((self.units / ".pi-hydra-rebind-closed").is_file())
+        for unit in (f"pi-hydra@{self.ns}.service", "pi-hydra@beta.service",
+                     f"pi-hydra-env-{self.ns}.socket", "pi-hydra-env-beta.socket"):
+            subprocess.run([self.commands / "systemctl", "start", unit], check=True)
+            self.assertIn("gated start " + unit, self.state()["events"])
+        self.assertEqual(self.state()["active"], [])
+        self.assertIn("Restored the old binding",
+                      self.run_installer("rebind", "--user", "agent", code=1))
+        self.assertEqual(len(self.state()["active"]), 4)
+        # Now rebind for real: both namespaces move to the new account.
+        out = self.run_installer("rebind", "--user", "agent")
+        self.assertIn("every namespace", out)
+        self.assertEqual(len(self.state()["active"]), 4)
+        for name in (self.ns, "beta"):
+            unit = (self.units / f"pi-hydra-env-{name}@.service").read_text().splitlines()
+            self.assertIn("User=agent", unit)
+            self.assertIn("ExecStart=/usr/local/lib/pi-hydra/current/run-env 7030 7040", unit)
+        self.assertFalse((self.units / ".pi-hydra-rebind-closed").exists())
+        self.assertEqual((self.bin / ".managed").read_text(), "hydra-install-v4\n")
+        # Upgrade and rollback keep the new account for every namespace.
+        self.fake_binary("pi-roam-hydra", "0.2.0")
+        self.run_installer("upgrade")
+        self.run_installer("rollback")
+        self.assertEqual(len(self.state()["active"]), 4)
+        for name in (self.ns, "beta"):
+            self.assertIn("User=agent",
+                          (self.units / f"pi-hydra-env-{name}@.service").read_text())
+
+    def test_bonjour_toggle_per_namespace(self):
+        self.run_installer()
+        self.pair_beta()
+        self.config(events=[])
+        out = self.run_installer("bonjour", "--name", "beta", "off")
+        self.assertIn("now off", out)
+        self.assertEqual((self.linkhome / "beta" / "bonjour").read_text(), "off\n")
+        self.assertEqual(self.state()["events"],
+                         ["stop pi-hydra@beta.service", "start pi-hydra@beta.service"])
+        self.config(events=[])
+        self.assertIn("already off", self.run_installer("bonjour", "--name", "beta", "off"))
+        self.assertEqual(self.state()["events"], [])
+        self.run_installer("bonjour", "--name", "beta", "on")
+        self.assertEqual((self.linkhome / "beta" / "bonjour").read_text(), "on\n")
+        self.assertFalse((self.home / "bonjour").exists())
+        before = self.snapshot()
+        self.assertIn("No Hydra namespace named nope",
+                      self.run_installer("bonjour", "--name", "nope", "off", code=1))
+        self.assertEqual(before, self.snapshot())
+
+    def test_future_receipt_refused_atomically(self):
+        self.run_installer()
+        (self.bin / ".managed").write_text("hydra-install-v5\n")
+        (self.bin / ".managed").chmod(0o600)
+        before = self.snapshot()
+        self.assertIn("Unrecognized Hydra installation receipt",
+                      self.run_installer("upgrade", code=1))
+        self.assertEqual(before, self.snapshot())
+
+    def test_fresh_default_is_named_and_legacy_unpair(self):
+        self.run_installer("--name", "default")
+        self.assertTrue((self.linkhome / "default" / "key").exists())
+        self.assertIn("pi-hydra@default.service", self.state()["active"])
+        _, rows = self.registry()
+        self.assertEqual(rows[0][:3], ["default", "named", "active"])
+
+    def test_legacy_unpair_leaves_named_namespace(self):
+        self.run_installer()
+        self.make_legacy()
+        self.pair_beta()
+        self.run_installer("unpair", "--name", "default")
+        self.assertFalse((self.linkhome / "key").exists())
+        self.assertFalse((self.linkhome / "parent").exists())
+        self.assertFalse((self.units / "pi-hydra.service").exists())
+        self.assertTrue((self.linkhome / "beta" / "key").exists())
+        self.assertCountEqual(self.state()["active"],
+                              ["pi-hydra@beta.service", "pi-hydra-env-beta.socket"])
+        _, rows = self.registry()
+        self.assertEqual([row[0] for row in rows], ["beta"])
+
+    def test_limit_dropin_accepted_foreign_dropin_refused(self):
+        self.run_installer()
+        dropins = self.units / f"pi-hydra-env-{self.ns}@.service.d"
+        dropins.mkdir()
+        limits = dropins / "limits.conf"
+        limits.write_text("[Service]\nMemoryMax=1G\nCPUQuota=50%\n")
+        limits.chmod(0o644)
+        self.run_installer("upgrade")
+        limits.write_text("[Service]\nUser=root\n")
+        limits.chmod(0o644)
+        before = self.snapshot()
+        self.assertIn("Conflicting Hydra unit", self.run_installer("upgrade", code=1))
+        self.assertEqual(before, self.snapshot())
+
+    def test_unpair_refuses_unknown_state_entry(self):
+        self.run_installer()
+        self.pair_beta()
+        (self.linkhome / "beta" / "mystery").write_text("not ours")
+        before = self.snapshot()
+        self.assertIn("unmanaged entry", self.run_installer("unpair", "--name", "beta", code=1))
+        self.assertEqual(before, self.snapshot())
+        self.run_installer("unpair", "--name", "beta", "--keep-state")
+        self.assertTrue((self.linkhome / "beta" / "mystery").exists())
+
     def test_does_not_follow_links_or_regenerate_confirmed_identity(self):
         self.run_installer()
         events = self.state()["events"]
@@ -1096,7 +1527,88 @@ exec "$@"
         self.assertEqual(self.state()["events"], events)
 
 
+def _run_one(name):
+    result = unittest.TestResult()
+    started = time.monotonic()
+    Installer(name).run(result)
+    failures = [(str(test), err) for test, err in result.failures]
+    failures += [(str(test), "Unexpected success")
+                 for test in result.unexpectedSuccesses]
+    return (name, result.testsRun, failures,
+            [(str(test), err) for test, err in result.errors],
+            len(result.skipped), time.monotonic() - started)
+
+
+def main(argv):
+    verbose = False
+    names = []
+    for arg in argv:
+        if arg in ("-v", "--verbose"):
+            verbose = True
+        elif arg in ("-q", "--quiet"):
+            verbose = False
+        elif arg.startswith("-"):
+            return None  # Let unittest handle options we do not know.
+        else:
+            names.append(arg.removeprefix("Installer."))
+    known = unittest.TestLoader().getTestCaseNames(Installer)
+    if any(name not in known for name in names):
+        return None
+    selected = names or known
+    try:
+        jobs = int(os.environ.get("HYDRA_INSTALL_TEST_JOBS") or 0)
+    except ValueError:
+        sys.exit("HYDRA_INSTALL_TEST_JOBS must be an integer.")
+    if not jobs:
+        try:
+            jobs = len(os.sched_getaffinity(0))
+        except (AttributeError, OSError):
+            jobs = os.cpu_count() or 1
+        jobs = min(4, jobs)
+    if jobs <= 1 or len(selected) <= 1:
+        unittest.main(argv=[sys.argv[0]] + (["-v"] if verbose else [])
+                      + [f"Installer.{name}" for name in names])
+        return 0
+    started = time.monotonic()
+    run = skipped = 0
+    failures, errors = [], []
+    with multiprocessing.get_context("fork").Pool(
+            min(jobs, len(selected))) as pool:
+        for name, count, failed, errored, skip, elapsed in \
+                pool.imap_unordered(_run_one, selected, chunksize=1):
+            run += count
+            skipped += skip
+            failures += failed
+            errors += errored
+            if verbose:
+                outcome = "ERROR" if errored else "FAIL" if failed else "ok"
+                print(f"{name} ... {outcome} ({elapsed:.1f}s)", flush=True)
+            else:
+                print("E" if errored else "F" if failed else ".",
+                      end="", flush=True)
+    if not verbose:
+        print()
+    for kind, items in (("FAIL", failures), ("ERROR", errors)):
+        for test, err in items:
+            print("=" * 70)
+            print(f"{kind}: {test}")
+            print("-" * 70)
+            print(err)
+    print("-" * 70)
+    print(f"Ran {run} tests in {time.monotonic() - started:.3f}s")
+    print()
+    if failures or errors:
+        print(f"FAILED (failures={len(failures)}, errors={len(errors)}"
+              + (f", skipped={skipped}" if skipped else "") + ")")
+        return 1
+    print("OK" + (f" (skipped={skipped})" if skipped else ""))
+    return 0
+
+
 if __name__ == "__main__":
     if os.geteuid() == 0:
         sys.exit("Run the installer fixtures as an unprivileged user.")
-    unittest.main()
+    status = main(sys.argv[1:])
+    if status is None:
+        unittest.main()
+    sys.exit(status)

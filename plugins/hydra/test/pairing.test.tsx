@@ -32,6 +32,10 @@ for (const [width, setup] of [
 		const revoked: number[] = [];
 		const path = standInValue<LinkPath>("unpaired");
 		const mode = standInValue<string>("auto");
+		const suggestedLabel = standInValue<string>("lab-pi");
+		const orphanedLabel = standInValue<string>("");
+		const bonjourAdvertise = standInValue<boolean>(false);
+		const bonjourToggles: boolean[] = [];
 		const viewport = { phone: width < 600, width, height: 800 };
 		const page = await fixturePage(
 			{
@@ -52,10 +56,19 @@ for (const [width, setup] of [
 						setupMode: mode.watch(self),
 						linkPath: path.watch(self),
 						pairingRevision: self.derive([paired.watch(self)], ([isPaired]) => (isPaired ? 123 : 0)),
+						suggestedLabel: suggestedLabel.watch(self),
+						orphanedLabel: orphanedLabel.watch(self),
+						bonjourAdvertise: bonjourAdvertise.watch(self),
+						setBonjourAdvertise: async (enabled) => {
+							bonjourToggles.push(enabled);
+							bonjourAdvertise.set(enabled);
+							return null;
+						},
 						revoke: async (revision) => {
 							revoked.push(revision);
 							paired.set(false);
 							path.set("unpaired");
+							orphanedLabel.set("lab-pi");
 							return null;
 						},
 						invite: async () => {
@@ -85,6 +98,10 @@ for (const [width, setup] of [
 				await page.loaded();
 				assert.ok(page.screen.queryByRole("combobox", { name: /Installation method/ }) === null);
 				assert.ok(page.screen.queryByRole("textbox", { name: "Linux execution account" }) === null);
+				assert.ok(page.screen.queryByRole("textbox", { name: "Namespace label" }) === null);
+				assert.equal(page.screen.queryByText("Masters"), null);
+				assert.equal(page.screen.queryByText("Bonjour"), null);
+				assert.ok(page.screen.queryByRole("checkbox", { name: /Advertise this instance/ }) === null);
 				assert.ok(page.screen.queryByRole("button", { name: "Create pairing record" }) === null);
 				assert.ok(page.screen.queryByRole("button", { name: "Create installation command" }) === null);
 				assert.deepEqual(issued, []);
@@ -92,11 +109,24 @@ for (const [width, setup] of [
 				path.set("direct");
 				await waitFor(() => assert.equal(status.textContent, "Connected · Direct"));
 				assert.ok(page.screen.queryByRole("button", { name: "Revoke pairing" }) === null);
+				assert.equal(page.screen.queryByText("Masters"), null);
 				return;
 			}
 			const method = await page.screen.findByRole("combobox", {
 				name: "Installation method Automatic installation",
 			});
+			const bonjour = await page.screen.findByRole("checkbox", {
+				name: /Advertise this instance on the local network/,
+			});
+			assert.equal(bonjour.getAttribute("aria-checked"), "false");
+			await page.user.click(bonjour);
+			await waitFor(() => assert.deepEqual(bonjourToggles, [true]));
+			await waitFor(() =>
+				assert.equal(
+					page.screen.getByRole("checkbox", { name: /Advertise this instance/ }).getAttribute("aria-checked"),
+					"true",
+				),
+			);
 			const relaySettings = await page.screen.findByText("Relay settings · Iroh public · Discovery on", {
 				selector: "summary",
 			});
@@ -149,7 +179,7 @@ for (const [width, setup] of [
 				await page.user.click(option);
 				await waitFor(() => assert.ok(document.activeElement === method));
 				assert.ok(page.screen.getByRole("link", { name: "Hydra releases" }));
-				assert.ok(page.screen.getByText("sh ./install.sh"));
+				assert.ok(page.screen.getByText("sh ./install.sh --name lab-pi"));
 				assert.ok(page.screen.getByText(/Enter pairing record: prompt/));
 			}
 			const issue = (await page.screen.findByRole("button", {
@@ -160,7 +190,7 @@ for (const [width, setup] of [
 			})) as HTMLInputElement;
 			await page.user.type(field, "root");
 			assert.ok(issue.disabled);
-			if (manual) assert.equal(page.screen.queryByText("sh ./install.sh"), null);
+			if (manual) assert.equal(page.screen.queryByText("sh ./install.sh --name lab-pi"), null);
 			issue.click();
 			assert.deepEqual(issued, []);
 			await page.user.clear(field);
@@ -170,8 +200,19 @@ for (const [width, setup] of [
 			await waitFor(() => assert.ok(document.activeElement === field));
 			assert.equal(field.value, executionUser);
 			assert.ok(!issue.disabled);
-			if (manual) assert.ok(page.screen.getByText(`sh ./install.sh --user ${executionUser}`));
-			for (const control of [method, field, issue]) {
+			if (manual) assert.ok(page.screen.getByText(`sh ./install.sh --user ${executionUser} --name lab-pi`));
+			const labelField = (await page.screen.findByRole("textbox", {
+				name: "Namespace label",
+			})) as HTMLInputElement;
+			assert.equal(labelField.value, "lab-pi");
+			await page.user.clear(labelField);
+			await page.user.type(labelField, "Bad Label");
+			assert.ok(issue.disabled);
+			assert.ok(page.screen.getByText(/Current and previous are reserved/));
+			await page.user.clear(labelField);
+			await page.user.type(labelField, "lab-pi");
+			assert.ok(!issue.disabled);
+			for (const control of [method, field, labelField, issue]) {
 				const rect = control.getBoundingClientRect();
 				assert.ok(rect.left >= 0 && rect.right <= width && rect.width > 0);
 			}
@@ -180,7 +221,10 @@ for (const [width, setup] of [
 			const copy = await page.screen.findByRole("button", {
 				name: manual ? "Copy pairing record" : "Copy installation command",
 			});
-			assert.deepEqual(issued, [{ method: setup, options: { mode: "auto", rendezvous, relay, executionUser } }]);
+			assert.deepEqual(issued, [
+				{ method: setup, options: { mode: "auto", rendezvous, relay, executionUser, label: "lab-pi" } },
+			]);
+			assert.ok(page.screen.getByText(/Waiting for the machine to claim/));
 			await waitFor(() => assert.ok(document.activeElement === copy));
 			await page.behavior.setViewport(viewport, "light");
 			await waitFor(() => assert.ok(document.activeElement === copy));
@@ -202,10 +246,30 @@ for (const [width, setup] of [
 				path.set(category);
 				await waitFor(() => assert.equal(status.textContent, label));
 			}
+			// Masters section: this instance, honest other-masters line, and
+			// guided add-another-master disclosure.
+			assert.ok(page.screen.getByText("Masters"));
+			assert.ok(page.screen.getByText(/Namespace “lab-pi” · Status unavailable/));
+			assert.ok(page.screen.getByText(/managed in their own Pi instance/));
+			assert.ok(page.screen.getByText(/systemctl list-units 'pi-hydra@\*'/));
+			const addMaster = page.screen.getByText("Add another master", { selector: "summary" });
+			addMaster.focus();
+			await page.user.keyboard("{Enter}");
+			assert.ok(page.screen.getByText(/Create a Hydra machine in the other Pi Roam instance/));
+			const newLabel = (await page.screen.findByRole("textbox", {
+				name: "Namespace label for the new master",
+			})) as HTMLInputElement;
+			await page.user.type(newLabel, "other-pi");
+			assert.ok(page.screen.getByText(/add --name other-pi to the installer invocation/));
+			assert.ok(page.screen.getByText("sh ./install.sh --name other-pi"));
+			assert.ok(page.screen.getByText(/share one execution account and home/));
+			assert.ok(page.screen.getByText(/may upgrade the shared Hydra client/));
 			const revoke = await page.screen.findByRole("button", { name: "Revoke pairing" });
 			revoke.focus();
 			await page.user.keyboard("{Enter}");
 			let dialog = await page.screen.findByRole("dialog", { name: "Revoke this machine’s pairing?" });
+			assert.ok(within(dialog).getByText(/disconnects this Pi instance only/));
+			assert.ok(within(dialog).getByText(/shared home, files and terminals are untouched/));
 			const cancel = within(dialog).getByRole("button", { name: "Cancel" });
 			await waitFor(() => assert.equal(document.activeElement === cancel, true));
 			await page.behavior.setViewport(viewport, "dark");
@@ -219,6 +283,10 @@ for (const [width, setup] of [
 			await page.screen.findByRole("button", { name: "Create installation command" });
 			assert.deepEqual(revoked, [123]);
 			assert.equal(status.textContent, "Waiting for pairing");
+			// The orphaned namespace cleanup command stays in the unpaired state.
+			assert.ok(page.screen.getByText("Remove the revoked namespace"));
+			assert.ok(page.screen.getByText("sh install.sh unpair --name lab-pi"));
+			assert.ok(page.screen.getByRole("button", { name: "Copy cleanup command" }));
 			if (rendezvous) {
 				mode.set("private-auto");
 				await page.screen.findByText("Relay settings · Parent’s relay · Discovery on", { selector: "summary" });

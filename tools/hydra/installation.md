@@ -23,7 +23,91 @@ Leave **Linux execution account** blank for a new locked `pi-hydra` account, or 
 
 Enrolment retries, upgrades and binary rollbacks keep the bound account. To change it, use the separate `rebind` maintenance command below. Hydra offers that account’s home in Pi’s folder picker. Terminals use its configured login shell and start in the selected folder. Use an account with a working login shell if you need interactive terminals. Agent work can access resources that account already has permission to use; check its access before you choose it.
 
-The separate locked `pi-hydra-link` account holds the link identity and invitation in `/var/lib/pi-hydra-link`. The pi-env listener is a local Unix socket accessible to the link account. The broker supplies a separate per-process token to `run-env` on stdin. The unchanged upstream `pi-env` daemon takes that token via `serve --token`, so it appears in the daemon’s process arguments. Removing that last hop requires a supported private input such as stdin or a file descriptor in upstream `pi-env`.
+The separate locked `pi-hydra-link` account holds each namespace's link identity and invitation under `/var/lib/pi-hydra-link` (the legacy namespace at its root, named namespaces in 0700 subdirectories). The pi-env listener is a local Unix socket accessible to the link account. The broker supplies a separate per-process token to `run-env` on stdin. The unchanged upstream `pi-env` daemon takes that token via `serve --token`, so it appears in the daemon’s process arguments. Removing that last hop requires a supported private input such as stdin or a file descriptor in upstream `pi-env`.
+
+## Pair one machine to several masters
+
+One machine can serve several Pi Roam instances at once. Each master gets a
+namespace: a short label (`[a-z0-9][a-z0-9-]{0,31}`, no trailing hyphen;
+`current` and `previous` are reserved) with its own identity key, parent
+record, link unit (`pi-hydra@LABEL.service`), env socket
+(`/run/pi-hydra-env-LABEL.sock`) and state directory
+(`/var/lib/pi-hydra-link/LABEL`, mode 0700). Pair each additional master from
+that instance's pairing command, adding `--name LABEL` to choose the label;
+without it, the installer derives one from the parent ID. Re-running a
+pairing command for an already-paired parent and slot reuses its namespace.
+
+All namespaces share the installed client binary, the execution account and
+its home. The model is one owner with two front-ends: both masters get the
+same local access and run as the same identity on the machine, by design.
+There is **no isolation between masters**: every master sees the same
+files, processes and terminals, and compromising one instance compromises
+the machine for all of them. Only enrol masters you trust with the whole
+machine; do not use this to share a machine between different owners. What stays separate is identity: each namespace has its
+own key and pin, so revoking or unpairing one master does not disturb the
+others. The same parent may pair a second machine slot on one host under a
+different label; the installer warns loudly because both namespaces share
+one home. A different `--user` for a second namespace is refused — the
+execution account is machine-global; change it with `rebind`, which applies
+to every namespace at once. Renaming a namespace is not supported: unpair
+and pair again under the new label (new identity key, fresh pin).
+
+An existing single-master install becomes namespace `default` and nothing
+moves: its state stays in `/var/lib/pi-hydra-link`, its units stay
+`pi-hydra.service` and `pi-hydra-env.socket`, and its socket path is
+unchanged. The first maintenance action with a multi-master installer
+records the namespace list in a v4 receipt; older installers refuse that
+receipt cleanly, so use a current bundle for maintenance afterwards. A
+fresh install pairs directly into a named namespace (`--name default` on a
+fresh machine creates `/var/lib/pi-hydra-link/default/` with templated
+units). Pairing a new namespace from a newer bundle may upgrade the shared
+client and restart the other masters' links; the installer says so before
+doing it. `upgrade` and `rollback` are machine-wide: one client version
+serves every master, all links stop and restart, and in-flight channels may
+fail. Upgrade to the newest master's version; older masters must tolerate
+the newer client.
+
+To remove one master, revoke it in its own instance and then, as root on
+the machine, run:
+
+```sh
+sh install.sh unpair --name LABEL
+```
+
+This stops and disables that namespace's units, removes its generated
+units and deletes its state directory (identity key and parent record)
+after printing what it will delete. The shared home and other namespaces
+are untouched. Add `--keep-state` to retain the state directory for a later
+re-pair with the same identity. `uninstall --name LABEL` is an alias for
+`unpair`. Plain `uninstall` removes every namespace's units and the shared
+binary (retaining accounts, homes and identities as before); with more
+than one namespace it refuses unless you pass `uninstall --all`, so it
+cannot be run by single-master muscle memory.
+
+Bonjour (mDNS) lookup is per namespace: `sh install.sh bonjour --name
+LABEL on|off` records the setting in the namespace state directory (a
+`bonjour` file holding `on` or `off`; absence means on, and the legacy
+namespace's state directory is `/var/lib/pi-hydra-link` itself) and
+restarts that namespace's link. Lookup is on by default and the agent
+never announces itself; it only resolves its pinned parent when that
+parent has opted in to advertising (the owner-only **Bonjour** toggle in
+machine settings, or a trailing `bonjour` field in the parent's
+`distribution` config, taking effect when the parent restarts). One
+master's Bonjour setting does not affect another's link. Allow UDP 5353
+multicast at both ends; if it is blocked, or the parent does not
+advertise, the link uses its relay or direct route as before. Lookup
+queries disclose that the machine is looking for its parent on each
+network it joins, so turn it off for namespaces where that matters. A
+link running `relay-only` does not look up.
+
+There are no per-namespace CPU, memory or task limits. Each link allows up
+to 32 pi-env streams in the shared home, so one master's runaway agent can
+starve the others. Operators who want limits can add a systemd drop-in for
+`pi-hydra-env-LABEL@.service` (for example
+`/etc/systemd/system/pi-hydra-env-LABEL@.service.d/limits.conf` with a
+`[Service]` section setting `CPUQuota=`, `CPUWeight=`, `MemoryMax=`,
+`MemoryHigh=` or `TasksMax=`). The installer accepts only those resource
+directives in env-service drop-ins and refuses any other drop-in content.
 
 ## Change a paired host’s execution account
 
@@ -56,7 +140,7 @@ Keep the record out of terminal input logs, command arguments, chat and agent to
 
 ## Retry enrolment
 
-If the installer says pairing was not confirmed, inspect `journalctl -u pi-hydra.service` and check the route. An activated service stays installed and retries. Use a fresh pairing invitation from Pi Roam for the same parent and slot if the invitation has expired or been replaced, or after the owner revokes the pairing. A new invitation restarts the link and requires a new acknowledgement. Rerunning an acknowledged command does not test the current link. The installer refuses a different parent or slot and will not replace a retained key it finds missing or inconsistent after enrolment.
+If the installer says pairing was not confirmed, inspect `journalctl -u pi-hydra@LABEL.service` (or `pi-hydra.service` for a legacy namespace) and check the route. An activated service stays installed and retries. Use a fresh pairing invitation from Pi Roam for the same parent and slot if the invitation has expired or been replaced, or after the owner revokes the pairing. A new invitation restarts the link and requires a new acknowledgement. Rerunning an acknowledged command does not test the current link. The installer refuses a label already paired to a different parent or slot and will not replace a retained key it finds missing or inconsistent after enrolment.
 
 ## Change the route
 
@@ -72,9 +156,10 @@ Get the intended archive from the official release or a mirror you trust. Check 
 sh install.sh upgrade
 sh install.sh rollback
 sh install.sh uninstall
+sh install.sh unpair --name LABEL
 ```
 
-- `upgrade` replaces the selected release and retains the former release. It refuses an archive older than the installed release. Use `rollback` to swap the current and retained releases deliberately. A pairing command never replaces an installed release. Upgrade and rollback preserve the boot enablement and running state of the link and socket. The link reconnects, and in-flight channels may fail. Neither command stops accepted pi-env service instances.
+- `upgrade` replaces the selected release and retains the former release. It is machine-wide: every namespace's link restarts on the new client. It refuses an archive older than the installed release. Use `rollback` to swap the current and retained releases deliberately. Pairing an already-active namespace never replaces an installed release; pairing a new namespace from a newer bundle may upgrade the shared client, with a warning. Upgrade and rollback preserve the boot enablement and running state of the link and socket. The link reconnects, and in-flight channels may fail. Neither command stops accepted pi-env service instances.
 - If activation fails, the installer tries to restore the previous release and unit state. If interrupted, the next invocation with a verified installer tries to restore that state before continuing. Activation checks local systemd state; a running service does not establish that the parent is reachable. Check the machine in Pi Roam after maintenance.
 - `uninstall` removes the managed units and binaries. Close active pi-env sessions and kept terminals first. It retains the execution and link accounts, their homes, and the ownership and enrolment records under `/usr/local/lib/pi-hydra`. A later install for the same parent and slot uses the retained key. To revoke access, remove the machine pairing at the parent as a separate step.
 

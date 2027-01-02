@@ -63,10 +63,17 @@ cat > "$FIXTURE_DIR/stdin"
 			env: { ...process.env, FIXTURE_DIR: dir, FIXTURE_ARCH: arch, PATH: `${bin}:/usr/bin:/bin`, TMPDIR: tmp },
 		});
 	const opts = { mode: "public", relay: "", rendezvous: false };
-	for (const [options, arch, args] of [
-		[undefined, "x86_64", "x64\n0\n"], // Legacy default archive sees no extra argument.
-		[{ ...opts, executionUser: "pi-hydra" }, "aarch64", "arm64\n0\n"],
-		[{ ...opts, executionUser: "lab_user-2" }, "arm64", "arm64\n2\n--user\nlab_user-2\n"],
+	// The parent endpoint ID is all zeros, so the derived label is 00000000.
+	for (const [options, arch, args, label] of [
+		[undefined, "x86_64", "x64\n2\n--name\n00000000\n", "00000000"],
+		[{ ...opts, executionUser: "pi-hydra" }, "aarch64", "arm64\n2\n--name\n00000000\n", "00000000"],
+		[
+			{ ...opts, executionUser: "lab_user-2" },
+			"arm64",
+			"arm64\n4\n--user\nlab_user-2\n--name\n00000000\n",
+			"00000000",
+		],
+		[{ ...opts, label: "lab-pi" }, "x86_64", "x64\n2\n--name\nlab-pi\n", "lab-pi"],
 	] as const) {
 		const paste = await invite(dir, "test", options);
 		const ticket = await readFile(join(dir, slot, "invite"), "utf8");
@@ -75,9 +82,15 @@ cat > "$FIXTURE_DIR/stdin"
 		assert.equal(result.status, 0);
 		assert.equal((await readFile(join(dir, "stdin"), "utf8")) === expected, true);
 		assert.equal(await readFile(join(dir, "args"), "utf8"), args);
+		// The suggested label is recorded in the slot at invite time; the
+		// pairing record itself stays four fields.
+		assert.equal(await readFile(join(dir, slot, "label"), "utf8"), label);
 		assert.equal(`${result.stdout}${result.stderr}`.includes(ticket), false);
 		assert.deepEqual(await readdir(tmp), []);
 	}
+	for (const label of ["-lab", "lab-", "Lab", "current", "previous", "lab pi", "x".repeat(33)])
+		await assert.rejects(invite(dir, "test", { ...opts, label }), /Invalid Hydra namespace label/);
+	assert.equal(await readFile(join(dir, slot, "label"), "utf8"), "lab-pi");
 	await rm(join(dir, "args"));
 	const paste = await invite(dir, "test", opts);
 	assert.equal(run(paste, "i686").status, 1);

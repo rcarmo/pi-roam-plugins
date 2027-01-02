@@ -173,6 +173,7 @@ jobs:
           start=$SECONDS
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo test --locked --release --manifest-path tools/hydra/Cargo.toml
+          cargo test --locked --release --manifest-path tools/hydra/Cargo.toml bonjour_discovers -- --ignored --nocapture
           cargo build --locked --release --manifest-path tools/hydra/Cargo.toml --example fixture-relay
           cargo build --locked --release --manifest-path tools/hydra/Cargo.toml
           archive="pi-roam-hydra-linux-$ARCH.tar.gz"

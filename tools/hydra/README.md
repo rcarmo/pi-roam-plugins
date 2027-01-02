@@ -20,6 +20,12 @@ The first field of `distribution` selects the route. Hydra copies it into the on
 
 The parent decides whether to publish a rendezvous record. Machine settings can disable lookup independently or select a different client home relay. The installer stores that override as a comma and an HTTPS origin after the parent route. Never put a client override in `distribution`. Changing a machine’s lookup setting does not stop parent publication. Relay operators can observe endpoint IDs, client addresses, timing and traffic volume even without discovery.
 
+### Bonjour (mDNS) on the local network
+
+Bonjour is a LAN bootstrap beside the route, not a route of its own. It is off unless the parent opts in: append `bonjour` as a fifth field of `distribution` (`route base x64 arm64 bonjour`), or use the owner-only **Bonjour** toggle in machine settings, which writes that field for this instance. Restart the parent after changing it. The parent then advertises its endpoint ID and direct LAN addresses as a standard DNS-SD service (`_irohv1._udp`), visible to Bonjour browsers, Finder and `dns-sd -B` on the segment. That presence disclosure is why advertise is opt-in per instance and defaults off.
+
+The agent only ever looks up; it never announces itself. Lookup is on by default and can be turned off per namespace on the machine with `sh install.sh bonjour --name LABEL off` (see [installation](installation.md#pair-one-machine-to-several-masters)); each master's setting is independent. Lookup queries are themselves a presence signal on every network the machine joins, which is what the opt-out is for. Allow UDP 5353 multicast at both ends — that firewall step is the operator's, at the parent and on the machine. If mDNS finds nothing, is blocked, or cannot start, the link falls back to the configured relay or direct route exactly as before; a blocked 5353 degrades to today's behaviour, never to a broken link. Spoofed advertisements are denial-of-service at worst: the pinned endpoint key still decides who the agent talks to. A parent or agent running `relay-only` neither advertises nor looks up. Advertisement and lookup use IPv4 mDNS.
+
 With any relay option Iroh can bootstrap over HTTPS, try IPv4 and IPv6 direct paths, punch through NAT and move the same encrypted QUIC connection between paths. The endpoint key, not the route, authenticates the parent. Allow outbound HTTPS and DNS. Allow outbound UDP where possible for faster direct paths. Use `relay-only` instead of the bind address to disable the parent’s IP transports explicitly. The relay cannot read the pairing ticket or the command stream.
 
 ## Set up the parent once
@@ -75,7 +81,7 @@ Before upgrading, drain active sessions and stop the supervisor. Back up the pri
 
 - The command includes a parent public key, a slot derived from the Pi machine ID, and a ten-minute invitation. Do not log it or save it in shell history. Only the archive name goes to the download server. The remote generates its own key and pins the parent. The first valid claim pins the machine key. A restart uses that key, never a new invitation.
 - Treat the state directory and the local Pi service account as trusted. The Unix socket is not a security boundary between programs running as this account. Keep agents that are not trusted on separate hosts. The plugin checks Work for each worker connection and closes its channels on loss of Work or owner revocation.
-- Each stream starts a separate `pi-env serve` via a private systemd socket. A lost stream fails outstanding work. Reconnecting does not repeat it. Check `journalctl -u pi-hydra` for connection problems. A different parent or slot requires an intentional reinstall, not a second pairing command.
+- Each stream starts a separate `pi-env serve` via a private systemd socket. A lost stream fails outstanding work. Reconnecting does not repeat it. Check `journalctl -u pi-hydra` for connection problems. A machine can pair to several masters, one namespace per master, all sharing one execution account and home with no isolation between masters; see [pair one machine to several masters](installation.md#pair-one-machine-to-several-masters).
 
 ### Admission under load
 
@@ -96,7 +102,7 @@ printf '?%s' "$slot" | socat -t 2 - "UNIX-CONNECT:$PI_HYDRA_DIR/connect"
 
 ## Diagnose enrolment
 
-On the guest, inspect the latest enrolment lines from `journalctl -u pi-hydra.service`. They identify the stage that failed or timed out: reading the local offer, connecting to the parent, sending the hello, reading the acknowledgement or persisting it locally. `stage=persist outcome=paired` means the guest received the acknowledgement and finished updating its local state. A stalled journal can drop diagnostic lines; it does not hold up the link.
+On the guest, inspect the latest enrolment lines from `journalctl -u pi-hydra@LABEL.service` (or `pi-hydra.service` for a legacy namespace). They identify the stage that failed or timed out: reading the local offer, connecting to the parent, sending the hello, reading the acknowledgement or persisting it locally. `stage=persist outcome=paired` means the guest received the acknowledgement and finished updating its local state. A stalled journal can drop diagnostic lines; it does not hold up the link.
 
 The parent’s private `connect` socket accepts a single `!` as a read-only query. Run this as the parent user:
 

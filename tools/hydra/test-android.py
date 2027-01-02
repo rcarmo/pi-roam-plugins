@@ -181,6 +181,8 @@ exec switch-uid "$@"
 
     def test_preflight(self):
         self.run_install('--user', 'root', code=1)
+        for label in ('-lab', 'lab-', 'Lab', 'current', 'previous', 'x' * 33):
+            self.run_install('--name', label, code=1)
         for route in ['public ', 'http://relay.test', 'auto,', 'https://user@relay.test',
                       'https://relay.test/path', 'https://relay.test:65536', '00.1.1.1:1', '0.0.0.0:1']:
             self.run_install(route=route, code=1)
@@ -198,7 +200,7 @@ exec switch-uid "$@"
         self.assertFalse(self.base.exists())
 
     def test_install_upgrade_uninstall(self):
-        result = self.run_install('--user', self.app.owner(), route='auto+https://relay.test,https://other.test')
+        result = self.run_install('--user', self.app.owner(), '--name', 'lab-pi', route='auto+https://relay.test,https://other.test')
         self.assertIn('accepted the pairing', result)
         self.assertEqual(stat.S_IMODE(self.hook.stat().st_mode), 0o700)
         for path in (self.key, self.base / 'state/parent', self.base / 'boot.log',

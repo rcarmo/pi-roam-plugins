@@ -3,7 +3,9 @@ use anyhow::{Context, Result, ensure};
 use iroh::{
     Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, TransportAddr,
     address_lookup::{
-        AddrFilter, AddressLookupBuilder, DnsAddressLookup, PkarrPublisher, PkarrResolver,
+        AddrFilter, AddressLookup, AddressLookupBuilder, AddressLookupBuilderError,
+        DnsAddressLookup, FilteredAddressLookup, PkarrPublisher, PkarrPublisherBuilder,
+        PkarrResolver,
     },
     defaults::prod::default_relay_map,
     endpoint::{Builder, presets},
@@ -13,11 +15,18 @@ use std::net::SocketAddr;
 #[derive(Clone, Debug)]
 pub(crate) enum Route {
     // Legacy configurations (and explicitly local deployments) stay offline from n0.
-    Direct(Option<SocketAddr>),
+    // `bonjour` is the parent's opt-in to advertise on the LAN; it is only
+    // ever set from the parent distribution config, never from a pairing
+    // record, so an agent route always carries `false` here.
+    Direct {
+        addr: Option<SocketAddr>,
+        bonjour: bool,
+    },
     Relayed {
         parent_home: Option<RelayUrl>,
         client_home: Option<RelayUrl>,
         rendezvous: bool,
+        bonjour: bool,
     },
 }
 
@@ -28,7 +37,10 @@ impl Route {
                 addr.port() != 0 && !addr.ip().is_unspecified(),
                 "invalid direct address"
             );
-            return Ok(Self::Direct(Some(addr)));
+            return Ok(Self::Direct {
+                addr: Some(addr),
+                bonjour: false,
+            });
         }
         let (route, client_home) = match text.split_once(',') {
             None => (text, None),
@@ -52,6 +64,7 @@ impl Route {
             parent_home,
             client_home,
             rendezvous,
+            bonjour: false,
         })
     }
 
@@ -100,24 +113,63 @@ impl Route {
         Ok(url)
     }
 
+    // The parent distribution config is `route base x64 arm64`, with an
+    // optional trailing `bonjour` field opting this instance into LAN
+    // advertisement. A bare route (optionally with `bonjour`) is also
+    // accepted for a manually run parent. Anything else is refused rather
+    // than silently ignored, so a mistyped flag cannot look enabled.
     pub(crate) fn parent(distribution: Option<&str>) -> Result<Self> {
-        match distribution {
-            None => Ok(Self::Direct(None)),
-            Some(config) => {
-                let field = config
-                    .split_whitespace()
-                    .next()
-                    .context("missing Hydra route")?;
-                ensure!(!field.contains(','), "client relay is not a parent setting");
-                Self::parse(field)
+        let Some(config) = distribution else {
+            return Ok(Self::Direct {
+                addr: None,
+                bonjour: false,
+            });
+        };
+        let fields: Vec<&str> = config.split_whitespace().collect();
+        let (fields, bonjour) = match fields.split_last() {
+            Some((&"bonjour", rest)) if !rest.is_empty() => (rest, true),
+            _ => (&fields[..], false),
+        };
+        ensure!(
+            matches!(fields.len(), 1 | 4),
+            "invalid Hydra distribution settings"
+        );
+        let field = fields.first().context("missing Hydra route")?;
+        ensure!(!field.contains(','), "client relay is not a parent setting");
+        let mut route = Self::parse(field)?;
+        match &mut route {
+            Self::Direct { bonjour: flag, .. } | Self::Relayed { bonjour: flag, .. } => {
+                *flag = bonjour;
             }
+        }
+        Ok(route)
+    }
+
+    fn bonjour(&self) -> bool {
+        match self {
+            Self::Direct { bonjour, .. } | Self::Relayed { bonjour, .. } => *bonjour,
+        }
+    }
+
+    // Whether to attach the mDNS lookup, and whether it may announce.
+    // The parent announces only when it opted in; the agent only ever
+    // looks up (`announce(false)`), and only while its per-namespace
+    // flag allows it. `relay-only` suppresses both ends: it exists to
+    // keep IP transports off, and mDNS is an IP transport disclosure.
+    fn bonjour_announce(&self, bind: &str, parent: bool, lookup: bool) -> Option<bool> {
+        if bind == "relay-only" {
+            None
+        } else if parent {
+            self.bonjour().then_some(true)
+        } else {
+            lookup.then_some(false)
         }
     }
 
     pub(crate) fn destination(&self, id: EndpointId) -> EndpointAddr {
         let addr = EndpointAddr::new(id);
         match self {
-            Self::Direct(Some(ip)) => addr.with_ip_addr(*ip),
+            Self::Direct { addr: Some(ip), .. } => addr.with_ip_addr(*ip),
             // Without rendezvous there is no public directory query. Try the
             // parent's configured relay, or the built-in n0 set if it can roam.
             Self::Relayed {
@@ -139,14 +191,17 @@ impl Route {
         }
     }
 
-    pub(crate) fn builder(&self, bind: &str, parent: bool) -> Result<Builder> {
+    // `lookup` is the agent's per-namespace Bonjour flag; the parent
+    // ignores it and uses its own distribution opt-in instead.
+    pub(crate) async fn builder(&self, bind: &str, parent: bool, lookup: bool) -> Result<Builder> {
         let base = Endpoint::builder(presets::Minimal);
         let builder = match self {
-            Self::Direct(_) => base.relay_mode(RelayMode::Disabled),
+            Self::Direct { .. } => base.relay_mode(RelayMode::Disabled),
             Self::Relayed {
                 parent_home,
                 client_home,
                 rendezvous,
+                ..
             } => {
                 let home = if parent {
                     parent_home.as_ref()
@@ -172,7 +227,7 @@ impl Route {
         };
         if bind == "relay-only" {
             ensure!(
-                !matches!(self, Self::Direct(_)),
+                !matches!(self, Self::Direct { .. }),
                 "relay-only needs a relay or auto"
             );
             return Ok(builder.clear_ip_transports());
@@ -180,29 +235,73 @@ impl Route {
         let socket = bind.parse::<SocketAddr>()?;
         // Keep Iroh's optional second IP family for wildcard relay deployments.
         // Respect explicit interface/loopback restrictions and direct-only configs.
-        let builder = if socket.ip().is_unspecified() && !matches!(self, Self::Direct(_)) {
+        let builder = if socket.ip().is_unspecified() && !matches!(self, Self::Direct { .. }) {
             builder
         } else {
             builder.clear_ip_transports()
         };
-        Ok(builder.bind_addr(socket)?)
+        let builder = builder.bind_addr(socket)?;
+        // Bonjour is a LAN bootstrap beside the route, never a replacement
+        // for it: if the mDNS service cannot start (no multicast route, a
+        // blocked socket), keep the endpoint and its relay/direct route
+        // exactly as configured instead of failing to start.
+        Ok(match self.bonjour_announce(bind, parent, lookup) {
+            None => builder,
+            Some(announce) => {
+                let options = iroh_mdns_peer_lookup::Options::new()
+                    .announce(announce)
+                    .build();
+                match iroh_mdns_peer_lookup::lookup(options).await {
+                    Ok(mdns) => builder.address_lookup(DirectOnly(mdns)),
+                    Err(err) => {
+                        eprintln!(
+                            "Hydra: Bonjour {} unavailable; continuing without it: {err}",
+                            if announce { "advertise" } else { "lookup" }
+                        );
+                        builder
+                    }
+                }
+            }
+        })
+    }
+}
+
+// The mDNS service must only ever publish direct addresses: the relay URL
+// is rendezvous information, not LAN information, and the agent (which
+// never announces) gets the same filter as defence in depth. The crate
+// already ignores relay addresses; the filter makes it a property of this
+// wiring rather than of the crate.
+fn direct_only<T: AddressLookup>(inner: T) -> FilteredAddressLookup<T> {
+    FilteredAddressLookup::new(inner, AddrFilter::ip_only())
+}
+
+#[derive(Debug)]
+struct DirectOnly<T>(T);
+
+impl<T: AddressLookupBuilder> AddressLookupBuilder for DirectOnly<T> {
+    fn into_address_lookup(
+        self,
+        endpoint: &Endpoint,
+    ) -> Result<impl AddressLookup, AddressLookupBuilderError> {
+        Ok(direct_only(self.0.into_address_lookup(endpoint)?))
     }
 }
 
 // Keep the two roles asymmetric: only the parent announces anything, and
-// its signed record must not contain IP addresses. The test substitutes
-// local Iroh DNS, pkarr and relay servers for the n0 infrastructure.
+// its signed record must not contain IP addresses. The filter belongs to
+// the pkarr publisher itself, not the endpoint: a global relay-only filter
+// would also strip the direct addresses Bonjour exists to publish. The
+// test substitutes local Iroh DNS, pkarr and relay servers for the n0
+// infrastructure.
 fn discovery(
     builder: Builder,
     parent: bool,
-    publisher: impl AddressLookupBuilder,
+    publisher: PkarrPublisherBuilder,
     pkarr: impl AddressLookupBuilder,
     dns: impl AddressLookupBuilder,
 ) -> Builder {
     if parent {
-        builder
-            .addr_filter(AddrFilter::relay_only())
-            .address_lookup(publisher)
+        builder.address_lookup(publisher.addr_filter(AddrFilter::relay_only()))
     } else {
         builder.address_lookup(pkarr).address_lookup(dns)
     }
@@ -216,8 +315,8 @@ mod tests {
     use std::{net::Ipv4Addr, time::Duration};
     use tokio::time::timeout;
 
-    #[test]
-    fn route_is_not_a_credential_or_a_shell_command() {
+    #[tokio::test]
+    async fn route_is_not_a_credential_or_a_shell_command() {
         for bad in [
             "http://example.org",
             "https://example.org/path",
@@ -235,7 +334,7 @@ mod tests {
         let id = SecretKey::generate().public();
         let direct = Route::parse("192.0.2.1:7777").unwrap();
         assert_eq!(direct.destination(id).ip_addrs().count(), 1);
-        assert!(direct.builder("relay-only", true).is_err());
+        assert!(direct.builder("relay-only", true, true).await.is_err());
         assert_eq!(
             Route::parse("https://relay.example:443")
                 .unwrap()
@@ -264,11 +363,13 @@ mod tests {
                 ref parent_home,
                 ref client_home,
                 rendezvous,
+                bonjour,
             } = route
             else {
                 panic!("missing relay")
             };
             assert_eq!(rendezvous, discovery);
+            assert!(!bonjour, "a pairing route never carries the parent opt-in");
             assert_eq!(parent_home.is_some(), private);
             assert_eq!(
                 client_home.as_ref().unwrap().host_str(),
@@ -302,6 +403,173 @@ mod tests {
         ] {
             assert!(Route::parse(bad).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn bonjour_advertise_is_a_parent_distribution_opt_in() -> Result<()> {
+        let dist = |route: &str, extra: &str| {
+            format!(
+                "{route} https://fixture.invalid/release {} {}{extra}",
+                "a".repeat(64),
+                "b".repeat(64)
+            )
+        };
+        for route in [
+            "public",
+            "auto",
+            "https://relay.example",
+            "auto+https://relay.example",
+            "192.0.2.1:7777",
+        ] {
+            assert!(!Route::parent(Some(&dist(route, "")))?.bonjour(), "{route}");
+            assert!(
+                Route::parent(Some(&dist(route, " bonjour")))?.bonjour(),
+                "{route} bonjour"
+            );
+            assert!(Route::parent(Some(&format!("{route} bonjour")))?.bonjour());
+            assert!(!Route::parse(route)?.bonjour());
+        }
+        assert!(!Route::parent(None)?.bonjour());
+        for bad in [
+            "public bonjor",
+            "public https://fixture.invalid/release",
+            "public https://fixture.invalid/release a b bonjour extra",
+            "public https://fixture.invalid/release a b bonjour bonjour",
+            "bonjour",
+            "",
+        ] {
+            assert!(Route::parent(Some(bad)).is_err(), "{bad}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn bonjour_wiring_is_asymmetric_and_suppressed_relay_only() -> Result<()> {
+        let advertising = Route::parent(Some("public bonjour"))?;
+        let quiet = Route::parent(Some("public"))?;
+        let agent_route = Route::parse("public")?;
+        // Parent: announces only on opt-in, whatever the agent flag says.
+        assert_eq!(
+            advertising.bonjour_announce("0.0.0.0:0", true, false),
+            Some(true)
+        );
+        assert_eq!(quiet.bonjour_announce("0.0.0.0:0", true, true), None);
+        // Agent: lookup-only, never announces, per-namespace opt-out.
+        assert_eq!(
+            agent_route.bonjour_announce("0.0.0.0:0", false, true),
+            Some(false)
+        );
+        assert_eq!(
+            agent_route.bonjour_announce("0.0.0.0:0", false, false),
+            None
+        );
+        // Even a route that somehow carried the opt-in cannot make an
+        // agent announce.
+        assert_eq!(
+            advertising.bonjour_announce("0.0.0.0:0", false, true),
+            Some(false)
+        );
+        // Relay-only suppresses both ends.
+        assert_eq!(advertising.bonjour_announce("relay-only", true, true), None);
+        assert_eq!(
+            agent_route.bonjour_announce("relay-only", false, true),
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn bonjour_publish_filter_keeps_direct_addresses_only() {
+        use iroh::address_lookup::EndpointData;
+        use std::sync::{Arc, Mutex};
+
+        #[derive(Debug, Clone, Default)]
+        struct Recording(Arc<Mutex<Vec<TransportAddr>>>);
+        impl AddressLookup for Recording {
+            fn publish(&self, data: &EndpointData) {
+                *self.0.lock().unwrap() = data.addrs().cloned().collect();
+            }
+        }
+        let recording = Recording::default();
+        let lookup = direct_only(recording.clone());
+        let ip: SocketAddr = "192.0.2.1:7777".parse().unwrap();
+        lookup.publish(&EndpointData::new(vec![
+            TransportAddr::Ip(ip),
+            TransportAddr::Relay("https://relay.example".parse().unwrap()),
+        ]));
+        assert_eq!(*recording.0.lock().unwrap(), [TransportAddr::Ip(ip)]);
+    }
+
+    // Real mDNS on this host's interfaces: a parent that opted in must be
+    // discoverable by a lookup-only agent that knows only its endpoint ID,
+    // and the agent must be able to connect with no relay and no address
+    // hints. Ignored by default because CI sandboxes may lack multicast;
+    // run with `-- --ignored bonjour` on a LAN host to prove the path.
+    #[tokio::test]
+    #[ignore = "needs working mDNS multicast on a real interface"]
+    async fn bonjour_discovers_and_connects_by_id_only() -> Result<()> {
+        use n0_future::StreamExt;
+        let parent_route = Route::parent(Some("public bonjour"))?;
+        let parent = parent_route
+            .builder("0.0.0.0:0", true, false)
+            .await?
+            .alpns(vec![crate::ALPN.to_vec()])
+            .bind()
+            .await?;
+        let agent_route = Route::parse("public")?;
+        let agent = agent_route
+            .builder("0.0.0.0:0", false, true)
+            .await?
+            .bind()
+            .await?;
+        // Resolve by ID only: the answer must carry direct addresses and
+        // no relay URL (DirectOnly filter), proving mDNS supplied them.
+        let wait = Duration::from_secs(20);
+        // The crate's resolve window is ~5s and the parent may publish
+        // after the agent starts looking (the real agent redials, which
+        // re-resolves); retry until the deadline like a redial would.
+        let deadline = tokio::time::Instant::now() + wait;
+        let mut found = None;
+        while found.is_none() && tokio::time::Instant::now() < deadline {
+            let mut answers = agent.address_lookup()?.resolve(parent.id());
+            while found.is_none() {
+                match timeout(Duration::from_secs(6), answers.next()).await {
+                    Err(_) => break,
+                    Ok(answer) => match answer {
+                        Some(Ok(Ok(item))) => {
+                            let addr = item.into_endpoint_addr();
+                            if addr.ip_addrs().count() > 0 {
+                                assert_eq!(
+                                    addr.relay_urls().count(),
+                                    0,
+                                    "mDNS must not publish relays"
+                                );
+                                found = Some(addr);
+                            }
+                        }
+                        Some(Ok(Err(_))) | Some(Err(_)) => continue,
+                        None => break,
+                    },
+                }
+            }
+        }
+        let found = found.context("Bonjour lookup returned no direct addresses")?;
+        assert_eq!(found.id, parent.id());
+        // Connect with a bare ID: no address hints, lookup must supply them.
+        let target = EndpointAddr::new(parent.id());
+        let (client, server) = timeout(wait, async {
+            tokio::join!(agent.connect(target, crate::ALPN), async {
+                parent.accept().await.unwrap().await
+            })
+        })
+        .await?;
+        let (client, server) = (client?, server?);
+        assert_eq!(client.remote_id(), parent.id());
+        assert_eq!(server.remote_id(), agent.id());
+        client.close(0u32.into(), b"done");
+        agent.close().await;
+        parent.close().await;
         Ok(())
     }
 
@@ -383,11 +651,16 @@ mod tests {
         let relay = Server::spawn(cfg).await?;
         let route = Route::parse(&format!("http://{}", relay.http_addr().unwrap()))?;
         let parent = route
-            .builder("127.0.0.1:0", true)?
+            .builder("127.0.0.1:0", true, false)
+            .await?
             .alpns(vec![crate::ALPN.to_vec()])
             .bind()
             .await?;
-        let agent = route.builder("127.0.0.1:0", false)?.bind().await?;
+        let agent = route
+            .builder("127.0.0.1:0", false, false)
+            .await?
+            .bind()
+            .await?;
         timeout(Duration::from_secs(10), parent.online()).await?;
         let addr = route.destination(parent.id());
         assert_eq!(addr.ip_addrs().count(), 0);

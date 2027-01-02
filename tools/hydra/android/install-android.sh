@@ -19,12 +19,27 @@ case $(uname -m) in
     x86_64) loader=ld-linux-x86-64.so.2;;
     *) fail 'Requires ARM64 or x86-64 Android.';;
 esac
-case $#:${1:-} in
-    0:) action=pair;;
-    2:--user) [ "$2" = "$(stat -c %U "$app")" ] || fail 'Select the Termux app account.'; action=pair;;
-    1:upgrade|1:uninstall) action=$1;;
-    *) fail 'Use [--user NAME], upgrade or uninstall.';;
-esac
+# Android keeps one link namespace; --name is accepted and validated so the
+# generated multi-master command shape works unchanged, but it does not
+# create a second master here.
+action=pair; user_seen=; name_seen=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --user)
+            [ $# -ge 2 ] && [ -z "$user_seen" ] || fail 'Use [--user NAME] [--name LABEL], upgrade or uninstall.'
+            [ "$2" = "$(stat -c %U "$app")" ] || fail 'Select the Termux app account.'
+            user_seen=1; shift 2;;
+        --name)
+            [ $# -ge 2 ] && [ -z "$name_seen" ] || fail 'Use [--user NAME] [--name LABEL], upgrade or uninstall.'
+            case $2 in ''|[!a-z0-9]*|*[!a-z0-9-]*|*-|current|previous) fail 'Invalid namespace label.';; esac
+            [ "${#2}" -le 32 ] || fail 'Invalid namespace label.'
+            name_seen=1; shift 2;;
+        upgrade|uninstall)
+            [ $# = 1 ] && [ -z "$user_seen$name_seen" ] || fail 'Use [--user NAME] [--name LABEL], upgrade or uninstall.'
+            action=$1; shift;;
+        *) fail 'Use [--user NAME] [--name LABEL], upgrade or uninstall.';;
+    esac
+done
 [ -x "$prefix/bin/python" ] || fail 'Install Termux Python.'
 [ "$action" = uninstall ] || [ -x "$prefix/glibc/lib/$loader" ] || fail 'Install Termux glibc-runner.'
 # /data itself is Android-managed. Everything below /data/adb must be

@@ -146,7 +146,11 @@ it("rechecks pairing authority and confirmation after waiting for the real state
 			await stat(history);
 			await setOwner(true);
 			await revoke(revision, c);
-			assert.deepEqual(await readdir(folder), []);
+			assert.deepEqual((await readdir(folder)).sort(), ["label", "orphaned-label"]);
+			assert.equal(
+				await readFile(join(folder, "orphaned-label"), "utf8"),
+				await readFile(join(folder, "label"), "utf8"),
+			);
 			await until(ref.linkPath, (value) => value === "unpaired", within("revoked pin", c));
 		});
 	} finally {

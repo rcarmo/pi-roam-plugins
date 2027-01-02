@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { type BigIntStats, constants, lstatSync } from "node:fs";
 import { type FileHandle, mkdir, open, rename, rm, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { validNamespaceLabel } from "./setup.ts";
 
 export const slotOf = (machine: string) => createHash("sha256").update(machine).digest("hex").slice(0, 32);
 export type CheckAuthority = () => Promise<void>;
@@ -123,6 +124,56 @@ export async function pairingPin(dir: string, machine: string) {
 	}
 }
 
+// The suggested namespace label is recorded in the slot at invite time so
+// machine settings can name this instance's namespace and, after revocation,
+// show the exact guest cleanup command. It is operator information, never
+// part of the pairing record. A malformed or missing entry reads as empty.
+export const labelFile = "label";
+export const orphanedLabelFile = "orphaned-label";
+
+async function readLabel(folder: FileHandle, name: string) {
+	const value = await readStateFile(statePath(folder, name), 32).catch(() => "");
+	return validNamespaceLabel(value) ? value : "";
+}
+
+export async function namespaceLabels(dir: string, machine: string) {
+	try {
+		return await withStateDirectory(dir, (root) =>
+			withStateDirectory(statePath(root, slotOf(machine)), async (folder) => ({
+				suggested: await readLabel(folder, labelFile),
+				orphaned: await readLabel(folder, orphanedLabelFile),
+			})),
+		);
+	} catch {
+		return { suggested: "", orphaned: "" };
+	}
+}
+
+// Publish a small state value atomically, like the invitation ticket.
+async function writeLabel(folder: FileHandle, name: string, label: string, authorize?: CheckAuthority) {
+	const pending = statePath(folder, `.${name}.pending`);
+	await rm(pending, { force: true });
+	const handle = await open(pending, "wx", 0o600);
+	try {
+		try {
+			await handle.writeFile(label);
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+		await authorize?.();
+		await rename(pending, statePath(folder, name));
+		await folder.sync();
+	} catch (error) {
+		await rm(pending, { force: true });
+		throw error;
+	}
+}
+
+export function recordNamespaceLabel(folder: FileHandle, label: string, authorize?: CheckAuthority) {
+	return writeLabel(folder, labelFile, label, authorize);
+}
+
 async function retireEntry(folder: FileHandle, name: string) {
 	const path = statePath(folder, name);
 	try {
@@ -152,6 +203,14 @@ export function revokePairing(
 				return pin && generation(pin) === expected;
 			};
 			await authorize();
+			if (!unchanged()) return false;
+			// Record the orphaned namespace before removing the pin, so the
+			// cleanup command survives a crash mid-revocation. Without a valid
+			// suggested label there is nothing honest to show, so clear any
+			// stale orphan from an earlier pairing.
+			const label = await readLabel(folder, labelFile);
+			if (label) await writeLabel(folder, orphanedLabelFile, label, authorize);
+			else await retireEntry(folder, orphanedLabelFile);
 			if (!unchanged()) return false;
 			// Burn any leftover invitation durably before removing the pin. A
 			// crash must not leave the retired peer able to use an old invitation.

@@ -44,7 +44,7 @@ import {
 import { hydraPlugin } from "./plugin.ts";
 import { type Proposal, Provision, ProvisionReview, type ProvisionStatus, reviewMs } from "./provision-contract.ts";
 import { type InstallTransport, machineInstaller } from "./provision-transport.server.ts";
-import { validExecutionUser } from "./setup.ts";
+import { suggestedNamespaceLabel, validExecutionUser, validNamespaceLabel } from "./setup.ts";
 
 type Selection = Static<typeof Proposal>;
 type Operation = Selection & {
@@ -59,6 +59,7 @@ export async function executeInstall(
 	dir: string,
 	machine: Selection["machine"],
 	setup: ProvisionDistribution,
+	label: string,
 	install: InstallTransport,
 	authorise: () => Promise<void>,
 	ctx: Context,
@@ -66,7 +67,7 @@ export async function executeInstall(
 	let invitation: Awaited<ReturnType<typeof provisionInvitation>>;
 	try {
 		ctx.abortSignal?.throwIfAborted();
-		invitation = await provisionInvitation(dir, machine, setup, authorise);
+		invitation = await provisionInvitation(dir, machine, setup, label, authorise);
 	} catch {
 		return "refused";
 	}
@@ -195,6 +196,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 					if ((transport === undefined) === (handoff === undefined)) throw refused();
 					const executionUser = input.execution_user === "pi-hydra" ? "" : (input.execution_user ?? "");
 					if (!validExecutionUser(executionUser)) throw refused();
+					if (input.namespace_label && !validNamespaceLabel(input.namespace_label)) throw refused();
 					const { runtime, keep, lifetime } = services;
 					const parentDir = () => directory(runtime().dataDir);
 					const session = principal.session;
@@ -211,6 +213,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 					const setup = await provisionDistribution(dir, input.machine).catch(() => {
 						throw refused();
 					});
+					const label = input.namespace_label || suggestedNamespaceLabel(undefined, setup.peer);
 					for (const [id, entry] of operations) {
 						if (entry.expires + 15 * 60_000 < Date.now()) operations.delete(id);
 					}
@@ -263,7 +266,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 								await checkTransport(c);
 								const result = await runHandoff(
 									profile,
-									`${installationBlock(archive, executionUser, record.trimEnd())}\n`,
+									`${installationBlock(archive, executionUser, label, record.trimEnd())}\n`,
 									c,
 								);
 								// The runner may have submitted an irreversible remote operation even when it exits non-zero.
@@ -298,7 +301,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 							};
 							install = async (archive, stdin, c) => {
 								await checkTransport(c);
-								return machineInstaller(connection, executionUser)(
+								return machineInstaller(connection, executionUser, label)(
 									archive,
 									async () => {
 										await checkTransport(c);
@@ -319,6 +322,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 									machineName: slot.name,
 									...transportReview,
 									...(executionUser ? { execution_user: executionUser } : {}),
+									...(label ? { namespace_label: label } : {}),
 								},
 								by: { kind: "agent", session },
 								to: [owner],
@@ -368,6 +372,7 @@ export function serveProvision(host: FacetHost<PiRoamPrincipal>, self: FacetSelf
 												dir,
 												input.machine,
 												setup,
+												label,
 												install,
 												check,
 												installCtx,

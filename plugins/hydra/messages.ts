@@ -51,8 +51,36 @@ export const messages = hydraPlugin.messages({
 		linkStatus: "Link status",
 		revoke: "Revoke pairing",
 		revokeQuestion: "Revoke this machine’s pairing?",
-		revokeNote:
-			"This disconnects the machine and clears its link history. The machine stays in Pi. Create a fresh pairing invitation to pair it again.",
+		revokeNote: (label: string) =>
+			`This disconnects this Pi instance only and clears its link history. Other masters of this machine keep working, and the shared home, files and terminals are untouched. The machine stays in Pi. Its ${label ? `“${label}” ` : ""}namespace keeps trying to reconnect until you remove it on the machine; machine settings show the cleanup command after revoking.`,
+		masters: "Masters",
+		thisInstance: "This instance",
+		thisInstanceLabel: (label: string, status: string) => `Namespace “${label}” · ${status}`,
+		thisInstanceUnknown: (status: string) => `Namespace label as installed on the machine · ${status}`,
+		suggestedLabelNote:
+			"The label is the one suggested when this instance paired. If the installer was run with a different --name, that name is the one on the machine.",
+		otherMasters:
+			"Other masters, if any, are managed in their own Pi instance; this instance cannot see or revoke them. On the machine, systemctl list-units 'pi-hydra@*' lists its namespaces.",
+		addMaster: "Add another master",
+		addMasterNote:
+			"Create a Hydra machine in the other Pi Roam instance and pair it there. This machine keeps its existing master or masters; pairing another instance does not replace this one.",
+		addMasterLabel: "Namespace label for the new master",
+		addMasterCommand: (label: string) =>
+			`In the other instance, copy its pairing command and add --name ${label || "<label>"} to the installer invocation, unless its generated command already carries a label — then use that one.`,
+		sharedHomeWarning:
+			"All masters share one execution account and home on this machine: the new master gets the same files, processes and terminals as this one. This is for one owner working from another front-end, not for sharing between owners. Only enrol a master you trust with the whole machine.",
+		addMasterUpgradeNote:
+			"Pairing from a newer bundle may upgrade the shared Hydra client on the machine and restart this instance’s link too.",
+		cleanup: "Remove the revoked namespace",
+		cleanupNote: (label: string) =>
+			`This instance no longer accepts the machine, but its “${label}” namespace may keep trying to reconnect. Run this as root on the machine to remove that namespace only; the shared home and any other masters are untouched. Re-pairing into the same namespace name is also possible.`,
+		copyCleanup: "Copy cleanup command",
+		namespaceLabel: "Namespace label",
+		labelNote:
+			"Names this instance’s link on the machine, so several Pi instances can master it at once under different labels. All masters share one execution account and home.",
+		invalidLabel:
+			"Use 1–32 lowercase letters, digits or hyphens, starting with a letter or digit and not ending with a hyphen. Current and previous are reserved.",
+		waitingClaim: "Waiting for the machine to claim this invitation.",
 		pairingChanged: "The pairing changed. Check machine settings and try again.",
 		revokeFailed: "Could not complete revocation. Check machine settings before trying again.",
 		relayLabel: "Relay",
@@ -66,6 +94,10 @@ export const messages = hydraPlugin.messages({
 		rendezvous: "Rendezvous discovery",
 		discoveryNote: "Find the parent by its signed record. Relay fallback works either way.",
 		noDiscovery: "Disabled on the parent. Relay fallback still works.",
+		bonjour: "Bonjour",
+		bonjourAdvertise: "Advertise this instance on the local network",
+		bonjourNote:
+			"Opt-in for this Pi instance only: the parent announces its endpoint ID and LAN addresses over mDNS (UDP 5353), visible to Bonjour browsers on the segment, so paired machines on the same network can connect directly without a relay. Allow UDP 5353 multicast at both ends. Machines only look up, never announce; turn lookup off per namespace on the machine with sh install.sh bonjour --name LABEL off. Relay fallback works either way, including when 5353 is blocked. Takes effect when the Hydra parent restarts, and never while it runs relay-only.",
 		unconfigured: "Check the parent configuration, then reopen machine settings.",
 		installation: "Installation",
 		installationMethod: "Installation method",

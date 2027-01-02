@@ -3,10 +3,25 @@ import { type FileHandle, lstat, open, rename, rm } from "node:fs/promises";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 import type { PairingOptions } from "./contract.ts";
-import { type CheckAuthority, locked, readStateFile, slotOf, statePath, withStateDirectory } from "./grants.ts";
+import {
+	type CheckAuthority,
+	locked,
+	namespaceLabels,
+	readStateFile,
+	recordNamespaceLabel,
+	slotOf,
+	statePath,
+	withStateDirectory,
+} from "./grants.ts";
 import { validOrigin } from "./relay.ts";
 import { parseReleaseBase } from "./release-download.ts";
-import { archivePreparation, installerCommand, validExecutionUser } from "./setup.ts";
+import {
+	archivePreparation,
+	installerCommand,
+	suggestedNamespaceLabel,
+	validExecutionUser,
+	validNamespaceLabel,
+} from "./setup.ts";
 
 export { slotOf } from "./grants.ts";
 export function directory(dataDir?: string) {
@@ -53,11 +68,14 @@ function clientRoute(parent: string, options?: PairingOptions) {
 	return relay ? `${route},${relay}` : route;
 }
 
-async function readDistribution(root: FileHandle, options?: PairingOptions | "no-lookup") {
-	const peer = await readStateFile(statePath(root, "public"), 64);
-	const [address, base, x64, arm64, extra] = (await readStateFile(statePath(root, "distribution"), distributionLimit))
-		.trim()
-		.split(/\s+/);
+// The distribution config is `route base x64 arm64`, with an optional
+// trailing `bonjour` field: this instance's opt-in to advertise its
+// endpoint ID and LAN addresses over mDNS. It is a parent setting only —
+// it never enters a pairing record, whose route stays exactly as before.
+function parseDistribution(contents: string) {
+	const fields = contents.trim().split(/\s+/);
+	const bonjour = fields.length === 5 && fields[4] === "bonjour";
+	const [address, base, x64, arm64, extra] = bonjour ? fields.slice(0, 4) : fields;
 	const release = base && parseReleaseBase(base);
 	if (
 		extra !== undefined ||
@@ -66,14 +84,64 @@ async function readDistribution(root: FileHandle, options?: PairingOptions | "no
 		!release ||
 		!x64 ||
 		!arm64 ||
-		![peer, x64, arm64].every((v) => /^[a-f0-9]{64}$/.test(v))
+		![x64, arm64].every((v) => /^[a-f0-9]{64}$/.test(v))
 	)
 		throw new Error("Invalid Hydra distribution settings.");
+	return { address, base, releaseBase: release.base, x64, arm64, bonjour };
+}
+
+async function readDistribution(root: FileHandle, options?: PairingOptions | "no-lookup") {
+	const peer = await readStateFile(statePath(root, "public"), 64);
+	if (!/^[a-f0-9]{64}$/.test(peer)) throw new Error("Invalid Hydra distribution settings.");
+	const { address, releaseBase, x64, arm64, bonjour } = parseDistribution(
+		await readStateFile(statePath(root, "distribution"), distributionLimit),
+	);
 	const route = clientRoute(
 		address,
 		options === "no-lookup" ? { mode: mode(address), rendezvous: false, relay: "" } : options,
 	);
-	return { peer, route, base: release.base, x64, arm64 };
+	return { peer, route, base: releaseBase, x64, arm64, bonjour };
+}
+
+export async function bonjourAdvertise(dir: string) {
+	return withStateDirectory(
+		dir,
+		async (root) =>
+			parseDistribution(await readStateFile(statePath(root, "distribution"), distributionLimit)).bonjour,
+	).catch(() => false);
+}
+
+// Rewrite only the trailing bonjour field, preserving the operator's
+// route, release base and checksums byte for byte. The parent reads the
+// distribution config at startup, so this takes effect on its next
+// restart; nothing here restarts it.
+export async function setBonjourAdvertise(dir: string, enabled: boolean, authorize?: CheckAuthority) {
+	return locked(dir, async (root) => {
+		await authorize?.();
+		const parsed = parseDistribution(await readStateFile(statePath(root, "distribution"), distributionLimit));
+		if (parsed.bonjour === enabled) return;
+		const fields = [parsed.address, parsed.base, parsed.x64, parsed.arm64];
+		if (enabled) fields.push("bonjour");
+		const pending = statePath(root, ".distribution.pending");
+		await rm(pending, { force: true }); // Inactive staging from an interrupted toggle.
+		const handle = await open(pending, "wx", 0o600);
+		try {
+			try {
+				await handle.writeFile(`${fields.join(" ")}\n`);
+				await handle.sync();
+			} finally {
+				await handle.close();
+			}
+			await authorize?.();
+			await rename(pending, statePath(root, "distribution"));
+			await root.sync();
+		} catch (error) {
+			// Never remove a published distribution config: a failed
+			// toggle must leave the parent's settings intact either way.
+			await rm(pending, { force: true });
+			throw error;
+		}
+	});
 }
 
 const installLease = ".provisioning";
@@ -165,28 +233,44 @@ async function retireTicket(dir: string, slot: string, ticket?: string, lease?: 
 async function createInvitation(dir: string, machine: string, options?: PairingOptions, authorize?: CheckAuthority) {
 	const executionUser = options?.executionUser ?? "";
 	if (!validExecutionUser(executionUser)) throw new Error("Invalid Hydra execution account.");
+	const chosen = options?.label ?? "";
+	if (chosen && !validNamespaceLabel(chosen)) throw new Error("Invalid Hydra namespace label.");
 	const slot = slotOf(machine);
 	let issued: string | undefined;
 	try {
 		const result = await locked(dir, async (root) => {
 			await authorize?.();
 			const setup = await readDistribution(root, options);
+			// No instance display name is exposed to plugins, so the default
+			// suggestion is the parent endpoint ID prefix the installer derives.
+			const label = chosen || suggestedNamespaceLabel(undefined, setup.peer);
 			const ticket = await withUnpairedSlot(root, slot, async (folder) => {
 				if (await fresh(folder, installLease)) throw new Error("An approved Hydra installation is in progress.");
+				if (label) await recordNamespaceLabel(folder, label, authorize);
 				issued = await writeTicket(folder, authorize);
 				return issued;
 			});
-			return { ...setup, ticket };
+			return { ...setup, ticket, label };
 		});
 		// Closing the slot and lock descriptors can yield, too. Never deliver a
 		// record to a caller who has since lost access. Retire only our own grant.
 		await authorize?.();
-		const { peer, route, ticket, ...assets } = result;
-		return { ...assets, executionUser, record: `${peer} ${route} ${slot} ${ticket}` };
+		const { peer, route, ticket, label, ...assets } = result;
+		return { ...assets, executionUser, label, record: `${peer} ${route} ${slot} ${ticket}` };
 	} catch (error) {
 		if (issued) await retireTicket(dir, slot, issued);
 		throw error;
 	}
+}
+
+// The label machine settings suggest for this instance: the one recorded at
+// invite time, else the derived default. The orphaned label is the namespace
+// a revocation left behind on the machine.
+export async function machineLabels(dir: string, machine: string) {
+	const { suggested, orphaned } = await namespaceLabels(dir, machine);
+	if (suggested) return { suggested, orphaned };
+	const peer = await withStateDirectory(dir, (root) => readStateFile(statePath(root, "public"), 64)).catch(() => "");
+	return { suggested: suggestedNamespaceLabel(undefined, peer.trim()), orphaned };
 }
 
 export async function inviteRecord(dir: string, machine: string, options: PairingOptions, authorize?: CheckAuthority) {
@@ -194,20 +278,21 @@ export async function inviteRecord(dir: string, machine: string, options: Pairin
 }
 
 export async function invite(dir: string, machine: string, options?: PairingOptions, authorize?: CheckAuthority) {
-	const { base, x64, arm64, executionUser, record } = await createInvitation(dir, machine, options, authorize);
-	return installationBlock({ base, x64, arm64 }, executionUser, record);
+	const { base, x64, arm64, executionUser, label, record } = await createInvitation(dir, machine, options, authorize);
+	return installationBlock({ base, x64, arm64 }, executionUser, label, record);
 }
 
 export function installationBlock(
 	{ base, x64, arm64 }: Parameters<typeof archivePreparation>[0],
 	executionUser: string,
+	label: string,
 	record: string,
 ) {
 	return [
 		`(`,
 		`  set +x +v; set -eu; umask 077`,
 		...archivePreparation({ base, x64, arm64 }).map((line) => `  ${line}`),
-		`  ${installerCommand(executionUser)} <<'HYDRA_PAIRING'`,
+		`  ${installerCommand(executionUser, label)} <<'HYDRA_PAIRING'`,
 		record,
 		`HYDRA_PAIRING`,
 		`)`,
@@ -228,7 +313,7 @@ export type ProvisionDistribution = Awaited<ReturnType<typeof provisionDistribut
 
 async function checkProvisionDistribution(root: FileHandle, expected: ProvisionDistribution) {
 	const current = await readProvisionDistribution(root);
-	if ((["peer", "route", "base", "x64", "arm64"] as const).some((key) => current[key] !== expected[key]))
+	if ((["peer", "route", "base", "x64", "arm64", "bonjour"] as const).some((key) => current[key] !== expected[key]))
 		throw new Error("The Hydra parent distribution changed after review.");
 }
 
@@ -236,8 +321,10 @@ export async function provisionInvitation(
 	dir: string,
 	machine: string,
 	expected: ProvisionDistribution,
+	label: string,
 	authorize: CheckAuthority,
 ) {
+	if (label && !validNamespaceLabel(label)) throw new Error("Invalid Hydra namespace label.");
 	const slot = slotOf(machine);
 	let lease: string | undefined;
 	let ticket: string | undefined;
@@ -249,6 +336,7 @@ export async function provisionInvitation(
 				if (await fresh(folder, installLease)) throw new Error("An approved Hydra installation is in progress.");
 				if ((await fresh(folder, "invite")) || (await fresh(folder, ".invite.claiming")))
 					throw new Error("An invitation is already pending.");
+				if (label) await recordNamespaceLabel(folder, label, authorize);
 				const file = statePath(folder, installLease);
 				await rm(file, { force: true });
 				const nonce = randomBytes(leaseBytes / 2).toString("hex");

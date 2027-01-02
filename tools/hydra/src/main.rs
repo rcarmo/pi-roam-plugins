@@ -567,7 +567,8 @@ async fn agent(key: SecretKey, local: &str, state: Arc<State>, socket: Arc<str>)
     let id = slot(fields.next().context("missing slot")?.as_bytes())?;
     ensure!(fields.next().is_none(), "invalid parent file");
     let addr = route.destination(peer);
-    let endpoint = bind(key, route.builder(local, false)?, false).await?;
+    let lookup = state.bonjour_lookup();
+    let endpoint = bind(key, route.builder(local, false, lookup).await?, false).await?;
     let relay = || RelayHealth::read(&endpoint, matches!(route, Route::Relayed { .. }));
     let diagnostics = GuestDiagnostics::start();
     let mut step = 0;
@@ -667,7 +668,7 @@ async fn run() -> Result<()> {
     match socket {
         None => {
             let route = Route::parent(state.distribution()?.as_deref())?;
-            let endpoint = bind(key, route.builder(addr, true)?, true).await?;
+            let endpoint = bind(key, route.builder(addr, true, false).await?, true).await?;
             parent(endpoint, state, matches!(route, Route::Relayed { .. })).await
         }
         Some(socket) => agent(key, addr, Arc::new(state), Arc::from(socket.as_str())).await,

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { installationBlock } from "../../plugins/hydra/invite.ts";
 import { parseReleaseBase } from "../../plugins/hydra/release-download.ts";
+import { validNamespaceLabel } from "../../plugins/hydra/setup.ts";
 import { readBootstrap } from "./handoff-ssh.ts";
 
 const systemPath = "/system/bin:/system/xbin:/system_ext/bin:/vendor/bin:/product/bin:/sbin:/debug_ramdisk";
@@ -18,19 +19,23 @@ export function androidBlock(input: Buffer) {
 	const x64 = /a=x64 h=([a-f0-9]{64}) ;;/.exec(block)?.[1];
 	const arm64 = /a=arm64 h=([a-f0-9]{64}) ;;/.exec(block)?.[1];
 	const invocation =
-		/sh \.\/install\.sh(?: --user ([a-z_][a-z0-9_-]{0,31}))? <<'HYDRA_PAIRING'\n([^\r\n\0]{1,1024})\n/.exec(block);
+		/sh \.\/install\.sh(?: --user ([a-z_][a-z0-9_-]{0,31}))?(?: --name ([a-z0-9][a-z0-9-]{0,31}))? <<'HYDRA_PAIRING'\n([^\r\n\0]{1,1024})\n/.exec(
+			block,
+		);
 	const user = invocation?.[1] ?? "";
-	const record = invocation?.[2];
+	const label = invocation?.[2] ?? "";
+	const record = invocation?.[3];
 	if (
 		!base ||
 		parseReleaseBase(base)?.base !== base ||
 		!x64 ||
 		!arm64 ||
 		!record ||
-		block !== installationBlock({ base, x64, arm64 }, user, record)
+		(label !== "" && !validNamespaceLabel(label)) ||
+		block !== installationBlock({ base, x64, arm64 }, user, label, record)
 	)
 		throw new Error("Unrecognised Hydra bootstrap");
-	return { base, x64, arm64, user, record };
+	return { base, x64, arm64, user, label, record };
 }
 
 function download(url: string) {
@@ -97,7 +102,7 @@ cat > bundle
 actual=$(sha256sum bundle)
 [ "\${actual%% *}" = ${hash} ]
 tar -xzf bundle
-/system/bin/sh ./install-android.sh${setup.user ? ` --user ${setup.user}` : ""} <<INPUT
+/system/bin/sh ./install-android.sh${setup.user ? ` --user ${setup.user}` : ""}${setup.label ? ` --name ${setup.label}` : ""} <<INPUT
 $record
 INPUT`;
 	const root = `exec /system/bin/env -i PATH=${systemPath} TMPDIR=/data/adb /system/bin/sh -c ${quote(script)}`;

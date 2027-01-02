@@ -235,6 +235,20 @@ test("declared notices must resolve to regular files inside the crate", () => {
 			assert.throws(() => cargoNotice({ ...manifest, license_file }), /notice outside crate/);
 		}
 		assert.throws(() => cargoNotice({ ...manifest, license_file: "docs" }), /not a regular file/);
+		writeFileSync(join(dir, "LICENSE"), "TBD (open to suggestions)\n");
+		assert.throws(() => cargoNotice({ ...manifest, license_file: "LICENSE" }), /supply a reviewed license notice/);
+		// The one temporary exception is exact-version only (Rui,
+		// 2027-01-02): 0.1.2 passes with the exception notice recorded,
+		// any other version of the same crate still fails.
+		const bonjour = { ...manifest, name: "iroh-mdns-peer-lookup", license_file: "LICENSE" };
+		assert.match(
+			cargoNotice({ ...bonjour, version: "0.1.2" }),
+			/Temporary licence exception \(Rui, 2027-01-02\).*not a licence grant/s,
+		);
+		assert.throws(
+			() => cargoNotice({ ...bonjour, version: "0.1.3" }),
+			/supply a reviewed license notice/,
+		);
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}
