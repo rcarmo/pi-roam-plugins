@@ -87,17 +87,31 @@ Use **… → Manage notes and folders** for vault operations. The current note 
 
 In a session Flint pane, **Send to Agent** previews a file reference. In Source mode you can include a short selected excerpt. Flint never sends the whole buffer automatically, and it omits excerpts from common credential files. Review the preview before sending.
 
+## Explore a vault graph
+
+Choose **+ → Flint graph** or run **Open Flint graph**. The graph starts with your default vault if you set one. Otherwise, choose a machine and its exact vault folder. From a saved file note, choose **Note actions → Open local graph** to start at that note without replacing its editor tab. Native Markdown document Things do not belong to a file vault.
+
+**Global** shows the vault. Select a note to inspect its incoming and outgoing links. **Local** follows those links up to five steps in the chosen direction. **Graph settings** lets you show tags, attachments, unresolved links and orphans, exclude files, order colour groups, and adjust the display and layout. Group order matters: the first matching group supplies the colour. A hollow node marks a missing or ambiguous target; it does not open or create a note. **Modified time** plays through saved note modification times, not creation dates.
+
+Search uses a documented subset of Obsidian syntax. An unqualified term matches the relative path, saved text or tags. Spaces mean AND; use `"quoted phrases"`, uppercase `OR`, `-` to exclude, and parentheses. Use `file:` for the file name, `path:` for the vault-relative path, `tag:` for an exact tag or one of its nested tags, and `content:` for saved text. Matching is case-insensitive. For example: `path:projects (tag:work OR content:"release notes") -file:archive`. Flint allows up to eight colour groups and 16 unqualified or `content:` terms across the search, exclusions and groups. Regular expressions and other Obsidian operators are not supported. Exclude and group searches use the same syntax.
+
+Use **List** to search and page through the same visible nodes and inspect their links without the canvas. On the graph, drag the background to pan or drag a node to move it. Pinch, use the wheel or press `+`/`−` to zoom. Use arrow keys to pan, `Home` to fit, `Enter` to open the selected note and `Esc` to clear selection. Graph colours follow the live Pi theme. A Canvas 2D renderer replaces WebGL when acceleration is unavailable or lost. During fast pan and zoom, it moves the last image and redraws when movement stops.
+
+Each viewer needs session **Read** and access to that machine and folder. The pane route does not carry the vault, queries or selected note. The browser receives vault-relative labels and link metadata, never note text or snippets. The graph is read-only and does not send notes to agents. It updates as the index detects saved changes; **Refresh graph** checks saved text again if the watcher missed a change.
+
 ## Work with saved notes from Code Mode
 
 With Work on the machine, agents can search saved notes, find backlinks, create a new note from a selected template and preview a Markdown rename with link updates. The exact conversation working folder is the boundary. Review the paths and link updates before approving a rename. Agent tools do not read the browser draft or delete notes. See the [agent guide](docs/agent-guide.md) for tool names and a portable skill.
 
 ## Limits
 
-Flint is an editor and metadata surface, not a complete Obsidian replacement. It does not provide graph view, canvas, bases, sync, themes, CSS snippets or an Obsidian plugin API. Transcluded embeds render read-only; edit the source note to change them. Tables inside lists or blockquotes stay in source form. The vault index is held in memory on the server (note metadata and text, partitioned by machine, workspace and access level) and rebuilt incrementally; it is not persisted to disk.
+Flint is an editor and metadata surface, not a complete Obsidian replacement. It does not provide Obsidian Canvas, Bases, Sync, themes, CSS snippets or an Obsidian plugin API. Transcluded embeds render read-only; edit the source note to change them. Tables inside lists or blockquotes stay in source form. The vault index is held in memory on the server (note metadata and text, partitioned by machine, workspace and access level) and rebuilt incrementally; it is not persisted to disk.
 
 Flint checks the destination before a move and checks each affected note before rewriting it. The machine file service cannot lock out other programs between a check and a write. Avoid editing or syncing the same files during a move.
 
 Notes up to 4 MiB can be edited. **Read** access gives a read-only view; editing and image writes require **Use** access to the machine and path.
+
+The graph shares the existing in-memory vault index: up to 20,000 saved notes, 4 MiB per note and 128 MiB of note data. A bounded scan can skip unreadable files. A graph response is limited to 20,000 nodes, 100,000 directed links, 2,048 references per note and 12 MiB of JSON. Flint reports a partial graph when it reaches a limit.
 
 ## How it works
 

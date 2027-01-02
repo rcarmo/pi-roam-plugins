@@ -81,10 +81,20 @@ import {
 	FlintVimPreference,
 	FlintWikilinksPreference,
 } from "./contract.ts";
-import { FlintPane, type FlintPaneSpot, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
+import {
+	FlintGraphPane,
+	FlintPane,
+	type FlintPaneSpot,
+	flintGraphCloseTabs,
+	flintGraphRoute,
+	flintPaneKey,
+	flintPaneRoute,
+} from "./contract.web.ts";
 import { FlintDocumentEditor, FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
+import { FlintGraphClose } from "./graph-contract.ts";
+import { FlintGraphSidePane } from "./graph-pane.tsx";
 import { FlintIcon } from "./icon.tsx";
-import { messages } from "./messages.ts";
+import { messages as graphMessages, messages } from "./messages.ts";
 import { flintPlugin } from "./plugin.ts";
 
 export { FlintFileViewer, FlintSidePane } from "./flint-view.tsx";
@@ -178,8 +188,49 @@ function makeFlintSidePart(inMenu: boolean): SessionPart {
 	});
 }
 
-const MENU_PARTS: readonly SessionPart[] = [makeFlintSidePart(true)];
-const HIDDEN_PARTS: readonly SessionPart[] = [makeFlintSidePart(false)];
+const graphHandled = new WeakMap<object, { id: number; at: number }>();
+function FlintGraphTab({ session, onName }: SideTabNameProps<undefined>) {
+	const { t } = useMessages(graphMessages);
+	const title = t("graph");
+	useLayoutEffect(() => {
+		onName(title);
+	}, [onName, title]);
+	const tabs = useSessionTabs();
+	const hold = useHeld(FlintGraphClose, tabs ? { session } : undefined, CLOSE_READ);
+	useEvents(hold.kind === "ready" ? hold.held.can.read?.requested : undefined, ({ value, at }) => {
+		if (!tabs) return;
+		const previous = graphHandled.get(tabs.area);
+		if (previous?.id === value.id && previous.at === at) return;
+		graphHandled.set(tabs.area, { id: value.id, at });
+		const ids = flintGraphCloseTabs(tabs.views);
+		if (ids.length) tabs.close(ids);
+	});
+	return null;
+}
+const OpenFlintGraph: Command = {
+	id: flintPlugin.id("open-graph"),
+	title: graphMessages.message("openGraph"),
+	icon: FlintIcon,
+};
+function GraphCommands({ open }: SideCommandsProps<undefined>) {
+	useCommand(OpenFlintGraph, () => open(undefined));
+	return null;
+}
+const makeGraphSidePart = (inMenu: boolean) =>
+	sidePart({
+		token: FlintGraphPane,
+		title: graphMessages.message("graph"),
+		icon: FlintIcon,
+		component: FlintGraphSidePane,
+		tabName: FlintGraphTab,
+		route: flintGraphRoute,
+		tabs: "one",
+		keepMounted: true,
+		opens: inMenu ? "menu" : "open",
+		...(inMenu ? { commands: GraphCommands } : {}),
+	});
+const MENU_PARTS: readonly SessionPart[] = [makeFlintSidePart(true), makeGraphSidePart(true)];
+const HIDDEN_PARTS: readonly SessionPart[] = [makeFlintSidePart(false), makeGraphSidePart(false)];
 
 export default defineFacet((host, self) => {
 	fileViewer(self, FLINT_FILE_VIEWER);
@@ -203,6 +254,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	pageHold(self, Hold);
 	command(self, OpenFlintPaneCommand);
+	command(self, OpenFlintGraph);
 	command(self, OpenFlintSettingsCommand);
 	preferenceSection(self, {
 		name: "flint",

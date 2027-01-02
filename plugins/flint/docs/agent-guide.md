@@ -32,4 +32,10 @@ Discover `rcarmo__flint__notes__search`, `backlinks`, `from_template` and `renam
 - `from_template({ template, path })` reads a saved `.md` template from this folder and creates a new `.md` note. It expands the title, date and time with the server’s clock. An existing destination is refused.
 - `rename({ from, to })` previews a saved `.md` rename without writing. Review the exact source, destination and link changes with the person. Only after approval, call again with `expectedRevision` from the preview. Stop if the preview is truncated, too large or stale. Inspect `skipped` after applying; concurrent edits can leave some links unchanged.
 
+## Explore links with Flint graph
+
+`rcarmo__flint__graph__open({})` requests the graph pane in this session. `rcarmo__flint__graph__close({})` requests closing only graph tabs in this session. Both return `{ requested: true }` and reveal no vault or graph data. Each viewer chooses a vault privately and must have session Read and access to its machine and folder. Agents do not choose another person's vault. The graph pane does not edit notes, read drafts, or send notes to the conversation.
+
+Use `rcarmo__flint__graph__neighbours({ path, limit? })` for direct incoming and outgoing saved note paths. Pass a Markdown path relative to the exact current conversation working folder, such as `Notes/Plan.md`. The machine must grant Work. The result contains that relative path and at most `limit` paths in each direction (default 20, maximum 50). `truncated` means there may be further links or the index is partial. The tool returns no note bodies, snippets, tags, browser filters, personal vault choices or absolute paths. For snippets from the working folder, use the separately admitted `notes__search` or `notes__backlinks` tools.
+
 The portable `flint-vault` skill is in `skills/flint-vault/SKILL.md`. For automatic discovery, copy it into `.pi/skills/flint-vault/` in a project or `~/.config/pi/skills/flint-vault/` on the agent’s machine. Enabling Flint does not install the skill.

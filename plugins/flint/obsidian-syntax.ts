@@ -25,7 +25,10 @@ const WIKILINK_RE = /(!)?\[\[([^\][\n|]+)(?:\|([^\][\n]*))?\]\]/g;
 const SIZE_RE = /^(\d{1,5})(?:x(\d{1,5}))?$/;
 
 export function parseWikilinks(text: string, offset = 0): Wikilink[] {
-	const out: Wikilink[] = [];
+	return [...iterateWikilinks(text, offset)];
+}
+
+export function* iterateWikilinks(text: string, offset = 0): Generator<Wikilink> {
 	for (const match of text.matchAll(WIKILINK_RE)) {
 		const embed = match[1] === "!";
 		const rawTarget = match[2]!.trim();
@@ -48,7 +51,7 @@ export function parseWikilinks(text: string, offset = 0): Wikilink[] {
 		const blockId = fragment?.startsWith("^") ? fragment.slice(1) : undefined;
 		const heading = fragment && !blockId ? fragment : undefined;
 		const from = offset + match.index;
-		out.push({
+		yield {
 			from,
 			to: from + match[0].length,
 			embed,
@@ -60,9 +63,8 @@ export function parseWikilinks(text: string, offset = 0): Wikilink[] {
 			width,
 			height,
 			display: alias || heading || note.split("/").at(-1) || rawTarget,
-		});
+		};
 	}
-	return out;
 }
 
 export function isImageTarget(target: string): boolean {

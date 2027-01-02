@@ -125,7 +125,7 @@
     },
     "plugins/flint": {
       "name": "@rcarmo/pi-roam-plugin-flint",
-      "version": "0.1.2",
+      "version": "0.3.0",
       "dependencies": {
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",

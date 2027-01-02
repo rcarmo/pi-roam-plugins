@@ -15,16 +15,25 @@ import {
 	oneOf,
 	opt,
 	type PiRoamPrincipal,
+	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { DocumentId, DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
+import { admitBySessionAccess, chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins, SessionHarness, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import { admitPaneThing, editorTarget, showThingTarget } from "../../shared/thing-editor/target.worker.ts";
 import { resolveWorkspaceMachine, workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import { encodeFlintSpot, FlintRenameChangeSchema, FlintSearchHitSchema, FlintService } from "./contract.ts";
+import {
+	FlintGraphAgent,
+	FlintGraphClose,
+	FlintGraphCloseRequests,
+	type GraphCloseEvent,
+	GraphNeighboursResult,
+	GraphRequested,
+} from "./graph-contract.ts";
 import { noteTitleFromPath } from "./note-model.ts";
 import { renderTemplate } from "./obsidian-model.ts";
 import { FlintPaneCloseRequests, serveFlintPaneClose } from "./pane-close.worker.ts";
@@ -32,6 +41,25 @@ import { flintPlugin } from "./plugin.ts";
 
 export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost<PiRoamPrincipal>) => {
 	serveFlintPaneClose(host);
+	host.serve(FlintGraphCloseRequests, (_params, self) => {
+		const requested = self.events<Static<typeof GraphCloseEvent>>();
+		let sequence = 0;
+		return {
+			requested,
+			close: async () => {
+				requested.emit({ id: ++sequence });
+				return { requested: true as const };
+			},
+		};
+	});
+	host.serve(
+		FlintGraphClose,
+		(_params, _principal, _admitted, self) => {
+			const requests = self.get(FlintGraphCloseRequests, {});
+			return { requested: () => requests.requested };
+		},
+		{ admit: admitBySessionAccess(FlintGraphClose) },
+	);
 	contribute(host, flintPlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
 		const runtime = self.registry(WorkerRuntime);
@@ -248,6 +276,55 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				),
 		});
 
+		const graphOpen = defineTool({
+			name: "rcarmo__flint__graph__open",
+			description:
+				"Open Flint graph in this session. Each viewer chooses their own vault. Returns no path or graph data.",
+			parameters: obj({}),
+			structuredOutputSchema: GraphRequested,
+			replay: "safe",
+			execute: async (_args, _api, context) => {
+				await chord(
+					async (ctx) => (await ctx.get(Shows, {})).showPart({ part: flintPlugin.id("graph"), value: "" }, ctx),
+					context,
+				);
+				return answered({ requested: true as const });
+			},
+		});
+		const graphClose = defineTool({
+			name: "rcarmo__flint__graph__close",
+			description: "Request closing Flint graph tabs in this session. Does not close editor tabs or change notes.",
+			parameters: obj({}),
+			structuredOutputSchema: GraphRequested,
+			replay: "unsafe",
+			execute: async (_args, _api, context) =>
+				answered(await chord(async (ctx) => (await ctx.get(FlintGraphCloseRequests, {})).close({}, ctx), context)),
+		});
+		const neighbours = defineTool({
+			name: "rcarmo__flint__graph__neighbours",
+			description:
+				"Read direct incoming and outgoing saved note paths for a vault-relative Markdown file in this conversation's exact working folder. Requires machine Work. Does not return content, tags or personal vault data.",
+			parameters: obj({ path: pathArg, limit: limitArg }),
+			structuredOutputSchema: GraphNeighboursResult,
+			replay: "safe",
+			execute: async ({ path, limit = 20 }, api, context) => {
+				const at = await scope(api.conversationId, context);
+				const result = await chord(
+					async (ctx) =>
+						(await ctx.get(FlintGraphAgent, {})).neighbours(
+							{ session: runtime.value.session, machine: at.machine, folder: at.folder, path, limit },
+							ctx,
+						),
+					context,
+				);
+				const current = await scope(api.conversationId, context);
+				if (current.machine !== at.machine || current.folder !== at.folder)
+					throw invalid("args", "The conversation working folder changed.");
+				context.abortSignal?.throwIfAborted();
+				return answered(result);
+			},
+		});
+
 		const extension = defineExtension({
 			name: flintPlugin.id("extension"),
 			namespace: {
@@ -255,7 +332,17 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 				description:
 					"Flint Obsidian-style vault editor: open notes, search saved notes, find backlinks, create from a template or preview and apply a reviewed rename.",
 			},
-			tools: [openTool, closeTool, searchTool, backlinksTool, templateTool, renameTool],
+			tools: [
+				openTool,
+				closeTool,
+				searchTool,
+				backlinksTool,
+				templateTool,
+				renameTool,
+				graphOpen,
+				graphClose,
+				neighbours,
+			],
 		});
 
 		self.contribute(HarnessPlugins, [extension]);

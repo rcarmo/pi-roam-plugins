@@ -6,11 +6,14 @@
 import {
 	allow,
 	appendedPath,
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
 	type Ctx,
+	callerKeyOf,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	forbidden,
@@ -21,18 +24,22 @@ import {
 	parentPath,
 	pathBelow,
 	type Reference,
+	type SessionId,
+	untilAborted,
 	type Watchable,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, Things } from "@earendil-works/pi-roam/v1/server";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { callerOfPrincipal, Gives, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineConnections,
 	type MachineHost,
 	type MachineKeep,
+	machineAccess,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
-import { PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { inFolders, PlaceFoldersOf, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { WorkspaceSearchPool } from "../../shared/workspace-finder/file-search.ts";
 import { resolveWorkspaceMachine } from "../../shared/workspace-finder/machine-target.ts";
@@ -59,10 +66,22 @@ import {
 	inferMarkdownImageMime,
 } from "./contract.ts";
 import { computeContentSha256, decodeEditableUtf8, inspectVaultEntry, readFlintSnapshot } from "./file-ops.ts";
+import { FlintGraph, FlintGraphAgent, type GraphQueryInput } from "./graph-contract.ts";
+import {
+	buildVaultGraphAsync,
+	graphAttachment,
+	graphNeighbours,
+	graphNote,
+	graphVisibleName,
+	projectVaultGraphAsync,
+} from "./graph-index.ts";
+import { compileGraphFilters, GraphQueryError } from "./graph-query.ts";
 import { planLinkRewrite } from "./link-rewrite.ts";
 import { folderOf, uniqueFileName } from "./note-model.ts";
 import { parseTypesJson, serializeTypesJson } from "./obsidian-model.ts";
+import { flintPlugin } from "./plugin.ts";
 import { VaultIndex } from "./vault-index.ts";
+import { patchVaultFiles } from "./vault-refresh.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -152,385 +171,839 @@ export default defineFacet((host, self) => {
 	// Vault indexes (#353), partitioned by machine + root + workspace + reach
 	// kind so a `use`-built index is never served to a narrower `read` caller.
 	interface PooledIndex {
-		readonly index: VaultIndex;
+		index: VaultIndex;
 		readonly root: string;
+		readonly scopeKey: string;
+		readonly machine: MachineId;
+		readonly life: AbortController;
 		attachments: string[];
+		graphAttachments: string[];
+		graph?: Awaited<ReturnType<typeof buildVaultGraphAsync>>;
+		graphBuilding?: Promise<Awaited<ReturnType<typeof buildVaultGraphAsync>>>;
 		lastUsedMs: number;
+		revision: number;
+		generation: number;
 		dirty: boolean;
+		fresh: boolean;
+		paths: Set<string>;
+		watchReady: boolean;
+		watchNative: boolean;
+		ordinary: boolean;
 		refreshing: Promise<void> | null;
+		watching: Promise<void> | null;
 		stopWatch: (() => Promise<void>) | null;
 	}
 	const indexPool = new Map<string, PooledIndex>();
+	const envKeys = new WeakMap<MachineHost["env"], number>();
+	const graphListeners = new Map<string, Set<(event: "changed" | "evicted") => void>>();
+	const graphNotify = new Map<string, ReturnType<typeof setTimeout>>();
+	const scopeKeyOf = (workspace: WorkspaceId, machine: MachineId, root: string) =>
+		JSON.stringify([workspace, machine, root]);
+	let envSequence = 0;
 	const MAX_INDEXES = 4;
 	const INDEX_MAX_FILES = 20_000;
 	const INDEX_MAX_BYTES = 128 * 1024 * 1024;
+	const INDEX_MAX_ENTRIES = 100_000;
 	const INDEX_REFRESH_MS = 30_000;
-	const markIndexesDirty = () => {
-		for (const pooled of indexPool.values()) pooled.dirty = true;
+	const DIRTY_PATHS_MAX = 512;
+	const invalidate = (pooled: PooledIndex, full = false) => {
+		pooled.revision++;
+		if (full) {
+			pooled.dirty = true;
+			pooled.fresh = true;
+			pooled.paths.clear();
+		}
+		const key = pooled.scopeKey;
+		if (!graphListeners.has(key) || graphNotify.has(key)) return;
+		graphNotify.set(
+			key,
+			setTimeout(() => {
+				graphNotify.delete(key);
+				for (const notify of graphListeners.get(key) ?? []) notify("changed");
+			}, 200),
+		);
 	};
+	const evict = (key: string, pooled: PooledIndex, tell = true) => {
+		indexPool.delete(key);
+		pooled.life.abort();
+		if (tell) for (const notify of graphListeners.get(pooled.scopeKey) ?? []) notify("evicted");
+		return pooled.stopWatch?.().catch(() => {});
+	};
+	contribute(host, flintPlugin.id("graph-lifetime"), (life) => {
+		life.onLive(async (ctx) => {
+			try {
+				await untilAborted(ctx);
+			} finally {
+				for (const timer of graphNotify.values()) clearTimeout(timer);
+				graphNotify.clear();
+				graphListeners.clear();
+				await Promise.allSettled([...indexPool].map(([key, entry]) => evict(key, entry, false)));
+			}
+		});
+	});
+	const markIndexesDirty = (machine: MachineId, paths: readonly string[], subtree = false) => {
+		for (const pooled of indexPool.values()) {
+			if (pooled.machine !== machine) continue;
+			let changed = false;
+			let full = false;
+			for (const path of paths) {
+				const subpath = pathBelow(pooled.root, path);
+				if (subpath === undefined && pathBelow(path, pooled.root) === undefined) continue;
+				changed = true;
+				if (subtree || !subpath?.length || pooled.paths.size >= DIRTY_PATHS_MAX) {
+					full = true;
+					break;
+				}
+				pooled.paths.add(path);
+			}
+			if (changed) invalidate(pooled, full);
+		}
+	};
+
 	// One guard across clients of this service, keyed by canonical machine and path.
 	const saving = new Set<string>();
 	// A directory rename/delete also owns the paths below it.
 	const isSaving = (key: string) =>
 		Array.from(saving).some((lock) => lock === key || lock.startsWith(`${key}/`) || key.startsWith(`${lock}/`));
 
+	const vaultAccess = (things: Reference<typeof Things>, keep: () => MachineKeep) => {
+		const resolveMachineAndReach = async (
+			workspace: WorkspaceId,
+			explicitMachine: MachineId | undefined,
+			caller: Caller,
+			callCtx: Ctx<PiRoamPrincipal>,
+		) => {
+			const machine = await resolveWorkspaceMachine(workspace, explicitMachine, callCtx);
+			const reach = await placeReachNow(things, { workspace, machine }, caller, callCtx);
+			if (reach.kind === "none") {
+				throw forbidden(reach.denial.text, { message: reach.denial.message });
+			}
+			const machineHost = await connectMachineInWorkspace(things, keep(), workspace, machine, callCtx);
+			return { machine, reach, machineHost };
+		};
+
+		const resolveVaultPath = async (
+			workspace: WorkspaceId,
+			explicitMachine: MachineId | undefined,
+			folder: string | undefined,
+			path: string,
+			caller: Caller,
+			callCtx: Ctx<PiRoamPrincipal>,
+			literal: boolean,
+		) => {
+			const { machine, reach, machineHost } = await resolveMachineAndReach(
+				workspace,
+				explicitMachine,
+				caller,
+				callCtx,
+			);
+			const rootFolder = isFullPath(literal ? path : path.trim())
+				? machineHost.home
+				: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+			const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home, literal);
+			const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
+			return { machine, reach, machineHost, rootFolder, resolvedPath };
+		};
+
+		const requireUse = (reach: { kind: string }) => {
+			if (reach.kind !== "use") throw forbidden("rcarmo.flint: machine Use access is required to write files.");
+		};
+
+		/** Walk up from `start` looking for a `.obsidian/` vault marker (bounded, confined). */
+		const detectVaultRoot = async (
+			workspace: WorkspaceId,
+			reach: Exclude<Awaited<ReturnType<typeof placeReachNow>>, { readonly kind: "none" }>,
+			machineHost: MachineHost,
+			start: string,
+			callCtx: Ctx<PiRoamPrincipal>,
+		): Promise<{ root: string; hasObsidian: boolean }> => {
+			let dir = start.replace(/\/+$/, "") || "/";
+			for (let depth = 0; depth < 12; depth++) {
+				try {
+					await reachablePath(machineHost, reach, workspace, dir, callCtx);
+					const marker = `${dir}/.obsidian`;
+					const info = await machineHost.env.fileInfo(marker, callCtx);
+					if (info.ok && info.value.kind === "directory") return { root: dir, hasObsidian: true };
+				} catch {
+					break;
+				}
+				const parent = folderOf(dir);
+				if (!parent || parent === dir) break;
+				dir = parent;
+			}
+			return { root: start.replace(/\/+$/, "") || "/", hasObsidian: false };
+		};
+
+		// Validate both before creating parents and immediately before the write.
+		const prepareTarget = async (
+			{ env }: MachineHost,
+			root: string,
+			path: string,
+			overwrite: boolean,
+			ctx: Context,
+		) => {
+			const parent = parentPath(path)!;
+			const made = await env.createDir(parent, { recursive: true }, ctx);
+			if (!made.ok) throw invalid("args", made.error.message);
+			const { info } = await inspectVaultEntry(env, root, path, ctx);
+			if (info && (!overwrite || info.kind !== "file"))
+				throw invalid("args", `"${path}" already exists. Refusing to overwrite it.`);
+		};
+
+		const refreshIndex = async (
+			pooled: PooledIndex,
+			{ env }: MachineHost,
+			callerContext: Ctx<PiRoamPrincipal>,
+			freshText: boolean,
+			paths: ReadonlySet<string>,
+			full: boolean,
+		): Promise<void> => {
+			const { root } = pooled;
+			const ctx = withAbortSignal(AbortSignal.any([pooled.life.signal, AbortSignal.timeout(60_000)]), callerContext);
+			const existing = pooled.index;
+			const index = existing.fork();
+			const read = async (file: { path: string; size: number; mtimeMs: number }, force: boolean) => {
+				ctx.abortSignal?.throwIfAborted();
+				if (!force && index.isCurrent(file.path, file.size, file.mtimeMs)) return true;
+				try {
+					const snapshot = await readFlintSnapshot(env, file.path, ctx);
+					if (!snapshot || snapshot.bytes.byteLength !== file.size) return false;
+					index.upsert(file.path, decodeEditableUtf8(snapshot.bytes), file.size, snapshot.mtimeMs);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+			const commit = (attachments: string[], graphAttachments: string[], truncated: boolean) => {
+				ctx.abortSignal?.throwIfAborted();
+				index.truncated = truncated;
+				index.builtAtMs = Date.now();
+				pooled.index = index;
+				pooled.generation++;
+				pooled.attachments = attachments;
+				pooled.graphAttachments = graphAttachments;
+				delete pooled.graph;
+				delete pooled.graphBuilding;
+			};
+			if (!full && paths.size && !existing.truncated) {
+				const assets = await patchVaultFiles({
+					index,
+					root,
+					paths,
+					attachments: pooled.graphAttachments,
+					noteLimit: INDEX_MAX_FILES,
+					noteBytes: FLINT_MAX_BYTES,
+					totalBytes: INDEX_MAX_BYTES,
+					inspect: (path) =>
+						inspectVaultEntry(env, root, path, ctx)
+							.then((entry) => entry.info)
+							.catch(() => null),
+					read: (file) => read(file, true),
+				});
+				if (assets) {
+					commit(
+						assets.filter((path) => inferMarkdownImageMime(path) || /\.pdf$/i.test(path)),
+						assets,
+						false,
+					);
+					return;
+				}
+			}
+
+			const seen = new Set<string>();
+			const attachments: string[] = [];
+			const graphAttachments: string[] = [];
+			let truncated = false;
+			let bytes = 0;
+			const queue = [root];
+			const files: { path: string; size: number; mtimeMs: number }[] = [];
+			let examined = 0;
+			for (let cursor = 0; cursor < queue.length; cursor++) {
+				ctx.abortSignal?.throwIfAborted();
+				if (examined >= INDEX_MAX_ENTRIES) {
+					truncated = true;
+					break;
+				}
+				const dir = queue[cursor]!;
+				const canonical = await env.canonicalPath(dir, ctx);
+				if (!canonical.ok || canonical.value !== dir) {
+					truncated = true;
+					continue;
+				}
+				const opened = await env.openDirReader(dir, ctx);
+				if (!opened.ok) {
+					truncated = true;
+					continue;
+				}
+				const reader = opened.value;
+				const entries: { name: string; kind: string; size: number; mtimeMs: number }[] = [];
+				try {
+					while (examined < INDEX_MAX_ENTRIES) {
+						ctx.abortSignal?.throwIfAborted();
+						const batch = await reader.next(Math.min(512, INDEX_MAX_ENTRIES - examined), ctx);
+						if (!batch.ok) {
+							truncated = true;
+							break;
+						}
+						examined += batch.value.entries.length;
+						entries.push(...batch.value.entries);
+						if (batch.value.done) break;
+						if (!batch.value.entries.length || examined >= INDEX_MAX_ENTRIES) {
+							truncated = true;
+							break;
+						}
+					}
+				} finally {
+					await reader.close(BACKGROUND_CONTEXT);
+				}
+				for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+					if (!graphVisibleName(entry.name)) continue;
+					const child = appendedPath(dir, entry.name);
+					if (!child) {
+						truncated = true;
+						continue;
+					}
+					if (entry.kind === "directory") {
+						if (queue.length < 4000) queue.push(child);
+						else truncated = true;
+					} else if (entry.kind === "file" && graphNote(child)) {
+						if (
+							files.length >= INDEX_MAX_FILES ||
+							entry.size > FLINT_MAX_BYTES ||
+							bytes + entry.size > INDEX_MAX_BYTES
+						) {
+							truncated = true;
+							continue;
+						}
+						bytes += entry.size;
+						files.push({ path: child, size: entry.size, mtimeMs: entry.mtimeMs });
+					} else if (entry.kind === "file" && graphAttachment(child)) {
+						if (graphAttachments.length >= INDEX_MAX_FILES * 2) {
+							truncated = true;
+							continue;
+						}
+						graphAttachments.push(child);
+						if (inferMarkdownImageMime(child) || /\.pdf$/i.test(child)) attachments.push(child);
+					}
+				}
+			}
+			const reread = (file: string) => {
+				if (freshText) return true;
+				if (!paths.size) return false;
+				for (let at: string | undefined = file; at; at = parentPath(at)) {
+					if (paths.has(at)) return true;
+					if (at === root) break;
+				}
+				return false;
+			};
+			let cursor = 0;
+			const worker = async () => {
+				while (cursor < files.length && !ctx.abortSignal?.aborted) {
+					const file = files[cursor++]!;
+					const canonical = await env.canonicalPath(parentPath(file.path)!, ctx);
+					if (canonical.ok && canonical.value === parentPath(file.path) && (await read(file, reread(file.path))))
+						seen.add(file.path);
+					else truncated = true;
+				}
+			};
+			await Promise.all(Array.from({ length: 8 }, () => worker()));
+			index.retainOnly(seen);
+			commit(attachments, graphAttachments, truncated);
+		};
+
+		const getVault = async (
+			workspace: WorkspaceId,
+			explicitMachine: MachineId | undefined,
+			folder: string | undefined,
+			caller: Caller,
+			callCtx: Ctx<PiRoamPrincipal>,
+			{ notePath, exactFolder }: { notePath?: string | undefined; exactFolder?: boolean | undefined } = {},
+		) => {
+			const worker = callCtx.principal?.kind === "worker" ? callCtx.principal : undefined;
+			if (worker && (worker.session !== workspace || !exactFolder))
+				throw forbidden("Flint agent operations need an exact folder in their own session.");
+			if (exactFolder && (!explicitMachine || !folder || !isFullPath(folder) || folder.includes("\0")))
+				throw invalid("args", "A selected vault requires a machine and folder.");
+			const { machine, reach, machineHost } = await resolveMachineAndReach(
+				workspace,
+				explicitMachine,
+				caller,
+				callCtx,
+			);
+			const startFolder = await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
+			if (worker && reach.kind !== "use") throw forbidden("Flint agent operations need Work on the machine.");
+			const folders = worker ? await callCtx.get(PlaceFoldersOf, { workspace, machine }) : undefined;
+			const allowed = folders
+				? await valueOnce(folders.folders, callCtx).finally(() => folders.release())
+				: undefined;
+			const start = await reachablePath(
+				machineHost,
+				allowed ? { kind: "read", folders: allowed } : reach,
+				workspace,
+				startFolder,
+				callCtx,
+			);
+			if (exactFolder) {
+				const marker = await inspectVaultEntry(machineHost.env, start, ".obsidian", callCtx).catch(() => null);
+				return { machine, reach, machineHost, root: start, hasObsidian: marker?.info?.kind === "directory" };
+			}
+			// Walk from the active note to find the nearest marker. A plain Markdown
+			// folder keeps its siblings in scope, even when the note is nested.
+			const parent = notePath && parentPath(notePath);
+			const probe =
+				parent && parent !== start ? await reachablePath(machineHost, reach, workspace, parent, callCtx) : start;
+			const detected = await detectVaultRoot(workspace, reach, machineHost, probe, callCtx);
+			const root = !detected.hasObsidian && pathBelow(start, probe) !== undefined ? start : detected.root;
+			return { machine, reach, machineHost, root, hasObsidian: detected.hasObsidian };
+		};
+		const getIndex = async (
+			workspace: WorkspaceId,
+			explicitMachine: MachineId | undefined,
+			folder: string | undefined,
+			caller: Caller,
+			callCtx: Ctx<PiRoamPrincipal>,
+			{
+				refresh = false,
+				graph = false,
+				backlinkPath,
+				...scope
+			}: Parameters<typeof getVault>[5] & { refresh?: boolean; backlinkPath?: string; graph?: boolean } = {},
+		) => {
+			const { machine, reach, machineHost, root, hasObsidian } = await getVault(
+				workspace,
+				explicitMachine,
+				folder,
+				caller,
+				callCtx,
+				scope,
+			);
+			let backlinkTarget: string | undefined;
+			if (backlinkPath !== undefined) {
+				if (callCtx.principal?.kind === "worker") {
+					// Validate the named entry inside the authorised root before indexing or resolving it.
+					const entry = await inspectVaultEntry(machineHost.env, root, backlinkPath, callCtx);
+					if (entry.info?.kind !== "file") throw invalid("args", "The backlink target is not a saved file.");
+					backlinkTarget = entry.path;
+				} else {
+					backlinkTarget = await reachablePath(machineHost, reach, workspace, backlinkPath, callCtx);
+				}
+			}
+			if (graph && root !== folder) throw forbidden("The selected Flint folder must be canonical.");
+			let envKey = envKeys.get(machineHost.env);
+			if (envKey === undefined) {
+				envKey = ++envSequence;
+				envKeys.set(machineHost.env, envKey);
+			}
+			const scopeKey = scopeKeyOf(workspace, machine, root);
+			const key = JSON.stringify([envKey, scopeKey, reach.kind, callCtx.principal?.kind]);
+			let pooled = indexPool.get(key);
+			if (!pooled) {
+				pooled = {
+					index: new VaultIndex(root),
+					root,
+					scopeKey,
+					machine,
+					life: new AbortController(),
+					attachments: [],
+					graphAttachments: [],
+					lastUsedMs: Date.now(),
+					revision: 0,
+					generation: 0,
+					dirty: true,
+					fresh: false,
+					paths: new Set(),
+					watchReady: false,
+					watchNative: false,
+					ordinary: !graph,
+					refreshing: null,
+					watching: null,
+					stopWatch: null,
+				};
+				indexPool.set(key, pooled);
+				while (indexPool.size > MAX_INDEXES) {
+					const oldest = [...indexPool.entries()]
+						.filter(([, entry]) => entry !== pooled)
+						.sort((a, b) => a[1].lastUsedMs - b[1].lastUsedMs)[0];
+					if (!oldest) break;
+					void evict(...oldest);
+				}
+			}
+			// Tool-only indexes have no ongoing reader. Existing editor or graph holds still watch.
+			if (
+				!pooled.watchReady &&
+				!pooled.watching &&
+				(!graph || callCtx.principal?.kind === "person") &&
+				!pooled.stopWatch
+			) {
+				const created = pooled;
+				const watchContext = withAbortSignal(
+					AbortSignal.any([created.life.signal, AbortSignal.timeout(5_000)]),
+					BACKGROUND_CONTEXT,
+				);
+				let settled = false;
+				const started = machineHost.env
+					.watch(
+						[{ path: root, recursive: true, exclude: { hidden: true, names: ["node_modules"] } }],
+						(change) => {
+							if (created.life.signal.aborted || (settled && !created.watchReady)) return;
+							if (change.kind !== "paths") {
+								if (change.kind === "failed") {
+									created.watchReady = false;
+									created.watchNative = false;
+								}
+								invalidate(created, true);
+								return;
+							}
+							for (const path of change.paths) {
+								if (created.paths.size >= DIRTY_PATHS_MAX) {
+									invalidate(created, true);
+									return;
+								}
+								created.paths.add(path);
+							}
+							invalidate(created);
+						},
+						watchContext,
+					)
+					.then(async (res) => {
+						if (!res.ok) return;
+						if (watchContext.abortSignal?.aborted || settled) {
+							await res.value.stop(BACKGROUND_CONTEXT);
+							return;
+						}
+						created.stopWatch = () => res.value.stop(BACKGROUND_CONTEXT);
+						created.watchReady = true;
+						created.watchNative = res.value.mode === "native";
+					});
+				created.watching = awaitWithContext(started, watchContext)
+					.catch(() => {})
+					.finally(() => {
+						settled = true;
+						created.watching = null;
+					});
+			}
+
+			pooled.ordinary ||= !graph;
+			pooled.lastUsedMs = Date.now();
+			if (pooled.watching) await awaitWithContext(pooled.watching, callCtx);
+			if (refresh && pooled.refreshing) await awaitWithContext(pooled.refreshing, callCtx);
+			for (let attempt = 0; attempt < (graph ? 2 : 1); attempt++) {
+				const elapsed = (!graph || !pooled.watchNative) && Date.now() - pooled.index.builtAtMs > INDEX_REFRESH_MS;
+				const force = refresh && attempt === 0;
+				if (!pooled.refreshing && (force || pooled.dirty || pooled.paths.size || elapsed)) {
+					const paths = pooled.paths;
+					const full = force || pooled.dirty || elapsed;
+					const needText = force || pooled.fresh || (graph && full && !pooled.watchNative);
+					const current = pooled;
+					pooled.paths = new Set();
+					pooled.dirty = false;
+					pooled.fresh = false;
+					pooled.refreshing = refreshIndex(current, machineHost, callCtx, needText, paths, full)
+						.catch((error) => {
+							current.dirty = true;
+							current.fresh = true;
+							throw error;
+						})
+						.finally(() => {
+							current.refreshing = null;
+						});
+				}
+				if (pooled.refreshing) await awaitWithContext(pooled.refreshing, callCtx);
+				if (!pooled.dirty && !pooled.paths.size) break;
+			}
+			if (graph && (pooled.dirty || pooled.paths.size))
+				throw invalid("args", "The vault changed during graph indexing. Refresh and try again.");
+			if (graph || callCtx.principal?.kind === "worker") {
+				const live = await getVault(workspace, machine, folder, caller, callCtx, scope);
+				callCtx.abortSignal?.throwIfAborted();
+				if (
+					live.root !== root ||
+					live.machineHost.env !== machineHost.env ||
+					live.reach.kind !== reach.kind ||
+					pooled.life.signal.aborted
+				)
+					throw forbidden("The Flint vault connection changed during indexing.");
+			}
+
+			return { machine, reach, machineHost, pooled, root, hasObsidian, backlinkTarget };
+		};
+
+		const readVaultConfigText = async (
+			machineHost: MachineHost,
+			root: string,
+			name: string,
+			callCtx: Ctx<PiRoamPrincipal>,
+		): Promise<string | null> => {
+			const config = await inspectVaultEntry(machineHost.env, root, `.obsidian/${name}`, callCtx).catch(() => null);
+			if (config?.info?.kind !== "file") return null;
+			const snapshot = await readFlintSnapshot(machineHost.env, config.path, callCtx).catch(() => undefined);
+			if (!snapshot) return null;
+			try {
+				return decodeEditableUtf8(snapshot.bytes);
+			} catch {
+				return null;
+			}
+		};
+
+		const vaultConfig = async (machineHost: MachineHost, root: string, callCtx: Ctx<PiRoamPrincipal>) => {
+			const parse = (text: string | null): Record<string, unknown> => {
+				if (!text) return {};
+				try {
+					const data = JSON.parse(text) as unknown;
+					return data && typeof data === "object" && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+				} catch {
+					return {};
+				}
+			};
+			const templates = parse(await readVaultConfigText(machineHost, root, "templates.json", callCtx));
+			const daily = parse(await readVaultConfigText(machineHost, root, "daily-notes.json", callCtx));
+			const str = (value: unknown) => (typeof value === "string" ? value : "");
+			return {
+				templateFolder: str(templates.folder),
+				dailyFolder: str(daily.folder),
+				dailyFormat: str(daily.format) || "YYYY-MM-DD",
+				dailyTemplate: str(daily.template),
+			};
+		};
+
+		return {
+			resolveMachineAndReach,
+			resolveVaultPath,
+			requireUse,
+			prepareTarget,
+			getVault,
+			getIndex,
+			readVaultConfigText,
+			vaultConfig,
+		};
+	};
+
+	const checkGraphRun = (pooled: PooledIndex, epoch: number, generation: number, ctx: Context) => {
+		ctx.abortSignal?.throwIfAborted();
+		if (pooled.life.signal.aborted || pooled.revision !== epoch || pooled.generation !== generation)
+			throw forbidden("The vault changed. Refresh the graph.");
+	};
+	const graphFor = async (pooled: PooledIndex, check: () => void, ctx: Context) => {
+		check();
+		if (pooled.graph) return pooled.graph;
+		if (!pooled.graphBuilding) {
+			const pending = buildVaultGraphAsync(pooled.index, pooled.graphAttachments, check)
+				.then((graph) => {
+					check();
+					pooled.graph = graph;
+					return graph;
+				})
+				.finally(() => {
+					if (pooled.graphBuilding === pending) delete pooled.graphBuilding;
+				});
+			pooled.graphBuilding = pending;
+		}
+		const graph = await awaitWithContext(pooled.graphBuilding, ctx);
+		check();
+		return graph;
+	};
+
+	const verifyGraphSession = async (session: SessionId, caller: Caller, ctx: Ctx<PiRoamPrincipal>) => {
+		const access = await ctx.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
+		const answer = await valueOnce(access.answer, ctx).finally(() => access.release());
+		if (!answer?.ticks.includes("read")) throw forbidden("Flint graph requires session Read.");
+		ctx.abortSignal?.throwIfAborted();
+	};
+
+	host.serve(
+		FlintGraph,
+		({ session, machine, folder }, principal, _admitted, svc) => {
+			const things = svc.get(Things, {});
+			const keep = svc.registry(MachineConnections);
+			const { getIndex, getVault } = vaultAccess(things, () => keep.value);
+			const key = scopeKeyOf(session, machine, folder);
+			const revision = svc.writable(0);
+			const watching = svc.writable(false);
+			let notified = 0;
+			svc.onLive(async (ctx) => {
+				const listeners = graphListeners.get(key) ?? new Set<(event: "changed" | "evicted") => void>();
+				const notify = (event: "changed" | "evicted") => {
+					if (event === "evicted") watching.set(false);
+					else revision.set(++notified);
+				};
+				listeners.add(notify);
+				graphListeners.set(key, listeners);
+				try {
+					await untilAborted(ctx);
+				} finally {
+					listeners.delete(notify);
+					if (!listeners.size) {
+						graphListeners.delete(key);
+						clearTimeout(graphNotify.get(key));
+						graphNotify.delete(key);
+						for (const [poolKey, entry] of indexPool)
+							if (entry.scopeKey === key && !entry.ordinary) void evict(poolKey, entry, false);
+					}
+				}
+			});
+			const caller = callerOfPrincipal(principal);
+			const authorize = async (ctx: Ctx<PiRoamPrincipal>) => {
+				if (
+					ctx.principal?.kind !== "person" ||
+					callerKeyOf(callerOfPrincipal(ctx.principal)) !== callerKeyOf(caller)
+				)
+					throw forbidden("Flint graph requires a signed-in person.");
+				await verifyGraphSession(session, caller, ctx);
+			};
+			return {
+				revision: svc.derive([revision], ([value]) => value),
+				watching: svc.derive([watching], ([value]) => value),
+				snapshot: async (input: GraphQueryInput, ctx: Ctx<PiRoamPrincipal>) => {
+					try {
+						await authorize(ctx);
+						compileGraphFilters(input.query, input.exclude, input.groups);
+						const { pooled, machineHost, reach, root } = await getIndex(session, machine, folder, caller, ctx, {
+							exactFolder: true,
+							graph: true,
+							refresh: input.refresh,
+						});
+						const epoch = pooled.revision;
+						const generation = pooled.generation;
+						const check = () => checkGraphRun(pooled, epoch, generation, ctx);
+						const graph = await graphFor(pooled, check, ctx);
+						const result = await projectVaultGraphAsync(graph, generation, input, pooled.watchNative, check);
+						await authorize(ctx);
+						const live = await getVault(session, machine, folder, caller, ctx, { exactFolder: true });
+						if (
+							epoch !== pooled.revision ||
+							generation !== pooled.generation ||
+							pooled.life.signal.aborted ||
+							live.root !== root ||
+							live.reach.kind !== reach.kind ||
+							live.machineHost.env !== machineHost.env
+						)
+							throw forbidden("Flint graph scope changed.");
+						ctx.abortSignal?.throwIfAborted();
+						watching.set(pooled.watchNative);
+						return result;
+					} catch (error) {
+						if (error instanceof GraphQueryError) throw invalid("args", error.message);
+						throw forbidden("The Flint graph is unavailable. Check the vault and refresh.");
+					}
+				},
+				note: async ({ path }: { path: string }, ctx: Ctx<PiRoamPrincipal>) => {
+					try {
+						if (!graphNote(path) || !path.split("/").every(graphVisibleName)) throw new Error();
+						await authorize(ctx);
+						const { machineHost, reach, root } = await getVault(session, machine, folder, caller, ctx, {
+							exactFolder: true,
+						});
+						if (root !== folder) throw new Error();
+						const entry = await inspectVaultEntry(machineHost.env, root, path, ctx);
+						const placed = await reachablePath(machineHost, reach, session, entry.path, ctx);
+						if (placed !== entry.path || entry.info?.kind !== "file") throw new Error();
+						await authorize(ctx);
+						const live = await getVault(session, machine, folder, caller, ctx, { exactFolder: true });
+						if (live.root !== root || live.machineHost.env !== machineHost.env || live.reach.kind !== reach.kind)
+							throw new Error();
+						ctx.abortSignal?.throwIfAborted();
+						return { path };
+					} catch {
+						throw forbidden("The selected Flint note is unavailable.");
+					}
+				},
+			};
+		},
+		{
+			admit: ({ session, machine, folder }, principal, self) => {
+				const no = deny("Flint graph needs access to the session, machine and folder.");
+				if (principal.kind !== "person" || !isFullPath(folder) || folder.includes("\0")) return constant(no);
+				const caller = callerOfPrincipal(principal);
+				const callerKey = callerKeyOf(caller);
+				const { answer } = self.get(SessionAccess, { session, callerKey });
+				const { answers } = self.get(Gives, { workspace: session, callerKey });
+				const { folders } = self.get(PlaceFoldersOf, { workspace: session, machine });
+				return self.derive([answer, answers, folders], ([given, machines, roots]) => {
+					const machineAnswer = machines[machine];
+					const reach = machineAccess(
+						caller,
+						machineAnswer?.implements === Machine.name ? machineAnswer : undefined,
+					);
+					return given?.ticks.includes("read") &&
+						(reach === "use" || (reach === "read" && inFolders(roots, folder)))
+						? allow({})
+						: no;
+				});
+			},
+		},
+	);
+
+	host.serve(
+		FlintGraphAgent,
+		(_params, _principal, _admitted, svc) => {
+			const things = svc.get(Things, {});
+			const keep = svc.registry(MachineConnections);
+			const { getIndex, getVault } = vaultAccess(things, () => keep.value);
+			return {
+				neighbours: async ({ session, machine, folder, path, limit }, ctx) => {
+					try {
+						if (
+							ctx.principal?.kind !== "worker" ||
+							ctx.principal.session !== session ||
+							!graphNote(path) ||
+							!path.split("/").every(graphVisibleName)
+						)
+							throw new Error();
+						const caller = callerOfPrincipal(ctx.principal);
+						const scope = { exactFolder: true, graph: true, backlinkPath: path } as const;
+						const { pooled, machineHost, root, backlinkTarget } = await getIndex(
+							session,
+							machine,
+							folder,
+							caller,
+							ctx,
+							scope,
+						);
+						const names = backlinkTarget ? pathBelow(root, backlinkTarget) : undefined;
+						if (!names?.length) throw new Error();
+						const epoch = pooled.revision;
+						const generation = pooled.generation;
+						const check = () => checkGraphRun(pooled, epoch, generation, ctx);
+						const graph = await graphFor(pooled, check, ctx);
+						const result = graphNeighbours(graph, names.join("/"), limit);
+						const live = await getVault(session, machine, folder, caller, ctx, scope);
+						if (
+							!result ||
+							pooled.life.signal.aborted ||
+							epoch !== pooled.revision ||
+							generation !== pooled.generation ||
+							live.root !== root ||
+							live.machineHost.env !== machineHost.env
+						)
+							throw new Error();
+						ctx.abortSignal?.throwIfAborted();
+						return result;
+					} catch {
+						throw forbidden(
+							"Flint graph neighbours require a saved note and Work in this conversation's folder.",
+						);
+					}
+				},
+			};
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "worker" ? allow({}) : deny("Worker only.")) },
+	);
+
 	host.serve(
 		FlintService,
 		(_params, _principal, _admitted, svcSelf) => {
 			const things = svcSelf.get(Things, {});
 			const keep = svcSelf.registry(MachineConnections);
-
-			const resolveMachineAndReach = async (
-				workspace: WorkspaceId,
-				explicitMachine: MachineId | undefined,
-				caller: Caller,
-				callCtx: Ctx<PiRoamPrincipal>,
-			) => {
-				const machine = await resolveWorkspaceMachine(workspace, explicitMachine, callCtx);
-				const reach = await placeReachNow(things, { workspace, machine }, caller, callCtx);
-				if (reach.kind === "none") {
-					throw forbidden(reach.denial.text, { message: reach.denial.message });
-				}
-				const machineHost = await connectMachineInWorkspace(things, keep.value, workspace, machine, callCtx);
-				return { machine, reach, machineHost };
-			};
-
-			const resolveVaultPath = async (
-				workspace: WorkspaceId,
-				explicitMachine: MachineId | undefined,
-				folder: string | undefined,
-				path: string,
-				caller: Caller,
-				callCtx: Ctx<PiRoamPrincipal>,
-				literal: boolean,
-			) => {
-				const { machine, reach, machineHost } = await resolveMachineAndReach(
-					workspace,
-					explicitMachine,
-					caller,
-					callCtx,
-				);
-				const rootFolder = isFullPath(literal ? path : path.trim())
-					? machineHost.home
-					: await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
-				const candidatePath = expandPathAgainstRoot(path, rootFolder, machineHost.home, literal);
-				const resolvedPath = await reachablePath(machineHost, reach, workspace, candidatePath, callCtx);
-				return { machine, reach, machineHost, rootFolder, resolvedPath };
-			};
-
-			const requireUse = (reach: { kind: string }) => {
-				if (reach.kind !== "use") throw forbidden("rcarmo.flint: machine Use access is required to write files.");
-			};
-
-			/** Walk up from `start` looking for a `.obsidian/` vault marker (bounded, confined). */
-			const detectVaultRoot = async (
-				workspace: WorkspaceId,
-				reach: Exclude<Awaited<ReturnType<typeof placeReachNow>>, { readonly kind: "none" }>,
-				machineHost: MachineHost,
-				start: string,
-				callCtx: Ctx<PiRoamPrincipal>,
-			): Promise<{ root: string; hasObsidian: boolean }> => {
-				let dir = start.replace(/\/+$/, "") || "/";
-				for (let depth = 0; depth < 12; depth++) {
-					try {
-						await reachablePath(machineHost, reach, workspace, dir, callCtx);
-						const marker = `${dir}/.obsidian`;
-						const info = await machineHost.env.fileInfo(marker, callCtx);
-						if (info.ok && info.value.kind === "directory") return { root: dir, hasObsidian: true };
-					} catch {
-						break;
-					}
-					const parent = folderOf(dir);
-					if (!parent || parent === dir) break;
-					dir = parent;
-				}
-				return { root: start.replace(/\/+$/, "") || "/", hasObsidian: false };
-			};
-
-			// Validate both before creating parents and immediately before the write.
-			const prepareTarget = async (
-				{ env }: MachineHost,
-				root: string,
-				path: string,
-				overwrite: boolean,
-				ctx: Context,
-			) => {
-				const parent = parentPath(path)!;
-				const made = await env.createDir(parent, { recursive: true }, ctx);
-				if (!made.ok) throw invalid("args", made.error.message);
-				const { info } = await inspectVaultEntry(env, root, path, ctx);
-				if (info && (!overwrite || info.kind !== "file"))
-					throw invalid("args", `"${path}" already exists. Refusing to overwrite it.`);
-			};
-
-			const refreshIndex = async (
-				pooled: PooledIndex,
-				machineHost: MachineHost,
-				callCtx: Ctx<PiRoamPrincipal>,
-				freshText: boolean,
-			): Promise<void> => {
-				const { index, root } = pooled;
-				const seen = new Set<string>();
-				const attachments: string[] = [];
-				let truncated = false;
-				let bytes = 0;
-				const deadline = Date.now() + 60_000;
-				const queue: string[] = [root];
-				const files: { path: string; size: number; mtimeMs: number }[] = [];
-				while (queue.length > 0) {
-					if (files.length >= INDEX_MAX_FILES || Date.now() > deadline) {
-						truncated = true;
-						break;
-					}
-					const dir = queue.shift()!;
-					const listed = await machineHost.env.listDir(dir, callCtx);
-					if (!listed.ok) {
-						truncated = true;
-						continue;
-					}
-					for (const entry of listed.value) {
-						if (entry.kind === "symlink") continue;
-						if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-						const child = `${dir.replace(/\/+$/, "")}/${entry.name}`;
-						if (entry.kind === "directory") {
-							if (queue.length < 4000) queue.push(child);
-							else truncated = true;
-						} else if (/\.(?:md|markdown|mdx|mdown|mkd)$/i.test(entry.name)) {
-							if (
-								files.length >= INDEX_MAX_FILES ||
-								entry.size > FLINT_MAX_BYTES ||
-								bytes + entry.size > INDEX_MAX_BYTES
-							) {
-								truncated = true;
-								continue;
-							}
-							bytes += entry.size;
-							files.push({ path: child, size: entry.size, mtimeMs: entry.mtimeMs });
-						} else if (inferMarkdownImageMime(child) || /\.pdf$/i.test(child)) {
-							// Attachment embeds participate in renames, but never read them as text.
-							if (attachments.length >= INDEX_MAX_FILES * 2) {
-								truncated = true;
-								continue;
-							}
-							attachments.push(child);
-						}
-					}
-				}
-				// Rename previews and applies require fresh text even when size and mtime match.
-				let cursor = 0;
-				const worker = async () => {
-					while (cursor < files.length) {
-						const file = files[cursor++]!;
-						if (!freshText && index.isCurrent(file.path, file.size, file.mtimeMs)) {
-							seen.add(file.path);
-							continue;
-						}
-						if (Date.now() > deadline) {
-							truncated = true;
-							continue;
-						}
-
-						const snapshot = await readFlintSnapshot(machineHost.env, file.path, callCtx).catch(() => undefined);
-						if (!snapshot || snapshot.bytes.byteLength !== file.size) {
-							truncated = true;
-							continue;
-						}
-						try {
-							index.upsert(file.path, decodeEditableUtf8(snapshot.bytes), file.size, file.mtimeMs);
-							seen.add(file.path);
-						} catch {
-							truncated = true;
-							// Binary/invalid UTF-8 notes are skipped, never fatal.
-						}
-					}
-				};
-				await Promise.all(Array.from({ length: 8 }, () => worker()));
-				pooled.attachments = attachments;
-				index.retainOnly(seen);
-				index.truncated = truncated;
-				index.builtAtMs = Date.now();
-			};
-
-			const getVault = async (
-				workspace: WorkspaceId,
-				explicitMachine: MachineId | undefined,
-				folder: string | undefined,
-				caller: Caller,
-				callCtx: Ctx<PiRoamPrincipal>,
-				{ notePath, exactFolder }: { notePath?: string | undefined; exactFolder?: boolean | undefined } = {},
-			) => {
-				const worker = callCtx.principal?.kind === "worker" ? callCtx.principal : undefined;
-				if (worker && (worker.session !== workspace || !exactFolder))
-					throw forbidden("Flint agent operations need an exact folder in their own session.");
-				if (exactFolder && (!explicitMachine || !folder || !isFullPath(folder) || folder.includes("\0")))
-					throw invalid("args", "A selected vault requires a machine and folder.");
-				const { machine, reach, machineHost } = await resolveMachineAndReach(
-					workspace,
-					explicitMachine,
-					caller,
-					callCtx,
-				);
-				const startFolder = await resolveWorkspaceRootFolder(workspace, machine, folder, machineHost, callCtx);
-				if (worker && reach.kind !== "use") throw forbidden("Flint agent operations need Work on the machine.");
-				const folders = worker ? await callCtx.get(PlaceFoldersOf, { workspace, machine }) : undefined;
-				const allowed = folders
-					? await valueOnce(folders.folders, callCtx).finally(() => folders.release())
-					: undefined;
-				const start = await reachablePath(
-					machineHost,
-					allowed ? { kind: "read", folders: allowed } : reach,
-					workspace,
-					startFolder,
-					callCtx,
-				);
-				if (exactFolder) {
-					const marker = await inspectVaultEntry(machineHost.env, start, ".obsidian", callCtx).catch(() => null);
-					return { machine, reach, machineHost, root: start, hasObsidian: marker?.info?.kind === "directory" };
-				}
-				// Walk from the active note to find the nearest marker. A plain Markdown
-				// folder keeps its siblings in scope, even when the note is nested.
-				const parent = notePath && parentPath(notePath);
-				const probe =
-					parent && parent !== start ? await reachablePath(machineHost, reach, workspace, parent, callCtx) : start;
-				const detected = await detectVaultRoot(workspace, reach, machineHost, probe, callCtx);
-				const root = !detected.hasObsidian && pathBelow(start, probe) !== undefined ? start : detected.root;
-				return { machine, reach, machineHost, root, hasObsidian: detected.hasObsidian };
-			};
-			const getIndex = async (
-				workspace: WorkspaceId,
-				explicitMachine: MachineId | undefined,
-				folder: string | undefined,
-				caller: Caller,
-				callCtx: Ctx<PiRoamPrincipal>,
-				{
-					refresh = false,
-					backlinkPath,
-					...scope
-				}: Parameters<typeof getVault>[5] & { refresh?: boolean; backlinkPath?: string } = {},
-			) => {
-				const { machine, reach, machineHost, root, hasObsidian } = await getVault(
-					workspace,
-					explicitMachine,
-					folder,
-					caller,
-					callCtx,
-					scope,
-				);
-				let backlinkTarget: string | undefined;
-				if (backlinkPath !== undefined) {
-					if (callCtx.principal?.kind === "worker") {
-						// Validate the named entry inside the authorised root before indexing or resolving it.
-						const entry = await inspectVaultEntry(machineHost.env, root, backlinkPath, callCtx);
-						if (entry.info?.kind !== "file") throw invalid("args", "The backlink target is not a saved file.");
-						backlinkTarget = entry.path;
-					} else {
-						backlinkTarget = await reachablePath(machineHost, reach, workspace, backlinkPath, callCtx);
-					}
-				}
-				const key = `${machineHost.env.id}\0${workspace}\0${reach.kind}\0${root}`;
-				let pooled = indexPool.get(key);
-				if (!pooled) {
-					pooled = {
-						index: new VaultIndex(root),
-						root,
-						attachments: [],
-						lastUsedMs: Date.now(),
-						dirty: true,
-						refreshing: null,
-						stopWatch: null,
-					};
-					indexPool.set(key, pooled);
-					// Watch before the first scan so no change is missed; overflow
-					// or failure simply marks the index dirty for a rescan.
-					const created = pooled;
-					void machineHost.env
-						.watch(
-							[{ path: root, recursive: true, exclude: { hidden: true, names: ["node_modules"] } }],
-							() => {
-								created.dirty = true;
-							},
-							BACKGROUND_CONTEXT,
-						)
-						.then((res) => {
-							if (!res.ok) return;
-							if (indexPool.get(key) !== created) return res.value.stop(BACKGROUND_CONTEXT);
-							created.stopWatch = () => res.value.stop(BACKGROUND_CONTEXT);
-						})
-						.catch(() => {});
-					while (indexPool.size > MAX_INDEXES) {
-						const oldestKey = [...indexPool.entries()].sort((a, b) => a[1].lastUsedMs - b[1].lastUsedMs)[0]![0];
-						const evicted = indexPool.get(oldestKey);
-						indexPool.delete(oldestKey);
-						void evicted?.stopWatch?.().catch(() => {});
-					}
-				}
-				pooled.lastUsedMs = Date.now();
-				if (refresh && pooled.refreshing) await pooled.refreshing;
-				if (
-					!pooled.refreshing &&
-					(refresh || pooled.dirty || Date.now() - pooled.index.builtAtMs > INDEX_REFRESH_MS)
-				) {
-					pooled.dirty = false;
-					pooled.refreshing = refreshIndex(pooled, machineHost, callCtx, refresh)
-						.catch((error) => {
-							pooled.dirty = true;
-							throw error;
-						})
-						.finally(() => {
-							pooled.refreshing = null;
-						});
-				}
-				if (pooled.refreshing) await pooled.refreshing;
-				if (callCtx.principal?.kind === "worker") {
-					const live = await getVault(workspace, machine, folder, caller, callCtx, scope);
-					if (live.root !== root || live.machineHost.env !== machineHost.env)
-						throw forbidden("The Flint vault connection changed during indexing.");
-				}
-				return { machine, reach, machineHost, pooled, root, hasObsidian, backlinkTarget };
-			};
-
-			const readVaultConfigText = async (
-				machineHost: MachineHost,
-				root: string,
-				name: string,
-				callCtx: Ctx<PiRoamPrincipal>,
-			): Promise<string | null> => {
-				const config = await inspectVaultEntry(machineHost.env, root, `.obsidian/${name}`, callCtx).catch(
-					() => null,
-				);
-				if (config?.info?.kind !== "file") return null;
-				const snapshot = await readFlintSnapshot(machineHost.env, config.path, callCtx).catch(() => undefined);
-				if (!snapshot) return null;
-				try {
-					return decodeEditableUtf8(snapshot.bytes);
-				} catch {
-					return null;
-				}
-			};
-
-			const vaultConfig = async (machineHost: MachineHost, root: string, callCtx: Ctx<PiRoamPrincipal>) => {
-				const parse = (text: string | null): Record<string, unknown> => {
-					if (!text) return {};
-					try {
-						const data = JSON.parse(text) as unknown;
-						return data && typeof data === "object" && !Array.isArray(data)
-							? (data as Record<string, unknown>)
-							: {};
-					} catch {
-						return {};
-					}
-				};
-				const templates = parse(await readVaultConfigText(machineHost, root, "templates.json", callCtx));
-				const daily = parse(await readVaultConfigText(machineHost, root, "daily-notes.json", callCtx));
-				const str = (value: unknown) => (typeof value === "string" ? value : "");
-				return {
-					templateFolder: str(templates.folder),
-					dailyFolder: str(daily.folder),
-					dailyFormat: str(daily.format) || "YYYY-MM-DD",
-					dailyTemplate: str(daily.template),
-				};
-			};
-
+			const {
+				resolveMachineAndReach,
+				resolveVaultPath,
+				requireUse,
+				prepareTarget,
+				getVault,
+				getIndex,
+				readVaultConfigText,
+				vaultConfig,
+			} = vaultAccess(things, () => keep.value);
 			return {
 				findFiles: async ({ workspace, machine: explicitMachine, folder, query, limit }, callCtx) => {
 					const caller = personCaller(callCtx);
@@ -713,7 +1186,11 @@ export default defineFacet((host, self) => {
 
 				saveNote: async ({ workspace, machine, path, content, expectedSha256 }, callCtx) => {
 					const caller = personCaller(callCtx);
-					const { reach, machineHost } = await resolveMachineAndReach(workspace, machine, caller, callCtx);
+					const {
+						machine: resolvedMachine,
+						reach,
+						machineHost,
+					} = await resolveMachineAndReach(workspace, machine, caller, callCtx);
 					const resolvedPath = await reachablePath(machineHost, reach, workspace, path, callCtx);
 
 					if (reach.kind !== "use") {
@@ -767,7 +1244,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(resolvedMachine, [resolvedPath]);
 					}
 				},
 
@@ -861,7 +1338,12 @@ export default defineFacet((host, self) => {
 
 				writeAsset: async ({ workspace, machine, folder, exactFolder, path, base64, overwrite }, callCtx) => {
 					const caller = personCaller(callCtx);
-					const { reach, machineHost, root } = await getVault(workspace, machine, folder, caller, callCtx, {
+					const {
+						machine: resolvedMachine,
+						reach,
+						machineHost,
+						root,
+					} = await getVault(workspace, machine, folder, caller, callCtx, {
 						exactFolder,
 					});
 					requireUse(reach);
@@ -882,7 +1364,7 @@ export default defineFacet((host, self) => {
 						return { path: resolvedPath, size: bytes.byteLength, sha256: computeContentSha256(bytes) };
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(resolvedMachine, [resolvedPath]);
 					}
 				},
 
@@ -927,7 +1409,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(machine, [resolvedPath]);
 					}
 				},
 
@@ -1301,7 +1783,11 @@ export default defineFacet((host, self) => {
 						}
 					} finally {
 						for (const lock of locks) saving.delete(lock);
-						markIndexesDirty();
+						markIndexesDirty(
+							machine,
+							[fromPath, toPath, ...plan.changes.map(({ path }) => path)],
+							kind === "directory",
+						);
 					}
 					return { ...preview, skipped, applied: true };
 				},
@@ -1360,7 +1846,7 @@ export default defineFacet((host, self) => {
 						return { machine, path: resolvedPath };
 					} finally {
 						saving.delete(lock);
-						markIndexesDirty();
+						markIndexesDirty(machine, [resolvedPath], info.kind === "directory");
 					}
 				},
 
@@ -1379,7 +1865,7 @@ export default defineFacet((host, self) => {
 					if (info) throw invalid("args", `"${resolvedPath}" already exists.`);
 					const created = await machineHost.env.createDir(resolvedPath, { recursive: true }, callCtx);
 					if (!created.ok) throw invalid("args", `Failed to create folder: ${created.error.message}`);
-					markIndexesDirty();
+					markIndexesDirty(machine, [resolvedPath], true);
 					return { machine, path: resolvedPath };
 				},
 			};

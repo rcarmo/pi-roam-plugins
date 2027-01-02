@@ -48,6 +48,21 @@ export class VaultIndex {
 		this.root = root.replace(/\/+$/, "") || "/";
 	}
 
+	/** Stage refreshes without exposing a partly mutated generation to another reader. */
+	fork(): VaultIndex {
+		const next = new VaultIndex(this.root);
+		for (const [path, note] of this.notes) next.notes.set(path, note);
+		next.truncated = this.truncated;
+		next.builtAtMs = this.builtAtMs;
+		next.parseCount = this.parseCount;
+		return next;
+	}
+
+	get referencesTruncated() {
+		for (const note of this.notes.values()) if (note.referencesTruncated) return true;
+		return false;
+	}
+
 	get size(): number {
 		return this.notes.size;
 	}
@@ -163,7 +178,7 @@ export class VaultIndex {
 
 	backlinks(targetPath: string, limit = 200): { hits: BacklinkHit[]; truncated: boolean } {
 		const hits: BacklinkHit[] = [];
-		let truncated = this.truncated;
+		let truncated = this.truncated || this.referencesTruncated;
 		for (const entry of this.notes.values()) {
 			if (entry.path === targetPath) continue;
 			for (const link of entry.links) {
