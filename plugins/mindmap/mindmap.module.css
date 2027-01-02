@@ -248,6 +248,12 @@
 	box-shadow: 0 0 0 2px var(--mm-cross-edge);
 }
 
+/* Let the field own focus while preserving the node's selected fill and guidance. */
+.nodeCard[data-selected="true"]:where(:has(.inlineTextarea:focus)) {
+	border-color: var(--mm-node-border);
+	box-shadow: none;
+}
+
 .nodeCard:focus-visible {
 	box-shadow:
 		0 0 0 2px var(--mm-canvas-bg),
@@ -308,20 +314,13 @@
 	min-inline-size: 0;
 }
 
-.inlineTextarea {
-	inline-size: 100%;
+.inlineEditorWrap .inlineTextarea {
 	min-block-size: 52px;
 	block-size: 82px;
 	padding: 6px 8px;
-	box-sizing: border-box;
-	border-radius: 6px;
-	border: 1px solid var(--semantic-color-text-information);
-	background: var(--mm-node-bg);
-	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	font-size: 14px;
 	line-height: 1.4;
-	resize: vertical;
 }
 
 .inlineTextarea::selection {

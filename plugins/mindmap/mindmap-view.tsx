@@ -1,4 +1,4 @@
-import { Button, EmptyState, Field, IconButton, Input, Link } from "@earendil-works/elanor-react";
+import { Button, EmptyState, Field, IconButton, Input, Link, TextArea } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
@@ -4421,14 +4421,11 @@ function MindmapValidCanvas({
 										>
 											{isEditing ? (
 												<div className={styles.inlineEditorWrap}>
-													<textarea
+													<TextArea
 														aria-label={t("nodeEditorLabel")}
 														className={styles.inlineTextarea}
 														style={{ maxHeight: Math.max(52, viewportSize.height - 80) }}
 														data-node-editor={item.id}
-														onChange={(e) => {
-															if (!reloading) setEditingDraft(e.target.value);
-														}}
 														onCompositionEnd={() => {
 															isComposingRef.current = false;
 														}}
@@ -4447,6 +4444,9 @@ function MindmapValidCanvas({
 																e.stopPropagation();
 																commitInlineEdit();
 															}
+														}}
+														onValueChange={(next) => {
+															if (!reloading) setEditingDraft(next);
 														}}
 														readOnly={reloading || !writable}
 														ref={inlineTextareaRef}

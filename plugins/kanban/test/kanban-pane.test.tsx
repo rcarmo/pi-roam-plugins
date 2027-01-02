@@ -610,14 +610,49 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.equal(document.activeElement === textarea, true);
 	});
 
+	const editedCard = textarea.closest<HTMLElement>("[data-kanban-card-item]")!;
+	const grip = editedCard.querySelector("[data-kanban-card]")!;
+	const apply = within(editedCard).getByRole("button", { name: "Apply" });
+	const cancel = within(editedCard).getByRole("button", { name: "Cancel" });
+	const assertFieldFocus = () => {
+		assert.equal(document.activeElement === textarea, true);
+		assert.equal(getComputedStyle(textarea).outlineStyle, "solid");
+		assert.ok(Number.parseFloat(getComputedStyle(textarea).outlineWidth) > 0);
+		assert.equal(getComputedStyle(editedCard).outlineStyle, "none");
+		assert.equal(grip.getAttribute("aria-pressed"), "true");
+	};
+	await page.user.click(textarea);
+	assertFieldFocus();
 	await page.user.type(textarea, " — updated in draft");
+	const textDraft = textarea.value;
+	await page.user.keyboard("{Shift>}{Enter}{/Shift}");
+	assert.equal(textarea.value, `${textDraft}\n`);
+	await page.user.keyboard("{Backspace}");
+	fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+	fireEvent.keyDown(textarea, { key: "Escape", isComposing: true });
+	assertFieldFocus();
+	assert.equal(textarea.value, textDraft);
+	fireEvent.change(textarea, { target: { value: "" } });
+	assert.equal((apply as HTMLButtonElement).disabled, true);
+	fireEvent.change(textarea, { target: { value: textDraft } });
+
+	const fieldBorder = getComputedStyle(editedCard).borderColor;
+	await page.user.tab();
+	assert.equal(document.activeElement === apply, true);
+	await page.user.tab();
+	assert.equal(document.activeElement === cancel, true);
+	await waitFor(() => assert.notEqual(getComputedStyle(editedCard).borderColor, fieldBorder));
+	await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+	await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+	await waitFor(() => assert.equal(getComputedStyle(editedCard).borderColor, fieldBorder));
+	assertFieldFocus();
 	textarea.setSelectionRange(6, 13);
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 
 	// Wide dark mode
 	await changeScheme("dark");
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 	assert.match(textarea.value, /Draft release checklist — updated in draft/);
@@ -628,12 +663,12 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		const narrowScroller = document.querySelector<HTMLElement>("[data-kanban-lanes]")!;
 		assert.equal(window.getComputedStyle(narrowScroller).flexDirection, "column");
 	});
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 
 	await changeScheme("light");
-	assert.equal(document.activeElement === textarea, true);
+	assertFieldFocus();
 	assert.equal(textarea.selectionStart, 6);
 	assert.equal(textarea.selectionEnd, 13);
 	assert.match(textarea.value, /Draft release checklist — updated in draft/);
@@ -652,6 +687,11 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.equal(checkbox.getAttribute("aria-checked"), "true");
 	});
 
+	await setBrowserViewport(1040, 740);
+	await waitFor(() => {
+		const lanes = document.querySelector<HTMLElement>("[data-kanban-lanes]")!;
+		assert.equal(window.getComputedStyle(lanes).flexDirection, "row");
+	});
 	const backlogAddBtn = within(document.body).getByRole("button", { name: "Add card to Backlog" });
 	await page.user.click(backlogAddBtn);
 	const newCardBox = document.querySelector<HTMLTextAreaElement>("[data-kanban-new-card-input]")!;

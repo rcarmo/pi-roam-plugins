@@ -269,7 +269,7 @@
 		background-color var(--semantic-transition-feedback);
 }
 
-.card:focus-within {
+.card:focus-within:not(:has([data-kanban-card-textarea]:focus)) {
 	border-color: var(--semantic-color-border-focus);
 }
 
@@ -304,6 +304,12 @@
 
 .cardSelected {
 	border-color: var(--semantic-color-border-focus);
+}
+
+/* The inline field owns the focus ring; keep the card selection visible as a fill. */
+.cardSelected:has([data-kanban-card-textarea]:focus) {
+	border-color: var(--semantic-color-border-primary);
+	background-color: var(--semantic-color-background-fill-selected);
 }
 
 .cardDragging {

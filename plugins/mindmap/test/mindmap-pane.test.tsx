@@ -18,7 +18,7 @@ import { DESKTOP, ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/
 import { useHostedRoute, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { FilePane, type FileViewerProps } from "@earendil-works/pi-roam/v1/web/files";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { assertCloseReporters, CloseReady } from "../../../shared/pane-close/test/close-request.tsx";
 import {
 	sidePaneId,
@@ -832,9 +832,30 @@ it("preserves zoom, selection, active draft, and keyboard focus across narrow/wi
 			assert.ok(el);
 			return el;
 		});
-		fireEvent.change(textarea, { target: { value: "Draft preserved across live scheme switch" } });
-		textarea.focus();
-		assert.equal(document.activeElement === textarea, true);
+		const nodeEditorCard = textarea.closest<HTMLElement>('[role="treeitem"]')!;
+		const assertEditorFocus = async () => {
+			assert.equal(document.activeElement === textarea, true);
+			assert.equal(nodeEditorCard.getAttribute("aria-selected"), "true");
+			assert.equal(getComputedStyle(textarea).outlineStyle, "solid");
+			assert.ok(Number.parseFloat(getComputedStyle(textarea).outlineWidth) > 0);
+			await waitFor(() => assert.equal(getComputedStyle(nodeEditorCard).boxShadow, "none"));
+		};
+		await page.user.click(textarea);
+		await assertEditorFocus();
+		const draft = "Draft preserved across live scheme switch";
+		fireEvent.change(textarea, { target: { value: draft } });
+		textarea.setSelectionRange(draft.length, draft.length);
+		await page.user.keyboard("{Shift>}{Enter}{/Shift}");
+		assert.equal(textarea.value, `${draft}\n`);
+		await page.user.keyboard("{Backspace}");
+		await page.user.tab();
+		assert.equal(document.activeElement === within(nodeEditorCard).getByRole("button", { name: "Cancel" }), true);
+		await page.user.tab();
+		assert.equal(document.activeElement === within(nodeEditorCard).getByRole("button", { name: "Apply" }), true);
+		await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+		await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+		await assertEditorFocus();
+		textarea.setSelectionRange(6, 15);
 		fireEvent.keyDown(textarea, { key: "q", code: "KeyQ", altKey: true });
 		assert.ok(!stage.hasAttribute("data-moving"));
 
@@ -853,8 +874,17 @@ it("preserves zoom, selection, active draft, and keyboard focus across narrow/wi
 		const enlarged = textarea.closest('[role="treeitem"]')!.getBoundingClientRect();
 		assert.ok(enlarged.height > box.height && enlarged.top >= vp.top && enlarged.bottom <= dock().top);
 		assert.equal(document.querySelector('[aria-label="Zoom to 100%"]')?.textContent, zoomedLabel);
-		assert.equal(textarea.value, "Draft preserved across live scheme switch");
-		assert.equal(document.activeElement === textarea, true);
+		assert.equal(textarea.value, draft);
+		assert.equal(textarea.selectionStart, 6);
+		assert.equal(textarea.selectionEnd, 15);
+		await assertEditorFocus();
+		await page.behavior.setViewport(PHONE, "light");
+		await waitFor(() => {
+			assert.equal(document.querySelector("[data-mindmap-editor]")?.getAttribute("data-mindmap-scheme"), "light");
+		});
+		assert.equal(textarea.selectionStart, 6);
+		assert.equal(textarea.selectionEnd, 15);
+		await assertEditorFocus();
 
 		// Cancel edit, zoom in to ~150% on 390px phone, and ArrowRight down the chain: focus-following pan keeps the focused node visible!
 		fireEvent.keyDown(textarea, { key: "Escape" });
