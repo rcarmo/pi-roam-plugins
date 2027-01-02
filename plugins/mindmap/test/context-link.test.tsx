@@ -1,7 +1,8 @@
 // roam-test: server shared/test/scheme.node.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as ctx, deny } from "@earendil-works/pi-roam/v1";
+import { PiKeys } from "@earendil-works/pi-roam/v1/commands";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useRef } from "react";
@@ -73,6 +74,18 @@ it("opens Link to for the invoked source and protects the draft across cancellat
 				"files",
 			],
 			facets: [{ name: "rcarmo.mindmap", facet: mindmapWeb }],
+			serve: [
+				{
+					serve: (host) => {
+						host.serve(PiKeys, () => ({ keys: constant({}), admin: constant({}) }), {
+							admit: (_params, principal) =>
+								constant(
+									principal.kind === "person" ? allow({ person: principal.person }) : deny("Signed out"),
+								),
+						});
+					},
+				},
+			],
 			viewport: DESKTOP,
 		},
 		ctx,
@@ -142,6 +155,8 @@ it("opens Link to for the invoked source and protects the draft across cancellat
 	await waitFor(() => assert.equal(primary().getAttribute("aria-selected"), "true"));
 	const assertEditTargetsPrimary = async (key: "F2" | "Enter") => {
 		assert.equal(document.activeElement === primary(), true);
+		// Run the key in a new browser task after the popup has released its command scope.
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
 		if (key === "F2") fireEvent.keyDown(primary(), { key, code: key });
 		else await page.user.keyboard("{Enter}");
 		await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-node-editor"), "excluded"));
