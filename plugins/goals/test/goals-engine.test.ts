@@ -9,6 +9,7 @@ import { TEST_MODEL_PROVIDER, TEST_PLACES, testHarness, testServer } from "@eare
 import {
 	CODEMODE_TOOL_NAME,
 	ConversationBusy,
+	type ConversationId,
 	fauxAssistantMessage,
 	fauxToolCall,
 	LiveDoc,
@@ -22,6 +23,7 @@ import {
 	applyCheckpointMutation,
 	applyPaneSetGoalMutation,
 	budgetLimitReason,
+	buildGoalContinuationPrompt,
 	deriveLinkedPlanProgress,
 	emptyStoredGoalState,
 	evaluateTurnBoundary,
@@ -40,6 +42,7 @@ it("enforces token/turn/time budgets, rcarmo.plan completion, and the 3-strike n
 	doc.status = "active";
 	doc.budgets = { maxTokens: 5000, maxTurns: 10, maxDurationMinutes: 30 };
 	doc.startedAtMs = 1_000_000;
+	doc.planEligible = true; // An empty adopted Plan was observed at activation.
 
 	// Strike 1 (no plan progress, no checkpoint)
 	const t1 = evaluateTurnBoundary(doc, 400, null, 1_060_000);
@@ -204,6 +207,7 @@ it("derives linked Plan progress from plan[] statuses, not a nonexistent summary
 	doc.objective = "Finish the plan";
 	doc.status = "active";
 	doc.startedAtMs = 1_000;
+	doc.planEligible = true;
 	const done = deriveLinkedPlanProgress({
 		adopted: true,
 		revision: 3,
@@ -243,6 +247,9 @@ it("rechecks budgets, goal identity, and live-cell monotonicity", () => {
 	assert.equal(shouldPublishGoalSnapshot(5, 6), true);
 	assert.equal(shouldPublishGoalSnapshot(5, 5), false);
 	assert.equal(shouldPublishGoalSnapshot(5, 4), false);
+	assert.equal(shouldPublishGoalSnapshot(5, 5, 100, 125), true);
+	assert.equal(shouldPublishGoalSnapshot(5, 5, 125, 100), false);
+	assert.equal(shouldPublishGoalSnapshot(5, 4, 100, 125), false);
 });
 
 it("honours aborts and failures after a model has answered", () => {
@@ -307,34 +314,57 @@ it("admission rechecks budgets, staleness, busyness, and model availability", as
 	const run = async (
 		doc: StoredGoalState,
 		overrides: {
-			live?: () => Partial<LiveState>;
+			live?: (id: ConversationId) => Partial<LiveState>;
 			admitError?: Error;
-			selectModel?: () => Promise<never>;
-			prepareModel?: () => Promise<boolean>;
+			atAdmit?: (id: ConversationId) => void;
+			afterAdmitCommit?: (id: ConversationId) => void;
+			closing?: () => boolean;
+			currentMain?: () => ConversationId | null;
+			selectModel?: Parameters<typeof admitGoalContinuation>[1]["selectModel"];
+			prepareModel?: Parameters<typeof admitGoalContinuation>[1]["prepareModel"];
 		} = {},
 	) => {
-		const admitted: unknown[] = [];
+		const admitted: { id: ConversationId; draft: unknown }[] = [];
+		type Entry = (typeof admitted)[number];
+		type DraftTx = { pending: Entry[]; doc: (token: unknown, id: ConversationId) => Promise<unknown> };
 		const open = {
-			closing: false,
+			get closing() {
+				return overrides.closing?.() ?? false;
+			},
 			durable: {
-				conversation: async () => ({
-					admit: async (_tx: unknown, draft: unknown) => {
+				conversation: async (id: ConversationId) => ({
+					admit: async (tx: DraftTx, draft: unknown) => {
 						if (overrides.admitError) throw overrides.admitError;
-						admitted.push(draft);
+						tx.pending.push({ id, draft });
+						overrides.atAdmit?.(id);
 					},
 				}),
-				snapshot: async (token: unknown) => (token === LiveDoc ? (overrides.live?.() ?? {}) : doc),
-				commit: async (fn: (tx: { doc: (token: unknown) => Promise<unknown> }) => Promise<unknown>) =>
-					fn({ doc: async (token) => (token === LiveDoc ? (overrides.live?.() ?? {}) : doc) }),
+				snapshot: async (token: unknown, id: ConversationId) =>
+					token === LiveDoc ? (overrides.live?.(id) ?? {}) : doc,
+				commit: async (fn: (tx: DraftTx) => Promise<unknown>) => {
+					const pending: Entry[] = [];
+					const next = structuredClone(doc);
+					const result = await fn({
+						pending,
+						doc: async (token, id) => (token === LiveDoc ? (overrides.live?.(id) ?? {}) : next),
+					});
+					Object.assign(doc, next);
+					for (const entry of pending) {
+						admitted.push(entry);
+						overrides.afterAdmitCommit?.(entry.id);
+					}
+					return result;
+				},
 			},
 		};
 		const result = await admitGoalContinuation(open as unknown as Parameters<typeof admitGoalContinuation>[0], {
-			convId: "conv" as never,
+			convId: 1 as ConversationId,
 			session: "session" as never,
 			prompt: "Continue",
 			requestId: "req",
 			linkedPlan: null,
 			revision: 3,
+			currentMain: overrides.currentMain ?? (() => 1 as ConversationId),
 			selectModel: overrides.selectModel ?? (async () => ({ kind: "current" }) as never),
 			prepareModel: overrides.prepareModel ?? (async () => true),
 		});
@@ -384,6 +414,96 @@ it("admission rechecks budgets, staleness, busyness, and model availability", as
 	});
 	assert.equal(staleEdit.result, null);
 	assert.equal(staleEdit.admitted.length, 0);
+
+	// A switch during model selection or preparation must not admit input to the old main.
+	for (const phase of ["select", "prepare"] as const) {
+		const doc = makeDoc();
+		let main = true;
+		const switched = await run(doc, {
+			currentMain: () => (main ? (1 as ConversationId) : null),
+			selectModel: async () => {
+				if (phase === "select") main = false;
+				return { kind: "change", choice } as never;
+			},
+			prepareModel: async () => {
+				assert.equal(phase, "prepare");
+				main = false;
+				return true;
+			},
+		});
+		assert.equal(switched.result, null);
+		assert.deepEqual(switched.admitted, []);
+		assert.equal(doc.status, "active");
+	}
+
+	// Hold model selection, then promote another conversation. An idle new main gets exactly one admission;
+	// a busy new main, a replaced goal, or a second switch does not queue or retry.
+	for (const scenario of ["idle", "busy", "replaced", "second switch", "closing", "revoked model"] as const) {
+		const doc = makeDoc();
+		const selected = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const oldMain = 1 as ConversationId;
+		const newMain = 2 as ConversationId;
+		let main = oldMain;
+		let closing = false;
+		const selection: ConversationId[] = [];
+		const pending = run(doc, {
+			currentMain: () => main,
+			closing: () => closing,
+			live: (id) => (id === newMain && scenario === "busy" ? { run: {} as never } : {}),
+			selectModel: async (_conversation, _rejected, id) => {
+				selection.push(id);
+				if (id === oldMain) {
+					selected.resolve();
+					await release.promise;
+				} else if (scenario === "second switch") main = 3 as ConversationId;
+				else if (scenario === "revoked model") return { kind: "unavailable" };
+				return { kind: "current" };
+			},
+		});
+		await selected.promise;
+		main = newMain;
+		if (scenario === "replaced") doc.revision += 1;
+		if (scenario === "closing") closing = true;
+		release.resolve();
+		const result = await pending;
+		assert.deepEqual(
+			selection,
+			scenario === "busy" || scenario === "replaced" || scenario === "closing" ? [oldMain] : [oldMain, newMain],
+		);
+		assert.deepEqual(
+			result.admitted.map(({ id }) => id),
+			scenario === "idle" ? [newMain] : [],
+		);
+		assert.equal(doc.status, scenario === "revoked model" ? "blocked" : "active");
+	}
+
+	// Only an uncommitted admission can be retried. A switch inside admission rolls back the old input;
+	// a switch after commit never starts a second copy, even if another caller had the same dispatch owed.
+	for (const when of ["during", "after"] as const) {
+		const doc = makeDoc();
+		const first = 1 as ConversationId;
+		const second = 2 as ConversationId;
+		let main = first;
+		const switchMain = (id: ConversationId) => {
+			if (id === first) main = second;
+		};
+		const original = await run(doc, {
+			currentMain: () => main,
+			...(when === "during" ? { atAdmit: switchMain } : { afterAdmitCommit: switchMain }),
+		});
+		assert.deepEqual(
+			original.admitted.map(({ id }) => id),
+			[when === "during" ? second : first],
+		);
+		assert.equal(doc.lastAdmittedRevision, 3);
+		assert.equal(doc.revision, 3);
+		const duplicate = await run(doc, {
+			currentMain: () => main,
+			selectModel: async () => assert.fail("A committed admission already owns this revision"),
+		});
+		assert.deepEqual(duplicate.admitted, []);
+	}
 
 	// Idle-only admission racing a starting turn declines quietly.
 	const busy = makeDoc();
@@ -530,6 +650,90 @@ it("breaker counts only net-new completed Plan steps, not checkpoints or revisio
 	assert.equal(doc.consecutiveNoProgress, 2);
 	evaluateTurnBoundary(doc, 10, plan(6, 2), 1_360_000);
 	assert.equal(doc.consecutiveNoProgress, 0);
+});
+
+it("leaves a Plan finished before the goal started out of completion and progress", () => {
+	const plan = (revision: number, completed: number, total: number) => ({
+		adopted: true,
+		revision,
+		completed,
+		total,
+		percent: Math.round((completed / total) * 100),
+		nextStep: completed < total ? "next" : null,
+	});
+	const start = () => {
+		const doc = emptyStoredGoalState();
+		applyPaneSetGoalMutation(doc, { objective: "New work", maxTurns: 50 }, plan(7, 5, 5), 1_000_000);
+		return doc;
+	};
+
+	// The finished checklist is untouched, so it cannot finish the new goal or count as its progress.
+	const untouched = start();
+	assert.equal(evaluateTurnBoundary(untouched, 0, plan(7, 5, 5), 1_010_000).nextStatus, "active");
+	assert.equal(untouched.consecutiveNoProgress, 1);
+
+	// Plan saves increment revisions even when the text is identical.
+	assert.equal(evaluateTurnBoundary(untouched, 0, plan(8, 5, 5), 1_015_000).nextStatus, "active");
+	assert.equal(untouched.consecutiveNoProgress, 2);
+	assert.equal(untouched.lastSeenPlanCompleted, 0);
+	assert.doesNotMatch(
+		buildGoalContinuationPrompt(untouched, plan(8, 5, 5)),
+		/Session Plan progress|Advance `rcarmo__plan`/,
+	);
+
+	// Unavailable at activation (including old saved Goals without an eligibility field) is not evidence.
+	for (const legacy of [false, true]) {
+		const unknown = emptyStoredGoalState();
+		applyPaneSetGoalMutation(unknown, { objective: "Unread Plan", maxTurns: 50 }, null, 1_000_000);
+		if (legacy) delete unknown.planEligible;
+		assert.equal(evaluateTurnBoundary(unknown, 0, plan(9, 5, 5), 1_010_000).nextStatus, "active");
+		assert.equal(unknown.lastSeenPlanCompleted, 0);
+		evaluateTurnBoundary(unknown, 0, plan(10, 0, 0), 1_020_000);
+		assert.doesNotMatch(buildGoalContinuationPrompt(unknown, plan(10, 0, 0)), /Session Plan progress/);
+		assert.equal(evaluateTurnBoundary(unknown, 0, plan(11, 1, 1), 1_030_000).nextStatus, "complete");
+	}
+
+	// Its five steps are no bar for the checklist that replaces it.
+	const replaced = start();
+	evaluateTurnBoundary(replaced, 0, plan(8, 0, 3), 1_010_000);
+	assert.equal(replaced.consecutiveNoProgress, 1);
+	evaluateTurnBoundary(replaced, 0, plan(9, 1, 3), 1_020_000);
+	assert.equal(replaced.consecutiveNoProgress, 0);
+	evaluateTurnBoundary(replaced, 0, plan(10, 2, 3), 1_030_000);
+	assert.equal(replaced.consecutiveNoProgress, 0);
+	assert.equal(evaluateTurnBoundary(replaced, 0, plan(11, 3, 3), 1_040_000).nextStatus, "complete");
+});
+
+it("distinguishes the unadopted template from a missing Plan and ignores out-of-order evidence", () => {
+	const plan = (revision: number, completed: number, total = 5) => ({
+		adopted: true,
+		revision,
+		completed,
+		total,
+		percent: (completed / total) * 100,
+		nextStep: completed < total ? "next" : null,
+	});
+	const unadopted = { ...plan(0, 4), adopted: false };
+	const next = emptyStoredGoalState();
+	applyPaneSetGoalMutation(next, { objective: "Add a checklist" }, unadopted, 1000);
+	assert.equal(next.lastSeenPlanCompleted, 0, "template rows are not evidence");
+	assert.equal(evaluateTurnBoundary(next, 0, plan(1, 1, 1), 2000).nextStatus, "complete");
+
+	const ordered = emptyStoredGoalState();
+	applyPaneSetGoalMutation(ordered, { objective: "Keep working" }, plan(7, 2), 1000);
+	assert.equal(evaluateTurnBoundary(ordered, 0, plan(9, 3), 2000).nextStatus, "active");
+	assert.equal(evaluateTurnBoundary(ordered, 0, plan(8, 5), 3000).nextStatus, "active");
+	assert.equal(ordered.lastSeenPlanRevision, 9);
+	assert.equal(ordered.lastSeenPlanCompleted, 3);
+	assert.equal(ordered.consecutiveNoProgress, 0);
+	assert.equal(evaluateTurnBoundary(ordered, 0, plan(10, 5), 4000).nextStatus, "complete");
+
+	const unknown = emptyStoredGoalState();
+	applyPaneSetGoalMutation(unknown, { objective: "Unread checklist" }, null, 1000);
+	evaluateTurnBoundary(unknown, 0, plan(9, 5), 2000);
+	evaluateTurnBoundary(unknown, 0, plan(8, 2), 3000);
+	assert.equal(unknown.planEligible, false, "older unfinished evidence cannot seed eligibility");
+	assert.equal(unknown.lastSeenPlanCompleted, 0);
 });
 
 it("pane pause only pauses active goals, checkpoint never resurrects terminal goals, resume preserves budgets (#201)", () => {

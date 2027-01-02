@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-images",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Offline image inspection, editing, SVG rasterisation and GIF tools for session agents.",
 	"type": "module",
 	"license": "MIT",

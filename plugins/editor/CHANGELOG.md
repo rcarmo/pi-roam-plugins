@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.1] - 2027-01-01
+
+- Save editable UTF-8 files up to 2 MiB without closing the Pi Roam connection. If an upload part is missing, Editor leaves the file and draft unchanged.
+
 ## [1.2.0] - 2027-01-01
 
 - Open or create a live Markdown document in the session pane. Edit with collaborators, update YAML properties and tables, and send anchored comments.

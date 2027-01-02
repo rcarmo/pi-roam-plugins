@@ -1,4 +1,4 @@
-/* The pane-local portal sits above the path bar and the map's floating tools. */
+/* The pane-local portal sits above the path bar and floating editor tools. */
 .positioner {
 	z-index: calc(var(--semantic-number-layer-floating, 100) + 1);
 }

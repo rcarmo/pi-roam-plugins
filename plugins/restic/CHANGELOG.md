@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.2] - 2027-01-01
+
+- List snapshots and preview retention in repositories with more than a few hundred snapshots. Both failed once Restic’s reply passed 256 KiB. Whole JSON responses are now bounded at 16 MiB and refused when incomplete.
+
 ## [0.4.1] - 2027-01-01
 
 - Bind automated rotation to a person-reviewed repository, machine, host, path and tag scope, and a fixed 32-snapshot cap. Verify complete lossless snapshot evidence, journal exact intended IDs before `forget --prune`, disarm after refusals or uncertain apply and never replay interrupted deletion. Existing schedules remain backup-only until rotation is reviewed again.

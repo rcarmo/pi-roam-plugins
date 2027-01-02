@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.4] - 2027-01-01
+
+- Standalone upgrades copy the inspected container settings and verify the pulled image ID and existing mount sources before starting the replacement.
+- Keep the original when readiness cannot be verified or a response is lost. Roll back confirmed failures without forcing removal or deleting volumes.
+
 ## [1.2.3] - 2027-01-01
 
 - Stage the API key without a probe in New. Test saved connections and manage the HTTPS certificate setting in Preferences.

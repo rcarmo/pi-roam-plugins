@@ -92,7 +92,7 @@ export const filtersSpecs: readonly PrimitiveSpec[] = [
 		"Replace samples with the median in a square neighbourhood.",
 		{ size: integer(3, 9) },
 		{ size: 3 },
-		`${workload} Only odd window sizes are accepted.`,
+		`${workload} Only odd window sizes are accepted. Cost grows with image pixels × window area; resize or crop the image or use a smaller window if the shared native time limit is reached.`,
 	),
 	filter("motionBlur", "Blur along the given angle in degrees.", { ...kernel, angle }, { ...smallKernel, angle: 45 }),
 	filter("oilPaint", "Render an oil-paint effect with a bounded neighbourhood radius.", { radius }, { radius: 2 }),

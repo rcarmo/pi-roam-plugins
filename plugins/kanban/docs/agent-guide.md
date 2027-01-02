@@ -2,7 +2,7 @@
 
 Use the Kanban tools to inspect, edit or point out work in a session’s `.kanban.md` boards. For file targets, Markdown on disk is the source of truth. The tools do not see browser drafts.
 
-A person opens an agent callout to locate an item and can return with **Back to previous position**. These controls do not edit the file.
+A person opens an agent callout to locate an item and can return with **Back to previous position**. **Keyboard shortcuts** (opened from the toolbar or with `?` on the focused board, lane or card) and Pi command remapping in **Preferences → Keyboard shortcuts** are person-only UI controls; opening or closing the reference never edits the board or sends anything. These controls do not edit the file.
 
 ## Work with a native kanban board
 

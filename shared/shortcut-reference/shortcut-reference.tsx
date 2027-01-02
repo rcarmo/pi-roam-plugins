@@ -1,5 +1,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
-import { CloseIcon, Popover } from "@earendil-works/pi-roam/v1/web";
+import { parseKey } from "@earendil-works/pi-roam/v1";
+import { CloseIcon, type Command, Popover, useCommand, useCommandKeys } from "@earendil-works/pi-roam/v1/web";
+import { keyLabel } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ReactNode, type RefObject, useId, useRef } from "react";
 import styles from "./shortcut-reference.module.css";
 
@@ -18,6 +20,62 @@ export type ShortcutGroup = {
 	readonly rows: readonly ShortcutRow[];
 };
 
+export type DefaultBindingLabel = {
+	readonly key: string;
+	readonly label: string;
+};
+
+/** Bind a command handler in the enclosing scope and return its formatted active shortcut. */
+export function useCommandBinding(command: Command, run: (() => void) | undefined): string {
+	useCommand(command, run);
+	return useCommandKeys(command) ?? "";
+}
+
+/** Resolve built-in default labels per command ID on Apple or non-Apple devices. */
+export function commandDefaultLabels(
+	commands: readonly Pick<Command, "id" | "keys">[],
+	apple: boolean,
+): ReadonlyMap<string, readonly DefaultBindingLabel[]> {
+	return new Map(
+		commands.map((command) => [
+			command.id,
+			(command.keys ?? []).flatMap((binding) => {
+				if (typeof binding !== "string" && binding.platform !== undefined && (binding.platform === "mac") !== apple)
+					return [];
+				const parsed = parseKey(typeof binding === "string" ? binding : binding.key);
+				return parsed.kind === "key" ? [{ key: parsed.text, label: keyLabel(parsed.steps, apple) }] : [];
+			}),
+		]),
+	);
+}
+
+/** Build a command table row showing its active shortcut and any other built-in defaults. */
+export function commandShortcutRow({
+	id,
+	command,
+	action,
+	currentKey,
+	defaults,
+}: {
+	readonly id: string;
+	readonly command: Pick<Command, "id">;
+	readonly action: string;
+	readonly currentKey: string;
+	readonly defaults: ReadonlyMap<string, readonly DefaultBindingLabel[]>;
+}): ShortcutRow {
+	const current = currentKey || null;
+	return {
+		id,
+		action,
+		shortcut: current,
+		defaults:
+			defaults
+				.get(command.id)
+				?.filter(({ label }) => label !== current)
+				.map(({ key, label }) => (key === "shift+=" ? `${label} (+)` : label)) ?? [],
+	};
+}
+
 const SHIFT_INSIDE = { side: "shift", align: "shift", fallbackAxisSide: "none" } as const;
 
 /** A scrollable lookup table. The caller owns opening, focus return and command resolution. */
@@ -27,6 +85,7 @@ export function ShortcutReference({
 	groups,
 	notes,
 	footerAction,
+	dataAttribute,
 }: {
 	readonly pane: RefObject<HTMLElement | null>;
 	readonly labels: {
@@ -40,9 +99,11 @@ export function ShortcutReference({
 	readonly groups: readonly ShortcutGroup[];
 	readonly notes: readonly string[];
 	readonly footerAction?: ReactNode;
+	readonly dataAttribute?: `data-${string}`;
 }) {
 	const scroll = useRef<HTMLElement>(null);
 	const titleId = useId();
+	const extraAttr = dataAttribute ? { [dataAttribute]: "" } : undefined;
 	return (
 		<Popover.Portal container={pane}>
 			<Popover.Positioner
@@ -58,7 +119,8 @@ export function ShortcutReference({
 			>
 				<Popover.Popup
 					className={styles.reference}
-					data-mindmap-shortcuts=""
+					data-shortcut-reference=""
+					{...extraAttr}
 					initialFocus={scroll}
 					finalFocus={false}
 				>

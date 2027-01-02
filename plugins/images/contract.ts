@@ -192,7 +192,11 @@ const descriptors = {
 	},
 	blur: { group: "Filters", fields: ["sigma"], note: "Apply Gaussian blur. Default sigma: 3." },
 	sharpen: { group: "Filters", fields: ["sigma"], note: "Apply unsharp masking. Default sigma: 1." },
-	median: { group: "Filters", fields: ["median_size"], note: "Apply an odd-sized median kernel, 1–99. Default: 3." },
+	median: {
+		group: "Filters",
+		fields: ["median_size"],
+		note: "Apply the full odd-sized median window, 1–99. Cost grows with image pixels × window area and can hit the shared native time limit. Default: 3; resize or crop the image or use a smaller window before retrying.",
+	},
 	frames: {
 		group: "Animation",
 		fields: ["output", "strip_metadata"],

@@ -64,6 +64,8 @@ Use a new path unless the person explicitly asks to replace a file. Replacement 
 
 Inputs are limited to 16 MiB per file, or 5 MiB for SVG. Jobs accept at most 64 frames, 16,384 px per edge, 16 million aggregate pixels (up to 32 million for a primary JPEG in `process`), and 32 MiB of encoded output. The Pi processes one job at a time per session worker. Remote files are read through the active execution environment and processed on the Pi. No image is sent to a provider. The result names files; use `read` separately when the model needs to see an image.
 
+`median` uses the full `median_size` × `median_size` window at every pixel. Runtime grows with pixel count times window area, so large jobs can exceed the shared five-second native operation limit after passing the size and byte limits. Preserve the requested window and global limits. Resize or crop the image, or choose a smaller odd window, before retrying.
+
 SVGs cannot use external resources, stylesheets, embedded images, scripts or host fonts. Only the bundled faces and explicitly declared workspace fonts are available; bundled faces may lack glyphs. Set `strip_metadata: true` for shared exports when applicable. Inspection returns profile summaries, not raw EXIF, XMP or ICC bytes.
 
 A person must enable Images in Plugins and grant Work where needed. Images has no pane or gallery. It does not change model-tool settings.

@@ -75,6 +75,7 @@ import { NavigationHint, ZoomStrip } from "../../shared/navigation-controls/zoom
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { ShortcutReference } from "../../shared/shortcut-reference/shortcut-reference.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { ThingEditorPicker } from "../../shared/thing-editor/picker.web.tsx";
 import { SendThingSnapshot } from "../../shared/thing-editor/send.web.tsx";
@@ -159,7 +160,6 @@ import {
 } from "./mindmap-model.ts";
 import { useNavigationKeys, useNavigationReference } from "./navigation-keys.ts";
 import { MindmapPresencePublisher, useMindmapRoom } from "./presence.web.tsx";
-import { ShortcutReference } from "./shortcut-reference.tsx";
 import { type MindmapColorScheme, rasterizeMindmapSvgToPng, renderMindmapExportSvg } from "./svg-export.ts";
 import { MindmapThingSurface } from "./thing.web.tsx";
 
@@ -3920,6 +3920,7 @@ function MindmapValidCanvas({
 						</Popover.Trigger>
 						<ShortcutReference
 							pane={paneRef}
+							dataAttribute="data-mindmap-shortcuts"
 							labels={{
 								title: t("shortcuts"),
 								close: t("shortcutClose"),

@@ -85,7 +85,13 @@ export interface ResticEnv {
 /** Fixed diagnostics safe to show in the UI and history. */
 export class ResticRunError extends Error {}
 
+/** How much of a run's progress and summary output is kept: only its end matters. */
 const OUTPUT_CAP = 256 * 1024;
+/**
+ * The most a snapshot list or retention preview may hold. It is read whole or refused, and Restic writes 700 bytes or
+ * more for each snapshot in the repository, so this leaves room for many thousands.
+ */
+export const SNAPSHOT_JSON_CAP = 16 * 1024 * 1024;
 const RUN_TIMEOUT_SECONDS = 6 * 60 * 60;
 
 const MAX_PRUNE_IDS = 1000;
@@ -317,27 +323,37 @@ export function parseSnapshots(stdout: string, secrets: readonly string[] = [], 
 					.slice(0, size)
 					.map((v) => text(v, limit))
 			: [];
-	const rows = new Map<string, SnapshotRow>();
+	const records = new Map<
+		string,
+		{ readonly record: Record<string, unknown>; readonly time: string; readonly timestamp: number }
+	>();
 	for (const value of parsed) {
 		if (value === null || typeof value !== "object") continue;
 		const record = value as Record<string, unknown>;
-		if (typeof record.id !== "string" || !/^[0-9a-f]{64}$/.test(record.id)) continue;
-		const id = record.id;
-		if (redactSecrets(id, secrets) !== id) continue;
-		const time =
-			typeof record.time === "string" && record.time.length <= 64 && Number.isFinite(Date.parse(record.time))
-				? record.time
-				: "";
-		rows.set(id, {
+		if (typeof record.id !== "string" || !FULL_ID.test(record.id)) continue;
+		if (redactSecrets(record.id, secrets) !== record.id) continue;
+		const rawTime = typeof record.time === "string" && record.time.length <= 64 ? record.time : "";
+		const parsedTime = Date.parse(rawTime);
+		const validTime = Number.isFinite(parsedTime);
+		const timestamp = validTime ? parsedTime : 0;
+		// Retain the last eligible duplicate, matching the previous Map semantics.
+		records.set(record.id, {
+			record,
+			timestamp,
+			time: validTime && redactSecrets(rawTime, secrets) === rawTime ? rawTime : "",
+		});
+	}
+	return [...records.entries()]
+		.sort(([, a], [, b]) => b.timestamp - a.timestamp)
+		.slice(0, limit)
+		.map(([id, { record, time }]) => ({
 			id,
 			shortId: id.slice(0, 8),
 			time,
 			hostname: text(record.hostname, 256),
 			paths: strings(record.paths, 64, 4096),
 			tags: strings(record.tags, 32, 256),
-		});
-	}
-	return [...rows.values()].sort((a, b) => (Date.parse(b.time) || 0) - (Date.parse(a.time) || 0)).slice(0, limit);
+		}));
 }
 
 export function parseProgress(line: string): Omit<RunProgress, "startedAt"> | undefined {
@@ -587,79 +603,106 @@ export async function runRestic(env: ResticEnv, kind: RunKind, input: RunInput, 
 		let stdoutBytes = 0;
 		let partial = "";
 		let discardPartial = false;
-		const result = await env.exec(
-			args,
-			{
-				env: {
-					...credential.env,
-					RESTIC_REPOSITORY: "",
-					RESTIC_PASSWORD: "",
-					RESTIC_PASSWORD_COMMAND: "",
-					RESTIC_REPOSITORY_FILE: "",
-					RESTIC_PASSWORD_FILE: passwordFile,
-					RESTIC_PROGRESS_FPS: "1",
-				},
-				timeout: snapshotOutput ? 120 : RUN_TIMEOUT_SECONDS,
-				onOutput: (text, _ctx, info) => {
-					if (info.stream !== "stdout") return;
-					if (snapshotOutput) {
-						snapshotOutput.add(text);
-						return;
-					}
-					if (kind === "snapshots" || preview) {
-						if (stdoutOverflow) return;
-						stdoutBytes += Buffer.byteLength(text);
-						if (stdoutBytes > OUTPUT_CAP) {
-							stdoutOverflow = true;
+		const wholeDocument = kind === "snapshots" || preview;
+		const execAbort = wholeDocument ? new AbortController() : undefined;
+		const execContext = execAbort
+			? withAbortSignal(
+					AbortSignal.any([execAbort.signal, ...(context.abortSignal ? [context.abortSignal] : [])]),
+					context,
+				)
+			: context;
+		let result: Result<{ readonly exitCode: number }>;
+		try {
+			result = await env.exec(
+				args,
+				{
+					env: {
+						...credential.env,
+						RESTIC_REPOSITORY: "",
+						RESTIC_PASSWORD: "",
+						RESTIC_PASSWORD_COMMAND: "",
+						RESTIC_REPOSITORY_FILE: "",
+						RESTIC_PASSWORD_FILE: passwordFile,
+						RESTIC_PROGRESS_FPS: "1",
+					},
+					timeout: snapshotOutput ? 120 : RUN_TIMEOUT_SECONDS,
+					onOutput: (text, _ctx, info) => {
+						if (info.stream !== "stdout") return;
+						if (snapshotOutput) {
+							snapshotOutput.add(text);
 							return;
 						}
-						stdout += text;
-						return;
-					}
-					stdout = (stdout + text).slice(-OUTPUT_CAP);
-					if (!input.onProgress) return;
-					const lines = text.split("\n");
-					for (const line of lines.slice(0, -1)) {
-						if (!discardPartial && partial.length + line.length < 65536) {
-							const progress = parseProgress(partial + line);
-							if (progress) input.onProgress(progress);
+						if (wholeDocument) {
+							if (stdoutOverflow) return;
+							stdoutBytes += Buffer.byteLength(text);
+							if (stdoutBytes > SNAPSHOT_JSON_CAP) {
+								stdoutOverflow = true;
+								stdout = "";
+								execAbort?.abort();
+								return;
+							}
+							stdout += text;
+							return;
 						}
-						partial = "";
-						discardPartial = false;
-					}
-					if (partial.length + lines.at(-1)!.length >= 65536) {
-						partial = "";
-						discardPartial = true;
-					}
-					if (!discardPartial) partial += lines.at(-1)!;
+						stdout = (stdout + text).slice(-OUTPUT_CAP);
+						if (!input.onProgress) return;
+						const lines = text.split("\n");
+						for (const line of lines.slice(0, -1)) {
+							if (!discardPartial && partial.length + line.length < 65536) {
+								const progress = parseProgress(partial + line);
+								if (progress) input.onProgress(progress);
+							}
+							partial = "";
+							discardPartial = false;
+						}
+						if (partial.length + lines.at(-1)!.length >= 65536) {
+							partial = "";
+							discardPartial = true;
+						}
+						if (!discardPartial) partial += lines.at(-1)!;
+					},
 				},
-			},
-			context,
-		);
+				execContext,
+			);
+		} catch (error) {
+			if (!stdoutOverflow) throw error;
+			throw new ResticRunError(
+				kind === "snapshots"
+					? "restic: snapshot response is too large"
+					: "restic: prune preview is too large to review safely",
+			);
+		}
+		if (stdoutOverflow) {
+			throw new ResticRunError(
+				kind === "snapshots"
+					? "restic: snapshot response is too large"
+					: "restic: prune preview is too large to review safely",
+			);
+		}
 		if (!result.ok) throw new ResticRunError("restic: could not run on the machine");
+		if (wholeDocument) context.abortSignal?.throwIfAborted();
 		const exitCode = result.value.exitCode;
 		const ok = exitCode === 0;
 		let snapshots: SnapshotRow[] | undefined;
 		let rotationEvidence: RotationEvidence | undefined;
 		if (kind === "snapshots" && ok) {
-			if (stdoutOverflow) throw new ResticRunError("restic: snapshot response is too large");
 			try {
-				rotationEvidence = input.snapshotVerification
-					? verifySnapshotEvidence(
-							stdout,
-							input.snapshotVerification.backupId,
-							input.snapshotVerification.scope,
-							input.snapshotLimit ?? 5000,
-						)
-					: undefined;
-				snapshots = parseSnapshots(stdout, secrets, input.snapshotLimit ?? 200);
+				if (input.snapshotVerification) {
+					rotationEvidence = verifySnapshotEvidence(
+						stdout,
+						input.snapshotVerification.backupId,
+						input.snapshotVerification.scope,
+						input.snapshotLimit ?? 5000,
+					);
+				} else {
+					snapshots = parseSnapshots(stdout, secrets, input.snapshotLimit ?? 200);
+				}
 			} catch {
 				throw new ResticRunError("restic: could not read the snapshot response");
 			}
 		}
 		let pruneIds: readonly string[] | undefined;
 		if (preview && ok) {
-			if (stdoutOverflow) throw new ResticRunError("restic: prune preview is too large to review safely");
 			try {
 				pruneIds = parsePrunePreview(stdout, secrets);
 			} catch {
@@ -682,7 +725,7 @@ export async function runRestic(env: ResticEnv, kind: RunKind, input: RunInput, 
 				throw new ResticRunError("restic: could not verify the snapshot output");
 			}
 		}
-		const summaryLine = lastJsonLine(stdout);
+		const summaryLine = kind === "backup" ? lastJsonLine(stdout) : undefined;
 		const snapshotId =
 			kind === "backup" &&
 			typeof summaryLine?.snapshot_id === "string" &&

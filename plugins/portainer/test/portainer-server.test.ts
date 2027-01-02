@@ -54,6 +54,7 @@ import {
 	parsePortainerApiKeyInput,
 } from "../contract.ts";
 import { PortainerSecretStaging } from "../staging.ts";
+import { RUNNING, upgradeFixture } from "./fixtures/container-upgrade.ts";
 
 afterEach(() => {
 	setPortainerTransportForTests(null);
@@ -229,12 +230,14 @@ function handleMockPortainerRequest(
 			bodyText: JSON.stringify({
 				Id: "a1b2c3d4e5f61111222233334444555566667777888899990000ccccddddeeee",
 				Name: "/uptime-kuma",
+				State: RUNNING,
 				Config: {
 					Hostname: "kuma-host",
 					Image: "louislam/uptime-kuma:1",
 					Env: FIXTURE_CONTAINER_ENV,
 				},
 				HostConfig: {
+					AutoRemove: false,
 					RestartPolicy: { Name: "unless-stopped" },
 					Binds: ["/srv/kuma:/app/data"],
 					PortBindings: { "3001/tcp": [{ HostIp: "0.0.0.0", HostPort: "3001" }] },
@@ -414,7 +417,7 @@ it("normalizes Portainer URLs, API paths, API keys, progressive discovery, and p
 	staging.close();
 });
 
-it("enforces readOnly and allowDestructive guardrails, decodes Docker mux frames, and rolls back failed container.upgrade", async () => {
+it("enforces readOnly and allowDestructive guardrails, and decodes Docker mux frames", async () => {
 	const KEY = "ptr_ULTRA_SECRET_KEY_4321";
 	const baseAuth = {
 		baseUrl: "https://portainer.lan:9443/api",
@@ -503,82 +506,7 @@ it("enforces readOnly and allowDestructive guardrails, decodes Docker mux frames
 				{ ...baseAuth, readOnly: false, allowDestructive: false },
 				{ workflow: "container.upgrade", endpoint_id: 1, name: "gitea-web" },
 			),
-		/belongs to Compose stack gitea/,
-	);
-
-	// Standalone `container.upgrade` rolls back cleanly (deletes failed new container, restores name, restarts old container) if start fails
-	const upgradeSteps: string[] = [];
-	const storedContainerEnv = [...FIXTURE_CONTAINER_ENV, `FIXTURE_MARKER=${KEY}`];
-	await assert.rejects(
-		() =>
-			runPortainerWorkflow(
-				{ ...baseAuth, readOnly: false, allowDestructive: false },
-				{ workflow: "container.upgrade", endpoint_id: 1, name: "uptime-kuma" },
-				{
-					transport: async (req) => {
-						const url = new URL(req.url);
-						const sub = url.pathname.replace(/^\/api/, "");
-						if (req.method !== "GET") {
-							upgradeSteps.push(`${req.method} ${sub}${url.search}`);
-						}
-						if (req.method === "POST" && sub === "/endpoints/1/docker/images/create") {
-							return { status: 200, bodyText: "Status: Downloaded newer image" };
-						}
-						if (req.method === "POST" && sub.endsWith("/stop")) {
-							return { status: 304, bodyText: "" };
-						}
-						if (req.method === "POST" && sub.endsWith("/rename")) {
-							return { status: 204, bodyText: "" };
-						}
-						if (req.method === "POST" && sub === "/endpoints/1/docker/containers/create") {
-							assert.deepEqual(JSON.parse(req.body!).Env, storedContainerEnv);
-							return { status: 201, bodyText: JSON.stringify({ Id: "new-broken-container-9999" }) };
-						}
-						if (
-							req.method === "POST" &&
-							sub === "/endpoints/1/docker/containers/new-broken-container-9999/start"
-						) {
-							return { status: 500, bodyText: JSON.stringify({ message: "OCI runtime start failed" }) };
-						}
-						if (req.method === "DELETE" && sub === "/endpoints/1/docker/containers/new-broken-container-9999") {
-							return { status: 204, bodyText: "" };
-						}
-						if (
-							req.method === "POST" &&
-							sub ===
-								"/endpoints/1/docker/containers/a1b2c3d4e5f61111222233334444555566667777888899990000ccccddddeeee/start"
-						) {
-							return { status: 204, bodyText: "" };
-						}
-						const response = handleMockPortainerRequest(req.method, req.url, req.headers["X-API-Key"], KEY);
-						if (req.method === "GET" && sub.endsWith("/json") && response.status === 200) {
-							const body = JSON.parse(response.bodyText);
-							if (body.Config) {
-								body.Config.Env = storedContainerEnv;
-								return { ...response, bodyText: JSON.stringify(body) };
-							}
-						}
-						return response;
-					},
-				},
-			),
-		/Failed to upgrade container uptime-kuma/,
-	);
-
-	assert.equal(
-		upgradeSteps.includes("DELETE /endpoints/1/docker/containers/new-broken-container-9999?force=true&v=false"),
-		true,
-		"deletes failed replacement container",
-	);
-	assert.equal(
-		upgradeSteps.some((s) => s.endsWith("/rename?name=uptime-kuma")),
-		true,
-		"restores original container name",
-	);
-	assert.equal(
-		upgradeSteps.at(-1),
-		"POST /endpoints/1/docker/containers/a1b2c3d4e5f61111222233334444555566667777888899990000ccccddddeeee/start",
-		"restarts original container on rollback",
+		/belongs to a Compose stack/,
 	);
 });
 
@@ -927,6 +855,103 @@ it("enforces Use vs Edit RBAC ticks, pi.secrets custody, and destination-change 
 		await server.close(context);
 		await mockPortainer.close();
 		await rm(isolated, { recursive: true, force: true });
+	}
+});
+
+it("rechecks endpoint Use during an upgrade before taking any action on a held health reply", async (t) => {
+	const held = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const fixture = upgradeFixture({
+		health: [{ State: { ...RUNNING, Health: { Status: "unhealthy", Log: [{ Output: "private health output" }] } } }],
+		async afterReply(_req, response, transition) {
+			if (transition === "GET /containers/new-web/json" && fixture.replacementStarted()) {
+				held.resolve();
+				await release.promise;
+			}
+			return response;
+		},
+	});
+	const mock = http.createServer(async (req, res) => {
+		try {
+			const body = [];
+			for await (const chunk of req) body.push(chunk as Buffer);
+			const response = await fixture.transport({
+				url: `http://127.0.0.1${req.url}`,
+				method: req.method as PortainerLowLevelRequest["method"],
+				headers: {},
+				timeoutMs: 30_000,
+				allowInsecureTls: false,
+				...(body.length ? { body: Buffer.concat(body).toString() } : {}),
+			});
+			res.writeHead(response.status, { "Content-Type": "application/json" });
+			res.end(response.bodyText);
+		} catch {
+			res.writeHead(500).end();
+		}
+	});
+	await new Promise<void>((resolve) => mock.listen(0, "127.0.0.1", resolve));
+	t.after(() => {
+		release.resolve();
+		mock.closeAllConnections();
+		return new Promise<void>((resolve) => mock.close(() => resolve()));
+	});
+	const baseUrl = `http://127.0.0.1:${(mock.address() as AddressInfo).port}/api`;
+	const isolated = await mkdtemp(join(tmpdir(), "portainer-upgrade-rbac-"));
+	t.after(() => rm(isolated, { recursive: true, force: true }));
+	await stagePlugin(isolated, "portainer");
+	const server = await testServer({ plugins: [isolated, TEST_PLACES] }, context);
+	try {
+		const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+		const admin = await server.client(await owner(server, context), context);
+		const personWithUse = await person(server, { name: "Upgrade operator", in: [pi], role: "viewer" }, context);
+		const viewer = await server.client(personWithUse, context);
+		const thing = await admin.root(async (ctx) => {
+			const ws = await ctx.get(Workspace, { workspace: pi });
+			const draft = await ctx.get(PortainerDraft, {});
+			const { keyHandle } = await draft.stageKey({ secret: "ptr_revoke_upgrade_fixture" }, ctx);
+			const { thing } = await ws.makeThing!(
+				{ kind: EndpointKind.name, name: "Upgrade fixture", input: { baseUrl, keyHandle } },
+				ctx,
+			);
+			await (await ctx.get(EndpointKind.contract, { workspace: pi, thing: thing as EndpointId })).setSafety!(
+				{ readOnly: false },
+				ctx,
+			);
+			return thing as EndpointId;
+		}, context);
+		const request = viewer.root(
+			async (ctx) =>
+				(await ctx.get(EndpointKind.contract, { workspace: pi, thing })).workflow!(
+					{
+						workflow: "container.upgrade",
+						endpoint_id: 1,
+						name: "web",
+						image: "web:2",
+					},
+					ctx,
+				),
+			context,
+		);
+		const refused = assert.rejects(request);
+		await Promise.race([
+			held.promise,
+			refused.then(() => {
+				throw new Error("upgrade refused before the health read");
+			}),
+		]);
+		await admin.root(async (ctx) => {
+			await (await ctx.get(Workspace, { workspace: pi })).unsetRole!(
+				{ party: { kind: "person", person: personWithUse.person } },
+				ctx,
+			);
+		}, context);
+		release.resolve();
+		await refused;
+		assert.equal(fixture.writes.at(-1), "POST /containers/new-web/start");
+		assert.ok(!fixture.writes.some((write) => write.startsWith("DELETE")));
+	} finally {
+		release.resolve();
+		await server.close(context);
 	}
 });
 

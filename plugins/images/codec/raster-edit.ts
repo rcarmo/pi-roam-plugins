@@ -279,7 +279,7 @@ function transform(image: IMagickImage, request: Request, checkSize: CheckSize) 
 		case "median": {
 			const size = p.median_size ?? 3;
 			if (size % 2 !== 1 || size > 99) throw Error("Median size must be odd and at most 99");
-			if (size !== 1) image.medianFilter(Math.floor(size / 2));
+			if (size !== 1) image.medianFilter(size);
 			break;
 		}
 		case "extend": {

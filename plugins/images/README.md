@@ -14,6 +14,8 @@ For example, ask “Resize photos/cover.jpg to 1200 pixels wide”. The agent sa
 
 The tools accept JPEG, PNG, WebP, GIF, TIFF, AVIF and a restricted SVG subset. Output is always raster. The Magick inventory accounts for 267 binding methods, with 190 callable operations and 64 drawing members available through typed commands.
 
+`median` samples the full `median_size` × `median_size` neighbourhood at every pixel. Its cost therefore grows with the image area and the square of the window size. A large image or window can exhaust the shared five-second native operation limit even when it passes the pixel and input limits. Resize or crop the image, or use a smaller odd window; the plugin does not silently reduce the requested window.
+
 Paths are relative to the conversation’s working folder. The agent needs Work on its session machine. Replacing a regular file requires an explicit output and `overwrite: true`. Frame extraction only creates a new directory. Processing remote workspace files transfers bounded bytes to the Pi worker for local encoding. It does not install a tool on the remote machine, contact external sites or call a model.
 
 SVG rendering accepts shapes, text, gradients and local fragment references. It refuses URLs, stylesheets, scripts, embedded images and foreign markup. Inter is the default. Choose Niphra Sans, Serif or Mono, or declare a workspace TTF or OTF for one job. This does not load system fonts or reproduce the browser’s full font fallback stack. Use `strip_metadata: true` when preparing a file to share; supported profiles can otherwise survive encoding.

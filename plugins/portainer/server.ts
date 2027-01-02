@@ -14,6 +14,7 @@ import {
 	bool,
 	type Context,
 	type Ctx,
+	callerKeyOf,
 	constant,
 	contribute,
 	defineFacet,
@@ -562,6 +563,13 @@ export default defineFacet((host, self) => {
 				if (publicConnectionStamp(stored.connectionRevision) !== match.stamp) throw changedConnection();
 			};
 
+			const checkWorkflowUse = async (ctx: Context) => {
+				const live = await things.answerOf({ workspace, thing, callerKey: callerKeyOf(caller) }, ctx);
+				if (live?.kind !== EndpointKind.name || !live.ticks.includes("use")) {
+					throw invalid("args", "Portainer endpoint Use access is no longer available here.");
+				}
+			};
+
 			const withEndpointAuth = async <T>(
 				ctx: Ctx<PiRoamPrincipal>,
 				run: (auth: PortainerAuthConfig, stored: StoredEndpointRecord, signal: AbortSignal) => Promise<T>,
@@ -572,13 +580,18 @@ export default defineFacet((host, self) => {
 				) => void | Promise<void>,
 				onVaultUnavailable?: () => T,
 				match?: ConnectionMatch,
+				verifyUse = false,
 			): Promise<T> => {
+				const checkLive = async (call: Context) => {
+					if (match) await checkScope(match, call);
+					if (verifyUse) await checkWorkflowUse(call);
+				};
 				try {
 					return await gate.run(
 						thing,
 						ctx.abortSignal,
 						async () => {
-							if (match) await checkScope(match, ctx);
+							await checkLive(ctx);
 							const stored = await readCurrent(ctx);
 							if (!stored?.baseUrl || stored.secretToken === null) {
 								throw invalid("args", "Portainer endpoint has no bound API key. Add one in endpoint Settings.");
@@ -600,13 +613,14 @@ export default defineFacet((host, self) => {
 											allowInsecureTls: stored.allowInsecureTls,
 											readOnly: stored.readOnly,
 											allowDestructive: stored.allowDestructive,
-											dispatch: match
-												? (start, beforeStart) =>
-														guard.dispatch(start, async () => {
-															await beforeStart?.();
-															await checkScope(match, withAbortSignal(guard.signal, ctx));
-														})
-												: guard.dispatch,
+											dispatch:
+												match || verifyUse
+													? (start, beforeStart) =>
+															guard.dispatch(start, async () => {
+																await beforeStart?.();
+																await checkLive(withAbortSignal(guard.signal, ctx));
+															})
+													: guard.dispatch,
 										},
 										stored,
 										guard.signal,
@@ -617,9 +631,9 @@ export default defineFacet((host, self) => {
 								throw error;
 							});
 						},
-						match
+						match || verifyUse
 							? async (result, stored, guard) => {
-									await checkScope(match, withAbortSignal(guard.signal, ctx));
+									await checkLive(withAbortSignal(guard.signal, ctx));
 									await publish?.(result, stored, guard);
 								}
 							: publish,
@@ -811,6 +825,9 @@ export default defineFacet((host, self) => {
 								clearOverviewCacheForThing(thing);
 							}
 						},
+						undefined,
+						undefined,
+						call.workflow === "container.upgrade" || call.workflow === "container.upgrade_many",
 					),
 
 				request: async (call, ctx) =>

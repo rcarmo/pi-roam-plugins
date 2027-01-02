@@ -79,6 +79,63 @@ it(
 					await page.open(targetPath([pi, workspace], { kind: "thing", workspace, thing }));
 					await waitFor(surface);
 					assert.equal(await browser.evaluate(`document.body.innerText.includes('Open in Files')`), false);
+					await browser.evaluate(`document.querySelector('[data-kanban-lane-focus]').focus()`);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "ArrowRight",
+							code: "ArrowRight",
+							windowsVirtualKeyCode: 39,
+						});
+					}
+					await browser.wait(`document.activeElement?.getAttribute('aria-label')?.startsWith('Lane In progress')`);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "?",
+							code: "Slash",
+							modifiers: 8,
+							windowsVirtualKeyCode: 191,
+						});
+					}
+					await waitFor("[data-kanban-native] [data-kanban-shortcuts][data-open]");
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector('[data-kanban-shortcuts]')?.textContent?.includes('Edit cards and archive')`,
+						),
+						true,
+					);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Escape",
+							code: "Escape",
+							windowsVirtualKeyCode: 27,
+						});
+					}
+					await browser.wait(`!document.querySelector('[data-kanban-shortcuts][data-open]')`);
+					await browser.wait(`document.activeElement?.getAttribute('aria-label')?.startsWith('Lane In progress')`);
+					await role("viewer", thing);
+					await waitFor("[data-kanban-readonly]");
+					await browser.click("[data-kanban-shortcuts-trigger]");
+					await waitFor("[data-kanban-native] [data-kanban-shortcuts][data-open]");
+					assert.equal(
+						await browser.evaluate(
+							`document.querySelector('[data-kanban-shortcuts]')?.textContent?.includes('Edit cards and archive')`,
+						),
+						false,
+					);
+					for (const type of ["keyDown", "keyUp"]) {
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "Escape",
+							code: "Escape",
+							windowsVirtualKeyCode: 27,
+						});
+					}
+					await browser.wait(`!document.querySelector('[data-kanban-shortcuts][data-open]')`);
+					await role("editor", thing);
+					await browser.wait(`!document.querySelector('[data-kanban-readonly]')`);
 					await page.open(
 						targetPath([pi, workspace], { kind: "workspace", workspace }, undefined, ["~side", KanbanPane.part]),
 					);

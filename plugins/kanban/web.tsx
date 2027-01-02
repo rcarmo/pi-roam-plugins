@@ -40,6 +40,7 @@ import {
 import { KanbanPane, type KanbanPaneSpot, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
 import { KanbanIcon } from "./icon.tsx";
 import { KanbanSidePane } from "./kanban-view.tsx";
+import { navigationCommands } from "./navigation-keys.ts";
 import { kanbanPlugin } from "./plugin.ts";
 import { KANBAN_THING_READ, KanbanThingScreen } from "./thing.web.tsx";
 
@@ -145,6 +146,7 @@ export default defineFacet((host, self) => {
 		partSelf.contribute(SessionParts, [KANBAN_PART]);
 	});
 	command(self, OpenKanbanPaneCommand);
+	for (const binding of Object.values(navigationCommands)) command(self, binding);
 	switchesPage(self, KanbanToolsKind, {
 		makeRow: CheckRow,
 		title: messages.message("toolsKindTitle"),

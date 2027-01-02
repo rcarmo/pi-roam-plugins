@@ -1,0 +1,22 @@
+.shortcut-demo-table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	font: var(--semantic-typography-ui-secondary);
+}
+.shortcut-demo-table th,
+.shortcut-demo-table td {
+	padding: 4px 8px;
+	text-align: start;
+	vertical-align: baseline;
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+.shortcut-demo-table th[scope="row"] {
+	font-weight: normal;
+}
+.shortcut-demo-table kbd {
+	font: var(--semantic-typography-code-secondary);
+}
+.shortcut-demo-defaults {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}

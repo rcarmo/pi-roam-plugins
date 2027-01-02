@@ -3,7 +3,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, type FolderPath, pathSegments, type ViewId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as ctx,
+	type FolderPath,
+	pathSegments,
+	type ViewId,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -12,6 +18,7 @@ import {
 	DESKTOP,
 	openPage,
 	owner,
+	person,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	type TestHarness,
@@ -29,7 +36,8 @@ import {
 	workspaceMachinePath,
 } from "../../../shared/workspace-finder/machine-target.ts";
 import { FlintAutosavePreference, FlintService } from "../../flint/contract.ts";
-import { EditorService } from "../contract.ts";
+import { EDITOR_MAX_BYTES, EditorService } from "../contract.ts";
+import { computeContentSha256 } from "../file-ops.ts";
 import { editorClientPackages } from "./fixtures/document-packages.ts";
 
 const labels = ["editor", "flint"] as const;
@@ -118,7 +126,7 @@ test(
 			} = await stageRemote(root);
 			const server = await testServer({ plugins: serverPlugins }, ctx);
 			try {
-				const { admin, harness, tao } = await installMachine(server, await owner(server, ctx), plugins);
+				const { admin, harness, pi, tao } = await installMachine(server, await owner(server, ctx), plugins);
 				try {
 					for (const slug of labels) {
 						const open = `tools.rcarmo__${slug}__open`;
@@ -165,6 +173,44 @@ test(
 						);
 					}, ctx);
 					assert.equal(await readFile(path, "utf8"), "Flint saved\n");
+					const writer = await person(
+						server,
+						{ name: "Staged save writer", in: [harness.workspace], role: "viewer" },
+						ctx,
+					);
+					const writerClient = await server.client(writer, ctx);
+					const grant = (role: "viewer" | "editor") =>
+						admin.root(async (c) => {
+							const root = await c.get(Workspace, { workspace: pi });
+							await root.setRole!({ thing: tao, party: { kind: "person", person: writer.person }, role }, c);
+						}, ctx);
+					const upload = { id: "revoked-editor-upload", parts: 1 };
+					const target = {
+						workspace: harness.workspace,
+						machine: tao,
+						path,
+						expectedSha256: computeContentSha256("Flint saved\n"),
+					};
+					const stage = () =>
+						writerClient.root(async (c) => {
+							return (await c.get(EditorService, {})).savePart(
+								{ ...target, upload, index: 0, text: "draft " },
+								c,
+							);
+						}, ctx);
+					await grant("viewer");
+					await assert.rejects(stage, /Use access is required/);
+					await grant("editor");
+					await stage();
+					await grant("viewer");
+					await writerClient.root(async (c) => {
+						const editor = await c.get(EditorService, {});
+						await assert.rejects(
+							editor.saveFile({ ...target, upload, content: "tail" }, c),
+							/Use access is required/,
+						);
+					}, ctx);
+					assert.equal(await readFile(path, "utf8"), "Flint saved\n", "access revocation prevents the write");
 				} finally {
 					await harness.close(ctx);
 				}
@@ -276,6 +322,80 @@ test(
 						await browser.click(view);
 						await save(slug, file(slug), path, `${slug} Files: `);
 					}
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(server.pageErrors, []);
+					assert.deepEqual(server.errors, []);
+				} finally {
+					await harness.close(ctx);
+				}
+			} finally {
+				await page.close(ctx);
+			}
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	},
+);
+
+test(
+	"saves a 2 MiB UTF-8 draft over the browser link and retains it on a large disk conflict",
+	{ skip: BROWSER_SKIP, timeout: 160_000 },
+	async () => {
+		const root = await mkdtemp(join(tmpdir(), "editor-large-save-browser-"));
+		try {
+			const {
+				serverPlugins,
+				plugins,
+				paths: [path],
+			} = await stageRemote(root);
+			const initial = `${"a".repeat(509)}é\n`.repeat(EDITOR_MAX_BYTES / 512);
+			const draft = `d${initial.slice(1)}`;
+			const remote = `r${initial.slice(1)}`;
+			assert.equal(Buffer.byteLength(initial), EDITOR_MAX_BYTES);
+			assert.ok(draft.length > 1024 * 1024, "an unsplit save would exceed the browser link limit");
+			await writeFile(path, initial);
+			const page = await openPage({ plugins: serverPlugins, as: owner, viewport: DESKTOP }, ctx);
+			try {
+				const { browser, server } = page;
+				const { harness, pi, tao } = await installMachine(server, page.as, plugins);
+				try {
+					const { workspace } = harness;
+					await page.open(
+						targetPath(
+							[pi, workspace],
+							{ kind: "workspace", workspace },
+							{ kind: "app", app: "pi.coding.app" as ViewId },
+							["~side", "rcarmo.editor.pane", tao, ...pathSegments(path)],
+						),
+					);
+					const scope = '[data-editor-pane="ready"]:not([data-pane-kept] *)';
+					const status = (name: string) =>
+						browser.wait(`!!document.querySelector('${scope} [data-editor-status="${name}"]')`);
+					await status("clean");
+					const cm = `document.querySelector('${scope} [data-editor-cm]').shadowRoot.querySelector('.cm-content')`;
+					await browser.evaluate(`${cm}.focus()`);
+					for (const [key, windowsVirtualKeyCode, modifiers] of [
+						["Home", 36, 2],
+						["ArrowRight", 39, 8],
+					] as const) {
+						for (const type of ["keyDown", "keyUp"])
+							await browser.call("Input.dispatchKeyEvent", {
+								type,
+								key,
+								code: key,
+								windowsVirtualKeyCode,
+								modifiers,
+							});
+					}
+					await browser.call("Input.insertText", { text: "d" });
+					await status("dirty");
+					await writeFile(path, remote);
+					await browser.click(`${scope} [data-editor-save] button`);
+					await browser.wait(`!!document.querySelector('${scope} [data-editor-conflict]')`);
+					assert.equal(computeContentSha256(await readFile(path)), computeContentSha256(remote));
+					await browser.click(`${scope} [data-editor-overwrite] button`);
+					await status("clean");
+					assert.equal(computeContentSha256(await readFile(path)), computeContentSha256(draft));
 					assert.deepEqual(browser.errors, []);
 					assert.deepEqual(server.pageErrors, []);
 					assert.deepEqual(server.errors, []);

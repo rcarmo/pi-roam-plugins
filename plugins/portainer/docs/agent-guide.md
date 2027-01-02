@@ -16,6 +16,8 @@ New connections are read-only. People with Edit manage keys and guardrails. Runn
 
 Confirm the exact target, impact and recovery plan before any change, especially a redeployment or deletion. After an interrupted operation, inspect the current state before retrying. Keep logs, environment values and credentials out of chat.
 
+For standalone upgrades, review the inspected settings and mount ownership before acting. `container.upgrade` keeps the stopped original until it verifies a ready replacement. For `needs_review`, an interrupted call or a permission refusal, ask an authorised person to inspect the original and replacement by exact ID where known, and check the intended backup name before retrying. Do not infer whether a request took effect or bypass a refusal. Restarting the original does not undo changes to shared data.
+
 ## Inspect stacks without exposing values
 
 `stack.list`, `stack.resolve`, `container.inspect` and structured raw responses show environment variable names, not values. `stack.file` does not return the authored Compose file. `container.compose` is a diagnostic preview with the environment omitted; do not use it as deployment input. For an authored file or variable edit, ask the person to use Portainer directly.

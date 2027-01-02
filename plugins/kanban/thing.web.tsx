@@ -7,7 +7,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useRef, useState } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { useSessionThingTab } from "../../shared/pane-close/use-session-thing-tab.ts";
@@ -22,20 +22,23 @@ export function KanbanThingScreen({
 	workspace,
 	thing,
 }: ThingViewProps<typeof KanbanBoardKind, typeof KANBAN_THING_READ>) {
+	const paneRef = useRef<HTMLElement>(null);
 	return (
-		<section className={styles.pane}>
-			<KanbanThingSurface key={`${workspace}:${thing}`} workspace={workspace} board={thing} />
+		<section className={styles.pane} data-kanban-native="" ref={paneRef}>
+			<KanbanThingSurface key={`${workspace}:${thing}`} paneRef={paneRef} workspace={workspace} board={thing} />
 		</section>
 	);
 }
 export function KanbanThingSurface({
 	workspace,
 	board,
+	paneRef,
 	closeKey,
 	sendTarget,
 }: {
 	workspace: WorkspaceId;
 	board: KanbanBoardId;
+	paneRef?: RefObject<HTMLElement | null>;
 	closeKey?: string;
 	sendTarget?: SendTarget;
 }) {
@@ -102,6 +105,7 @@ export function KanbanThingSurface({
 	return (
 		<KanbanEditorSurface
 			io={io}
+			paneRef={paneRef}
 			access={{ readable: access?.read !== undefined, writable: access?.write !== undefined }}
 			workspace={workspace}
 			closeKey={closeKey}
