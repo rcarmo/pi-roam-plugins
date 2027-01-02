@@ -118,8 +118,8 @@ const design = apply(emptyDesign("Fixture"), [
 ]);
 
 it(
-	"opens and saves a staged file, edits native artboards, and keeps theme, focus and a conflicting canvas draft",
-	{ skip: BROWSER_SKIP, timeout: 210_000 },
+	"edits staged file and Thing artboards, isolates panes, and retains drafts across refresh and read loss",
+	{ skip: BROWSER_SKIP, timeout: 240_000 },
 	async (t) => {
 		const stage = await stagePuck(true);
 		t.after(stage.close);
@@ -408,6 +408,8 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 `,
 						requestClose,
 						requestClose,
+						"return await tools.rcarmo__puck__pane__close({});",
+						"return await tools.rcarmo__puck__pane__close({});",
 					],
 					ctx,
 				);
@@ -484,6 +486,70 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await browser.click(fileInput);
 				await key("KeyZ", "z", 90, 2);
 				assert.equal(await browser.evaluate(startOf(copyName)), "16px");
+
+				await browser.click(visible(layer));
+				await key("ArrowRight", "ArrowRight", 39);
+				await browser.wait(`${startOf(copyName)} === '17px'`);
+				await wait('[data-puck-status="saved"]');
+				const settings = visible('aside[aria-label="Inspector"] details summary');
+				await browser.click(settings);
+				const tokenName = visible('input[aria-label="Token name"]');
+				const tokenColour = visible('input[aria-label="Token colour"]');
+				await browser.type(tokenName, "sea-green");
+				await browser.click(tokenColour);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "#286A62" });
+				await wait('[data-puck-status="dirty"]');
+				await agentStep(4);
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(tokenName)})?.value`),
+					"sea-green",
+				);
+
+				const textInputs = visible('aside[aria-label="Inspector"] input');
+				const textBox = `Array.from(document.querySelectorAll(${JSON.stringify(textInputs)})).find(e => e.value === 'Start walk')`;
+				await browser.wait(textBox);
+				await browser.evaluate(`${textBox}.focus()`);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "Keep this while offline" });
+				const copyPath = join(folder, copyName);
+				const offline = join(folder, "copy-offline");
+				await rename(copyPath, offline);
+				try {
+					const ready = JSON.stringify(visible("[data-puck-editor] [data-puck-status]"));
+					await browser.wait(`!document.querySelector(${ready})`);
+					assert.equal(await check(textInputs), false);
+					await agentStep(5);
+					assert.equal(await check('[data-puck-target="file"]'), true);
+					assert.equal(await check(textInputs), false);
+					const other = apply(decode(await readFile(offline, "utf8")), [
+						{ op: "set", board: "board-1", node: "start", patch: { text: "Updated during read loss" } },
+					]);
+					await writeFile(offline, encode(other));
+				} finally {
+					await rename(offline, copyPath);
+				}
+				await wait('[data-puck-status="conflict"]');
+				const restored = await browser.evaluate(
+					`Array.from(document.querySelectorAll(${JSON.stringify(textInputs)})).map(e => e.value)`,
+				);
+				assert.ok(Array.isArray(restored) && restored.includes("Keep this while offline"));
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(tokenName)})?.value`),
+					"sea-green",
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(tokenColour)})?.value`),
+					"#286A62",
+				);
+				await click("Discard unfinished edits");
+				await click("Reload saved design");
+				await click("Reload saved design");
+				await wait('[data-puck-status="saved"]');
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(visible(layer))})?.textContent?.trim()`),
+					"Updated during read loss",
+				);
 
 				assert.deepEqual(
 					await browser.evaluate(

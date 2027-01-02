@@ -8,6 +8,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -105,17 +106,37 @@ export function DesignEditor({
 	const [pulling, setPulling] = useState(false);
 	const pull = useRef<symbol | undefined>(undefined);
 	const generation = useRef(0);
-	const transients = useRef(new Set<symbol>());
-	const [pending, setPending] = useState(false);
-	const [drag] = useState(() => Symbol("canvas drag"));
-	const markDraft = useCallback((key: symbol, active: boolean) => {
-		if (active) {
-			generation.current += 1;
-			transients.current.add(key);
-		} else if (!transients.current.delete(key)) return;
-		setPending(transients.current.size > 0);
+	const fields = useRef(new Map<string, string>());
+	const dragging = useRef(false);
+	const hasPending = useCallback(() => dragging.current || fields.current.size > 0, []);
+	const [pendingFields, setPendingFields] = useState(false);
+	const [pendingDrag, setPendingDrag] = useState(false);
+	const [fieldEpoch, resetFields] = useState(0);
+	const inspectorDrafts = useMemo(
+		() => ({
+			get: (key: string) => fields.current.get(key),
+			set: (key: string, value: string | undefined) => {
+				if (fields.current.get(key) === value) return;
+				if (value === undefined) fields.current.delete(key);
+				else fields.current.set(key, value);
+				generation.current += 1;
+				setPendingFields(fields.current.size > 0);
+			},
+		}),
+		[],
+	);
+	const markDrag = useCallback((active: boolean) => {
+		if (active) generation.current += 1;
+		dragging.current = active;
+		setPendingDrag(active);
 	}, []);
-	const markDrag = useCallback((active: boolean) => markDraft(drag, active), [drag, markDraft]);
+	const pending = pendingFields || pendingDrag;
+	function discardFields() {
+		fields.current.clear();
+		generation.current += 1;
+		setPendingFields(false);
+		resetFields((epoch) => epoch + 1);
+	}
 	const [mode, setMode] = useState<"select" | "pan" | "preview">("select");
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
 	const [showPalette, setPalette] = useState(false);
@@ -138,14 +159,21 @@ export function DesignEditor({
 	const dirty = Boolean(design && serialized !== encodedBase);
 	const guarded = useRef(false);
 	guarded.current = dirty || saving || changed || review || reload || paste !== undefined;
-	const checkGuard = useMemo(() => () => guarded.current || transients.current.size > 0, []);
+	const checkGuard = useMemo(() => () => guarded.current || hasPending(), [hasPending]);
 	usePaneCloseProtection(PUCK_PANE, closeKey, checkGuard);
 	useEffect(() => {
 		mainGuard?.(checkGuard);
 		return () => mainGuard?.(() => false);
 	}, [mainGuard, checkGuard]);
-	const latest = useRef({ io, snapshot, dirty, saving, changed, writable, design });
-	latest.current = { io, snapshot, dirty, saving, changed, writable, design };
+	const authorized = connected && readable;
+	const latest = useRef({ io, snapshot, dirty, saving, changed, writable: authorized && writable, design });
+	latest.current = { io, snapshot, dirty, saving, changed, writable: authorized && writable, design };
+	useLayoutEffect(() => {
+		if (connected) return;
+		generation.current += 1;
+		setReadable(false);
+		setWritable(false);
+	}, [connected]);
 	const intake = useCallback((incoming: Snapshot) => {
 		const parsed = decode(incoming.content);
 		setSnapshot(incoming);
@@ -170,7 +198,7 @@ export function DesignEditor({
 				const previous = latest.current.snapshot;
 				if (!previous) intake(read.snapshot);
 				else if (read.snapshot.revision !== previous.revision) {
-					if (latest.current.dirty || latest.current.changed || transients.current.size > 0) setChanged(true);
+					if (latest.current.dirty || latest.current.changed || hasPending()) setChanged(true);
 					else intake(read.snapshot);
 				}
 				setReadable(true);
@@ -196,7 +224,7 @@ export function DesignEditor({
 			controller.abort();
 			clearInterval(timer);
 		};
-	}, [shown, liveRevision, intake, connected]);
+	}, [shown, liveRevision, intake, connected, hasPending]);
 	useEffect(() => {
 		const el = viewport.current;
 		if (!el || !readable) return;
@@ -212,11 +240,11 @@ export function DesignEditor({
 	}, [readable]);
 	function edit(op: Operation) {
 		const current = latest.current;
-		if (!current.writable || current.saving || !current.design) return;
+		if (!current.writable || current.saving || !current.design) return false;
 		try {
 			const next = apply(current.design, [op]);
 			const nextContent = encode(next);
-			if (nextContent === encode(current.design)) return;
+			if (nextContent === encode(current.design)) return true;
 			generation.current += 1;
 			setHistory((previous) => {
 				if (!previous) return { all: [next], at: 0 };
@@ -227,12 +255,14 @@ export function DesignEditor({
 			latest.current.dirty = nextContent !== encodedBase;
 			guarded.current = true;
 			setError(undefined);
+			return true;
 		} catch (error) {
 			setError(message(error));
+			return false;
 		}
 	}
 	function undo(delta: number) {
-		if (!latest.current.writable || latest.current.saving || transients.current.size > 0) return;
+		if (!latest.current.writable || latest.current.saving || hasPending()) return;
 		generation.current += 1;
 		setHistory((previous) =>
 			previous ? { ...previous, at: Math.max(0, Math.min(previous.all.length - 1, previous.at + delta)) } : previous,
@@ -246,7 +276,7 @@ export function DesignEditor({
 			!current.writable ||
 			current.changed ||
 			current.saving ||
-			transients.current.size > 0
+			hasPending()
 		)
 			return;
 		const content = encode(current.design);
@@ -268,7 +298,7 @@ export function DesignEditor({
 		}
 	}
 	async function reloadDesign() {
-		if (pull.current || transients.current.size > 0) return;
+		if (pull.current || hasPending()) return;
 		const start = generation.current;
 		const signal = Symbol("reload");
 		pull.current = signal;
@@ -276,7 +306,7 @@ export function DesignEditor({
 		try {
 			const pulled = await action.run((ctx) => latest.current.io.read(ctx));
 			if (pull.current !== signal || pulled.kind !== "done") return;
-			if (generation.current !== start || transients.current.size > 0 || latest.current.saving) {
+			if (generation.current !== start || hasPending() || latest.current.saving) {
 				setError(t("reloadInterrupted"));
 				return;
 			}
@@ -393,7 +423,7 @@ export function DesignEditor({
 		});
 	}
 	const copy =
-		snapshot && readable && design
+		snapshot && authorized && design
 			? { read: io.read, content: dirty ? serialized : snapshot.content, savedRevision: snapshot.revision }
 			: undefined;
 	const reference = spot.kind === "file" ? t("shareFile", spot.machine, spot.path) : t("shareCanvas", spot.thing);
@@ -406,7 +436,7 @@ export function DesignEditor({
 					...(selected.node ? [t("shareNode", selected.node)] : []),
 				].join("\n")
 			: null;
-	const editEnabled = writable && !saving && mode !== "preview";
+	const editEnabled = authorized && writable && !saving && mode !== "preview";
 	const properties = design ? { design, selected, edit, writable: editEnabled, onSelect: choose } : undefined;
 	const command = (
 		label: string,
@@ -442,7 +472,7 @@ export function DesignEditor({
 			{failed && <ErrorLine text={failed} />}
 			{(!connected || !readable) && !failed && !unavailable && <LoadingStatus label={t("loading")} />}
 			{((!readable && failed) || unavailable) && <NotAvailable />}
-			{connected && readable && design && properties && (
+			{authorized && design && properties && (
 				<>
 					<div
 						className={styles.statusBar}
@@ -494,7 +524,7 @@ export function DesignEditor({
 												!snapshot ||
 												latest.current.dirty ||
 												latest.current.saving ||
-												transients.current.size > 0
+												hasPending()
 											)
 												return false;
 											const version = generation.current;
@@ -519,6 +549,18 @@ export function DesignEditor({
 							</Button>
 						</Stack>
 					</div>
+					{pendingFields && (
+						<div className={styles.controls}>
+							<span>{t("unfinishedFields")}</span>
+							<Button
+								hierarchy="tertiary"
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={discardFields}
+							>
+								{t("discardFields")}
+							</Button>
+						</div>
+					)}
 					{changed && (
 						<div className={styles.controls}>
 							{reload ? (
@@ -644,8 +686,8 @@ export function DesignEditor({
 							}
 						/>
 						<aside className={styles.right} data-puck-panel="inspector" aria-label={t("inspector")}>
-							<InspectorDrafts.Provider value={markDraft}>
-								<Inspector {...properties} />
+							<InspectorDrafts.Provider value={inspectorDrafts}>
+								<Inspector key={fieldEpoch} {...properties} />
 							</InspectorDrafts.Provider>
 						</aside>
 					</div>

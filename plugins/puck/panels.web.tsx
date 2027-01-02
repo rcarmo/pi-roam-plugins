@@ -5,7 +5,6 @@ import {
 	type KeyboardEvent,
 	type ReactNode,
 	useContext,
-	useEffect,
 	useLayoutEffect,
 	useRef,
 	useState,
@@ -38,7 +37,7 @@ type Editor = {
 	design: Design;
 	selected?: DesignPick;
 	onSelect: (pick: DesignPick) => void;
-	edit: (op: Operation) => void;
+	edit: (op: Operation) => boolean;
 	writable: boolean;
 };
 const pickKey = (pick: DesignPick | undefined) => `${pick?.board ?? ""}/${pick?.node ?? ""}`;
@@ -252,9 +251,31 @@ export function LayerTree({ design, selected, onSelect }: Editor) {
 	);
 }
 
-export const InspectorDrafts = createContext<(field: symbol, pending: boolean) => void>(() => {});
+type InspectorDraftStore = {
+	get: (key: string) => string | undefined;
+	set: (key: string, value: string | undefined) => void;
+};
+export const InspectorDrafts = createContext<InspectorDraftStore | null>(null);
+
+function useDraftValue(key: string, saved: string) {
+	const store = useContext(InspectorDrafts);
+	const [value, setValue] = useState(() => store?.get(key) ?? saved);
+	const latest = useRef(value);
+	useLayoutEffect(() => {
+		// A focused clean field still follows updates. A remounted dirty field uses the pane's copy.
+		latest.current = store?.get(key) ?? saved;
+		setValue(latest.current);
+	}, [store, key, saved]);
+	function set(next: string) {
+		store?.set(key, next === saved ? undefined : next);
+		latest.current = next;
+		setValue(next);
+	}
+	return { value, latest, set, discard: () => set(saved) };
+}
 
 function FieldValue({
+	draftKey,
 	label,
 	value,
 	disabled,
@@ -263,55 +284,47 @@ function FieldValue({
 	multiline,
 	max,
 }: {
+	draftKey: string;
 	label: string;
 	value: string | number;
 	disabled: boolean;
-	commit: (value: string) => void;
+	commit: (value: string) => boolean;
 	numeric?: boolean;
 	multiline?: boolean;
 	max?: number;
-	min?: number;
-	maximum?: number;
 }) {
-	const mark = useContext(InspectorDrafts);
-	const [key] = useState(() => Symbol("inspector field"));
-	const [draft, setDraft] = useState(String(value));
-	const text = useRef(String(value));
-	const baseline = useRef(String(value));
-	useLayoutEffect(() => {
-		// A focused clean field still follows updates. A typed draft retains its original base.
-		if (text.current !== baseline.current) return;
-		baseline.current = text.current = String(value);
-		setDraft(text.current);
-	}, [value]);
-	useEffect(() => () => mark(key, false), [key, mark]);
+	const saved = String(value);
+	const draft = useDraftValue(draftKey, saved);
 	const shared = {
-		value: draft,
+		value: draft.value,
 		disabled,
 		maxLength: max,
 		onBlur: () => {
-			const next = text.current;
-			if (next !== baseline.current && (!numeric || (next.trim() && Number.isFinite(Number(next))))) commit(next);
-			baseline.current = text.current = String(value);
-			setDraft(text.current);
-			mark(key, false);
+			const next = draft.latest.current;
+			if (disabled || next === saved) return;
+			if (numeric && (!next.trim() || !Number.isFinite(Number(next)))) return;
+			// Keep the pane's copy if admission changed or the operation was refused.
+			if (commit(next)) draft.discard();
 		},
-		onChange: (event: { target: { value: string } }) => {
-			text.current = event.target.value;
-			mark(key, text.current !== baseline.current);
-			setDraft(text.current);
-		},
+		onChange: (event: { target: { value: string } }) => draft.set(event.target.value),
+	};
+	const discard = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+		if (event.key !== "Escape" || draft.latest.current === saved) return;
+		event.preventDefault();
+		event.stopPropagation();
+		draft.discard();
 	};
 	return (
 		<Field.Root>
 			<Field.Label>{label}</Field.Label>
 			{multiline ? (
-				<TextArea {...shared} rows={3} />
+				<TextArea {...shared} rows={3} onKeyDown={discard} />
 			) : (
 				<Input
 					{...shared}
 					inputMode={numeric ? "decimal" : undefined}
 					onKeyDown={(event) => {
+						discard(event);
 						if (event.key === "Enter") {
 							event.preventDefault();
 							event.currentTarget.blur();
@@ -350,9 +363,10 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 		props &&
 		[...ascendants(board, props.id)].some((id) => lookup(board.data.content, id)?.node.props.locked);
 	const disabled = !writable || Boolean(props?.locked || lockedParent);
+	const draftKey = (field: string) => JSON.stringify(["selection", board?.id, props?.id, field]);
 	const patch = (value: Partial<VisualProps>) => {
-		if (board && props) edit({ op: "set", board: board.id, node: props.id, patch: value });
-		else if (board) edit({ op: "set_board", board: board.id, patch: value });
+		if (board && props) return edit({ op: "set", board: board.id, node: props.id, patch: value });
+		return board ? edit({ op: "set_board", board: board.id, patch: value }) : false;
 	};
 	const field = (
 		key: keyof VisualProps & keyof typeof keys,
@@ -363,12 +377,11 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 	) => (
 		<FieldValue
 			key={key}
+			draftKey={draftKey(key)}
 			label={keys[key]}
 			disabled={disabled}
 			value={value}
 			numeric={numeric}
-			min={min}
-			maximum={max}
 			commit={(raw) =>
 				patch({
 					[key]: numeric
@@ -429,6 +442,7 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 				<div key={pickKey(selected)} className={styles.inspectorFields}>
 					<Group label={t("details")}>
 						<FieldValue
+							draftKey={draftKey("name")}
 							label={t("name")}
 							value={boardOrNode.name}
 							disabled={disabled}
@@ -448,6 +462,7 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 									"TargetPicker",
 								].includes(node.type) && (
 									<FieldValue
+										draftKey={draftKey("text")}
 										label={keys.text}
 										value={props.text ?? props.name}
 										disabled={disabled}
@@ -460,6 +475,7 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 									field("detail", props.detail ?? "")}
 								{node.type === "Sparkline" && (
 									<FieldValue
+										draftKey={draftKey("values")}
 										label={keys.values}
 										value={props.values ?? "3,5,4,8"}
 										disabled={disabled}
@@ -535,6 +551,7 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 							</>
 						) : (
 							<FieldValue
+								draftKey={draftKey("background")}
 								label={keys.background}
 								value={board.background ?? ""}
 								disabled={disabled}
@@ -652,12 +669,13 @@ export function Inspector({ design, selected, writable, edit, onSelect }: Editor
 
 function DesignSettings({ design, edit, writable }: Pick<Editor, "design" | "edit" | "writable">) {
 	const { t } = useMessages(messages);
-	const [name, setName] = useState("");
-	const [color, setColor] = useState("#4682b4");
+	const name = useDraftValue("new-token-name", "");
+	const color = useDraftValue("new-token-colour", "#4682b4");
 	return (
 		<details className={styles.settings}>
 			<summary>{t("settings")}</summary>
 			<FieldValue
+				draftKey="design-name"
 				label={t("name")}
 				value={design.name}
 				disabled={!writable}
@@ -665,6 +683,7 @@ function DesignSettings({ design, edit, writable }: Pick<Editor, "design" | "edi
 				commit={(name) => edit({ op: "document", name })}
 			/>
 			<FieldValue
+				draftKey="design-note"
 				label={t("note")}
 				value={design.note}
 				disabled={!writable}
@@ -676,6 +695,7 @@ function DesignSettings({ design, edit, writable }: Pick<Editor, "design" | "edi
 				{design.tokens.map((token) => (
 					<div key={token.name} className={styles.controls}>
 						<FieldValue
+							draftKey={`token:${token.name}`}
 							label={`$${token.name}`}
 							value={token.color}
 							disabled={!writable}
@@ -697,20 +717,25 @@ function DesignSettings({ design, edit, writable }: Pick<Editor, "design" | "edi
 						<Input
 							aria-label="Token name"
 							maxLength={64}
-							value={name}
-							onChange={(event) => setName(event.target.value)}
+							value={name.value}
+							onChange={(event) => name.set(event.target.value)}
 						/>
 						<Input
 							aria-label="Token colour"
 							maxLength={9}
-							value={color}
-							onChange={(event) => setColor(event.target.value)}
+							value={color.value}
+							onChange={(event) => color.set(event.target.value)}
 						/>
 						<Button
 							density="compact"
 							hierarchy="secondary"
-							disabled={!name}
-							onClick={() => edit({ op: "token", name, color })}
+							disabled={!name.value}
+							onClick={() => {
+								if (edit({ op: "token", name: name.value, color: color.value })) {
+									name.discard();
+									color.discard();
+								}
+							}}
 						>
 							{t("addToken")}
 						</Button>

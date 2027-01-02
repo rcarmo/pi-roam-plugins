@@ -35,6 +35,8 @@ export const messages = puckPlugin.messages({
 		saveAs: "Save as",
 		reload: "Reload saved design",
 		draft: "Unsaved changes",
+		unfinishedFields: "There are unfinished inspector edits.",
+		discardFields: "Discard unfinished edits",
 		saved: "Saved",
 		conflict: "The saved design changed. Your draft is still here.",
 		readOnly: "Read only",
