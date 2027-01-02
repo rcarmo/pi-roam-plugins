@@ -50,6 +50,7 @@ export const GraphProjection = obj({
 	edges: arr(GraphEdge, { max: GRAPH_EDGES_MAX }),
 	groups: arr(arr(nodeId, { max: GRAPH_NODES_MAX }), { max: GRAPH_GROUP_MAX }),
 	matches: union([arr(nodeId, { max: GRAPH_NODES_MAX }), nul()]),
+	excluded: arr(nodeId, { max: GRAPH_NODES_MAX }),
 	partial: arr(oneOf("index", "nodes", "edges", "references", "response"), { max: 5 }),
 });
 export const GraphQueryInput = obj({
@@ -77,7 +78,7 @@ export const FlintGraph = flintPlugin.remote(
 		params: { session: SessionId, machine: MachineId, folder: boundedPath },
 		hostAddress: () => Server(),
 		admission: obj({}),
-		state: { revision: int({ min: 0 }) },
+		state: { revision: int({ min: 0 }), watching: bool() },
 		methods: {
 			snapshot: method(GraphQueryInput, GraphProjection),
 			note: method(obj({ path: boundedPath }), obj({ path: boundedPath })),

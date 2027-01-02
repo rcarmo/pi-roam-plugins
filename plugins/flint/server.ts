@@ -13,6 +13,7 @@ import {
 	type Ctx,
 	callerKeyOf,
 	constant,
+	contribute,
 	defineFacet,
 	deny,
 	forbidden,
@@ -67,17 +68,18 @@ import {
 import { computeContentSha256, decodeEditableUtf8, inspectVaultEntry, readFlintSnapshot } from "./file-ops.ts";
 import { FlintGraph, FlintGraphAgent, type GraphQueryInput } from "./graph-contract.ts";
 import {
-	buildVaultGraph,
+	buildVaultGraphAsync,
 	graphAttachment,
 	graphNeighbours,
 	graphNote,
 	graphVisibleName,
-	projectVaultGraph,
+	projectVaultGraphAsync,
 } from "./graph-index.ts";
-import { compileGraphQuery, GraphQueryError } from "./graph-query.ts";
+import { compileGraphFilters, GraphQueryError } from "./graph-query.ts";
 import { planLinkRewrite } from "./link-rewrite.ts";
 import { folderOf, uniqueFileName } from "./note-model.ts";
 import { parseTypesJson, serializeTypesJson } from "./obsidian-model.ts";
+import { flintPlugin } from "./plugin.ts";
 import { VaultIndex } from "./vault-index.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
@@ -171,14 +173,17 @@ export default defineFacet((host, self) => {
 		index: VaultIndex;
 		readonly root: string;
 		readonly scopeKey: string;
+		readonly machine: MachineId;
 		readonly life: AbortController;
 		attachments: string[];
 		graphAttachments: string[];
-		graph?: ReturnType<typeof buildVaultGraph>;
+		graph?: Awaited<ReturnType<typeof buildVaultGraphAsync>>;
+		graphBuilding?: Promise<Awaited<ReturnType<typeof buildVaultGraphAsync>>>;
 		lastUsedMs: number;
 		revision: number;
 		generation: number;
 		dirty: boolean;
+		fresh: boolean;
 		paths: Set<string>;
 		watchReady: boolean;
 		watchNative: boolean;
@@ -189,12 +194,11 @@ export default defineFacet((host, self) => {
 	}
 	const indexPool = new Map<string, PooledIndex>();
 	const envKeys = new WeakMap<MachineHost["env"], number>();
-	const graphListeners = new Map<string, Set<(revision: number) => void>>();
+	const graphListeners = new Map<string, Set<(event: "changed" | "evicted") => void>>();
 	const graphNotify = new Map<string, ReturnType<typeof setTimeout>>();
 	const scopeKeyOf = (workspace: WorkspaceId, machine: MachineId, root: string) =>
 		JSON.stringify([workspace, machine, root]);
 	let envSequence = 0;
-	let graphRevision = 0;
 	const MAX_INDEXES = 4;
 	const INDEX_MAX_FILES = 20_000;
 	const INDEX_MAX_BYTES = 128 * 1024 * 1024;
@@ -202,9 +206,10 @@ export default defineFacet((host, self) => {
 	const INDEX_REFRESH_MS = 30_000;
 	const DIRTY_PATHS_MAX = 512;
 	const invalidate = (pooled: PooledIndex, full = false) => {
-		pooled.revision = ++graphRevision;
+		pooled.revision++;
 		if (full) {
 			pooled.dirty = true;
+			pooled.fresh = true;
 			pooled.paths.clear();
 		}
 		const key = pooled.scopeKey;
@@ -213,18 +218,40 @@ export default defineFacet((host, self) => {
 			key,
 			setTimeout(() => {
 				graphNotify.delete(key);
-				for (const notify of graphListeners.get(key) ?? []) notify(graphRevision);
+				for (const notify of graphListeners.get(key) ?? []) notify("changed");
 			}, 200),
 		);
 	};
-	const evict = (key: string, pooled: PooledIndex) => {
+	const evict = (key: string, pooled: PooledIndex, tell = true) => {
 		indexPool.delete(key);
 		pooled.life.abort();
-		void pooled.stopWatch?.().catch(() => {});
+		if (tell) for (const notify of graphListeners.get(pooled.scopeKey) ?? []) notify("evicted");
+		return pooled.stopWatch?.().catch(() => {});
 	};
-	const markIndexesDirty = () => {
-		for (const pooled of indexPool.values()) invalidate(pooled, true);
+	contribute(host, flintPlugin.id("graph-lifetime"), (life) => {
+		life.onLive(async (ctx) => {
+			try {
+				await untilAborted(ctx);
+			} finally {
+				for (const timer of graphNotify.values()) clearTimeout(timer);
+				graphNotify.clear();
+				graphListeners.clear();
+				await Promise.allSettled([...indexPool].map(([key, entry]) => evict(key, entry, false)));
+			}
+		});
+	});
+	const markIndexesDirty = (machine: MachineId, ...paths: readonly string[]) => {
+		for (const pooled of indexPool.values()) {
+			if (
+				pooled.machine === machine &&
+				paths.some(
+					(path) => pathBelow(pooled.root, path) !== undefined || pathBelow(path, pooled.root) !== undefined,
+				)
+			)
+				invalidate(pooled, true);
+		}
 	};
+
 	// One guard across clients of this service, keyed by canonical machine and path.
 	const saving = new Set<string>();
 	// A directory rename/delete also owns the paths below it.
@@ -341,13 +368,14 @@ export default defineFacet((host, self) => {
 			};
 			const commit = (attachments: string[], graphAttachments: string[], truncated: boolean) => {
 				ctx.abortSignal?.throwIfAborted();
-				index.truncated = truncated;
+				index.truncated = truncated || index.referencesTruncated;
 				index.builtAtMs = Date.now();
 				pooled.index = index;
-				pooled.generation = ++graphRevision;
+				pooled.generation++;
 				pooled.attachments = attachments;
 				pooled.graphAttachments = graphAttachments;
 				delete pooled.graph;
+				delete pooled.graphBuilding;
 			};
 			if (!full && paths.size && !existing.truncated) {
 				const assets = new Set(pooled.graphAttachments);
@@ -593,13 +621,15 @@ export default defineFacet((host, self) => {
 					index: new VaultIndex(root),
 					root,
 					scopeKey,
+					machine,
 					life: new AbortController(),
 					attachments: [],
 					graphAttachments: [],
 					lastUsedMs: Date.now(),
-					revision: ++graphRevision,
+					revision: 0,
 					generation: 0,
 					dirty: true,
+					fresh: false,
 					paths: new Set(),
 					watchReady: false,
 					watchNative: false,
@@ -614,7 +644,7 @@ export default defineFacet((host, self) => {
 						.filter(([, entry]) => entry !== pooled)
 						.sort((a, b) => a[1].lastUsedMs - b[1].lastUsedMs)[0];
 					if (!oldest) break;
-					evict(...oldest);
+					void evict(...oldest);
 				}
 			}
 			// Tool-only indexes have no ongoing reader. Existing editor or graph holds still watch.
@@ -625,12 +655,16 @@ export default defineFacet((host, self) => {
 				!pooled.stopWatch
 			) {
 				const created = pooled;
-				const watchContext = withAbortSignal(created.life.signal, BACKGROUND_CONTEXT);
+				const watchContext = withAbortSignal(
+					AbortSignal.any([created.life.signal, AbortSignal.timeout(5_000)]),
+					BACKGROUND_CONTEXT,
+				);
+				let settled = false;
 				const started = machineHost.env
 					.watch(
 						[{ path: root, recursive: true, exclude: { hidden: true, names: ["node_modules"] } }],
 						(change) => {
-							if (created.life.signal.aborted) return;
+							if (created.life.signal.aborted || (settled && !created.watchReady)) return;
 							if (change.kind !== "paths") {
 								if (change.kind === "failed") {
 									created.watchReady = false;
@@ -652,7 +686,7 @@ export default defineFacet((host, self) => {
 					)
 					.then(async (res) => {
 						if (!res.ok) return;
-						if (created.life.signal.aborted || !created.watching) {
+						if (watchContext.abortSignal?.aborted || settled) {
 							await res.value.stop(BACKGROUND_CONTEXT);
 							return;
 						}
@@ -660,9 +694,10 @@ export default defineFacet((host, self) => {
 						created.watchReady = true;
 						created.watchNative = res.value.mode === "native";
 					});
-				created.watching = awaitWithContext(started, withAbortSignal(AbortSignal.timeout(5_000), watchContext))
+				created.watching = awaitWithContext(started, watchContext)
 					.catch(() => {})
 					.finally(() => {
+						settled = true;
 						created.watching = null;
 					});
 			}
@@ -677,19 +712,15 @@ export default defineFacet((host, self) => {
 				if (!pooled.refreshing && (force || pooled.dirty || pooled.paths.size || elapsed)) {
 					const paths = pooled.paths;
 					const full = force || pooled.dirty || elapsed;
+					const needText = force || pooled.fresh || (graph && full && !pooled.watchNative);
 					const current = pooled;
 					pooled.paths = new Set();
 					pooled.dirty = false;
-					pooled.refreshing = refreshIndex(
-						current,
-						machineHost,
-						callCtx,
-						force || (graph && (full || !current.watchReady)),
-						paths,
-						full,
-					)
+					pooled.fresh = false;
+					pooled.refreshing = refreshIndex(current, machineHost, callCtx, needText, paths, full)
 						.catch((error) => {
 							current.dirty = true;
+							current.fresh = true;
 							throw error;
 						})
 						.finally(() => {
@@ -766,6 +797,31 @@ export default defineFacet((host, self) => {
 		};
 	};
 
+	const checkGraphRun = (pooled: PooledIndex, epoch: number, generation: number, ctx: Context) => {
+		ctx.abortSignal?.throwIfAborted();
+		if (pooled.life.signal.aborted || pooled.revision !== epoch || pooled.generation !== generation)
+			throw forbidden("The vault changed. Refresh the graph.");
+	};
+	const graphFor = async (pooled: PooledIndex, check: () => void, ctx: Context) => {
+		check();
+		if (pooled.graph) return pooled.graph;
+		if (!pooled.graphBuilding) {
+			const pending = buildVaultGraphAsync(pooled.index, pooled.graphAttachments, check)
+				.then((graph) => {
+					check();
+					pooled.graph = graph;
+					return graph;
+				})
+				.finally(() => {
+					if (pooled.graphBuilding === pending) delete pooled.graphBuilding;
+				});
+			pooled.graphBuilding = pending;
+		}
+		const graph = await awaitWithContext(pooled.graphBuilding, ctx);
+		check();
+		return graph;
+	};
+
 	const verifyGraphSession = async (session: SessionId, caller: Caller, ctx: Ctx<PiRoamPrincipal>) => {
 		const access = await ctx.get(SessionAccess, { session, callerKey: callerKeyOf(caller) });
 		const answer = await valueOnce(access.answer, ctx).finally(() => access.release());
@@ -780,10 +836,15 @@ export default defineFacet((host, self) => {
 			const keep = svc.registry(MachineConnections);
 			const { getIndex, getVault } = vaultAccess(things, () => keep.value);
 			const key = scopeKeyOf(session, machine, folder);
-			const revision = svc.writable(graphRevision);
+			const revision = svc.writable(0);
+			const watching = svc.writable(false);
+			let notified = 0;
 			svc.onLive(async (ctx) => {
-				const listeners = graphListeners.get(key) ?? new Set<(revision: number) => void>();
-				const notify = (next: number) => revision.set(next);
+				const listeners = graphListeners.get(key) ?? new Set<(event: "changed" | "evicted") => void>();
+				const notify = (event: "changed" | "evicted") => {
+					if (event === "evicted") watching.set(false);
+					else revision.set(++notified);
+				};
 				listeners.add(notify);
 				graphListeners.set(key, listeners);
 				try {
@@ -795,7 +856,7 @@ export default defineFacet((host, self) => {
 						clearTimeout(graphNotify.get(key));
 						graphNotify.delete(key);
 						for (const [poolKey, entry] of indexPool)
-							if (entry.scopeKey === key && !entry.ordinary) evict(poolKey, entry);
+							if (entry.scopeKey === key && !entry.ordinary) void evict(poolKey, entry, false);
 					}
 				}
 			});
@@ -810,10 +871,11 @@ export default defineFacet((host, self) => {
 			};
 			return {
 				revision: svc.derive([revision], ([value]) => value),
+				watching: svc.derive([watching], ([value]) => value),
 				snapshot: async (input: GraphQueryInput, ctx: Ctx<PiRoamPrincipal>) => {
 					try {
 						await authorize(ctx);
-						for (const query of [input.query, input.exclude, ...input.groups]) compileGraphQuery(query);
+						compileGraphFilters(input.query, input.exclude, input.groups);
 						const { pooled, machineHost, reach, root } = await getIndex(session, machine, folder, caller, ctx, {
 							exactFolder: true,
 							graph: true,
@@ -821,9 +883,9 @@ export default defineFacet((host, self) => {
 						});
 						const epoch = pooled.revision;
 						const generation = pooled.generation;
-						pooled.graph ??= buildVaultGraph(pooled.index, pooled.graphAttachments);
-						const graph = pooled.graph;
-						const result = projectVaultGraph(graph, generation, input, pooled.watchNative);
+						const check = () => checkGraphRun(pooled, epoch, generation, ctx);
+						const graph = await graphFor(pooled, check, ctx);
+						const result = await projectVaultGraphAsync(graph, generation, input, pooled.watchNative, check);
 						await authorize(ctx);
 						const live = await getVault(session, machine, folder, caller, ctx, { exactFolder: true });
 						if (
@@ -836,6 +898,7 @@ export default defineFacet((host, self) => {
 						)
 							throw forbidden("Flint graph scope changed.");
 						ctx.abortSignal?.throwIfAborted();
+						watching.set(pooled.watchNative);
 						return result;
 					} catch (error) {
 						if (error instanceof GraphQueryError) throw invalid("args", error.message);
@@ -919,8 +982,8 @@ export default defineFacet((host, self) => {
 						if (!names?.length) throw new Error();
 						const epoch = pooled.revision;
 						const generation = pooled.generation;
-						pooled.graph ??= buildVaultGraph(pooled.index, pooled.graphAttachments);
-						const graph = pooled.graph;
+						const check = () => checkGraphRun(pooled, epoch, generation, ctx);
+						const graph = await graphFor(pooled, check, ctx);
 						const result = graphNeighbours(graph, names.join("/"), limit);
 						const live = await getVault(session, machine, folder, caller, ctx, scope);
 						if (
@@ -1142,7 +1205,11 @@ export default defineFacet((host, self) => {
 
 				saveNote: async ({ workspace, machine, path, content, expectedSha256 }, callCtx) => {
 					const caller = personCaller(callCtx);
-					const { reach, machineHost } = await resolveMachineAndReach(workspace, machine, caller, callCtx);
+					const {
+						machine: resolvedMachine,
+						reach,
+						machineHost,
+					} = await resolveMachineAndReach(workspace, machine, caller, callCtx);
 					const resolvedPath = await reachablePath(machineHost, reach, workspace, path, callCtx);
 
 					if (reach.kind !== "use") {
@@ -1196,7 +1263,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(resolvedMachine, resolvedPath);
 					}
 				},
 
@@ -1290,7 +1357,12 @@ export default defineFacet((host, self) => {
 
 				writeAsset: async ({ workspace, machine, folder, exactFolder, path, base64, overwrite }, callCtx) => {
 					const caller = personCaller(callCtx);
-					const { reach, machineHost, root } = await getVault(workspace, machine, folder, caller, callCtx, {
+					const {
+						machine: resolvedMachine,
+						reach,
+						machineHost,
+						root,
+					} = await getVault(workspace, machine, folder, caller, callCtx, {
 						exactFolder,
 					});
 					requireUse(reach);
@@ -1311,7 +1383,7 @@ export default defineFacet((host, self) => {
 						return { path: resolvedPath, size: bytes.byteLength, sha256: computeContentSha256(bytes) };
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(resolvedMachine, resolvedPath);
 					}
 				},
 
@@ -1356,7 +1428,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty();
+						markIndexesDirty(machine, resolvedPath);
 					}
 				},
 
@@ -1730,7 +1802,7 @@ export default defineFacet((host, self) => {
 						}
 					} finally {
 						for (const lock of locks) saving.delete(lock);
-						markIndexesDirty();
+						markIndexesDirty(machine, fromPath, toPath, ...plan.changes.map(({ path }) => path));
 					}
 					return { ...preview, skipped, applied: true };
 				},
@@ -1789,7 +1861,7 @@ export default defineFacet((host, self) => {
 						return { machine, path: resolvedPath };
 					} finally {
 						saving.delete(lock);
-						markIndexesDirty();
+						markIndexesDirty(machine, resolvedPath);
 					}
 				},
 
@@ -1808,7 +1880,7 @@ export default defineFacet((host, self) => {
 					if (info) throw invalid("args", `"${resolvedPath}" already exists.`);
 					const created = await machineHost.env.createDir(resolvedPath, { recursive: true }, callCtx);
 					if (!created.ok) throw invalid("args", `Failed to create folder: ${created.error.message}`);
-					markIndexesDirty();
+					markIndexesDirty(machine, resolvedPath);
 					return { machine, path: resolvedPath };
 				},
 			};

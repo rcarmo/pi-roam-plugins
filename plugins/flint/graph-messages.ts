@@ -15,6 +15,7 @@ export const graphMessages = flintPlugin.messages({
 		pending: "Updating graph…",
 		empty: "No saved notes in this vault.",
 		filtered: "No nodes match these filters.",
+		localMissing: "The local note is not in this graph. Switch to Global to choose another note.",
 		partial: "This graph is partial:",
 		index: "vault scan limits or unreadable files",
 		nodes: "node limit",

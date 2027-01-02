@@ -1,4 +1,6 @@
 import { DocumentId, type DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import type { SessionTab } from "@earendil-works/pi-roam/v1/web/coding";
+import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { withThingRoute } from "../../shared/thing-editor/route.web.ts";
 import { isThingSpot, type ThingEditorSpot, thingSpotKey } from "../../shared/thing-editor/target.ts";
 // Web-only side-part token and route shape for `rcarmo.flint` (`~side/rcarmo.flint.pane[/<machine>/<path…>]`).
@@ -86,3 +88,8 @@ export type LocalGraphStart = {
 export const LocalGraphStartSlot = flintWeb.pageSlot<LocalGraphStart | undefined>("local-graph-start", {
 	initial: undefined,
 });
+
+/** `tabs: "one"` uses the bare identity, never an encoded note route. */
+export function flintGraphCloseTabs(views: readonly Pick<SessionTab, "pane" | "closable">[]) {
+	return closableSidePaneIds(views, FlintGraphPane.part).filter((id) => id === `side:${FlintGraphPane.part}`);
+}

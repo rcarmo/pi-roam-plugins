@@ -1,15 +1,22 @@
 import { ContextMenu, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 import { attachGestures } from "../../shared/canvas-gestures/gestures.ts";
 import { ZoomStrip } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { CameraStore } from "../../shared/viewport/camera.ts";
-import { fitted } from "../../shared/viewport/geometry.ts";
+import { type Camera, fitted } from "../../shared/viewport/geometry.ts";
 import styles from "./graph.module.css";
 import { graphMessages } from "./graph-messages.ts";
+import { type RetainedTransform, retainedCss, retainedPick, retainedTransform } from "./graph-motion.ts";
 import { type Backend, type Display, GraphRenderer, graphPalette } from "./graph-render.ts";
 import { type GraphForces, GraphLayout, type Group, type Scene } from "./graph-scene.ts";
 
+export interface GraphPose {
+	camera: Camera | null;
+	layout: GraphLayout | null;
+}
+
 interface Props {
+	readonly pose: RefObject<GraphPose>;
 	readonly scene: Scene;
 	readonly groups: readonly Group[];
 	readonly forces: GraphForces;
@@ -35,6 +42,7 @@ export function GraphStage(props: Props) {
 	const [menuNode, setMenuNode] = useState<string | null>(null);
 	const actions = useRef<{ fit(): void; zoom(direction: number): void; reset(): void; schedule(): void } | null>(null);
 	const latest = useRef(props);
+	const { pose } = props;
 
 	useLayoutEffect(() => {
 		latest.current = props;
@@ -44,8 +52,9 @@ export function GraphStage(props: Props) {
 		if (!host.current || !surface.current || !canvas.current || !overlay.current) return;
 		const area = host.current,
 			stage = surface.current;
-		const camera = new CameraStore({ x: 0, y: 0, zoom: 1 }, { min: 0.025, max: 6 });
-		const layout = new GraphLayout();
+		const camera = new CameraStore(pose.current.camera ?? { x: 0, y: 0, zoom: 1 }, { min: 0.025, max: 6 });
+		const layout = pose.current.layout ?? new GraphLayout();
+		pose.current.layout = layout;
 		const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 		const scheme = matchMedia("(prefers-color-scheme: dark)");
 		let palette = graphPalette(area);
@@ -64,8 +73,17 @@ export function GraphStage(props: Props) {
 		let drag: { id: string; pointer: number; x: number; y: number; moved: boolean } | null = null;
 		let press: { pointer: number; x: number; y: number } | null = null;
 		const touching = new Set<number>();
-		let everVisible = false;
+		let everVisible = pose.current.camera !== null;
+		const surfaces = [canvas.current, overlay.current];
+		let backendKind: Backend = "none";
+		let retained: RetainedTransform | null = null;
+		const applyRetained = (motion: RetainedTransform | null) => {
+			if (!motion && !retained) return;
+			retained = motion;
+			for (const surface of surfaces) surface.style.transform = motion ? retainedCss(motion) : "";
+		};
 		const renderer = new GraphRenderer(canvas.current, overlay.current, (kind) => {
+			backendKind = kind;
 			setBackend(kind);
 			ink = true;
 			queueMicrotask(schedule);
@@ -128,12 +146,20 @@ export function GraphStage(props: Props) {
 					);
 				}
 			}
-			const moving = !state.paused && !reduce.matches && layout.active;
+			const cameraMotion = performance.now() < movingUntil;
+			if (backendKind === "canvas2d" && cameraMotion && lastDraw && !dirty && lastDraw.display === state.display) {
+				applyRetained(retainedTransform(lastDraw.camera, camera.value));
+				return;
+			}
+			const restore = retained !== null;
+			applyRetained(null);
+			const moving = !cameraMotion && !state.paused && !reduce.matches && layout.active;
 			if (moving && layout.step(state.forces, 4)) dirty = true;
-			const motion = moving || !!drag || performance.now() < movingUntil;
-			const focus = pointed ?? state.selected;
+			const motion = moving || !!drag || cameraMotion;
+			const focus = (moving ? null : pointed) ?? state.selected;
 			if (
 				dirty ||
+				restore ||
 				!lastDraw ||
 				lastDraw.camera !== camera.value ||
 				lastDraw.display !== state.display ||
@@ -147,6 +173,7 @@ export function GraphStage(props: Props) {
 			if (moving) schedule();
 		}
 		const resize = () => {
+			applyRetained(null);
 			camera.resize(stage.clientWidth, stage.clientHeight);
 			renderer.resize(stage.clientWidth, stage.clientHeight);
 			lastDraw = null;
@@ -177,6 +204,7 @@ export function GraphStage(props: Props) {
 		};
 		document.addEventListener("visibilitychange", visibility);
 		const stopCamera = camera.subscribe((value, cause) => {
+			pose.current.camera = value;
 			if (cause === "manual") {
 				movingUntil = performance.now() + 170;
 				clearTimeout(settle);
@@ -190,7 +218,8 @@ export function GraphStage(props: Props) {
 			return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 		};
 		const hit = (event: { clientX: number; clientY: number }) => {
-			const p = coords(event);
+			const screen = coords(event);
+			const p = retained ? retainedPick(screen, retained) : screen;
 			return renderer.pick(p.x, p.y);
 		};
 		const drop = () => {
@@ -238,7 +267,7 @@ export function GraphStage(props: Props) {
 				}
 				return;
 			}
-			if (event.pointerType === "touch" || document.hidden) return;
+			if (event.pointerType === "touch" || document.hidden || performance.now() < movingUntil) return;
 			const id = hit(event);
 			if (id !== pointed) {
 				pointed = id;
@@ -356,9 +385,10 @@ export function GraphStage(props: Props) {
 			detach();
 			stopCamera();
 			camera.dispose();
+			applyRetained(null);
 			renderer.dispose();
 		};
-	}, []);
+	}, [pose]);
 	const hovered = hover ? props.scene.nodes.find(({ id }) => id === hover) : undefined;
 	const menuId = menuNode ?? props.selected;
 	const menuNote = menuId && props.scene.nodes.find((node) => node.id === menuId && node.kind === "note");

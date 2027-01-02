@@ -34,6 +34,7 @@ export const DEFAULT_FILTERS: GraphFilters = {
 	neighbourLinks: true,
 };
 export interface Scene {
+	readonly localMissing: boolean;
 	readonly nodes: GraphNode[];
 	readonly edges: GraphEdge[];
 	readonly incoming: Map<string, string[]>;
@@ -47,7 +48,10 @@ const append = (m: Map<string, string[]>, key: string, item: string) => {
 };
 
 export function graphScene(data: GraphProjection, filters: GraphFilters, modified: number | null = null): Scene {
+	if (filters.center && !data.nodes.some(({ id }) => id === filters.center))
+		return { localMissing: true, nodes: [], edges: [], incoming: new Map(), outgoing: new Map(), groups: new Map() };
 	const matched = data.matches ? new Set(data.matches) : null;
+	const excluded = new Set(data.excluded);
 	// Context nodes follow matching notes as well as matching themselves.
 	const context = matched ? new Set(data.edges.filter(({ from }) => matched.has(from)).map(({ to }) => to)) : null;
 	const show = new Set(
@@ -55,7 +59,8 @@ export function graphScene(data: GraphProjection, filters: GraphFilters, modifie
 			.filter(
 				(node) =>
 					node.id === filters.center ||
-					((!matched || matched.has(node.id) || (node.kind !== "note" && context?.has(node.id))) &&
+					(!excluded.has(node.id) &&
+						(!matched || matched.has(node.id) || (node.kind !== "note" && context?.has(node.id))) &&
 						(node.kind !== "tag" || filters.tags) &&
 						(node.kind !== "attachment" || filters.attachments) &&
 						(!(node.kind === "missing" || node.kind === "ambiguous") || !filters.existing) &&
@@ -111,7 +116,7 @@ export function graphScene(data: GraphProjection, filters: GraphFilters, modifie
 	);
 	const groups = new Map<string, number>();
 	for (const [index, ids] of data.groups.entries()) for (const id of ids) groups.set(id, index);
-	return { nodes, edges, incoming, outgoing, groups };
+	return { localMissing: false, nodes, edges, incoming, outgoing, groups };
 }
 
 export interface LayoutPoint {

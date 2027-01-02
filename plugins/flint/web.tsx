@@ -85,6 +85,7 @@ import {
 	FlintGraphPane,
 	FlintPane,
 	type FlintPaneSpot,
+	flintGraphCloseTabs,
 	flintGraphRoute,
 	flintPaneKey,
 	flintPaneRoute,
@@ -197,7 +198,7 @@ function FlintGraphTab({ session }: SideTabNameProps<undefined>) {
 		const previous = graphHandled.get(tabs.area);
 		if (previous?.id === value.id && previous.at === at) return;
 		graphHandled.set(tabs.area, { id: value.id, at });
-		const ids = closableSidePaneIds(tabs.views, FlintGraphPane.part, (piece) => !!flintGraphRoute.parse(piece));
+		const ids = flintGraphCloseTabs(tabs.views);
 		if (ids.length) tabs.close(ids);
 	});
 	return null;

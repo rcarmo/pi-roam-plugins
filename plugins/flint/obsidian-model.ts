@@ -7,7 +7,7 @@
 
 import { type FrontmatterFieldKind, parseMarkdownFrontmatter } from "../../shared/markdown-properties/frontmatter.ts";
 import { extractOutline, noteTitleFromPath, stripInline, toBufferText } from "./note-model.ts";
-import { parseTags, parseWikilinks } from "./obsidian-syntax.ts";
+import { iterateWikilinks, parseTags } from "./obsidian-syntax.ts";
 
 // ── Vault index entries ─────────────────────────────────────────
 
@@ -34,8 +34,11 @@ export interface FlintIndexEntry {
 	readonly markdownLinks: readonly FlintIndexLink[];
 	readonly propertyTypes: Readonly<Record<string, FrontmatterFieldKind>>;
 	readonly cssclasses: readonly string[];
+	/** Any omitted legacy link references make rewrite previews incomplete. */
+	readonly referencesTruncated: boolean;
 }
 
+const INDEX_REFS_PER_NOTE = 2048;
 const FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
 
 function listValue(value: string | readonly string[] | undefined): string[] {
@@ -88,6 +91,7 @@ export function indexNote(path: string, content: string): FlintIndexEntry {
 	const links: FlintIndexLink[] = [];
 	const markdownLinks: FlintIndexLink[] = [];
 	const blockIds: string[] = [];
+	let referencesTruncated = false;
 	let fence: string | null = null;
 	for (let i = bodyStart; i < lines.length; i++) {
 		const line = lines[i]!;
@@ -101,7 +105,12 @@ export function indexNote(path: string, content: string): FlintIndexEntry {
 		// Blank inline code spans so `#tag` / `[[x]]` inside them do not count.
 		const scrubbed = line.replace(/`[^`\n]*`/g, (m) => " ".repeat(m.length));
 		for (const tag of parseTags(scrubbed)) tags.add(tag.tag);
-		for (const link of parseWikilinks(scrubbed)) {
+		const snippet = line.trim().slice(0, 240);
+		for (const link of iterateWikilinks(scrubbed)) {
+			if (links.length + markdownLinks.length >= INDEX_REFS_PER_NOTE) {
+				referencesTruncated = true;
+				break;
+			}
 			if (!link.note) continue;
 			links.push({
 				note: link.note,
@@ -109,10 +118,14 @@ export function indexNote(path: string, content: string): FlintIndexEntry {
 				blockId: link.blockId,
 				embed: link.embed,
 				line: i + 1,
-				snippet: line.trim().slice(0, 240),
+				snippet,
 			});
 		}
 		for (const match of scrubbed.matchAll(/(!)?\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+			if (links.length + markdownLinks.length >= INDEX_REFS_PER_NOTE) {
+				referencesTruncated = true;
+				break;
+			}
 			const raw = match[2]!;
 			if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(raw) || raw.startsWith("#") || raw.startsWith("mailto:")) continue;
 			let decoded = raw;
@@ -130,7 +143,7 @@ export function indexNote(path: string, content: string): FlintIndexEntry {
 				blockId: undefined,
 				embed: match[1] === "!",
 				line: i + 1,
-				snippet: line.trim().slice(0, 240),
+				snippet,
 			});
 		}
 		const block = /\s\^([A-Za-z0-9-]+)\s*$/.exec(line);
@@ -148,6 +161,7 @@ export function indexNote(path: string, content: string): FlintIndexEntry {
 		markdownLinks,
 		propertyTypes,
 		cssclasses,
+		referencesTruncated,
 	};
 }
 

@@ -43,11 +43,11 @@ import {
 	type Group,
 	graphScene,
 } from "./graph-scene.ts";
-import { GraphStage } from "./graph-stage.tsx";
+import { type GraphPose, GraphStage } from "./graph-stage.tsx";
 
 type Vault = { readonly machine: MachineId; readonly folder: string };
 const TAKE = 40;
-const REVISION = ["revision"] as const;
+const REVISION = ["revision", "watching"] as const;
 const CURRENT = ["current"] as const;
 const kindLabel = {
 	note: "noteKind",
@@ -75,10 +75,31 @@ export function FlintGraphSidePane({ session }: SidePartProps<undefined>) {
 					.map(({ machine, name }) => ({ value: machine, label: name }))
 			: [];
 	const selected = choices.find((row) => row.value === (machine ?? desired?.machine))?.value;
-	const admitted = desired && choices.some(({ value }) => value === desired.machine) ? desired : undefined;
+	const admitted = desired && selected === desired.machine ? desired : undefined;
 	const sheet = useSheet();
 	const shown = usePaneShown();
 	const connected = useRegistry(PageConnection) === "connected";
+	const pickerKey = connected && shown && selected ? JSON.stringify([session, selected]) : null;
+	const pickerLease = useRef<symbol | null>(null);
+	const [pickerOpenFor, setPickerOpenFor] = useState<{ key: string; lease: symbol } | null>(null);
+	const closePicker = () => {
+		pickerLease.current = null;
+		setPickerOpenFor(null);
+		sheet.close();
+	};
+	useLayoutEffect(() => {
+		if (pickerOpenFor && pickerOpenFor.key !== pickerKey) {
+			pickerLease.current = null;
+			setPickerOpenFor(null);
+		}
+	}, [pickerKey, pickerOpenFor]);
+	useLayoutEffect(
+		() => () => {
+			pickerLease.current = null;
+		},
+		[],
+	);
+
 	useEffect(() => {
 		if (!intent) return;
 		setChosen({ vault: { machine: intent.machine, folder: intent.folder }, center: `note:${intent.path}` });
@@ -93,25 +114,34 @@ export function FlintGraphSidePane({ session }: SidePartProps<undefined>) {
 					label={t("chooseMachine")}
 					placeholder={t("chooseMachine")}
 					value={selected ?? null}
-					onChange={setMachine}
+					onChange={(next) => {
+						closePicker();
+						setMachine(next);
+					}}
 				/>
-				<Button density="compact" disabled={!selected} onClick={() => sheet.open("graph-vault")}>
+				<Button
+					density="compact"
+					disabled={!pickerKey}
+					onClick={() => {
+						if (!pickerKey) return;
+						const lease = Symbol();
+						pickerLease.current = lease;
+						setPickerOpenFor({ key: pickerKey, lease });
+						sheet.open("graph-vault");
+					}}
+				>
 					{t("chooseFolder")}
 				</Button>
-				{desired && (
-					<span className={styles.path}>
-						{t("vault")}: {desired.folder}
-					</span>
-				)}
 			</div>
-			{selected && sheet.isOpen("graph-vault") && (
+			{selected && pickerKey && pickerOpenFor?.key === pickerKey && sheet.isOpen("graph-vault") && (
 				<FolderPicker
 					workspace={session}
 					machine={selected}
 					{...(desired?.machine === selected ? { start: desired.folder } : {})}
-					onClose={sheet.close}
+					onClose={closePicker}
 					onPick={(folder) => {
-						sheet.close();
+						if (pickerLease.current !== pickerOpenFor.lease) return;
+						closePicker();
 						setChosen({ vault: { machine: selected, folder }, center: null });
 					}}
 				/>
@@ -126,7 +156,7 @@ export function FlintGraphSidePane({ session }: SidePartProps<undefined>) {
 					startCenter={chosen?.center ?? null}
 					shown={shown}
 				/>
-			) : desired ? (
+			) : desired && (machine === undefined || machine === desired.machine) ? (
 				<ErrorLine text={t("unavailable")} />
 			) : (
 				<p>{t("selectVault")}</p>
@@ -148,10 +178,12 @@ function GraphScope({
 }) {
 	const { t } = useMessages(graphMessages);
 	const side = useSessionSide();
-	const hold = useHeld(FlintGraph, shown ? { session, ...vault } : undefined, REVISION);
+	const hold = useHeld(FlintGraph, { session, ...vault }, REVISION);
 	const ready = shown && hold.kind === "ready" ? hold.held : undefined;
 	const revision = ready?.data.revision;
 	const active = revision !== undefined;
+	const denied = hold.kind === "failed" || hold.kind === "unavailable";
+	const pose = useRef<GraphPose>({ camera: null, layout: null });
 	const loadAction = useAction(ready);
 	const openAction = useAction(ready);
 	const [query, setQuery] = useState("");
@@ -175,7 +207,13 @@ function GraphScope({
 	const [failure, setFailure] = useState<{ request: string; syntax: boolean } | null>(null);
 	const [cutoff, setCutoff] = useState<number | null>(null);
 	const [playing, setPlaying] = useState(false);
-	const timerStart = useRef(0);
+	const animationTime = useRef(0);
+	const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+	useEffect(() => {
+		const update = () => setPageVisible(!document.hidden);
+		document.addEventListener("visibilitychange", update);
+		return () => document.removeEventListener("visibilitychange", update);
+	}, []);
 	const requestGroups = groups.map(({ query }) => query);
 	const request = JSON.stringify([query, exclude, requestGroups, revision, manual, poll]);
 	const latestRequest = useRef(request);
@@ -200,10 +238,15 @@ function GraphScope({
 			}
 		});
 	});
-	useEffect(() => {
+	useLayoutEffect(() => {
+		if (denied) {
+			pose.current = { camera: null, layout: null };
+			setSelected(null);
+			setReveal(null);
+			setFilters((current) => (current.center ? { ...current, center: null } : current));
+		}
 		if (revision === undefined) {
 			setResponse(null);
-			setSelected(null);
 			setPlaying(false);
 			return;
 		}
@@ -217,8 +260,8 @@ function GraphScope({
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [request, revision, manual]);
-	const fallbackRefresh = active && !response?.data.watching;
+	}, [request, revision, manual, denied]);
+	const fallbackRefresh = active && (!ready?.data.watching || !response?.data.watching);
 	useEffect(() => {
 		if (!fallbackRefresh) return;
 		const timer = setInterval(() => {
@@ -244,20 +287,18 @@ function GraphScope({
 		return Number.isFinite(min) ? { min, max } : null;
 	}, [valid]);
 	useEffect(() => {
-		if (!playing || !dates || !shown) {
-			return;
-		}
+		if (!playing || !dates || !shown || !pageVisible) return;
+		let last = performance.now();
 		const interval = setInterval(() => {
-			if (document.hidden) {
-				timerStart.current = performance.now();
-				return;
-			}
-			const progress = Math.min(1, (performance.now() - timerStart.current) / 8000);
+			const now = performance.now();
+			animationTime.current += now - last;
+			last = now;
+			const progress = Math.min(1, animationTime.current / 8000);
 			setCutoff(dates.min + (dates.max - dates.min) * progress);
 			if (progress === 1) setPlaying(false);
 		}, 200);
 		return () => clearInterval(interval);
-	}, [playing, dates, shown]);
+	}, [playing, dates, shown, pageVisible]);
 	const scene = useMemo(() => (valid ? graphScene(valid, filters, cutoff) : null), [valid, filters, cutoff]);
 	const nodes = useMemo(() => new Map(scene?.nodes.map((node) => [node.id, node]) ?? []), [scene]);
 	const note = selected ? nodes.get(selected) : undefined;
@@ -546,6 +587,9 @@ function GraphScope({
 			{changing && <LoadingStatus label={valid ? t("pending") : t("loading")} />}
 			{valid && scene && (
 				<>
+					<p className={styles.path}>
+						{t("vault")}: {vault.folder}
+					</p>
 					<div className={styles.actions}>
 						<output className={styles.count}>{t("count", scene.nodes.length, scene.edges.length)}</output>
 						{dates && (
@@ -556,7 +600,7 @@ function GraphScope({
 										if (playing) setPlaying(false);
 										else if (matchMedia("(prefers-reduced-motion: reduce)").matches) setCutoff(dates.min);
 										else {
-											timerStart.current = performance.now();
+											animationTime.current = 0;
 											setCutoff(dates.min);
 											setPlaying(true);
 										}
@@ -624,7 +668,7 @@ function GraphScope({
 						)}
 					</ul>
 					{!scene.nodes.length ? (
-						<p>{valid.nodes.length ? t("filtered") : t("empty")}</p>
+						<p>{scene.localMissing ? t("localMissing") : valid.nodes.length ? t("filtered") : t("empty")}</p>
 					) : list ? (
 						<>
 							<SearchField
@@ -679,6 +723,7 @@ function GraphScope({
 					) : null}
 					{scene.nodes.length > 0 && (
 						<GraphStage
+							pose={pose}
 							scene={scene}
 							hidden={list}
 							groups={groups}

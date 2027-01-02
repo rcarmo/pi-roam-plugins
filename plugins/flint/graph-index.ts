@@ -1,5 +1,6 @@
 // Graph-only extraction leaves editor and link-rewrite source ranges unchanged.
 import { posix } from "node:path";
+import { setImmediate as tick } from "node:timers/promises";
 import { pathBelow } from "@earendil-works/pi-roam/v1";
 import { parser } from "@lezer/markdown";
 import { parseMarkdownFrontmatter } from "../../shared/markdown-properties/frontmatter.ts";
@@ -14,12 +15,12 @@ import {
 	type GraphProjection,
 	type GraphQueryInput,
 } from "./graph-contract.ts";
-import { compileGraphQuery } from "./graph-query.ts";
+import { compileGraphFilters } from "./graph-query.ts";
 import { iterateWikilinks } from "./obsidian-syntax.ts";
 import type { IndexedNote, VaultIndex } from "./vault-index.ts";
 
 const MD = /\.(?:md|markdown|mdx|mdown|mkd)$/i;
-const ATTACHMENT = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp|pdf|flac|m4a|mp3|ogg|wav|webm|mp4|mov|m4v|ogv)$/i;
+const ATTACHMENT = /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp|pdf|flac|m4a|mp3|ogg|wav|webm|mp4|mov|m4v|ogv|mkv|3gp)$/i;
 export const graphAttachment = (path: string) => ATTACHMENT.test(path);
 export const graphNote = (path: string) => MD.test(path);
 export const graphVisibleName = (name: string) =>
@@ -86,6 +87,23 @@ function target(raw: string, wiki: boolean) {
 	return name;
 }
 
+interface Span {
+	from: number;
+	to: number;
+}
+function maskSpans(text: string, spans: readonly Span[]) {
+	let at = 0;
+	const parts: string[] = [];
+	for (const { from, to } of [...spans].sort((a, b) => a.from - b.from || b.to - a.to)) {
+		if (to <= at) continue;
+		const start = Math.max(from, at);
+		parts.push(text.slice(at, start), text.slice(start, to).replace(/[^\r\n]/g, " "));
+		at = to;
+	}
+	parts.push(text.slice(at));
+	return parts.join("");
+}
+
 export function extractGraphText(text: string): Extracted {
 	const refs: Ref[] = [];
 	const tags = new Set<string>();
@@ -115,12 +133,13 @@ export function extractGraphText(text: string): Extracted {
 		}
 		tags.add(tag);
 	};
-	const wiki = (body: string) => {
+	const wiki = (body: string, spans?: Span[]) => {
 		for (const link of iterateWikilinks(body)) {
 			if (refs.length + tags.size >= REFS_MAX) {
 				partial = true;
 				break;
 			}
+			spans?.push({ from: link.from, to: link.to });
 			if (escaped(body, link.from)) continue;
 			add(link.note, true, link.embed);
 		}
@@ -134,7 +153,8 @@ export function extractGraphText(text: string): Extracted {
 			}
 		}
 	const body = metadata?.body ?? text;
-	const masked: { from: number; to: number }[] = [];
+	const masked: Span[] = [];
+	const destinations: Span[] = [];
 	const urls: { from: number; to: number; embed: boolean; reference?: string }[] = [];
 	const definitions: { from: number; to: number; label: string; value: string }[] = [];
 	const referenceKey = (label: string) => label.slice(1, -1).trim().replace(/\s+/gu, " ").toLowerCase();
@@ -150,6 +170,7 @@ export function extractGraphText(text: string): Extracted {
 				return false;
 			}
 			if (node.name === "LinkReference") {
+				destinations.push({ from: node.from, to: node.to });
 				const label = node.node.getChild("LinkLabel"),
 					url = node.node.getChild("URL");
 				if (label && url && definitions.length < REFS_MAX)
@@ -161,6 +182,7 @@ export function extractGraphText(text: string): Extracted {
 					});
 				return false;
 			}
+			if (node.name === "URL") destinations.push({ from: node.from, to: node.to });
 			if (node.name === "Link" || node.name === "Image") {
 				const url = node.node.getChild("URL");
 				const label = node.node.getChild("LinkLabel");
@@ -188,20 +210,10 @@ export function extractGraphText(text: string): Extracted {
 			}
 		},
 	});
-	// Code is masked first so a literal %% cannot start a comment outside code.
-	let scrubbed = "";
-	let consumed = 0;
-	for (const span of masked) {
-		scrubbed +=
-			body.slice(consumed, span.from) +
-			body.slice(span.from, span.to).replace(/[^\r\n]/gu, (ch) => " ".repeat(ch.length));
-		consumed = span.to;
-	}
-	scrubbed += body.slice(consumed);
-	const commentSpans: { from: number; to: number }[] = [];
+	// Code and destination text cannot open an Obsidian comment.
+	const scrubbed = maskSpans(body, [...masked, ...destinations]);
+	const commentSpans: Span[] = [];
 	let open = -1;
-	let output = "";
-	consumed = 0;
 	for (const match of scrubbed.matchAll(/%%/gu)) {
 		const from = match.index;
 		if (escaped(scrubbed, from)) continue;
@@ -210,14 +222,10 @@ export function extractGraphText(text: string): Extracted {
 			continue;
 		}
 		commentSpans.push({ from: open, to: from + 2 });
-		output += scrubbed.slice(consumed, open) + scrubbed.slice(open, from + 2).replace(/[^\r\n]/g, " ");
-		consumed = from + 2;
 		open = -1;
 	}
-	if (open !== -1) {
-		commentSpans.push({ from: open, to: scrubbed.length });
-		output += scrubbed.slice(consumed, open) + scrubbed.slice(open).replace(/[^\r\n]/g, " ");
-	} else output += scrubbed.slice(consumed);
+	if (open !== -1) commentSpans.push({ from: open, to: scrubbed.length });
+
 	const lookup = new Map<string, string>();
 	let comment = 0;
 	for (const definition of definitions) {
@@ -229,14 +237,15 @@ export function extractGraphText(text: string): Extracted {
 	for (const url of urls) {
 		while (commentSpans[comment] && commentSpans[comment]!.to <= url.from) comment++;
 		if (!commentSpans[comment] || commentSpans[comment]!.from >= url.to) {
-			const value = url.reference === undefined ? output.slice(url.from, url.to) : lookup.get(url.reference);
+			const value = url.reference === undefined ? body.slice(url.from, url.to) : lookup.get(url.reference);
 			if (value !== undefined) add(value, false, url.embed);
 		}
 	}
 
-	// Do not interpret tags inside a wiki link or Markdown destination.
-	wiki(output);
-	const tagBody = output.replace(/!?\[\[[^\]\r\n]*\]\]|\]\([^\r\n]*?\)/gu, (part) => " ".repeat(part.length));
+	const output = maskSpans(scrubbed, commentSpans);
+	const wikiSpans: Span[] = [];
+	wiki(output, wikiSpans);
+	const tagBody = maskSpans(output, wikiSpans);
 	for (const match of tagBody.matchAll(/(^|[\s(])#([\p{L}\p{M}\p{N}_/-]+)/gu)) addTag(match[2]!);
 	return { refs, tags: [...tags].sort(pathOrder), partial };
 }
@@ -260,7 +269,8 @@ const unique = (paths?: Set<string>) =>
 	paths?.size === 1 ? paths.values().next().value : paths?.size ? false : undefined;
 
 /** Compute once per committed generation, from cached files only. Never probes targets. */
-export function buildVaultGraph(index: VaultIndex, attachments: readonly string[]): GraphIndex {
+function* buildChunks(index: VaultIndex, attachments: readonly string[]): Generator<void, GraphIndex> {
+	let work = 0;
 	const nodes = new Map<string, GraphNode>();
 	const edges: GraphEdge[] = [];
 	const notes: GraphIndex["notes"] = new Map();
@@ -271,6 +281,7 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 	const names: Candidates = new Map();
 	const aliases: Candidates = new Map();
 	const stems: Candidates = new Map();
+	const pathsByCase: Candidates = new Map();
 	const assetNames: Candidates = new Map();
 	const addNode = (node: GraphNode) => {
 		if (nodes.has(node.id)) return true;
@@ -283,6 +294,7 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 	};
 	let references = 0;
 	for (const note of index.entries().sort((a, b) => pathOrder(a.path, b.path))) {
+		if (++work % 32 === 0) yield;
 		const path = relative(index.root, note.path);
 		if (!safePath(path)) {
 			partial.add("index");
@@ -300,6 +312,7 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 		)
 			continue;
 		files.set(path, id);
+		put(pathsByCase, path.toLowerCase(), id);
 		put(stems, stem(path).toLowerCase(), id);
 		put(names, stem(posix.basename(path)).toLowerCase(), id);
 		for (const alias of note.aliases.slice(0, GRAPH_LABEL_MAX)) put(aliases, alias.toLowerCase(), id);
@@ -317,6 +330,7 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 		notes.set(id, { entry: note, tags: extraction.tags });
 	}
 	for (const full of [...attachments].sort(pathOrder)) {
+		if (++work % 256 === 0) yield;
 		const path = relative(index.root, full);
 		if (!safePath(path)) {
 			partial.add("index");
@@ -324,43 +338,43 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 		}
 		const id = `attachment:${path}`;
 		files.set(path, id);
+		put(pathsByCase, path.toLowerCase(), id);
 		put(assetNames, posix.basename(path).toLowerCase(), id);
 	}
 	const byPath = (path: string) =>
-		files.get(path) ?? (!MD.test(path) ? unique(stems.get(path.toLowerCase())) : undefined);
+		files.get(path) ??
+		unique(pathsByCase.get(path.toLowerCase())) ??
+		(!MD.test(path) ? unique(stems.get(path.toLowerCase())) : undefined);
 	const resolve = (source: string, ref: Ref): { id?: string | false; missing?: string } => {
 		const value = ref.target;
+		const named = ATTACHMENT.test(value);
+		if (value.startsWith("/")) {
+			// A full machine path can only resolve within this vault. Never publish it as a missing label.
+			const absolute = relative(index.root, value);
+			const vault = value.slice(1);
+			return {
+				id:
+					(safePath(absolute) ? byPath(absolute) : undefined) ??
+					(ref.wiki && safePath(vault) ? byPath(vault) : undefined),
+			};
+		}
 		const qualified = value.includes("/");
-		if (ref.wiki && !qualified && !ATTACHMENT.test(value)) {
+		if (ref.wiki && !qualified && !named) {
 			const key = stem(value).toLowerCase();
 			return { id: unique(names.get(key) ?? aliases.get(key)), ...(safePath(value) ? { missing: value } : {}) };
 		}
-		let path: string | undefined;
-		if (ref.wiki && !ATTACHMENT.test(value) && !value.startsWith("./") && !value.startsWith("../")) {
-			path = value.replace(/^\//u, "");
-			if (!safePath(path)) return {};
-			return { id: byPath(path), missing: path };
-		}
-		if (value.startsWith("/")) path = relative(index.root, value);
-		else {
-			path = posix.normalize(posix.join(posix.dirname(source), value));
-			if (!safePath(path)) return {};
-		}
-		if (!safePath(path)) return {};
-		const direct = byPath(path);
-		if (direct !== undefined) return { id: direct, missing: path };
-		if (ATTACHMENT.test(value)) {
-			const vault = value.replace(/^\//u, "");
-			return {
-				id:
-					(safePath(vault) ? files.get(vault) : undefined) ??
-					(!qualified ? unique(assetNames.get(value.toLowerCase())) : undefined),
-				missing: path,
-			};
-		}
-		return { missing: path };
+		const local = posix.normalize(posix.join(posix.dirname(source), value));
+		if (!safePath(local)) return {};
+		const direct = byPath(local);
+		if (direct !== undefined) return { id: direct, missing: local };
+		const vault = safePath(value) && (qualified || named) ? byPath(value) : undefined;
+		return {
+			id: vault ?? (named && !qualified ? unique(assetNames.get(value.toLowerCase())) : undefined),
+			missing: qualified && safePath(value) ? value : local,
+		};
 	};
 	for (const [from, note] of notes) {
+		if (++work % 64 === 0) yield;
 		const source = nodes.get(from)!.path!;
 		const pairs = new Map<string, { count: number; embed: boolean }>();
 		const link = (node: GraphNode, embed: boolean) => {
@@ -385,7 +399,16 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 				}
 			} else if (missing && safePath(missing)) {
 				const kind = id === false ? "ambiguous" : "missing";
-				link({ id: `${kind}:${missing}`, kind, label: cleanLabel(missing), path: null, modified: null }, ref.embed);
+				link(
+					{
+						id: `${kind}:${stem(missing).toLowerCase()}`,
+						kind,
+						label: cleanLabel(missing),
+						path: null,
+						modified: null,
+					},
+					ref.embed,
+				);
 			}
 		}
 		for (const tag of note.tags)
@@ -406,27 +429,25 @@ export function buildVaultGraph(index: VaultIndex, attachments: readonly string[
 	}
 	// Linked assets enter first; unlinked attachments also participate in the Orphans filter.
 	for (const [path, id] of files) {
+		if (++work % 256 === 0) yield;
 		if (!id.startsWith("attachment:") || nodes.has(id)) continue;
 		if (!addNode({ id, kind: "attachment", path, label: cleanLabel(posix.basename(path)), modified: null })) break;
 	}
 	return { nodes, edges, notes, incoming, outgoing, partial: [...partial] };
 }
 
-export function projectVaultGraph(
+function* projectChunks(
 	graph: GraphIndex,
 	revision: number,
 	input: GraphQueryInput,
 	watching = true,
-): GraphProjection {
-	const query = input.query.trim() ? compileGraphQuery(input.query) : null;
-	const exclude = input.exclude.trim() ? compileGraphQuery(input.exclude) : null;
-	const predicate =
-		query || exclude
-			? (row: Parameters<NonNullable<typeof query>>[0]) => (!query || query(row)) && (!exclude || !exclude(row))
-			: null;
-	const groupTests = input.groups.map((query) => (query.trim() ? compileGraphQuery(query) : null));
+): Generator<void, GraphProjection> {
+	let work = 0;
+	const { query, exclude, groups: groupTests } = compileGraphFilters(input.query, input.exclude, input.groups);
 	const groupIds = groupTests.map(() => [] as string[]);
-	const matches: string[] | null = predicate ? [] : null;
+	const matches: string[] | null = query ? [] : null;
+	const excluded: string[] = [];
+	const needsRow = !!query || !!exclude || groupTests.some(Boolean);
 	const nodes: GraphNode[] = [];
 	const edges: GraphEdge[] = [];
 	const known = new Set<string>();
@@ -442,28 +463,76 @@ export function projectVaultGraph(
 		return true;
 	};
 	for (const node of graph.nodes.values()) {
+		if (++work % 64 === 0) yield;
 		if (!admit(node)) break;
+		if (needsRow) {
+			const note = graph.notes.get(node.id);
+			let lower: string | undefined;
+			const row = {
+				file: (node.path?.split("/").at(-1) ?? node.label).toLowerCase(),
+				path: (node.path ?? node.label).toLowerCase(),
+				tags: note?.tags ?? (node.kind === "tag" ? [node.id.slice(4)] : []),
+				get content() {
+					lower ??= note?.entry.content.toLowerCase() ?? "";
+					return lower;
+				},
+			};
+			if (exclude?.(row)) {
+				if (!admit(node.id)) break;
+				excluded.push(node.id);
+			} else {
+				if (matches && query?.(row) && admit(node.id)) matches.push(node.id);
+				const group = groupTests.findIndex((test) => test?.(row));
+				if (group >= 0 && admit(node.id)) groupIds[group]!.push(node.id);
+			}
+		}
 		nodes.push(node);
 		known.add(node.id);
-		if (!predicate && !groupTests.some(Boolean)) continue;
-		const note = graph.notes.get(node.id);
-		const row = {
-			file: (node.path?.split("/").at(-1) ?? node.label).toLowerCase(),
-			path: (node.path ?? node.label).toLowerCase(),
-			tags: note?.tags ?? (node.kind === "tag" ? [node.id.slice(4)] : []),
-			content: note?.entry.content.toLowerCase() ?? "",
-		};
-		if (matches && predicate?.(row) && admit(node.id)) matches.push(node.id);
-		const group = groupTests.findIndex((test) => test?.(row));
-		if (group >= 0 && admit(node.id)) groupIds[group]!.push(node.id);
 	}
+
 	for (const edge of graph.edges) {
+		if (++work % 512 === 0) yield;
 		if (!known.has(edge.from) || !known.has(edge.to)) continue;
 		if (!admit(edge)) break;
 		edges.push(edge);
 	}
-	return { revision, watching, nodes, edges, matches, groups: groupIds, partial: [...partial] };
+	return { revision, watching, nodes, edges, matches, excluded, groups: groupIds, partial: [...partial] };
 }
+
+function drain<T>(steps: Generator<void, T>) {
+	let next = steps.next();
+	while (!next.done) next = steps.next();
+	return next.value;
+}
+async function cooperate<T>(steps: Generator<void, T>, check: () => void) {
+	try {
+		check();
+		for (let next = steps.next(); ; next = steps.next()) {
+			if (next.done) {
+				check();
+				return next.value;
+			}
+			await tick();
+			check();
+		}
+	} catch (error) {
+		steps.return(undefined as T);
+		throw error;
+	}
+}
+export const buildVaultGraph = (index: VaultIndex, attachments: readonly string[]) =>
+	drain(buildChunks(index, attachments));
+export const projectVaultGraph = (graph: GraphIndex, revision: number, input: GraphQueryInput, watching = true) =>
+	drain(projectChunks(graph, revision, input, watching));
+export const buildVaultGraphAsync = (index: VaultIndex, attachments: readonly string[], check: () => void) =>
+	cooperate(buildChunks(index, attachments), check);
+export const projectVaultGraphAsync = (
+	graph: GraphIndex,
+	revision: number,
+	input: GraphQueryInput,
+	watching: boolean,
+	check: () => void,
+) => cooperate(projectChunks(graph, revision, input, watching), check);
 
 export function graphNeighbours(graph: GraphIndex, path: string, limit: number) {
 	const id = `note:${path}`;

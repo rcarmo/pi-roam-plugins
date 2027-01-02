@@ -58,6 +58,11 @@ export class VaultIndex {
 		return next;
 	}
 
+	get referencesTruncated() {
+		for (const note of this.notes.values()) if (note.referencesTruncated) return true;
+		return false;
+	}
+
 	get size(): number {
 		return this.notes.size;
 	}

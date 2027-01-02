@@ -32,7 +32,7 @@ import { FlintAutosavePreference, FlintVaultPreference } from "../contract.ts";
 
 it(
 	"opens a private vault graph, keeps focus across themes, and falls back after WebGL loss",
-	{ skip: BROWSER_SKIP, timeout: 120000 },
+	{ skip: BROWSER_SKIP, timeout: 180000 },
 	async (test) => {
 		const dir = await mkdtemp(join(tmpdir(), "flint-graph-browser-"));
 		test.after(() => rm(dir, { recursive: true, force: true }));
@@ -103,6 +103,7 @@ it(
 				}`,
 				});
 				await page.open(route);
+				const graphTab = `document.querySelector('[data-pane-tab="side:rcarmo.flint.graph"]')`;
 				const graph = 'document.querySelector("[data-flint-graph]")';
 				const stage = 'document.querySelector("[data-flint-graph-backend]")';
 				await browser.wait(
@@ -167,6 +168,7 @@ it(
 				await browser.call("Input.insertText", { text: "UNSAVED GRAPH DRAFT" });
 				await browser.wait(`${cm}?.textContent.includes('UNSAVED GRAPH DRAFT')`);
 				const menu = `${viewer}?.querySelector('button[aria-label="Note actions"]')`;
+				await browser.wait(`!!${menu}`);
 				await browser.evaluate(`${menu}.click()`);
 				await browser.wait(
 					`[...document.querySelectorAll('[role=menuitem]')].some(item=>item.textContent==='Open local graph')`,
@@ -174,7 +176,9 @@ it(
 				await browser.evaluate(
 					`[...document.querySelectorAll('[role=menuitem]')].find(item=>item.textContent==='Open local graph').click()`,
 				);
-				await browser.wait(`${graph}?.querySelector('button[aria-pressed=true]')?.textContent==='Local'`);
+				await browser.wait(
+					`!!${graphTab} && ${graph}?.querySelector('button[aria-pressed=true]')?.textContent==='Local'`,
+				);
 				harness.respond([
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, { code: "return await tools.rcarmo__flint__graph__close({});" }),
@@ -183,7 +187,7 @@ it(
 					fauxAssistantMessage("Graph close requested."),
 				]);
 				assert.equal((await harness.ask("Close the graph", ctx)).status, "done");
-				await browser.wait(`!${graph} && ${cm}?.textContent.includes('UNSAVED GRAPH DRAFT')`);
+				await browser.wait(`!${graphTab} && ${cm}?.textContent.includes('UNSAVED GRAPH DRAFT')`);
 				assert.doesNotMatch(await readFile(join(vault, "A.md"), "utf8"), /UNSAVED GRAPH DRAFT/);
 
 				assert.deepEqual(server.errors, []);

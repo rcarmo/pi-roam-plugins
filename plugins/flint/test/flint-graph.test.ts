@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { buildVaultGraph, extractGraphText, graphNeighbours, projectVaultGraph } from "../graph-index.ts";
+import type { PaneId } from "@earendil-works/pi-roam/v1/web/layout";
+import { flintGraphCloseTabs } from "../contract.web.ts";
+import {
+	buildVaultGraph,
+	buildVaultGraphAsync,
+	extractGraphText,
+	graphNeighbours,
+	projectVaultGraph,
+	projectVaultGraphAsync,
+} from "../graph-index.ts";
+import { retainedPick, retainedTransform } from "../graph-motion.ts";
 import { compileGraphQuery } from "../graph-query.ts";
 import { DEFAULT_FILTERS, DEFAULT_FORCES, GraphLayout, graphScene } from "../graph-scene.ts";
 import { VaultIndex } from "../vault-index.ts";
@@ -108,4 +118,93 @@ it("rebuilds the changed links from forked cached entries even at matching mtime
 	assert.equal(next.parseCount - prior.parseCount, 1);
 	assert.equal(old.outgoing.get("note:A.md")?.has("note:B.md"), true);
 	assert.equal(buildVaultGraph(next, []).outgoing.get("note:A.md")?.has("note:C.md"), true);
+});
+
+it("does not promote an unavailable local centre or bring an excluded context node back", () => {
+	const index = synthetic({ "A.md": "[[B]] [[Baked missing]] ![[file.mkv]] #work/today", "B.md": "" });
+	const graph = buildVaultGraph(index, ["/vault/file.mkv"]);
+	const data = projectVaultGraph(graph, 4, {
+		...input,
+		query: "file:A.md",
+		exclude: 'file:"#work/today" OR file:file.mkv OR path:"baked missing"',
+	});
+	const filtered = graphScene(data, { ...DEFAULT_FILTERS, tags: true, attachments: true });
+	assert.deepEqual(
+		filtered.nodes.map(({ id }) => id),
+		["note:A.md"],
+	);
+	assert.equal(filtered.edges.length, 0);
+	const empty = graphScene(data, { ...DEFAULT_FILTERS, center: "note:Deleted.md" });
+	assert.equal(empty.localMissing, true);
+	assert.equal(empty.nodes.length, 0);
+	assert.equal(empty.edges.length, 0);
+});
+
+it("uses qualified vault fallback uniquely; ignores external wiki-like URLs and normalises dangling targets", () => {
+	const index = synthetic({
+		"src/A.md":
+			"[B](Projects/B.md) [[projects/b.md]] [[Note]] [[Note.md]] [[/secret/home/Private.md]] [x](https://example.invalid/[[NOT-INTERNAL]]) ![[video.3gp]]",
+		"Projects/B.md": "",
+	});
+	const data = projectVaultGraph(buildVaultGraph(index, ["/vault/Media/video.3gp"]), 1, input);
+	assert.equal(data.edges.find(({ to }) => to === "note:Projects/B.md")?.count, 2);
+	assert.deepEqual(
+		data.nodes.filter(({ kind }) => kind === "missing").map(({ id }) => id),
+		["missing:note"],
+	);
+	assert.equal(data.edges.find(({ to }) => to === "missing:note")?.count, 2);
+	assert.ok(data.edges.some(({ to }) => to === "attachment:Media/video.3gp"));
+	assert.doesNotMatch(JSON.stringify(data), /NOT-INTERNAL|secret\/home/);
+});
+
+it("graph close reporter targets the exact closable singleton tab, including when inactive", () => {
+	const tabs = [
+		{ pane: "side:rcarmo.flint.pane/M/vault/A.md" as PaneId, closable: true, current: true },
+		{ pane: "side:rcarmo.flint.graph" as PaneId, closable: true, current: false },
+		{ pane: "side:rcarmo.flint.graph/M/vault" as PaneId, closable: true, current: false },
+	];
+	assert.deepEqual(flintGraphCloseTabs(tabs), ["side:rcarmo.flint.graph"]);
+	assert.deepEqual(flintGraphCloseTabs(tabs.map((tab) => ({ ...tab, closable: false }))), []);
+});
+
+it("cooperatively cancels dense adjacency and projection and bounds legacy references before rewrite", async () => {
+	const index = synthetic(
+		Object.fromEntries(Array.from({ length: 512 }, (_, i) => [`N${i}.md`, "[[N0]] content"] as const)),
+	);
+	const dense = "[[N0]] ".repeat(3500);
+	assert.ok(index.upsert("/vault/Dense.md", dense, Buffer.byteLength(dense), 1));
+	assert.equal(index.get("/vault/Dense.md")?.links.length, 2048);
+	assert.equal(index.referencesTruncated, true);
+	const a = new AbortController();
+	setImmediate(() => a.abort());
+	await assert.rejects(
+		buildVaultGraphAsync(index, [], () => a.signal.throwIfAborted()),
+		{ name: "AbortError" },
+	);
+	const graph = await buildVaultGraphAsync(index, [], () => {});
+	assert.ok(graph.partial.includes("references"));
+	const b = new AbortController();
+	setImmediate(() => b.abort());
+	await assert.rejects(
+		projectVaultGraphAsync(graph, 1, { ...input, query: "content:content" }, true, () => b.signal.throwIfAborted()),
+		{ name: "AbortError" },
+	);
+});
+
+it("retained movement keeps picking at the same graph point without repaints", () => {
+	const base = { x: -5, y: 10, zoom: 2 },
+		moved = { x: 12, y: -6, zoom: 4 };
+	const transform = retainedTransform(base, moved);
+	assert.deepEqual(transform, { x: -68, y: 64, scale: 2 });
+	assert.deepEqual(retainedPick({ x: 32, y: 108 }, transform), { x: 50, y: 22 });
+});
+
+it("cuts a large projection at the wire limit without publishing dangling edges", () => {
+	const index = new VaultIndex("/vault");
+	for (let i = 0; i < 2300; i++) index.upsert(`/vault/${String(i).padStart(4, "0")}-${"x".repeat(3000)}.md`, "", 0, 1);
+	const data = projectVaultGraph(buildVaultGraph(index, []), 1, input);
+	assert.ok(data.partial.includes("response"));
+	assert.ok(data.nodes.length < 2300);
+	assert.ok(Buffer.byteLength(JSON.stringify(data)) < 12 * 1024 * 1024);
+	assert.deepEqual(data.edges, []);
 });

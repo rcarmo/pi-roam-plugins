@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	BACKGROUND_CONTEXT as ctx,
 	type FolderPath,
@@ -389,6 +390,56 @@ it("builds the web facet and runs vault operations through the native machine", 
 						const filtered = await graph.snapshot({ ...graphInput, query: 'content:"private graph body"' }, call);
 						assert.deepEqual(filtered.matches, ["note:A.md"]);
 						assert.doesNotMatch(JSON.stringify(filtered), /PRIVATE GRAPH BODY/);
+						const beforeUnrelated = await graph.revision.watch(call);
+						try {
+							const editor = await call.get(FlintService, {});
+							await editor.createNote(
+								{
+									workspace: harness.workspace,
+									machine,
+									folder: root,
+									exactFolder: true,
+									path: "UnrelatedGraphWrite.md",
+									content: "outside graph",
+								},
+								call,
+							);
+							await delay(450);
+							const current = await graph.revision.watch(call);
+							try {
+								assert.equal(
+									current.value,
+									beforeUnrelated.value,
+									"unrelated writes do not advance this graph's revision",
+								);
+							} finally {
+								await current.stop();
+							}
+						} finally {
+							await beforeUnrelated.stop();
+						}
+						assert.equal(await until(graph.watching, (value) => value, within("native graph watch", call)), true);
+						const releases: (() => Promise<void>)[] = [];
+						try {
+							for (let i = 0; i < 5; i++) {
+								const folder = join(root, `GraphScope${i}`);
+								await mkdir(folder);
+								const other = await call.get(FlintGraph, { ...graphAt, folder });
+								const watch = await other.revision.watch(call);
+								releases.push(async () => {
+									await watch.stop();
+									other.release();
+								});
+								await other.snapshot(graphInput, call);
+							}
+							assert.equal(
+								await until(graph.watching, (value) => !value, within("evicted graph enables fallback", call)),
+								false,
+							);
+						} finally {
+							await Promise.all(releases.map((release) => release()));
+						}
+						assert.equal((await graph.snapshot(graphInput, call)).watching, true);
 					} finally {
 						await revisions.stop();
 						graph.release();

@@ -12,7 +12,8 @@ export const GRAPH_QUERY_MAX = 512;
 export const GRAPH_GROUP_MAX = 8;
 export class GraphQueryError extends Error {}
 
-export function compileGraphQuery(source: string): Test {
+export function compileGraphQuery(source: string): Test & { readonly textTerms: number } {
+	let textTerms = 0;
 	const fail = (): never => {
 		throw new GraphQueryError("Unsupported or incomplete graph search.");
 	};
@@ -73,6 +74,7 @@ export function compileGraphQuery(source: string): Test {
 		}
 		if (token?.kind !== "word" && token?.kind !== "phrase") return fail();
 		const needle = token.value.toLowerCase();
+		if (field === undefined || field === "content") textTerms++;
 		switch (field) {
 			case "file":
 				return (row) => row.file.includes(needle);
@@ -87,9 +89,9 @@ export function compileGraphQuery(source: string): Test {
 			}
 			default:
 				return (row) =>
-					row.content.includes(needle) ||
 					row.path.includes(needle) ||
-					row.tags.some((tag) => tag.includes(needle));
+					row.tags.some((tag) => tag.includes(needle)) ||
+					row.content.includes(needle);
 		}
 	};
 	const all = (depth: number, field?: Field): Test => {
@@ -105,8 +107,17 @@ export function compileGraphQuery(source: string): Test {
 		}
 		return (row) => tests.some((test) => test(row));
 	};
-	if (!tokens.length) return () => true;
+	if (!tokens.length) return Object.assign(() => true, { textTerms: 0 });
 	const test = either(0);
 	if (cursor !== tokens.length) fail();
-	return test;
+	return Object.assign(test, { textTerms });
+}
+
+/** Prevent a wide OR or many groups from multiplying scans over the cached text. */
+export function compileGraphFilters(query: string, exclude: string, groups: readonly string[]) {
+	const optional = (expression: string) => (expression.trim() ? compileGraphQuery(expression) : null);
+	const plan = { query: optional(query), exclude: optional(exclude), groups: groups.map(optional) };
+	const cost = [plan.query, plan.exclude, ...plan.groups].reduce((total, test) => total + (test?.textTerms ?? 0), 0);
+	if (cost > 16) throw new GraphQueryError("Graph search allows up to 16 text terms across filters and groups.");
+	return plan;
 }

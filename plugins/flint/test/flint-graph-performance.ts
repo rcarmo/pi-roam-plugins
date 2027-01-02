@@ -13,6 +13,7 @@ const renderer = await esbuild.build({
 		contents: `
 export * from '../graph-render.ts';
 export * from '../graph-scene.ts';
+export * from '../graph-motion.ts';
 `,
 	},
 	bundle: true,
@@ -76,7 +77,9 @@ try {
 				const fragments = (window as unknown as { flintBenchInput: string[] }).flintBenchInput;
 				const data = JSON.parse(fragments.join("")) as typeof result;
 				fragments.length = 0;
-				type API = typeof import("../graph-render.ts") & typeof import("../graph-scene.ts");
+				type API = typeof import("../graph-render.ts") &
+					typeof import("../graph-scene.ts") &
+					typeof import("../graph-motion.ts");
 				const api = (window as unknown as { FlintBench: API }).FlintBench;
 				const Fn = HTMLCanvasElement.prototype.getContext;
 				const host = document.querySelector<HTMLElement>("#graph")!;
@@ -143,6 +146,32 @@ try {
 						for (let j = 0; j < 50; j++) renderer.pick((j * 317) % 1200, (j * 17) % 800);
 						hit.push((performance.now() - pick) / 50);
 					}
+					const gestureCpu: number[] = [],
+						gestureRAF: number[] = [];
+					let settledCpu: number | null = null;
+					if (mode === "canvas2d") {
+						// Retain the latest paint and change only its transform during camera motion.
+						const last = { ...camera, x: camera.x + (frames.length - 1) * 2 };
+						overlay.style.transformOrigin = "0 0";
+						let lastRAF = 0;
+						for (let i = 0; i < 18; i++) {
+							const time = await new Promise<number>(requestAnimationFrame);
+							if (lastRAF) gestureRAF.push(time - lastRAF);
+							lastRAF = time;
+							const start = performance.now();
+							const moved = { ...last, x: last.x + i * 2, zoom: last.zoom * (1 + i * 0.007) };
+							const transform = api.retainedTransform(last, moved);
+							overlay.style.transform = api.retainedCss(transform);
+							const sample = api.retainedPick({ x: 430, y: 210 }, transform);
+							renderer.pick(sample.x, sample.y);
+							gestureCpu.push(performance.now() - start);
+						}
+						overlay.style.transform = "";
+						const settled = performance.now();
+						renderer.draw(scene, layout, [], palette, last, api.DEFAULT_DISPLAY, false, null, false);
+						settledCpu = performance.now() - settled;
+					}
+
 					const teardown = performance.now();
 					renderer.dispose();
 					rows.push({
@@ -153,6 +182,9 @@ try {
 						rafP50: percentile(intervals, 0.5),
 						rafP95: percentile(intervals, 0.95),
 						hitP95: percentile(hit, 0.95),
+						gestureP95: gestureRAF.length ? percentile(gestureRAF, 0.95) : null,
+						gestureCpuP95: gestureCpu.length ? percentile(gestureCpu, 0.95) : null,
+						settledCpu,
 						teardownMs: performance.now() - teardown,
 						cleared: surface.width === 1 && overlay.width === 1,
 					});
