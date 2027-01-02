@@ -680,7 +680,7 @@ async function chooseModel(
 	if (config.routerModel && uncertain && tiers.length > 1) {
 		try {
 			if (!models.some((info) => info.model === config.routerModel)) throw new Error("classifier unavailable");
-			const prompt = classifierPrompt({ tiers, features, heuristic: assessment });
+			const prompt = classifierPrompt({ features });
 			const routerSignal = AbortSignal.any([AbortSignal.timeout(ROUTER_TIMEOUT_MS), signal]);
 			const reply = await callUpstream(
 				entry,
