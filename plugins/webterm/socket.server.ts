@@ -68,7 +68,10 @@ export async function attachTerminalSocket(
 		revoke();
 		if (socket.readyState === socket.OPEN) {
 			socket.close(code, reason);
-			if (code === 1013 && socket.readyState === socket.CLOSING) {
+			if (code !== 1013) return;
+			// close() can change readyState synchronously; do not reuse the OPEN-side narrowing.
+			const stateAfterClose: number = socket.readyState;
+			if (stateAfterClose === socket.CLOSING) {
 				// A slow peer may never read the close frame behind its pending output.
 				const terminate = setTimeout(() => socket.terminate(), 1000);
 				terminate.unref?.();
