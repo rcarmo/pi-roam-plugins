@@ -1,14 +1,14 @@
-import { Button, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
+import { Button, IconButton, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
 	CommandScope,
 	ErrorLine,
+	KeyboardIcon,
 	Menu,
 	NotAvailable,
 	Popover,
 	useAction,
 	useCommand,
-	useCommandKeys,
 	useCommandTakes,
 	useMessages,
 	usePopup,
@@ -25,6 +25,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { holdDismissedEscape } from "../../shared/canvas-gestures/gestures.ts";
+import { draftPopup, keepDraft } from "../../shared/draft-keys/draft-keys.ts";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { NavigationHint } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
@@ -50,6 +52,7 @@ import { freshId, Inspector, InspectorDrafts, LayerTree, Palette, type PaletteFi
 import styles from "./puck.module.css";
 import { type RecipeId, recipeOperations } from "./recipes.ts";
 import { type LayerSelection, liveSelection, type SelectLayers, sameLayer, selectLayers } from "./selection.ts";
+import { PuckShortcutReference, usePuckCommandKeys } from "./shortcuts.web.tsx";
 import { identity, type Spot } from "./spot.ts";
 import { applyStructure, relativeMove, type StructureEdit } from "./structure.ts";
 import { MAX_SVG, safeSvg } from "./svg.ts";
@@ -71,9 +74,14 @@ function download(content: string, name: string, type: string) {
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const protectedElement = (target: EventTarget | null) =>
+const protectedElement = (target: EventTarget | null | undefined) =>
 	target instanceof HTMLElement &&
-	(target.isContentEditable || target.closest("input,textarea,select,[role=combobox],[role=menuitem]"));
+	(target.isContentEditable ||
+		target.closest(
+			"input,textarea,select,[role=combobox],[role=menuitem],[role=textbox],.cm-editor,[role=terminal],iframe",
+		));
+const overlayElement = (target: EventTarget | null | undefined) =>
+	target instanceof Element && target.closest('[role="dialog"],[role="menu"],[role="listbox"]');
 
 type EditorProps = Parameters<typeof ScopedEditor>[0];
 export function DesignEditor(props: EditorProps) {
@@ -118,6 +126,13 @@ function ScopedEditor({
 	const [changed, setChanged] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [review, setReview] = useState(false);
+	const help = usePopup();
+	const editorRoot = useRef<HTMLElement>(null);
+	const helpTrigger = useRef<HTMLButtonElement>(null);
+	const helpInvoker = useRef<HTMLElement | null>(null);
+	const suspendedBlur = useRef(false);
+	const restoreHelpFocus = useRef(false);
+	const pointerContacts = useRef(new Set<number>());
 	const [reload, askReload] = useState(false);
 	const [pulling, setPulling] = useState(false);
 	const pull = useRef<symbol | undefined>(undefined);
@@ -138,6 +153,7 @@ function ScopedEditor({
 	const inspectorDrafts = useMemo(
 		() => ({
 			get: (key: string) => fields.current.get(key),
+			commitsPaused: () => suspendedBlur.current,
 			set: (key: string, value: string | undefined) => {
 				if (fields.current.get(key) === value) return;
 				if (value === undefined) fields.current.delete(key);
@@ -166,6 +182,23 @@ function ScopedEditor({
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
 	const [hideWidePanels, setHideWidePanels] = useState(false);
 	const [leftPanel, setLeftPanel] = useState<"layers" | "components">("layers");
+	useEffect(() => {
+		const win = editorRoot.current?.ownerDocument.defaultView;
+		if (!win || !shown) return;
+		const contacts = pointerContacts.current;
+		const clear = () => contacts.clear();
+		const release = (event: PointerEvent) => contacts.delete(event.pointerId);
+		win.addEventListener("pointerup", release, true);
+		win.addEventListener("pointercancel", release, true);
+		win.addEventListener("blur", clear);
+		return () => {
+			clear();
+			win.removeEventListener("pointerup", release, true);
+			win.removeEventListener("pointercancel", release, true);
+			win.removeEventListener("blur", clear);
+		};
+	}, [shown]);
+
 	const palettePopup = usePopup();
 	const [paletteFilter, setPaletteFilter] = useState<PaletteFilter>({ query: "", category: "all" });
 	const [paste, setPaste] = useState<string>();
@@ -565,12 +598,104 @@ function ScopedEditor({
 		event.preventDefault();
 		svgPaste(text);
 	}
+	function canOpenHelp() {
+		const root = editorRoot.current;
+		const focused = root?.ownerDocument.activeElement;
+		return (
+			!!root &&
+			shown &&
+			authorized &&
+			!!design &&
+			!help.open &&
+			!dragging.current &&
+			!pointerContacts.current.size &&
+			!placementRef.current &&
+			!palettePopup.open &&
+			!review &&
+			!reload &&
+			!pulling &&
+			paste === undefined &&
+			!overlayElement(focused) &&
+			!root.querySelector('[aria-haspopup][aria-expanded="true"],[role="combobox"][aria-expanded="true"]')
+		);
+	}
+	function openHelp(invoker: HTMLElement | null, event?: Event) {
+		if (!canOpenHelp()) return false;
+		helpInvoker.current = invoker;
+		suspendedBlur.current = true;
+		help.onOpenChange(true, event ? { event } : undefined);
+		return true;
+	}
+	const changeHelp: typeof help.onOpenChange = (open, details) => {
+		if (open) {
+			const active = editorRoot.current?.ownerDocument.activeElement;
+			openHelp(
+				active instanceof HTMLElement && editorRoot.current?.contains(active) ? active : helpTrigger.current,
+				details?.event,
+			);
+			return;
+		}
+		const reason = details && "reason" in details ? details.reason : undefined;
+		restoreHelpFocus.current = reason === "escape-key" || reason === "close-press" || reason === "trigger-press";
+		const win = editorRoot.current?.ownerDocument.defaultView;
+		if (reason === "escape-key" && details?.event instanceof globalThis.KeyboardEvent && win) {
+			holdDismissedEscape(win, details.event);
+			if ("allowPropagation" in details && typeof details.allowPropagation === "function")
+				details.allowPropagation();
+		}
+		help.onOpenChange(false, details);
+	};
+	useLayoutEffect(() => {
+		if (help.open) {
+			if (!shown || !authorized) help.onOpenChange(false);
+			return;
+		}
+		const invoker = helpInvoker.current;
+		helpInvoker.current = null;
+		suspendedBlur.current = false;
+		if (!restoreHelpFocus.current) return;
+		restoreHelpFocus.current = false;
+		if (!shown || !authorized) return;
+		const root = editorRoot.current;
+		const available = (node: HTMLElement | null | undefined): node is HTMLElement =>
+			!!node?.isConnected &&
+			!!root?.contains(node) &&
+			!node.closest("[hidden],[inert],:disabled") &&
+			!!node.getClientRects().length;
+		const fallback = root?.querySelector<HTMLElement>("[data-puck-stage]");
+		(available(invoker) ? invoker : available(fallback) ? fallback : helpTrigger.current)?.focus({
+			preventScroll: true,
+		});
+	}, [help, shown, authorized]);
+	function maybeOpenHelp(event: KeyboardEvent<HTMLElement>) {
+		if (
+			event.key !== "?" ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.altKey ||
+			event.repeat ||
+			keepDraft(event.nativeEvent) ||
+			commandTakes(event.nativeEvent)
+		)
+			return;
+		const target = event.target;
+		if (
+			!(target instanceof HTMLElement) ||
+			target.ownerDocument.activeElement !== target ||
+			!editorRoot.current?.contains(target) ||
+			!target.matches('[data-puck-stage], [role="treeitem"][data-puck-layer]') ||
+			event.nativeEvent.composedPath().some((entry) => protectedElement(entry) || overlayElement(entry))
+		)
+			return;
+		if (openHelp(target, event.nativeEvent)) event.preventDefault();
+	}
+
 	function keyboard(event: KeyboardEvent<HTMLElement>) {
 		if (
 			!shown ||
-			event.defaultPrevented ||
-			event.nativeEvent.isComposing ||
-			(event.key !== "Enter" && event.key !== "Escape" && commandTakes(event.nativeEvent)) ||
+			help.open ||
+			keepDraft(event.nativeEvent) ||
+			commandTakes(event.nativeEvent) ||
 			event.altKey ||
 			protectedElement(event.target)
 		)
@@ -650,7 +775,7 @@ function ScopedEditor({
 		!!selectedLayer.node.props.children?.length;
 	const canUndo = editEnabled && !pending && !!history && history.at > 0;
 	const canRedo = editEnabled && !pending && !!history && history.at < history.all.length - 1;
-	const commandsAvailable = shown && !commandFocusBlocked;
+	const commandsAvailable = shown && !commandFocusBlocked && !help.open;
 	useCommand(
 		puckCommands.save,
 		commandsAvailable && authorized && writable && !saving && !changed && (dirty || pending) ? save : undefined,
@@ -667,13 +792,32 @@ function ScopedEditor({
 		puckCommands.pan,
 		commandsAvailable && authorized && mode !== "preview" ? () => setMode("pan") : undefined,
 	);
-	const saveKey = useCommandKeys(puckCommands.save);
-	const undoKey = useCommandKeys(puckCommands.undo) ?? undefined;
-	const redoKey = useCommandKeys(puckCommands.redo) ?? undefined;
-	const groupKey = useCommandKeys(puckCommands.group) ?? undefined;
-	const ungroupKey = useCommandKeys(puckCommands.ungroup) ?? undefined;
-	const selectKey = useCommandKeys(puckCommands.select) ?? undefined;
-	const panKey = useCommandKeys(puckCommands.pan) ?? undefined;
+	useCommand(
+		puckCommands.help,
+		commandsAvailable && authorized
+			? () => {
+					const target = editorRoot.current?.ownerDocument.activeElement;
+					if (
+						target instanceof HTMLElement &&
+						editorRoot.current?.contains(target) &&
+						!protectedElement(target) &&
+						!overlayElement(target)
+					)
+						openHelp(target);
+				}
+			: undefined,
+	);
+	const keys = usePuckCommandKeys();
+	const {
+		save: saveKey,
+		undo: undoKey,
+		redo: redoKey,
+		group: groupKey,
+		ungroup: ungroupKey,
+		select: selectKey,
+		pan: panKey,
+	} = keys;
+
 	const properties = design
 		? {
 				design,
@@ -697,9 +841,9 @@ function ScopedEditor({
 		run: () => void,
 		pressed?: boolean,
 		disabled?: boolean,
-		keys?: string,
+		keys?: string | null,
 	) => (
-		<NavigationHint label={label} keys={keys}>
+		<NavigationHint label={label} keys={keys ?? undefined}>
 			<Button
 				aria-label={label}
 				aria-pressed={pressed}
@@ -714,6 +858,7 @@ function ScopedEditor({
 	);
 	return (
 		<section
+			ref={editorRoot}
 			aria-label={t("canvas")}
 			className={styles.surface}
 			data-puck-editor=""
@@ -723,10 +868,14 @@ function ScopedEditor({
 				if (!event.currentTarget.contains(event.relatedTarget)) setCommandFocusBlocked(false);
 			}}
 			onKeyDownCapture={(event) => {
-				if (keyboardMarker && (event.key === "Enter" || event.key === "Escape")) setKeyboardMarker(undefined);
+				if (!help.open && keyboardMarker && (event.key === "Enter" || event.key === "Escape"))
+					setKeyboardMarker(undefined);
+				maybeOpenHelp(event);
 			}}
-			onPointerDownCapture={() => {
-				if (keyboardMarker) setKeyboardMarker(undefined);
+			onPointerDownCapture={(event) => {
+				if (event.target instanceof Element && event.target.closest("[data-puck-stage]"))
+					pointerContacts.current.add(event.pointerId);
+				if (keyboardMarker && !help.open) setKeyboardMarker(undefined);
 			}}
 			onKeyDown={keyboard}
 			onPaste={handlePaste}
@@ -757,6 +906,32 @@ function ScopedEditor({
 							>
 								{mode === "preview" ? t("edit") : t("preview")}
 							</Button>
+							<Popover.Root modal="trap-focus" popup={draftPopup({ ...help, onOpenChange: changeHelp })}>
+								<NavigationHint label={t("shortcuts")} keys={keys.help ?? "?"}>
+									<Popover.Trigger
+										render={
+											<IconButton
+												ref={helpTrigger}
+												density="compact"
+												hierarchy="tertiary"
+												aria-label={t("shortcuts")}
+												onMouseDown={(event) => {
+													if (canOpenHelp()) event.preventDefault();
+												}}
+											/>
+										}
+									>
+										<KeyboardIcon />
+									</Popover.Trigger>
+								</NavigationHint>
+								<PuckShortcutReference
+									pane={editorRoot}
+									keys={keys}
+									writable={writable}
+									preview={mode === "preview"}
+									close={() => help.onOpenChange(false)}
+								/>
+							</Popover.Root>
 							{sendTarget && (
 								<SendToAgent
 									key={`${identity(spot)}:${snapshot?.revision}:${selected?.board}:${selected?.node}`}
@@ -867,9 +1042,11 @@ function ScopedEditor({
 						data-drawer={drawer}
 						data-wide-panels-hidden={hideWidePanels}
 						data-preview={mode === "preview"}
+						inert={help.open}
 					>
 						<aside className={styles.left} data-puck-panel="layers" aria-label={t("layers")}>
 							<SegmentedControl.Root
+								className={styles.sideViewSelector}
 								aria-label={t("layers")}
 								density="compact"
 								value={[leftPanel]}
@@ -877,7 +1054,9 @@ function ScopedEditor({
 									if (panel === "layers" || panel === "components") setLeftPanel(panel);
 								}}
 							>
-								<SegmentedControl.Item value="layers">{t("layers")}</SegmentedControl.Item>
+								<SegmentedControl.Item value="layers">
+									<PuckMark name="layer" /> {t("layers")}
+								</SegmentedControl.Item>
 								<SegmentedControl.Item value="components">{t("components")}</SegmentedControl.Item>
 							</SegmentedControl.Root>
 							{drawer === "layers" && (
@@ -944,7 +1123,7 @@ function ScopedEditor({
 											)}
 											{command(
 												t("addArtboard"),
-												<PuckMark name="board" />,
+												<PuckMark name="addBoard" />,
 												() => {
 													const id = freshId("board");
 													editBatch([{ op: "new_board", id }], [{ board: id }]);
@@ -1100,7 +1279,7 @@ function ScopedEditor({
 									}
 								}}
 							>
-								{t(key)}
+								<PuckMark name={key === "layers" ? "layer" : "inspector"} /> {t(key)}
 							</Button>
 						))}
 					</div>

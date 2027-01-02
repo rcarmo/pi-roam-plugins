@@ -58,6 +58,14 @@ const paths = {
 	add: "M10 3 V17 M3 10 H17",
 	remove: "M3 10 H17",
 	fit: "M2 7 V2 H7 M13 2 H18 V7 M2 13 V18 H7 M13 18 H18 V13",
+	fieldText: "M4 6 V3 H16 V6 M10 3 V17 M7 17 H13",
+	fieldTags: "M3 3 H10 L18 11 L11 18 L3 10 Z M7 7 H7.5",
+	fieldList: "M7 5 H18 M7 10 H18 M7 15 H18 M3 5 H3.4 M3 10 H3.4 M3 15 H3.4",
+	fieldDate: "M3 5 H17 V17 H3 Z M3 9 H17 M7 3 V6 M13 3 V6 M7 13 H8",
+	fieldDatetime: "M10 2 A8 8 0 1 1 10 18 A8 8 0 1 1 10 2 Z M10 5 V10 L14 12",
+	fieldCheckbox: "M3 3 H17 V17 H3 Z M6 10 L9 13 L14 7",
+	fieldNumber: "M3 7 H18 M2 13 H17 M8 3 L5 17 M15 3 L12 17",
+	fieldLink: "M9 12 L12 9 M8 5 L10 3 A4 4 0 0 1 16 9 L13 12 M12 15 L10 17 A4 4 0 0 1 4 11 L7 8",
 } as const;
 const icon = (name: string, key: keyof typeof paths, size = 20) =>
 	layer("Svg", name, size, size, {
@@ -120,7 +128,7 @@ const tabStrip = () =>
 	);
 const segmented = (count: 2 | 3) =>
 	stack(
-		"Segmented control",
+		count === 2 ? "Segmented control · two options" : "Segmented control · three options",
 		64 * count,
 		30,
 		"row",
@@ -194,7 +202,7 @@ const sunburst = () => {
 		layer("Svg", name, 96, 96, {
 			svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path d="${path}" fill="${fill}"/></svg>`,
 		});
-	return panel("Storage chart", 220, 151, [
+	return panel("Storage chart", 220, 154, [
 		stack("Breadcrumbs", 190, 28, "row", [
 			button("Home crumb", "Home", 60),
 			text("Separator", "›", 14),
@@ -209,30 +217,60 @@ const sunburst = () => {
 		]),
 	]);
 };
-const property = (name: string, sample: string) =>
+const propertyKinds = {
+	Text: "fieldText",
+	Tags: "fieldTags",
+	List: "fieldList",
+	Date: "fieldDate",
+	"Date and time": "fieldDatetime",
+	Checkbox: "fieldCheckbox",
+	Number: "fieldNumber",
+	Link: "fieldLink",
+} as const;
+type PropertyKind = keyof typeof propertyKinds;
+const fieldMark = (kind: PropertyKind) => icon(`${kind} field icon`, propertyKinds[kind], 15);
+const property = (name: string, sample: string, kind: PropertyKind = "Text") =>
 	stack(
 		`${name} property`,
 		236,
 		24,
 		"row",
-		[
-			icon("Property type", "settings", 15),
-			text("Property key", name, 74),
-			text("Property value", sample, 130, 20, { bold: true }),
-		],
+		[fieldMark(kind), text("Property key", name, 74), text("Property value", sample, 130, 20, { bold: true })],
 		{ align: "center" },
 	);
 const frontmatter = () =>
-	panel("Document properties", 254, 164, [
+	panel("Document properties", 254, 225, [
 		property("Title", "Project notes"),
-		property("Count", "12"),
-		property("Date", "2027-01-02"),
-		property("Tags", "Design · Draft"),
-		stack("Boolean property", 226, 24, "row", [
-			text("Property key", "Reviewed", 80),
-			layer("Switch", "Boolean value", 128, 22, { text: "On", checked: true }),
-		]),
+		property("Count", "12", "Number"),
+		property("Date", "2027-01-02", "Date"),
+		property("Tags", "Design · Draft", "Tags"),
+		property("Schedule", "2027-01-02 09:30", "Date and time"),
+		property("Topics", "Layouts · Tokens", "List"),
+		stack(
+			"Boolean property",
+			236,
+			24,
+			"row",
+			[
+				fieldMark("Checkbox"),
+				text("Property key", "Reviewed", 74),
+				layer("Checkbox", "Boolean value", 130, 22, { text: "On", checked: true }),
+			],
+			{ align: "center" },
+		),
 	]);
+const propertyIcons = () =>
+	panel(
+		"Frontmatter property icons",
+		206,
+		219,
+		(Object.keys(propertyKinds) as PropertyKind[]).map((kind) =>
+			stack(`${kind} type`, 180, 19, "row", [fieldMark(kind), text("Field type", kind, 145, 18)], {
+				align: "center",
+			}),
+		),
+	);
+
 const table = () =>
 	grid(
 		"Editable table",
@@ -310,7 +348,7 @@ const picker = (name: string, label: string, value: string, width: number) =>
 		32,
 		"row",
 		[text("Field label", label, 96), text("Selected value", value, width - 142), icon("Open choices", "chevron", 16)],
-		{ padding: 6, align: "center", fill: colors.panel, border: colors.line, radius: 4 },
+		{ padding: 5, align: "center", fill: colors.panel, border: colors.line, radius: 4 },
 	);
 const findField = (name: string, placeholder: string, width: number) =>
 	stack(name, width, 32, "row", [icon("Search icon", "search", 16), text("Search text", placeholder, width - 36)], {
@@ -324,7 +362,7 @@ const modelRow = (rank: string, title: string, details: string, badge: string) =
 	stack(
 		`${title} row`,
 		430,
-		52,
+		54,
 		"row",
 		[
 			text("Drag handle", "⠿", 16),
@@ -344,7 +382,7 @@ const modelRow = (rank: string, title: string, details: string, badge: string) =
 		{ align: "center", border: colors.line, gap: 8, padding: 4 },
 	);
 const modelOrder = () =>
-	panel("Model order", 450, 216, [
+	panel("Model order", 450, 224, [
 		text("Section title", "Model order", 420, 22, { bold: true }),
 		modelRow("1", "Swift", "Provider A · Text · $", "Least"),
 		modelRow("2", "Balanced", "Provider A · Image · $$", "Fallback"),
@@ -574,7 +612,7 @@ const sendRecipient = () =>
 		picker("Conversation picker", "Conversation", "Main conversation", 258),
 	]);
 const workspaceFinder = () =>
-	panel("Workspace path finder", 300, 131, [
+	panel("Workspace path finder", 300, 135, [
 		findField("Path query", "docs/des", 278),
 		text("Selected result", "docs/design.md", 278, 24, { fill: colors.panel, bold: true }),
 		text("Second result", "docs/design-tokens.md", 278, 24),
@@ -596,12 +634,13 @@ export const RECIPES = {
 	systemMap: shared(graph),
 	sunburst: shared(sunburst),
 	documentProperties: shared(frontmatter),
+	frontmatterFieldIcons: shared(propertyIcons),
 	markdownTable: shared(table),
 	markdownSections: shared(markdown),
 	decisionChoices: shared(decisionChoices),
 	decisionReview: shared(() => review("Review decision", "Selected: compact layout.")),
 	sendRecipient: shared(sendRecipient),
-	sendReview: shared(() => review("Send to Agent", "Review the selected excerpt before sending.")),
+	sendReview: shared(() => review("Send to Agent review", "Review the selected excerpt before sending.")),
 	savedConnection: shared(settings),
 	terminal: shared(terminal),
 	loading: shared(loading),
@@ -612,7 +651,7 @@ export const RECIPES = {
 	connectionSelector: shared(connectionSelector),
 	connectionPreferencesAction: shared(() =>
 		frame("Connection preferences action", 140, 28, [
-			button("Open connection preferences", "Connection settings", 140),
+			at(button("Open connection preferences", "Connection settings", 140), 0, 0),
 		]),
 	),
 	presenceCursor: shared(() =>
@@ -630,6 +669,21 @@ export const RECIPES = {
 	workspaceFinder: shared(workspaceFinder),
 	modelOrder: shared(modelOrder),
 	thingEditorPicker: shared(thingPicker),
+	thingTabLabel: shared(() =>
+		stack(
+			"Thing tab label",
+			168,
+			32,
+			"row",
+			[
+				icon("Thing icon", "fieldText", 16),
+				text("Thing title", "Design notes", 100),
+				icon("Close tab", "remove", 16),
+			],
+			{ align: "center", padding: 4, fill: colors.panel, border: colors.line, radius: 4 },
+		),
+	),
+	workspaceMachinePicker: shared(() => picker("Workspace machine picker", "Machine", "This device", 234)),
 	refreshMinutes: shared(refreshMinutes),
 	freshness: shared(freshness),
 	resourceCard: shared(resourceCard),
@@ -651,16 +705,16 @@ export const RECIPES = {
 	documentViewPreference: shared(documentView),
 	systemMapWidget: shared(systemMapWidget),
 	navigationHint: shared(() =>
-		panel("Navigation hint", 176, 60, [
+		panel("Navigation hint", 176, 64, [
 			text("Action label", "Fit view", 150),
 			text("Shortcut key", "F", 34, 18, { fill: colors.panel }),
 		]),
 	),
 	folderTerminalAction: shared(() =>
-		frame("Folder terminal action", 126, 28, [button("Open terminal", "Open terminal", 126, "tertiary")]),
+		frame("Folder terminal action", 126, 28, [at(button("Open terminal", "Open terminal", 126, "tertiary"), 0, 0)]),
 	),
 	hostSideTabStrip: blueprint(tabStrip),
-	sendAction: blueprint(() => iconControl("Send to Agent", "send")),
+	sendAction: blueprint(() => iconControl("Send to Agent action", "send")),
 	refreshAction: blueprint(() => iconControl("Refresh", "refresh")),
 	refreshBusyAction: blueprint(() =>
 		frame(

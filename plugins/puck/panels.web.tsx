@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/elanor-react";
 import { Menu, Popover, useCommandTakes, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import {
+	type CSSProperties,
 	createContext,
 	type DragEvent,
 	type KeyboardEvent,
@@ -20,9 +21,10 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { NavigationHint } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { layoutOf } from "./layout.ts";
-import { blockMark, type Mark, PuckMark, recipeMark } from "./marks.web.tsx";
+import { layerMark, type Mark, PuckMark, recipeMark } from "./marks.web.tsx";
 import { type InspectorField, messages } from "./messages.ts";
 import {
 	ALIGN,
@@ -134,7 +136,11 @@ export function Palette({
 				{t("placeOnCanvas")}
 			</Button>
 			{(["shared", "blueprints"] as const).map((group) => {
-				const matched = RECIPE_IDS.filter((id) => RECIPES[id].group === group && matches(t("componentRecipe", id)));
+				const matched = RECIPE_IDS.filter(
+					(id) =>
+						RECIPES[id].group === group &&
+						[t("componentRecipe", id), ...t("componentAliases", id).split("|").filter(Boolean)].some(matches),
+				);
 				return matched.length && (filter.category === "all" || filter.category === group) ? (
 					<details key={group} open={group === "shared" || filter.category !== "all" || !!filter.query}>
 						<summary>{groups[group]}</summary>
@@ -183,7 +189,7 @@ export function Palette({
 										disabled={disabled}
 										onClick={() => add(block, direction)}
 									>
-										<PuckMark name={direction === "row" ? "row" : blockMark[block]} />
+										<PuckMark name={layerMark(block, direction)} />
 										<span>{label}</span>
 									</Button>
 								))}
@@ -241,6 +247,7 @@ export function LayerTree({
 		localLocked?: boolean;
 		localHidden?: boolean;
 		inheritedLocked?: boolean;
+		inheritedHidden?: boolean;
 		parent?: string;
 		hidden?: boolean;
 		locked?: boolean;
@@ -276,6 +283,7 @@ export function LayerTree({
 					localHidden: props.hidden,
 					localLocked: props.locked,
 					inheritedLocked: locked,
+					inheritedHidden: hidden,
 				});
 				if (query || !collapsed.has(pickKey(pick)))
 					scan(props.children ?? [], depth + 1, pickKey(pick), hidden || props.hidden, locked || props.locked);
@@ -357,13 +365,7 @@ export function LayerTree({
 		});
 	const keydown = (event: KeyboardEvent, index: number) => {
 		const row = list[index];
-		if (
-			!row ||
-			event.defaultPrevented ||
-			event.nativeEvent.isComposing ||
-			(event.key !== "Enter" && commandTakes(event.nativeEvent))
-		)
-			return;
+		if (!row || event.defaultPrevented || event.nativeEvent.isComposing || commandTakes(event.nativeEvent)) return;
 		if (event.key === "F2" && writable && !row.locked) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -465,12 +467,40 @@ export function LayerTree({
 						row.pick.node
 							? { op: "set", board: row.pick.board, node: row.pick.node, patch: { name } }
 							: { op: "set_board", board: row.pick.board, patch: { name } };
+					const visibility = t(
+						row.inheritedHidden
+							? row.localHidden
+								? "layerBothHidden"
+								: "layerInheritedHidden"
+							: row.localHidden
+								? "layerHidden"
+								: "layerVisible",
+					);
+					const lock = t(
+						row.inheritedLocked
+							? row.localLocked
+								? "layerBothLocked"
+								: "layerInheritedLocked"
+							: row.localLocked
+								? "layerLocked"
+								: "layerUnlocked",
+					);
+					const disclose = t(isExpanded ? "collapseLayer" : "expandLayer", row.label);
+					const actions = t("layerActions", row.label);
+					const visibilityAction =
+						!writable || row.inheritedHidden || row.locked
+							? visibility
+							: t(row.localHidden ? "showLayer" : "hideLayer");
+					const lockAction =
+						!writable || row.inheritedLocked ? lock : t(row.localLocked ? "unlockLayer" : "lockLayer");
+					const changeState = (patch: { hidden?: boolean; locked?: boolean }) =>
+						row.pick.node && edit({ op: "set", board: row.pick.board, node: row.pick.node, patch });
 					return (
 						<div
 							className={styles.layerRow}
 							role="none"
 							key={key}
-							style={{ paddingInlineStart: Math.min(5, row.depth - 1) * 8 }}
+							style={{ "--layer-indent": `${Math.min(5, row.depth - 1) * 8}px` } as CSSProperties}
 							data-drop={drop?.key === key ? drop.zone : undefined}
 							onDragOver={(event) => {
 								if (drag.current && writable) {
@@ -498,19 +528,23 @@ export function LayerTree({
 							}}
 						>
 							{row.folder ? (
-								<IconButton
-									aria-label={t(isExpanded ? "collapseLayer" : "expandLayer", row.label)}
-									disabled={!!query}
-									aria-expanded={isExpanded}
-									density="compact"
-									hierarchy="tertiary"
-									onClick={() => toggle(key)}
-								>
-									<PuckMark name={isExpanded ? "expanded" : "collapsed"} />
-								</IconButton>
+								<NavigationHint label={disclose}>
+									<IconButton
+										aria-label={disclose}
+										disabled={!!query}
+										focusableWhenDisabled
+										aria-expanded={isExpanded}
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() => toggle(key)}
+									>
+										<PuckMark name={isExpanded ? "expanded" : "collapsed"} />
+									</IconButton>
+								</NavigationHint>
 							) : (
 								<span className={styles.layerSpacer} />
 							)}
+
 							{rename === key ? (
 								<FieldValue
 									draftKey={`layer-rename:${key}`}
@@ -544,8 +578,8 @@ export function LayerTree({
 									aria-label={row.label}
 									aria-description={
 										[
-											row.pick.node ? t(row.hidden ? "layerHidden" : "layerVisible") : null,
-											row.locked ? t("layerLocked") : null,
+											row.pick.node ? visibility : null,
+											row.locked ? lock : null,
 											row.folder && row.type ? t("groupedLayer") : null,
 										]
 											.filter(Boolean)
@@ -589,50 +623,74 @@ export function LayerTree({
 									}}
 									onKeyDown={(event) => keydown(event, index)}
 								>
-									<PuckMark
-										name={
-											row.type === "Stack" && row.layout === "row"
-												? "row"
-												: row.type
-													? blockMark[row.type]
-													: "board"
-										}
-									/>
-									<span>{row.label}</span>
+									<PuckMark name={layerMark(row.type, row.layout)} />
+									<span className={styles.layerName}>{row.label}</span>
 									{row.folder && row.type && isContainer(row.type) ? (
 										<span role="img" aria-label={t("groupedLayer")}>
 											<PuckMark name="group" />
 										</span>
 									) : null}
-									{row.pick.node ? (
-										<span
-											role="img"
-											aria-label={t(row.hidden ? "layerHidden" : "layerVisible")}
-											title={t(row.hidden ? "layerHidden" : "layerVisible")}
-										>
-											<PuckMark name={row.hidden ? "hidden" : "visible"} />
-										</span>
-									) : null}
-									{row.locked ? (
-										<span role="img" aria-label={t("layerLocked")} title={t("layerLocked")}>
-											<PuckMark name="locked" />
-										</span>
-									) : null}
 								</button>
 							)}
+							{row.pick.node && rename !== key ? (
+								<>
+									<NavigationHint label={t("layerActionName", visibilityAction, row.label)}>
+										<IconButton
+											aria-label={t("layerActionName", visibilityAction, row.label)}
+											data-puck-visibility={
+												row.inheritedHidden ? "inherited" : row.localHidden ? "local" : "visible"
+											}
+											aria-pressed={!!row.hidden}
+											focusableWhenDisabled
+											disabled={!writable || !!row.inheritedHidden || !!row.locked}
+											density="compact"
+											hierarchy="tertiary"
+											onClick={() => changeState({ hidden: !row.localHidden })}
+										>
+											<PuckMark
+												name={
+													row.inheritedHidden ? "inheritedHidden" : row.localHidden ? "hidden" : "visible"
+												}
+											/>
+										</IconButton>
+									</NavigationHint>
+									<NavigationHint label={t("layerActionName", lockAction, row.label)}>
+										<IconButton
+											aria-label={t("layerActionName", lockAction, row.label)}
+											data-puck-lock={
+												row.inheritedLocked ? "inherited" : row.localLocked ? "local" : "unlocked"
+											}
+											aria-pressed={!!row.locked}
+											focusableWhenDisabled
+											disabled={!writable || !!row.inheritedLocked}
+											density="compact"
+											hierarchy="tertiary"
+											onClick={() => changeState({ locked: !row.localLocked })}
+										>
+											<PuckMark
+												name={
+													row.inheritedLocked ? "inheritedLock" : row.localLocked ? "locked" : "unlocked"
+												}
+											/>
+										</IconButton>
+									</NavigationHint>
+								</>
+							) : (
+								<>
+									<span className={styles.layerSpacer} />
+									<span className={styles.layerSpacer} />
+								</>
+							)}
+
 							{writable && rename !== key && (
 								<Menu.Root>
-									<Menu.Trigger
-										render={
-											<IconButton
-												aria-label={t("layerActions", row.label)}
-												density="compact"
-												hierarchy="tertiary"
-											/>
-										}
-									>
-										<PuckMark name="more" />
-									</Menu.Trigger>
+									<NavigationHint label={actions}>
+										<Menu.Trigger
+											render={<IconButton aria-label={actions} density="compact" hierarchy="tertiary" />}
+										>
+											<PuckMark name="more" />
+										</Menu.Trigger>
+									</NavigationHint>
 									<Menu.Portal>
 										<Menu.Positioner align="end" sideOffset={4}>
 											<Menu.Popup>
@@ -735,6 +793,11 @@ export function LayerTree({
 																		refocus(key);
 																}}
 															>
+																<PuckMark
+																	name={
+																		zone === "before" ? "up" : zone === "after" ? "down" : "moveTo"
+																	}
+																/>{" "}
 																{t(label)}
 																{target ? ` · ${target.label}` : ""}
 															</Menu.Item>
@@ -760,6 +823,7 @@ export function LayerTree({
 type InspectorDraftStore = {
 	get: (key: string) => string | undefined;
 	set: (key: string, value: string | undefined) => void;
+	commitsPaused?: () => boolean;
 };
 export const InspectorDrafts = createContext<InspectorDraftStore | null>(null);
 
@@ -777,7 +841,7 @@ function useDraftValue(key: string, saved: string) {
 		latest.current = next;
 		setValue(next);
 	}
-	return { value, latest, set, discard: () => set(saved) };
+	return { value, latest, set, discard: () => set(saved), commitsPaused: store?.commitsPaused };
 }
 
 function FieldValue({
@@ -836,7 +900,7 @@ function FieldValue({
 		maxLength: max,
 		onBlur: () => {
 			const next = draft.latest.current;
-			if (disabled || validateText?.(next)) return;
+			if (disabled || draft.commitsPaused?.() || validateText?.(next)) return;
 			if (next === saved) {
 				onUnchanged?.();
 				return;
@@ -1005,7 +1069,7 @@ function MovePicker({
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger render={<Button hierarchy="secondary" density="compact" disabled={disabled} />}>
-				<PuckMark name="group" /> {t("moveTo")}
+				<PuckMark name="moveTo" /> {t("moveTo")}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" sideOffset={4}>
@@ -1271,7 +1335,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 				<div key={pickKey(selected)} className={styles.inspectorFields}>
 					<header className={styles.inspectorHeading}>
 						<strong>
-							<PuckMark name={node ? blockMark[node.type] : "board"} />{" "}
+							<PuckMark name={layerMark(node?.type, props?.layout)} />{" "}
 							{node ? t("blockLabel", node.type) : t("artboard")}
 						</strong>
 						{node && <small title={t("ancestry")}>{path.join(" / ")}</small>}

@@ -14,4 +14,5 @@ export const puckCommands = {
 	ungroup: binding("ungroup", "ungroupLayers", "mod+shift+g"),
 	select: binding("select", "select", "v"),
 	pan: binding("pan", "hand", "h"),
+	help: binding("keyboard-shortcuts", "shortcuts"),
 };

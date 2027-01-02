@@ -327,7 +327,7 @@
 			"components": [
 				{
 					"symbol": "FrontmatterFieldIcon",
-					"recipe": "documentProperties"
+					"recipe": "frontmatterFieldIcons"
 				},
 				{
 					"symbol": "FrontmatterProperties",
@@ -1186,7 +1186,7 @@
 			"components": [
 				{
 					"symbol": "WorkspaceMachinePicker",
-					"recipe": "targetPicker"
+					"recipe": "workspaceMachinePicker"
 				}
 			]
 		},

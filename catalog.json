@@ -1006,6 +1006,7 @@
         "pi.harness",
         "pi.layout",
         "pi.mentions",
+        "pi.preferences",
         "pi.sessions",
         "pi.transcript"
       ],

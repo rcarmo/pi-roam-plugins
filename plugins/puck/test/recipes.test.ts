@@ -6,8 +6,7 @@ import { assertPuckCoverage, elyxFrames } from "../../../scripts/lib/puck-invent
 import { Operations } from "../contract.ts";
 import { renderHtml, snapshotEntries } from "../export.ts";
 import { apply, decode, emptyDesign, encode, findNode, MAX_OPS } from "../model.ts";
-import { RECIPE_IDS, type RecipeId, recipeOperations } from "../recipes.ts";
-
+import { RECIPE_IDS, type RecipeId, recipeOperations, recipeTitle } from "../recipes.ts";
 import { recordTimeline, stepTimeline } from "../timeline.ts";
 
 it("keeps every shared runtime source and Elyx control classified in the catalogue", async () => {
@@ -130,17 +129,19 @@ it("does not silently skip unfamiliar top-level Elyx declarations", () => {
 	assert.throws(() => elyxFrames("export first = frame {}\nexport broken = frame {", true), /unbalanced/i);
 });
 
-it("fits each recipe's rows and columns without crowding their editable children", () => {
+it("keeps every recipe child inside its selected-root export bounds, including borders", () => {
 	for (const recipe of RECIPE_IDS) {
 		const board = "board-1";
 		const design = apply(emptyDesign("Flow budget"), recipeOperations(recipe, { board, id: "fixture" }));
 		function check({ props }: (typeof design.artboards)[number]["data"]["content"][number]) {
 			const children = props.children ?? [];
+			const border = props.border ? (props.borderWidth ?? 1) : 0;
+			const inset = ((props.padding ?? 0) + border) * 2;
 			if (children.length && (props.layout === "row" || props.layout === "column")) {
 				const row = props.layout === "row";
 				const main = row ? "width" : "height";
 				const cross = row ? "height" : "width";
-				const padding = (props.padding ?? 0) * 2;
+				const padding = inset;
 				const required =
 					children.reduce((size, child) => size + child.props[main], padding) +
 					(props.gap ?? 0) * (children.length - 1);
@@ -154,8 +155,56 @@ it("fits each recipe's rows and columns without crowding their editable children
 						`${recipe}/${props.name} overflows ${cross}: ${child.props.name}`,
 					);
 			}
+			if ((props.layout ?? "free") === "free")
+				for (const { props: child } of children) {
+					assert.ok(
+						child.x >= 0 && child.x + child.width <= props.width - 2 * border,
+						`${recipe}/${props.name} crops ${child.name} horizontally`,
+					);
+					assert.ok(
+						child.y >= 0 && child.y + child.height <= props.height - 2 * border,
+						`${recipe}/${props.name} crops ${child.name} vertically`,
+					);
+				}
+			if (children.length && props.layout === "grid") {
+				const columns = props.columns ?? 2;
+				const gap = props.gap ?? 0;
+				const width = (props.width - inset - gap * (columns - 1)) / columns;
+				assert.ok(
+					children.every(({ props: child }) => child.width <= width),
+					`${recipe}/${props.name} overflows a grid track`,
+				);
+				let height = inset;
+				for (let start = 0; start < children.length; start += columns)
+					height +=
+						(start ? gap : 0) +
+						Math.max(...children.slice(start, start + columns).map(({ props: child }) => child.height));
+				assert.ok(height <= props.height, `${recipe}/${props.name} overflows the grid vertically`);
+			}
 			children.forEach(check);
 		}
 		design.artboards[0]!.data.content.forEach(check);
 	}
+});
+
+it("gives field kinds separate artwork and the palette unambiguous titles", () => {
+	const operations = recipeOperations("frontmatterFieldIcons", { board: "board-1", id: "icons" });
+	const marks = operations.filter(({ block }) => block === "Svg");
+	assert.deepEqual(
+		marks.map(({ patch }) => patch?.name),
+		[
+			"Text field icon",
+			"Tags field icon",
+			"List field icon",
+			"Date field icon",
+			"Date and time field icon",
+			"Checkbox field icon",
+			"Number field icon",
+			"Link field icon",
+		],
+	);
+	assert.equal(new Set(marks.map(({ patch }) => patch?.svg)).size, 8);
+	assert.equal(new Set(RECIPE_IDS.map(recipeTitle)).size, RECIPE_IDS.length);
+	assert.match(recipeTitle("thingTabLabel"), /Thing tab label/);
+	assert.match(recipeTitle("workspaceMachinePicker"), /machine picker/);
 });

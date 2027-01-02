@@ -26,6 +26,7 @@ import {
 	VisibilityOffIcon,
 	WarningIcon,
 } from "@earendil-works/pi-roam/v1/web";
+import type { Block, VisualProps } from "./model.ts";
 import type { RecipeId } from "./recipes.ts";
 
 const glyphs = {
@@ -59,6 +60,12 @@ const glyphs = {
 	flow: "M4 3h12v3H4z M4 9h12v3H4z M4 15h12v2H4z",
 	grid: "M3 3h14v14H3z M10 3v14 M3 10h14",
 	board: "M2 4h16v12H2z M2 7h16",
+	addBoard: "M11 4H2v12h16v-4 M2 7h6 M15 2v8 M11 6h8",
+	moveTo: "M3 4h5v12H3z M12 4h5v12h-5 M6 10h9 m-3-3 3 3-3 3",
+	unlocked: "M5 9h10v8H5z M7 9V6a3 3 0 0 1 6 0 M10 12v2",
+	inspector: "M3 5h14 M3 10h14 M3 15h14 M7 3v4 M13 8v4 M8 13v4",
+	inheritedLock: "M3 9h10v8H3z M5 9V6a3 3 0 0 1 6 0v3 M8 12v2 M14 3h4v5 m-2-2 2 2 2-2",
+	inheritedHidden: "M2 3l13 13 M3 7a8 8 0 0 0-1 3 9 9 0 0 0 9 5 M7 6a10 10 0 0 1 10 4l-2 2 M14 2h4v5 m-2-2 2 2 2-2",
 } as const;
 
 const host = {
@@ -134,6 +141,10 @@ export const blockMark = {
 	ZoomStrip: "zoom",
 } as const;
 
+export function layerMark(block?: Block, layout?: VisualProps["layout"]): Mark {
+	return block === "Stack" && layout === "row" ? "row" : block ? blockMark[block] : "board";
+}
+
 export const recipeMark = {
 	metricGrid: "metric",
 	zoomStrip: "zoom",
@@ -142,6 +153,9 @@ export const recipeMark = {
 	systemMap: "group",
 	sunburst: "ellipse",
 	documentProperties: "text",
+	frontmatterFieldIcons: "text",
+	thingTabLabel: "layer",
+	workspaceMachinePicker: "desktop",
 	markdownTable: "grid",
 	markdownSections: "text",
 	decisionChoices: "checkbox",

@@ -33,6 +33,7 @@ import { Canvas, FileService } from "../contract.ts";
 import { route } from "../contract.web.ts";
 import { renderHtml } from "../export.ts";
 import { apply, decode, emptyDesign, encode, findNode } from "../model.ts";
+import { type RecipeId, recipeOperations } from "../recipes.ts";
 import type { Spot } from "../spot.ts";
 import { stagePuck } from "./stage.ts";
 
@@ -330,6 +331,54 @@ it(
 				await wait('[data-puck-status="saved"]');
 				assert.equal(findNode(decode(await readFile(path, "utf8")).artboards[0]!, "start").node.props.x, 17);
 				trace("file keyboard history");
+				trace("file keyboard reference and draft preservation");
+				const helpDialog = visible("[data-puck-shortcuts]");
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				for (const init of [
+					{ ctrlKey: true },
+					{ altKey: true },
+					{ metaKey: true },
+					{ isComposing: true },
+					{ repeat: true },
+				]) {
+					const openedFromIgnoredKey = await browser.evaluate<boolean>(
+						`(() => { const el = document.querySelector(${JSON.stringify(stageSelector)}); const event = new KeyboardEvent('keydown',{key:'?',bubbles:true,cancelable:true,...${JSON.stringify(init)}}); el.dispatchEvent(event); return event.defaultPrevented; })()`,
+					);
+					assert.equal(openedFromIgnoredKey, false);
+					assert.equal(await check(helpDialog), false);
+				}
+				await key("KeyQ", "?", 81, 8);
+				await wait(helpDialog);
+				await awaitPage(`document.activeElement?.closest(${JSON.stringify(helpDialog)})`);
+				await key("Tab", "Tab", 9);
+				assert.ok(
+					await browser.evaluate<boolean>(
+						`Boolean(document.activeElement?.closest(${JSON.stringify(helpDialog)}))`,
+					),
+				);
+				await key("Escape", "Escape", 27);
+				await awaitPage(
+					`!document.querySelector(${JSON.stringify(helpDialog)}) && document.activeElement?.hasAttribute('data-puck-stage')`,
+				);
+				const fieldForHelp = `Array.from(document.querySelectorAll(${JSON.stringify(visible('aside[aria-label="Inspector"] input'))})).find(e => e.value === 'Start walk')`;
+				await awaitPage(fieldForHelp);
+				await browser.evaluate(`${fieldForHelp}.focus()`);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "Uncommitted help draft" });
+				await key("KeyQ", "?", 81, 8);
+				assert.equal(await check(helpDialog), false);
+				const shortcutButton = visible('button[aria-label="Keyboard shortcuts"]');
+				await browser.click(shortcutButton);
+				await wait(helpDialog);
+				await browser.colorScheme("dark");
+				assert.equal(await check(helpDialog), true);
+				await browser.colorScheme("light");
+				await key("Escape", "Escape", 27);
+				await awaitPage(`document.activeElement?.value.startsWith('Uncommitted help draft')`);
+				assert.equal(await browser.text(visible('[data-puck-node="start"] button')), "Start walk");
+				await key("Escape", "Escape", 27);
+				await wait('[data-puck-status="saved"]');
+
 				const layer = '[data-puck-node="start"]';
 				const selectStart = async () => {
 					await browser.click(visible(layer));
@@ -357,7 +406,11 @@ it(
 				assert.equal(await browser.evaluate(`document.activeElement?.hasAttribute('data-puck-stage')`), true);
 				await key("KeyZ", "z", 90, 2);
 				await awaitPage(`${prop("left")} === '17px' && ${prop("top")} === '16px'`);
-				await shiftBy(layer, 22, -9, () => key("Escape", "Escape", 27));
+				await shiftBy(layer, 22, -9, async () => {
+					await key("KeyQ", "?", 81, 8);
+					assert.equal(await check(helpDialog), false);
+					await key("Escape", "Escape", 27);
+				});
 				assert.equal(await browser.evaluate(prop("left")), "17px");
 				await shiftBy("[data-puck-resize]", -30, 12);
 				await awaitPage(`${prop("width")} === '280px' && ${prop("height")} === '48px'`);
@@ -524,6 +577,11 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await agentStep(1);
 				await wait(`${thingEditor} [data-puck-status="conflict"]`);
 				assert.equal(await browser.evaluate("document.activeElement?.value"), "My uncommitted walk");
+				await browser.click(shortcutButton);
+				await wait(helpDialog);
+				assert.equal(await check(`${thingEditor} [data-puck-status="conflict"]`), true);
+				await key("Escape", "Escape", 27);
+				await awaitPage(`document.activeElement?.value === 'My uncommitted walk'`);
 				assert.equal(
 					await browser.evaluate(
 						"document.querySelector('[data-puck-target=thing] [data-puck-node=start] button')?.textContent?.trim()",
@@ -706,7 +764,9 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				// Compare real Puck slot geometry against the standalone, script-free export, without reading a live design.
 				trace("editor/export parity");
 				const legacy = decode(await readFile(new URL("./fixtures/legacy-v1.puck.json", import.meta.url), "utf8"));
+				const deepName = "Deeply nested property title without shortened words or clipped actions";
 				const wrapped = apply(legacy, [
+					{ op: "set", board: "board-1", node: "heading", patch: { name: deepName } },
 					{
 						op: "add",
 						board: "board-1",
@@ -719,7 +779,13 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await client.root(async (call) => {
 					const pref = await call.get(MyPreferences, { key: "pi.commands.keys" });
 					await pref.set(
-						{ version: 1, value: { [puckCommands.pan.id]: { remove: ["h"], add: ["q", "f"] } } },
+						{
+							version: 1,
+							value: {
+								[puckCommands.pan.id]: { remove: ["h"], add: ["q", "f"] },
+								[puckCommands.help.id]: { add: ["j k"] },
+							},
+						},
 						call,
 					);
 				}, ctx);
@@ -845,6 +911,20 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await wait('[data-puck-stage][data-mode="pan"]');
 				await key("KeyV", "v", 86);
 				await wait('[data-puck-stage][data-mode="select"]');
+
+				trace("Thing keyboard reference follows a Pi chord");
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				await key("KeyJ", "j", 74);
+				assert.equal(await check(helpDialog), false);
+				await key("KeyK", "k", 75);
+				await wait(helpDialog);
+				const visiblePanShortcut = await browser.text(visible('[data-shortcut-row="pan"]'));
+				assert.match(visiblePanShortcut, /Q/i);
+				assert.match(visiblePanShortcut, /Other defaults:.*H/i);
+				await click("Close keyboard shortcuts");
+				await awaitPage(
+					`!document.querySelector(${JSON.stringify(helpDialog)}) && document.activeElement?.hasAttribute('data-puck-stage')`,
+				);
 
 				await browser.colorScheme("light");
 				trace("keyboard group");
@@ -988,6 +1068,14 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					["rectangle", "ellipse"],
 				);
 				await click("Insert");
+				const findComponent = 'input[aria-label="Find a component"]';
+				await browser.type(findComponent, "Workspace device picker");
+				await awaitPage(
+					`Array.from(document.querySelectorAll('[role="dialog"] button')).some(e => e.textContent.trim() === 'Workspace machine picker')`,
+				);
+				await key("KeyA", "a", 65, 2);
+				await key("Backspace", "Backspace", 8);
+
 				const metricTile = `Array.from(document.querySelectorAll('[role="dialog"] button')).find(e => e.textContent.trim() === 'Metric grid' && e.getClientRects().length)`;
 				await awaitPage(metricTile);
 				await browser.evaluate(`${metricTile}.focus()`);
@@ -1149,6 +1237,145 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await awaitPage(`document.activeElement?.dataset.puckLayer === ${JSON.stringify(grouped)}`);
 				await key("KeyZ", "z", 90, 2);
 				await wait(`[data-puck-board="board-1"] [data-puck-node="${grouped}"]`);
+				trace("readable nested rows and inherited actions at narrow and wide widths");
+				const editorSelector = visible("[data-puck-editor]");
+				const setPaneWidth = (width: number) =>
+					browser.evaluate(`document.querySelector(${JSON.stringify(editorSelector)}).style.width = '${width}px'`);
+				const lockedParentRow = visible('[data-puck-layer="card"]');
+				const deepRow = visible('[data-puck-layer="heading"]');
+				await setPaneWidth(390);
+				if (
+					!(await browser.evaluate(
+						`Boolean(document.querySelector(${JSON.stringify(lockedParentRow)})?.getClientRects().length)`,
+					))
+				)
+					await click("Layers");
+				await wait(deepRow);
+				const quickAction = (row: string, attr: string) =>
+					`document.querySelector(${JSON.stringify(row)}).parentElement.querySelector('[${attr}]')`;
+				await browser.evaluate(`${quickAction(lockedParentRow, "data-puck-visibility")}.click()`);
+				await awaitPage(`${quickAction(deepRow, "data-puck-visibility")}.dataset.puckVisibility === 'inherited'`);
+				await browser.evaluate(`${quickAction(lockedParentRow, "data-puck-lock")}.click()`);
+				await awaitPage(`${quickAction(deepRow, "data-puck-lock")}.dataset.puckLock === 'inherited'`);
+				for (const width of [390, 831, 833, 1240]) {
+					await setPaneWidth(width);
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						const actual = await browser.evaluate<{
+							name: string;
+							labelWidth: number;
+							labelFits: boolean;
+							actions: number;
+							inherited: boolean;
+							viewsFit: boolean;
+						}>(`(() => {
+						 const editor = document.querySelector(${JSON.stringify(editorSelector)});
+						 const row = document.querySelector(${JSON.stringify(deepRow)});
+						 const label = row.querySelector('span');
+						 const box = editor.getBoundingClientRect();
+						 return { name:label.textContent, labelWidth:label.clientWidth, labelFits:label.scrollWidth <= label.clientWidth, actions:row.parentElement.querySelectorAll(':scope > button[data-puck-lock],:scope > button[data-puck-visibility]').length, inherited:row.getAttribute('aria-description').includes('Locked by a parent layer'), viewsFit:[...editor.querySelectorAll('aside')].filter(e=>e.getClientRects().length).every(e=>e.getBoundingClientRect().right <= box.right+1 && e.scrollWidth <= e.clientWidth+1) };
+						})()`);
+						assert.equal(actual.name, deepName);
+						assert.ok(
+							actual.labelWidth >= 60 && actual.labelFits && actual.viewsFit && actual.inherited,
+							JSON.stringify(actual),
+						);
+						assert.equal(actual.actions, 2);
+					}
+				}
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(editorSelector)}).style.removeProperty('width')`,
+				);
+				await browser.colorScheme("light");
+
+				trace("service-like editable recipes in Preview");
+				const recipeCases = [
+					"sendReview",
+					"filePickerBar",
+					"folderTerminalAction",
+					"savedConnection",
+					"decisionChoices",
+					"systemMapWidget",
+				] as const satisfies readonly RecipeId[];
+				const serviceDesign = recipeCases.reduce(
+					(next, recipe, index) =>
+						apply(
+							next,
+							recipeOperations(recipe, {
+								board: "board-1",
+								id: `svc-${index}`,
+								x: 16 + (index % 2) * 630,
+								y: 16 + Math.floor(index / 2) * 250,
+							}),
+						),
+					apply(emptyDesign("Preview fixtures"), [
+						{ op: "set_board", board: "board-1", patch: { width: 1240, height: 810 } },
+					]),
+				);
+				const { thing: synthetic } = await server.host.root(
+					async (call) =>
+						makeThing(
+							await call.get(Things, {}),
+							Canvas,
+							{
+								workspace,
+								name: "Preview fixtures",
+								input: { content: encode(serviceDesign) },
+								by: { kind: "person", person: as.person },
+							},
+							call,
+						),
+					ctx,
+				);
+				await opened.open(url({ kind: "thing", thing: synthetic, board: "board-1" }));
+				await wait('[data-puck-node="svc-5"]');
+				await click("Preview", visible("[data-puck-status] button"));
+				await wait('[data-puck-stage][data-mode="preview"]');
+				const actions = await browser.evaluate<{ calls: number[]; buttons: number[]; here: boolean }>(`(() => {
+					const stage = document.querySelector(${JSON.stringify(stageSelector)});
+					const before = location.href;
+					const calls = [0,0,0,0,0];
+					const fetch = window.fetch, send = XMLHttpRequest.prototype.send, socket = WebSocket.prototype.send, open = window.open;
+					const submit = () => calls[4]++;
+					window.fetch = function(...args) { calls[0]++; return Reflect.apply(fetch,this,args); };
+					XMLHttpRequest.prototype.send = function(...args) { calls[1]++; return Reflect.apply(send,this,args); };
+					WebSocket.prototype.send = function(...args) { calls[2]++; return Reflect.apply(socket,this,args); };
+					window.open = function() { calls[3]++; return null; };
+					stage.addEventListener('submit',submit);
+					try {
+					 const buttons = ${JSON.stringify(recipeCases.map((_, i) => `svc-${i}`))}.map(id => {
+						 const controls = [...stage.querySelector('[data-puck-node="'+id+'"]').querySelectorAll('button,[role="checkbox"],[role="switch"]')];
+						 for (const control of controls) control.click();
+						 return controls.length;
+					 });
+					 return {calls,buttons,here:location.href===before};
+					} finally { window.fetch=fetch; XMLHttpRequest.prototype.send=send; WebSocket.prototype.send=socket; window.open=open; stage.removeEventListener('submit',submit); }
+				})()`);
+				assert.ok(
+					actions.buttons.every((count) => count > 0),
+					"Each service-like recipe exposes independently rendered controls",
+				);
+				assert.deepEqual(actions.calls, [0, 0, 0, 0, 0]);
+				assert.equal(actions.here, true);
+				await wait('[data-puck-status="saved"]');
+				const unchanged = await client.root(
+					async (call) =>
+						(await call.get(Canvas.contract, { workspace, thing: synthetic })).readContent!({}, call),
+					ctx,
+				);
+				assert.equal(unchanged.content, encode(serviceDesign));
+				assert.deepEqual(
+					await browser.evaluate(
+						`performance.getEntriesByType('resource').map(e=>e.name).filter(name=>/^https?:/.test(name) && new URL(name).origin !== ${JSON.stringify(origin)})`,
+					),
+					[],
+				);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				await key("KeyQ", "?", 81, 8);
+				await wait(helpDialog);
+				assert.equal(await check('[data-puck-shortcuts] [data-shortcut-row="undo"]'), false);
+				await key("Escape", "Escape", 27);
+				await wait('[data-puck-stage][data-mode="preview"]');
 			} finally {
 				await harness.close(ctx);
 			}
