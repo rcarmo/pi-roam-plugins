@@ -1,11 +1,11 @@
-// roam-test: server shared/navigation-controls/controls.node.ts
+// roam-test: server shared/navigation-controls/test/controls.node.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { useState } from "react";
-import { changeScheme, overviewMouse } from "./controls.node.ts";
 import { OverviewMap } from "./overview-map.tsx";
+import { changeScheme, overviewMouse } from "./test/controls.node.ts";
 import { ZoomStrip } from "./zoom-strip.tsx";
 
 it("uses a controlled strip without a camera and preserves focus on live scheme changes", async () => {
