@@ -108,6 +108,35 @@ return {canvas, info, preview, change, stale, mixed, first:initial.changed, othe
 			assert.equal(data.artboard.background, "#ABCDEF");
 			assert.equal(data.privateSvg, false);
 			assert.deepEqual(data.artwork, ["art", "cover"]);
+			respond(`
+const list = await tools.rcarmo__puck__design__templates({});
+let recipes=0, nodes=0, editable=0;
+const used = ["metricGrid", "zoomStrip", "targetPicker", "sendReview", "markdownTable", "sunburst", "systemMap", "documentProperties", "decisionChoices"];
+for (const recipe of used) {
+ const {canvas} = await tools.rcarmo__puck__canvas__make({name:"Recipe fixture"});
+ const before = await tools.rcarmo__puck__design__inspect({canvas});
+ const {operations} = await tools.rcarmo__puck__design__templates({recipe,board:"board-1",id:"fixture"});
+ const plan = {canvas, expectedRevision:before.revision,operations};
+ await tools.rcarmo__puck__design__preview(plan);
+ await tools.rcarmo__puck__design__change(plan);
+ const after = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:"fixture"});
+ const child = after.entries.find(entry=>entry.parent==="fixture");
+ if (!child) continue;
+ await tools.rcarmo__puck__design__change({canvas, expectedRevision:after.revision,operations:[{op:"set",board:"board-1",node:child.node,patch:{name:"Changed recipe child"}}]});
+ const verified = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:child.node});
+ if (verified.entries[0].name==="Changed recipe child") editable++;
+ recipes++; nodes+=after.total;
+}
+return {catalogue:list.recipes.length, recipes, nodes, editable};
+`);
+			assert.equal((await h.ask("Expand and edit ordinary recipe layers", ctx)).status, "done");
+			const recipeResult = h.results().at(-1)?.text ?? "";
+			const tested = JSON.parse(recipeResult.slice(recipeResult.indexOf("{")));
+			assert.ok(tested.catalogue >= 51);
+			assert.equal(tested.recipes, 9);
+			assert.equal(tested.editable, 9);
+			assert.ok(tested.nodes > 60);
+
 			const admin = await owner(server, ctx);
 			const { thing } = await server.host.root(
 				async (call) =>

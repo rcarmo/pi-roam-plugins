@@ -1,0 +1,1271 @@
+{
+	"inventory": [
+		{
+			"file": "shared/canvas-gestures/gestures.ts",
+			"exports": ["attachGestures", "holdDismissedEscape"],
+			"infrastructure": "Gesture input, capture and cancellation without its own surface"
+		},
+		{
+			"file": "shared/compact-markdown/compact-markdown.tsx",
+			"exports": ["CompactMarkdown"],
+			"components": [
+				{
+					"symbol": "CompactMarkdown",
+					"recipe": "markdownSections"
+				}
+			]
+		},
+		{
+			"file": "shared/cron/cron.ts",
+			"exports": [
+				"assertCronDatePossible",
+				"assertCronSearchTime",
+				"cronHorizonError",
+				"defaultSystemTimezone",
+				"getZonedParts",
+				"isInQuietHours",
+				"isRepeatedWallMinute",
+				"isValidIanaTimezone",
+				"nextCronFireMs",
+				"parseClockHhMm",
+				"parseCronExpression",
+				"prepareCronSchedule"
+			],
+			"infrastructure": "Schedule parsing and time calculation"
+		},
+		{
+			"file": "shared/decision-form/decision-form.tsx",
+			"exports": ["DecisionForm"],
+			"components": [
+				{
+					"symbol": "DecisionForm",
+					"recipe": "decisionChoices"
+				},
+				{
+					"symbol": "Words",
+					"recipe": "decisionReview"
+				}
+			]
+		},
+		{
+			"file": "shared/decision-form/decisions.ts",
+			"exports": [
+				"EMPTY_REPLY",
+				"MAX",
+				"MOST",
+				"NOTHING",
+				"answeredBy",
+				"checkDecision",
+				"checkReply",
+				"clampReply",
+				"declineText",
+				"formStatus",
+				"hasSuggestion",
+				"isSaid",
+				"prepareSubmission",
+				"replyText",
+				"saidAt",
+				"withSuggested"
+			],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/fixtures.ts",
+			"exports": ["BLOCKER", "CHECKLIST"],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/inline-label.tsx",
+			"exports": ["InlineLabel"],
+			"components": [
+				{
+					"symbol": "InlineLabel",
+					"recipe": "decisionChoices"
+				}
+			]
+		},
+		{
+			"file": "shared/decision-form/labels.ts",
+			"exports": ["PREVIEW_LABELS"],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/upstream/forms.ts",
+			"exports": ["bringIntoSight", "focusOn", "onKey", "questionActions"],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/upstream/kept.ts",
+			"exports": ["MAX", "MOST", "answeredBy", "isSaid", "replyText"],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/upstream/suggestions.ts",
+			"exports": ["NOTHING", "withSuggested"],
+			"infrastructure": "Decision data, strings and write guards around the rendered form"
+		},
+		{
+			"file": "shared/decision-form/upstream/words.tsx",
+			"exports": ["Words"],
+			"components": [
+				{
+					"symbol": "Words",
+					"recipe": "decisionReview"
+				}
+			]
+		},
+		{
+			"file": "shared/decision-request/ask.worker.ts",
+			"exports": ["contributeAskPerson"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/delivery.server.ts",
+			"exports": ["runDeliveries"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/delivery.worker.ts",
+			"exports": ["serveDelivery"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/form.web.tsx",
+			"exports": ["decisionRequestForm"],
+			"components": [
+				{
+					"symbol": "decisionRequestForm",
+					"recipe": "decisionReview"
+				}
+			]
+		},
+		{
+			"file": "shared/decision-request/matter.ts",
+			"exports": [
+				"Answer",
+				"Draft",
+				"MAX_REPLY_BYTES",
+				"Matter",
+				"checkMatter",
+				"initialMask",
+				"maskOf",
+				"matterFields",
+				"openRows",
+				"project",
+				"rows",
+				"showsNote",
+				"skipText",
+				"toDecision",
+				"visibleDraft"
+			],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/messages.ts",
+			"exports": ["decisionRequestMessages"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/protocol.ts",
+			"exports": ["DecisionId", "NativeInput", "Send", "checkNativeInput", "decisionProtocol", "safeId"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/service.server.ts",
+			"exports": ["serveDecisions"],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/decision-request/store.server.ts",
+			"exports": [
+				"CHECK_MS",
+				"DecisionStore",
+				"RESERVATION_MS",
+				"attested",
+				"bindingFor",
+				"denied",
+				"inputFingerprint",
+				"sameBinding"
+			],
+			"infrastructure": "Decision schemas, workflow and delivery services"
+		},
+		{
+			"file": "shared/document-editor/collab.web.ts",
+			"exports": ["attachCollab", "collabExtension"],
+			"infrastructure": "Host document binding, edits, registration and preferences wiring"
+		},
+		{
+			"file": "shared/document-editor/document.web.tsx",
+			"exports": ["DocumentThingEditor"],
+			"components": [
+				{
+					"symbol": "DocumentThingEditor",
+					"recipe": "thingEditorNarrowLight"
+				}
+			]
+		},
+		{
+			"file": "shared/document-editor/messages.ts",
+			"exports": ["documentLabels"],
+			"infrastructure": "Host document binding, edits, registration and preferences wiring"
+		},
+		{
+			"file": "shared/document-editor/preference.ts",
+			"exports": [
+				"DOCUMENT_PROVIDERS",
+				"documentPreferenceKey",
+				"documentViewPreference",
+				"latestDocumentPreference",
+				"resolveDocumentView"
+			],
+			"infrastructure": "Host document binding, edits, registration and preferences wiring"
+		},
+		{
+			"file": "shared/document-editor/property-change.ts",
+			"exports": ["documentPropertyChange", "documentPropertyIssue", "propertyPrefixOf"],
+			"infrastructure": "Host document binding, edits, registration and preferences wiring"
+		},
+		{
+			"file": "shared/document-editor/registration.web.tsx",
+			"exports": ["DocumentViewPreferenceRow", "documentViewProvider", "registerDocumentViews"],
+			"components": [
+				{
+					"symbol": "DocumentViewPreferenceRow",
+					"recipe": "preferences"
+				}
+			]
+		},
+		{
+			"file": "shared/dom-observer/changes.ts",
+			"exports": ["changesSubtree"],
+			"infrastructure": "Observation primitives without an interface"
+		},
+		{
+			"file": "shared/draft-keys/draft-keys.ts",
+			"exports": ["draftPopup", "keepDraft"],
+			"infrastructure": "Keyboard event and draft preservation rules"
+		},
+		{
+			"file": "shared/draft-keys/draft-search.tsx",
+			"exports": ["DraftSearch"],
+			"components": [
+				{
+					"symbol": "DraftSearch",
+					"recipe": "searchField"
+				}
+			]
+		},
+		{
+			"file": "shared/file-revision/server.ts",
+			"exports": [
+				"createFileRevisionGuard",
+				"decodeStrictUtf8",
+				"fileRevision",
+				"readRevisionBytes",
+				"readRevisionText"
+			],
+			"infrastructure": "Path and atomic revision-safe file storage"
+		},
+		{
+			"file": "shared/folder-terminal.web.ts",
+			"exports": ["FolderTerminalAction"],
+			"components": [
+				{
+					"symbol": "FolderTerminalAction",
+					"recipe": "terminal"
+				}
+			]
+		},
+		{
+			"file": "shared/guided-navigation/fixtures.ts",
+			"exports": ["AGENT", "ANN", "ANN_TAB2", "BOB", "boardView", "guide", "rectView"],
+			"infrastructure": "Guide protocol, view projection, delivery and labels"
+		},
+		{
+			"file": "shared/guided-navigation/guide-bar.tsx",
+			"exports": ["GuideBar", "useGuidedNavigation"],
+			"components": [
+				{
+					"symbol": "GuideBar",
+					"recipe": "guidedNavigation"
+				}
+			]
+		},
+		{
+			"file": "shared/guided-navigation/guide-text.ts",
+			"exports": ["sentence"],
+			"infrastructure": "Guide protocol, view projection, delivery and labels"
+		},
+		{
+			"file": "shared/guided-navigation/guided.ts",
+			"exports": ["createGuidedNavigation"],
+			"infrastructure": "Guide protocol, view projection, delivery and labels"
+		},
+		{
+			"file": "shared/guided-navigation/labels.ts",
+			"exports": ["PREVIEW_LABELS"],
+			"infrastructure": "Guide protocol, view projection, delivery and labels"
+		},
+		{
+			"file": "shared/loading-status/loading-status.tsx",
+			"exports": ["LoadingStatus"],
+			"components": [
+				{
+					"symbol": "LoadingStatus",
+					"recipe": "loading"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-properties/frontmatter-dom.tsx",
+			"exports": [
+				"FrontmatterFieldIcon",
+				"FrontmatterProperties",
+				"buildFrontmatterDomElement",
+				"renderFrontmatterEntryValue"
+			],
+			"components": [
+				{
+					"symbol": "FrontmatterFieldIcon",
+					"recipe": "documentProperties"
+				},
+				{
+					"symbol": "FrontmatterProperties",
+					"recipe": "documentProperties"
+				},
+				{
+					"symbol": "renderFrontmatterEntryValue",
+					"recipe": "documentProperties"
+				},
+				{
+					"symbol": "buildFrontmatterDomElement",
+					"recipe": "documentProperties"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-properties/frontmatter-edit.ts",
+			"exports": [
+				"applyFrontmatterEdit",
+				"frontmatterDateInputValue",
+				"frontmatterDatetimeInputValue",
+				"isValidFrontmatterKey=isValidFrontmatterKey from ./frontmatter-yaml.ts",
+				"mergeFrontmatterDatetimeInput",
+				"parseEditableFrontmatter"
+			],
+			"infrastructure": "Frontmatter parsing, edit projections and labels"
+		},
+		{
+			"file": "shared/markdown-properties/frontmatter-properties.tsx",
+			"exports": ["EditableFrontmatterProperties"],
+			"components": [
+				{
+					"symbol": "EditableFrontmatterProperties",
+					"recipe": "documentProperties"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-properties/frontmatter-yaml.ts",
+			"exports": [
+				"DECIMAL",
+				"ISO_DATE",
+				"ISO_DATETIME",
+				"frontmatterFence",
+				"hasImplicitYamlType",
+				"isValidFrontmatterKey",
+				"isYamlBoolean",
+				"parseYamlProperties",
+				"splitFrontmatterLines"
+			],
+			"infrastructure": "Frontmatter parsing, edit projections and labels"
+		},
+		{
+			"file": "shared/markdown-properties/frontmatter.ts",
+			"exports": [
+				"calendarDate",
+				"datetimeParts",
+				"describeYamlProperty",
+				"editableDecimal",
+				"formatFrontmatterDate",
+				"inferFrontmatterFieldKind",
+				"isMarkdownLanguage",
+				"normalizeEditorLanguage",
+				"parseMarkdownFrontmatter",
+				"splitFrontmatterFlowItems",
+				"tokenizeFrontmatterSpans"
+			],
+			"infrastructure": "Frontmatter parsing, edit projections and labels"
+		},
+		{
+			"file": "shared/markdown-properties/messages.ts",
+			"exports": ["propertyLabels"],
+			"infrastructure": "Frontmatter parsing, edit projections and labels"
+		},
+		{
+			"file": "shared/markdown-properties/property-prefix.ts",
+			"exports": ["bodyStart", "propertyPrefix", "replaceDocument"],
+			"infrastructure": "Frontmatter parsing, edit projections and labels"
+		},
+		{
+			"file": "shared/markdown-source/code-mirror-source.tsx",
+			"exports": ["CodeMirrorSource"],
+			"components": [
+				{
+					"symbol": "CodeMirrorSource",
+					"recipe": "markdownSections"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-source/editor-tools.tsx",
+			"exports": ["EditorTools"],
+			"components": [
+				{
+					"symbol": "EditorTools",
+					"recipe": "editorFooter"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-source/markdown-source.ts",
+			"exports": ["markdownSource"],
+			"infrastructure": "CodeMirror extensions, formatting and pure document helpers"
+		},
+		{
+			"file": "shared/markdown-source/share-context.ts",
+			"exports": ["boundedExcerpt", "mayShareExcerpt", "selectedExcerpt"],
+			"infrastructure": "CodeMirror extensions, formatting and pure document helpers"
+		},
+		{
+			"file": "shared/markdown-source/shiki-decorations.ts",
+			"exports": [
+				"ELANOR_SHADOW_EDITOR_THEME",
+				"askedLineField",
+				"buildFrontmatterDecorations",
+				"buildShikiDecorations",
+				"frontmatterMarkdownExtension",
+				"markdownFrontmatterField",
+				"setAskedLineEffect",
+				"setFrontmatterYamlColors",
+				"setShikiDecorations",
+				"shikiColorToClass",
+				"shikiDecorationsField"
+			],
+			"infrastructure": "CodeMirror extensions, formatting and pure document helpers"
+		},
+		{
+			"file": "shared/markdown-source/table-editor.ts",
+			"exports": ["editableTables", "focusTableAt"],
+			"components": [
+				{
+					"symbol": "EditableTableWidget",
+					"recipe": "markdownTable"
+				},
+				{
+					"symbol": "editableTables",
+					"recipe": "markdownTable"
+				}
+			]
+		},
+		{
+			"file": "shared/markdown-source/table-messages.ts",
+			"exports": ["tableLabels"],
+			"infrastructure": "CodeMirror extensions, formatting and pure document helpers"
+		},
+		{
+			"file": "shared/markdown-source/table-model.ts",
+			"exports": [
+				"deleteTableColumn",
+				"deleteTableRow",
+				"escapeMarkdownTableCell",
+				"insertTableColumn",
+				"insertTableRow",
+				"normalizeTableModel",
+				"parseMarkdownTableLines",
+				"parseTableAlignments",
+				"parseTableCellInlineMarkdown",
+				"serializeMarkdownTable",
+				"setTableColumnAlignment",
+				"splitMarkdownTableRow"
+			],
+			"infrastructure": "CodeMirror extensions, formatting and pure document helpers"
+		},
+		{
+			"file": "shared/metric-grid/metric-grid.tsx",
+			"exports": ["MetricCell", "MetricGrid"],
+			"components": [
+				{
+					"symbol": "MetricCell",
+					"recipe": "metricGrid"
+				},
+				{
+					"symbol": "MetricGrid",
+					"recipe": "metricGrid"
+				}
+			]
+		},
+		{
+			"file": "shared/model-allowlist/model-allowlist.ts",
+			"exports": [
+				"DEFAULT_MODEL_ALLOWLIST_CONFIG",
+				"MAX_MODEL_ALLOWLIST_ITEMS",
+				"MAX_MODEL_LABEL_LENGTH",
+				"addModelsToAllowlist",
+				"byModelName",
+				"filterProviderRowsForAllowlist",
+				"groupedModels",
+				"levelsShown",
+				"listedProviders",
+				"mergeProviderRows",
+				"modelAllowlistKey",
+				"modelOffer",
+				"normalizeModelAllowlistConfig",
+				"offeredModel",
+				"partitionAllowlistProviderRows",
+				"rankedModels",
+				"removeModelsFromAllowlist",
+				"searchWords"
+			],
+			"infrastructure": "Model filtering and allowlist data"
+		},
+		{
+			"file": "shared/model-order/model-order.ts",
+			"exports": [
+				"dropIndexForPointer",
+				"modelOrderIds",
+				"moveModelId",
+				"moveModelIdTo",
+				"reconcileModelOrder",
+				"reorderModelIds",
+				"sameModelOrder"
+			],
+			"infrastructure": "Model list order algorithms without the picker"
+		},
+		{
+			"file": "shared/model-order/model-order.tsx",
+			"exports": ["ModelOrder"],
+			"components": [
+				{
+					"symbol": "ModelOrder",
+					"recipe": "settingsAction"
+				}
+			]
+		},
+		{
+			"file": "shared/navigation-controls/overview-map.tsx",
+			"exports": ["OverviewMap"],
+			"components": [
+				{
+					"symbol": "OverviewMap",
+					"recipe": "overviewMinimap"
+				}
+			]
+		},
+		{
+			"file": "shared/navigation-controls/overview-projection.ts",
+			"exports": ["OVERVIEW_SIZE", "projectOverview", "validBox"],
+			"infrastructure": "Geometric overview projection"
+		},
+		{
+			"file": "shared/navigation-controls/zoom-strip.tsx",
+			"exports": ["NavigationHint", "ZoomStrip"],
+			"components": [
+				{
+					"symbol": "NavigationHint",
+					"recipe": "shortcutReference"
+				},
+				{
+					"symbol": "ZoomStrip",
+					"recipe": "zoomStrip"
+				}
+			]
+		},
+		{
+			"file": "shared/outbound-http/batch.server.ts",
+			"exports": ["runOutboundBatch"],
+			"infrastructure": "Credential and outbound-request transport, approval and lifetime checks"
+		},
+		{
+			"file": "shared/outbound-http/draft.server.ts",
+			"exports": ["DraftProbePolicyError", "assertPublicDraftHost", "isPublicDraftAddress", "prepareDraftPin"],
+			"infrastructure": "Credential and outbound-request transport, approval and lifetime checks"
+		},
+		{
+			"file": "shared/outbound-http/lifetime.server.ts",
+			"exports": ["outboundLifetime", "untilAborted"],
+			"infrastructure": "Credential and outbound-request transport, approval and lifetime checks"
+		},
+		{
+			"file": "shared/outbound-http/transport.server.ts",
+			"exports": ["isTransientNetworkError", "sendNodeHttp"],
+			"infrastructure": "Credential and outbound-request transport, approval and lifetime checks"
+		},
+		{
+			"file": "shared/pane-close/pane-close.ts",
+			"exports": ["closableSidePaneIds", "closableThingPaneId"],
+			"infrastructure": "Host pane placement, close request and lifecycle plumbing"
+		},
+		{
+			"file": "shared/pane-close/protection.ts",
+			"exports": ["unprotectedSidePaneIds", "usePaneCloseProtection"],
+			"infrastructure": "Host pane placement, close request and lifecycle plumbing"
+		},
+		{
+			"file": "shared/pane-close/thing-close.ts",
+			"exports": ["ThingCloseRequest", "thingCloseContract"],
+			"infrastructure": "Host pane placement, close request and lifecycle plumbing"
+		},
+		{
+			"file": "shared/pane-close/thing-close.worker.ts",
+			"exports": ["thingCloseWorker"],
+			"infrastructure": "Host pane placement, close request and lifecycle plumbing"
+		},
+		{
+			"file": "shared/pane-close/use-session-thing-tab.ts",
+			"exports": ["useSessionThingTab"],
+			"infrastructure": "Host pane placement, close request and lifecycle plumbing"
+		},
+		{
+			"file": "shared/pane-read-cache/cache.ts",
+			"exports": ["PaneReadCache", "pendingOnly"],
+			"infrastructure": "Read deferral and cache lifecycle"
+		},
+		{
+			"file": "shared/plan-contract.ts",
+			"exports": [
+				"MAX_PLAN_BYTES",
+				"MAX_PLAN_STEP_CHARS",
+				"PlanEditBlockSchema",
+				"PlanEditOperationSchema",
+				"PlanItemSchema",
+				"PlanItemStatusSchema",
+				"PlanMutationResultSchema",
+				"PlanPatchBlockSchema",
+				"PlanPatchOperationSchema",
+				"PlanPatchPositionSchema",
+				"SessionPlan",
+				"StructuredSessionPlanSchema"
+			],
+			"infrastructure": "Cross-facet Plan wire contract"
+		},
+		{
+			"file": "shared/presence-cursor/motion.ts",
+			"exports": [
+				"createCursorMemory",
+				"cursorEntryPoint",
+				"enclosingCursorRegion",
+				"minimumJerk",
+				"sampleCursorArc",
+				"walkCursorTargets"
+			],
+			"infrastructure": "Pointer samples and presence interpolation"
+		},
+		{
+			"file": "shared/presence-cursor/presence-cursor.tsx",
+			"exports": ["PresenceCursor", "cursorColor"],
+			"components": [
+				{
+					"symbol": "PresenceCursor",
+					"recipe": "presenceCursor"
+				}
+			]
+		},
+		{
+			"file": "shared/rail-slot/footer-slot.ts",
+			"exports": ["useRailFooterSlots"],
+			"infrastructure": "Coding mount slots and hooks; no visible component of their own"
+		},
+		{
+			"file": "shared/rail-slot/rail-slot.ts",
+			"exports": ["useRailSlots"],
+			"infrastructure": "Coding mount slots and hooks; no visible component of their own"
+		},
+		{
+			"file": "shared/resource-dashboard/byte-readings.ts",
+			"exports": ["formatBinaryBytes", "formatByteRate", "formatRamBytes"],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/resource-dashboard/dashboard-action.tsx",
+			"exports": ["DashboardAction"],
+			"components": [
+				{
+					"symbol": "DashboardAction",
+					"recipe": "settingsAction"
+				}
+			]
+		},
+		{
+			"file": "shared/resource-dashboard/freshness.tsx",
+			"exports": ["Freshness"],
+			"components": [
+				{
+					"symbol": "Freshness",
+					"recipe": "statusBadge"
+				}
+			]
+		},
+		{
+			"file": "shared/resource-dashboard/refresh-action.tsx",
+			"exports": ["RefreshAction"],
+			"components": [
+				{
+					"symbol": "RefreshAction",
+					"recipe": "refreshAction"
+				}
+			]
+		},
+		{
+			"file": "shared/resource-dashboard/refresh-field.tsx",
+			"exports": ["RefreshMinutesField"],
+			"components": [
+				{
+					"symbol": "RefreshMinutesField",
+					"recipe": "preferences"
+				}
+			]
+		},
+		{
+			"file": "shared/resource-dashboard/refresh.ts",
+			"exports": [
+				"DEFAULT_REFRESH_MINUTES",
+				"MAX_REFRESH_MINUTES",
+				"MIN_REFRESH_MINUTES",
+				"REFRESH_SCALES",
+				"refreshInterval",
+				"validRefreshMinutes"
+			],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/resource-dashboard/refresh.web.ts",
+			"exports": ["useDashboardRefresh"],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/resource-dashboard/resource-section.tsx",
+			"exports": ["ResourceCard", "ResourceSection"],
+			"components": [
+				{
+					"symbol": "ResourceCard",
+					"recipe": "metricGrid"
+				},
+				{
+					"symbol": "ResourceSection",
+					"recipe": "dashboardWideLight"
+				}
+			]
+		},
+		{
+			"file": "shared/resource-dashboard/resource-send.tsx",
+			"exports": ["useDashboardSend"],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/resource-dashboard/view-layout.ts",
+			"exports": [
+				"MAX_LAYOUT_SECTIONS",
+				"MAX_SECTION_PINS",
+				"dashboardSectionSchema",
+				"findSection",
+				"saveSection",
+				"togglePin"
+			],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/resource-dashboard/view-layout.web.ts",
+			"exports": ["useDashboardLayout"],
+			"infrastructure": "Reading, refresh, layout, and sending state without a standalone surface"
+		},
+		{
+			"file": "shared/saved-connection/credential-cleanup.server.ts",
+			"exports": ["planCredentialRetirement", "serveCredentialCleanup"],
+			"infrastructure": "Credential staging, authorization and saved connection RPCs"
+		},
+		{
+			"file": "shared/saved-connection/guard.server.ts",
+			"exports": ["createSavedConnectionGate"],
+			"infrastructure": "Credential staging, authorization and saved connection RPCs"
+		},
+		{
+			"file": "shared/saved-connection/preferences.server.ts",
+			"exports": ["assertConnectionScope", "publicConnectionStamp"],
+			"infrastructure": "Credential staging, authorization and saved connection RPCs"
+		},
+		{
+			"file": "shared/saved-connection/preferences.ts",
+			"exports": ["ConnectionMatch", "ConnectionStamp", "connectionPreferenceLabels", "trustedLocalNetworks"],
+			"infrastructure": "Credential staging, authorization and saved connection RPCs"
+		},
+		{
+			"file": "shared/saved-connection/preferences.web.tsx",
+			"exports": [
+				"ConnectionPreferencesAction",
+				"ConnectionSelector",
+				"SavedConnectionControls",
+				"localizeConnectionLabels"
+			],
+			"components": [
+				{
+					"symbol": "ConnectionPreferencesAction",
+					"recipe": "settingsAction"
+				},
+				{
+					"symbol": "ConnectionSelector",
+					"recipe": "targetPicker"
+				},
+				{
+					"symbol": "SavedConnectionControls",
+					"recipe": "savedConnection"
+				}
+			]
+		},
+		{
+			"file": "shared/saved-connection/staged-credential.web.ts",
+			"exports": ["useStagedCredential"],
+			"infrastructure": "Credential staging, authorization and saved connection RPCs"
+		},
+		{
+			"file": "shared/send-to-agent/messages.ts",
+			"exports": ["recipientLabels", "sendLabels"],
+			"infrastructure": "Send messages and review expiration, not the pane or review controls"
+		},
+		{
+			"file": "shared/send-to-agent/recipient-picker.tsx",
+			"exports": ["RecipientPicker"],
+			"components": [
+				{
+					"symbol": "RecipientPicker",
+					"recipe": "sendRecipient"
+				}
+			]
+		},
+		{
+			"file": "shared/send-to-agent/send-to-agent.tsx",
+			"exports": ["MAX_PANE_SNAPSHOT", "SendToAgent", "SendToChosenAgent", "usePaneSend"],
+			"components": [
+				{
+					"symbol": "SendToAgent",
+					"recipe": "sendAction"
+				},
+				{
+					"symbol": "SendToChosenAgent",
+					"recipe": "sendRecipient"
+				},
+				{
+					"symbol": "SendReview",
+					"recipe": "sendReview"
+				},
+				{
+					"symbol": "Preview",
+					"recipe": "sendReview"
+				}
+			]
+		},
+		{
+			"file": "shared/send-to-agent/use-deadline.ts",
+			"exports": ["usePaneSendDeadline"],
+			"infrastructure": "Send messages and review expiration, not the pane or review controls"
+		},
+		{
+			"file": "shared/shortcut-reference/shortcut-reference.tsx",
+			"exports": ["ShortcutReference", "commandDefaultLabels", "commandShortcutRow", "useCommandBinding"],
+			"components": [
+				{
+					"symbol": "ShortcutReference",
+					"recipe": "shortcutReference"
+				},
+				{
+					"symbol": "commandShortcutRow",
+					"recipe": "shortcutReference"
+				}
+			]
+		},
+		{
+			"file": "shared/sparkline/inspector.tsx",
+			"exports": ["SparklineInspector"],
+			"components": [
+				{
+					"symbol": "SparklineInspector",
+					"recipe": "sparkline"
+				}
+			]
+		},
+		{
+			"file": "shared/sparkline/path.ts",
+			"exports": ["nearestBucket", "sparklinePath"],
+			"infrastructure": "Pure sample-to-geometry path projection"
+		},
+		{
+			"file": "shared/sparkline/sparkline.tsx",
+			"exports": ["Sparkline"],
+			"components": [
+				{
+					"symbol": "Sparkline",
+					"recipe": "sparkline"
+				}
+			]
+		},
+		{
+			"file": "shared/steward-contract.ts",
+			"exports": ["MaskingEntry", "StewardAccountAccess", "StewardMasking"],
+			"infrastructure": "Cross-facet Steward wire contract"
+		},
+		{
+			"file": "shared/sunburst/sunburst.ts",
+			"exports": [
+				"arcPath",
+				"layoutSunburst",
+				"resolveZoomPath",
+				"sunburstColor",
+				"sunburstDepth",
+				"sunburstNodeAt"
+			],
+			"infrastructure": "Storage tree model and geometry, separate from the chart"
+		},
+		{
+			"file": "shared/sunburst/sunburst.tsx",
+			"exports": ["Sunburst", "resolveZoomPath=resolveZoomPath from ./sunburst.ts"],
+			"components": [
+				{
+					"symbol": "Sunburst",
+					"recipe": "sunburst"
+				},
+				{
+					"symbol": "breadcrumbKeyDown",
+					"recipe": "sunburst"
+				}
+			]
+		},
+		{
+			"file": "shared/system-map/callouts.ts",
+			"exports": ["placeNote"],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/examples.ts",
+			"exports": [
+				"DEPLOYMENT_MAP_SPEC",
+				"EDGE_BILLING_PIPELINE_SPEC",
+				"INFRASTRUCTURE_SPEC",
+				"LOCAL_FIRST_SYNC_SPEC",
+				"PHOTO_MAP_SPEC",
+				"SYSTEM_MAP_EXAMPLES"
+			],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/interaction.ts",
+			"exports": ["actionHistory", "cards", "checkFocus", "parseMap"],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/layout.ts",
+			"exports": [
+				"DEFAULT_SYSTEM_MAP_EDGE_KINDS",
+				"applySystemMapFocus",
+				"buildChevronArrowPath",
+				"buildRoundedOrthogonalPath",
+				"edgeIdentifier",
+				"estimateTextWidth",
+				"layoutSystemMap",
+				"resolveSystemMapFocus",
+				"simplifyOrthogonalPoints",
+				"wrapTextLines"
+			],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/schema.ts",
+			"exports": [
+				"DEFAULT_SYSTEM_MAP_EDGE_KINDS=DEFAULT_SYSTEM_MAP_EDGE_KINDS from ./layout.ts",
+				"SystemMapAlertSchema",
+				"SystemMapChartSchema",
+				"SystemMapEdgeKindSchema",
+				"SystemMapEdgeSchema",
+				"SystemMapEdgeStyleSchema",
+				"SystemMapFocusSchema",
+				"SystemMapLoopSchema",
+				"SystemMapNodeKindSchema",
+				"SystemMapNodeSchema",
+				"SystemMapPortSideSchema",
+				"SystemMapSectionSchema",
+				"SystemMapSpecSchema",
+				"SystemMapStatusSchema",
+				"SystemMapZoneSchema"
+			],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/svg.ts",
+			"exports": ["renderSystemMapLayoutSvg", "renderSystemMapSvg"],
+			"infrastructure": "Map layout, interaction, schemas and non-interactive export behind the surface"
+		},
+		{
+			"file": "shared/system-map/system-map.tsx",
+			"exports": ["SystemMap"],
+			"components": [
+				{
+					"symbol": "SystemMap",
+					"recipe": "systemMap"
+				}
+			]
+		},
+		{
+			"file": "shared/system-map/widget.tsx",
+			"exports": [],
+			"components": [
+				{
+					"symbol": "App",
+					"recipe": "widgetControls"
+				}
+			]
+		},
+		{
+			"file": "shared/target-picker/target-picker.tsx",
+			"exports": ["TargetPicker"],
+			"components": [
+				{
+					"symbol": "TargetPicker",
+					"recipe": "targetPicker"
+				}
+			]
+		},
+		{
+			"file": "shared/thing-editor/mention.worker.ts",
+			"exports": ["sourceMention"],
+			"infrastructure": "Typed host placement, worker admission and revision guards"
+		},
+		{
+			"file": "shared/thing-editor/picker.web.tsx",
+			"exports": ["ThingEditorPicker", "ThingEditorTabName"],
+			"components": [
+				{
+					"symbol": "ThingEditorPicker",
+					"recipe": "filePickerBar"
+				},
+				{
+					"symbol": "ThingEditorTabName",
+					"recipe": "hostSideTabStrip"
+				}
+			]
+		},
+		{
+			"file": "shared/thing-editor/revision.server.ts",
+			"exports": ["checkThingText", "serialThingCommits", "thingRevision"],
+			"infrastructure": "Typed host placement, worker admission and revision guards"
+		},
+		{
+			"file": "shared/thing-editor/route.web.ts",
+			"exports": ["withThingRoute"],
+			"infrastructure": "Typed host placement, worker admission and revision guards"
+		},
+		{
+			"file": "shared/thing-editor/send.web.tsx",
+			"exports": ["SendThingSnapshot"],
+			"components": [
+				{
+					"symbol": "SendThingSnapshot",
+					"recipe": "sendReview"
+				}
+			]
+		},
+		{
+			"file": "shared/thing-editor/target.ts",
+			"exports": [
+				"THING_SPOT_MAX",
+				"decodeThingSpot",
+				"encodeThingSpot",
+				"hasThingSegment",
+				"isThingSpot",
+				"selectEditorTarget",
+				"thingSpotKey"
+			],
+			"infrastructure": "Typed host placement, worker admission and revision guards"
+		},
+		{
+			"file": "shared/thing-editor/target.worker.ts",
+			"exports": [
+				"admitPaneThing",
+				"admitThingTarget",
+				"assertThingEditorSwitch",
+				"editorTarget",
+				"showThingTarget"
+			],
+			"infrastructure": "Typed host placement, worker admission and revision guards"
+		},
+		{
+			"file": "shared/transfer-picker/transfer-picker.tsx",
+			"exports": ["TransferPicker"],
+			"components": [
+				{
+					"symbol": "TransferPicker",
+					"recipe": "transferPicker"
+				}
+			]
+		},
+		{
+			"file": "shared/usage-contract.ts",
+			"exports": [
+				"CacheRebillEventSchema",
+				"MAX_SAFE_COUNT",
+				"RETENTION_DAYS",
+				"SessionUsageFeed",
+				"TokenUsageSchema",
+				"UsageDayBucketSchema",
+				"UsageInstanceRouteSchema",
+				"UsageInstanceSummarySchema",
+				"UsageModelSeriesSchema",
+				"UsageReportSchema",
+				"UsageScopeSchema",
+				"UsageSourceBackendSchema",
+				"UsageTotalsSchema",
+				"UsageWindowDaysSchema",
+				"WorkerUsageCounterSchema",
+				"WorkerUsageReportArgsSchema"
+			],
+			"infrastructure": "Cross-facet Usage wire contract"
+		},
+		{
+			"file": "shared/viewport/camera.ts",
+			"exports": ["CameraStore"],
+			"infrastructure": "Camera maths and fitting, not a standalone control"
+		},
+		{
+			"file": "shared/viewport/framing.ts",
+			"exports": ["NO_INSETS", "foundAgain", "framed", "leftAt", "reveal"],
+			"infrastructure": "Camera maths and fitting, not a standalone control"
+		},
+		{
+			"file": "shared/viewport/geometry.ts",
+			"exports": [
+				"MAX_COORD",
+				"MAX_SCALE",
+				"MAX_VIEW",
+				"MIN_SCALE",
+				"ZOOM_MAX",
+				"ZOOM_MIN",
+				"between",
+				"boundsOf",
+				"centreOf",
+				"clampZoom",
+				"fitted",
+				"inside",
+				"isLookedAt",
+				"isWithin",
+				"overlap",
+				"overlapping",
+				"shiftedBy",
+				"toGrid",
+				"toScreen",
+				"toShow",
+				"validCamera",
+				"validLimits",
+				"validPoint",
+				"validSize",
+				"viewOf",
+				"zoomedTo"
+			],
+			"infrastructure": "Camera maths and fitting, not a standalone control"
+		},
+		{
+			"file": "shared/workspace-finder/file-pane-target.web.ts",
+			"exports": ["filePaneTarget"],
+			"infrastructure": "Bounded lookup, query model and machine/workspace binding"
+		},
+		{
+			"file": "shared/workspace-finder/file-search.ts",
+			"exports": ["WorkspaceSearchPool", "completeFolderPath"],
+			"infrastructure": "Bounded lookup, query model and machine/workspace binding"
+		},
+		{
+			"file": "shared/workspace-finder/machine-picker.web.tsx",
+			"exports": ["WorkspaceMachinePicker", "useWorkspaceMachinePicker"],
+			"components": [
+				{
+					"symbol": "WorkspaceMachinePicker",
+					"recipe": "targetPicker"
+				}
+			]
+		},
+		{
+			"file": "shared/workspace-finder/machine-target.ts",
+			"exports": [
+				"availableWorkspaceMachine",
+				"resolveWorkspaceMachine",
+				"selectWorkspaceMachine",
+				"workspaceMachinePath"
+			],
+			"infrastructure": "Bounded lookup, query model and machine/workspace binding"
+		},
+		{
+			"file": "shared/workspace-finder/path-typeahead.tsx",
+			"exports": ["WorkspacePathFinder"],
+			"components": [
+				{
+					"symbol": "WorkspacePathFinder",
+					"recipe": "workspaceFinder"
+				}
+			]
+		},
+		{
+			"file": "shared/workspace-finder/schema.ts",
+			"exports": ["FindFilesInputSchema", "FindFilesResultSchema", "TypeaheadItemSchema"],
+			"infrastructure": "Bounded lookup, query model and machine/workspace binding"
+		},
+		{
+			"file": "shared/workspace-finder/typeahead.ts",
+			"exports": [
+				"LruQueryCache",
+				"TYPEAHEAD_CACHE_MAX",
+				"TYPEAHEAD_CACHE_TTL_MS",
+				"TYPEAHEAD_DEBOUNCE_MS",
+				"TYPEAHEAD_LIMIT_DEFAULT",
+				"matchFuzzyPath",
+				"narrowCachedCandidates",
+				"splitHighlightedLabel"
+			],
+			"infrastructure": "Bounded lookup, query model and machine/workspace binding"
+		},
+		{
+			"file": "shared/write-target/worker.ts",
+			"exports": ["resolveWriteTarget"],
+			"infrastructure": "Worker write permissions and path targets"
+		}
+	],
+	"controls": [
+		"editorFooter",
+		"errorLine",
+		"filePickerBar",
+		"folderAction",
+		"helpAction",
+		"hostSideTabStrip",
+		"moreAction",
+		"overviewMinimap",
+		"primaryButton",
+		"refreshAction",
+		"refreshBusyAction",
+		"searchField",
+		"secondaryButton",
+		"segmentedThree",
+		"segmentedTwo",
+		"sendAction",
+		"settingsAction",
+		"statusBadge",
+		"targetPicker",
+		"tertiaryButton",
+		"zoomStrip"
+	],
+	"presets": [
+		"dashboardNarrowDark",
+		"dashboardNarrowLight",
+		"dashboardWideLight",
+		"documentNarrowDark",
+		"documentWideLight",
+		"spatialWideLight",
+		"thingEditorNarrowLight",
+		"thingMainDark"
+	]
+}

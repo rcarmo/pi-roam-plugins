@@ -6,6 +6,7 @@ import { ZoomStrip } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { sparklinePath } from "../../shared/sparkline/path.ts";
 import { Sparkline } from "../../shared/sparkline/sparkline.tsx";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
+import { cardShell, childSlot, layerBox, layoutOf } from "./layout.ts";
 import {
 	type Artboard,
 	BLOCKS,
@@ -62,7 +63,7 @@ function ArtComponent({ block, props: p }: { block: Block; props: RenderProps })
 	if (p.hidden) return null;
 	const style = paintStyle(p, design);
 	const { name, text = name, detail = "", checked, children: Children } = p;
-	const mode = p.layout ?? "free";
+	const mode = layoutOf(p);
 	const semantic = p.tone === "danger" ? "negative" : p.tone === "success" ? "positive" : "neutral";
 	const buttonTone = p.tone === "info" ? "information" : p.tone === "warning" ? "warning" : undefined;
 	const buttonPaint: CSSProperties = buttonTone
@@ -81,26 +82,14 @@ function ArtComponent({ block, props: p }: { block: Block; props: RenderProps })
 		if (value !== undefined) Object.assign(buttonStyle, { [key]: value });
 	let element: ReactNode;
 	if (Children) {
-		const stackStyle: CSSProperties = {
-			position: "relative",
-			height: "100%",
-			boxSizing: "border-box",
-			padding: p.padding,
-			...(mode === "free" ? {} : { gap: p.gap, alignItems: p.align }),
-			...(mode === "grid"
-				? { display: "grid", gridTemplateColumns: `repeat(${p.columns ?? 2}, minmax(0, 1fr))` }
-				: mode === "free"
-					? {}
-					: { display: "flex", flexDirection: mode, flexWrap: p.wrap ? "wrap" : "nowrap" }),
-		};
 		const children = (
 			<InFlow.Provider value={mode !== "free"}>
-				<Children data-puck-slot={p.id} style={stackStyle} />
+				<Children data-puck-slot={p.id} style={childSlot(p)} />
 			</InFlow.Provider>
 		);
 		element =
 			block === "Card" ? (
-				<Card padded={false} style={{ height: "100%", ...style }}>
+				<Card padded={false} style={{ ...cardShell, ...style }}>
 					{children}
 				</Card>
 			) : (
@@ -216,10 +205,7 @@ function ArtComponent({ block, props: p }: { block: Block; props: RenderProps })
 					? { backgroundColor: "var(--semantic-surface-accent, #4682b4)" }
 					: {}),
 				...(block === "Ellipse" ? { borderRadius: "50%" } : {}),
-				position: flow ? "relative" : "absolute",
-				...(!flow ? { left: p.x, top: p.y } : {}),
-				width: p.width,
-				height: p.height,
+				...layerBox(p, flow),
 			}}
 		>
 			{editing && !Children ? (

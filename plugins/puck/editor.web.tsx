@@ -17,9 +17,10 @@ import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { NavigationHint } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
-import { DesignCanvas } from "./canvas.web.tsx";
+import { type CanvasPlacement, DesignCanvas } from "./canvas.web.tsx";
 import { PUCK_PANE, type Saved, type Snapshot } from "./contract.ts";
 import { renderHtml } from "./export.ts";
+import { PuckMark } from "./marks.web.tsx";
 import { messages } from "./messages.ts";
 import {
 	apply,
@@ -32,9 +33,12 @@ import {
 	type Operation,
 	type Pick,
 } from "./model.ts";
-import { freshId, Inspector, InspectorDrafts, LayerTree, Palette } from "./panels.web.tsx";
+import { freshId, Inspector, InspectorDrafts, LayerTree, Palette, type PaletteFilter } from "./panels.web.tsx";
 import styles from "./puck.module.css";
+import { type RecipeId, recipeOperations } from "./recipes.ts";
+import { type LayerSelection, liveSelection, type SelectLayers, selectLayers } from "./selection.ts";
 import { identity, type Spot } from "./spot.ts";
+import { applyStructure, relativeMove, type StructureEdit } from "./structure.ts";
 import { MAX_SVG, safeSvg } from "./svg.ts";
 
 export type DesignIO = {
@@ -44,7 +48,9 @@ export type DesignIO = {
 export type CopySource = { read: DesignIO["read"]; content: string; savedRevision: string };
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const HISTORY_FRAMES = 32;
-type Timeline = { all: Design[]; at: number };
+type TimelineFrame = { design: Design; selection: LayerSelection };
+type Timeline = { all: TimelineFrame[]; at: number };
+type Placement = { kind: "block"; block: Block } | { kind: "recipe"; recipe: RecipeId };
 
 const HandMark = () => (
 	<svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -95,6 +101,7 @@ export function DesignEditor({
 	const [snapshot, setSnapshot] = useState<Snapshot>();
 	const [encodedBase, setEncodedBase] = useState("");
 	const [history, setHistory] = useState<Timeline>();
+	const timeline = useRef<Timeline | undefined>(undefined);
 	const [readable, setReadable] = useState(false);
 	const [writable, setWritable] = useState(false);
 	const [failed, setFailed] = useState<string>();
@@ -108,7 +115,14 @@ export function DesignEditor({
 	const generation = useRef(0);
 	const fields = useRef(new Map<string, string>());
 	const dragging = useRef(false);
-	const hasPending = useCallback(() => dragging.current || fields.current.size > 0, []);
+	const placementRef = useRef<Placement | undefined>(undefined);
+	const [placement, setPlacement] = useState<Placement>();
+	const armPlacement = useCallback((next: Placement | undefined) => {
+		if (next) generation.current += 1;
+		placementRef.current = next;
+		setPlacement(next);
+	}, []);
+	const hasPending = useCallback(() => dragging.current || !!placementRef.current || fields.current.size > 0, []);
 	const [pendingFields, setPendingFields] = useState(false);
 	const [pendingDrag, setPendingDrag] = useState(false);
 	const [fieldEpoch, resetFields] = useState(0);
@@ -130,7 +144,7 @@ export function DesignEditor({
 		dragging.current = active;
 		setPendingDrag(active);
 	}, []);
-	const pending = pendingFields || pendingDrag;
+	const pending = pendingFields || pendingDrag || !!placement;
 	function discardFields() {
 		fields.current.clear();
 		generation.current += 1;
@@ -140,21 +154,26 @@ export function DesignEditor({
 	const [mode, setMode] = useState<"select" | "pan" | "preview">("select");
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
 	const [showPalette, setPalette] = useState(false);
+	const [paletteFilter, setPaletteFilter] = useState<PaletteFilter>({ query: "", category: "all" });
 	const [paste, setPaste] = useState<string>();
-	const [pick, choose] = useState<Pick | undefined>(
-		spot.board ? { board: spot.board, ...(spot.node ? { node: spot.node } : {}) } : undefined,
-	);
+	const [selection, setSelection] = useState<LayerSelection>(() => {
+		const initial = spot.board ? { board: spot.board, ...(spot.node ? { node: spot.node } : {}) } : undefined;
+		return initial ? { items: [initial], primary: initial, anchor: initial } : { items: [] };
+	});
+	const selectionRef = useRef(selection);
+	const showSelection = useCallback((next: LayerSelection) => {
+		selectionRef.current = next;
+		setSelection(next);
+	}, []);
+	const choose: SelectLayers = (pick, mode, order) =>
+		showSelection(selectLayers(selectionRef.current, pick, mode, order));
 	const file = useRef<HTMLInputElement>(null);
 	const viewport = useRef<HTMLDivElement>(null);
 	const drawerButtons = useRef<{ layers?: HTMLButtonElement; inspector?: HTMLButtonElement }>({});
 	const action = useAction();
-	const design = history?.all[history.at];
-	const selected = useMemo(() => {
-		const board = design?.artboards.find((b) => b.id === pick?.board) ?? design?.artboards[0];
-		if (!board) return undefined;
-		const node = pick?.node && lookup(board.data.content, pick.node)?.node;
-		return { board: board.id, ...(node ? { node: node.props.id } : {}) };
-	}, [design, pick]);
+	const design = history?.all[history.at]?.design;
+	const activeSelection = useMemo(() => (design ? liveSelection(design, selection) : selection), [design, selection]);
+	const selected = activeSelection.primary;
 	const serialized = useMemo(() => (design ? encode(design) : ""), [design]);
 	const dirty = Boolean(design && serialized !== encodedBase);
 	const guarded = useRef(false);
@@ -166,6 +185,9 @@ export function DesignEditor({
 		return () => mainGuard?.(() => false);
 	}, [mainGuard, checkGuard]);
 	const authorized = connected && readable;
+	useLayoutEffect(() => {
+		if (!shown || !authorized || !writable || mode !== "select") armPlacement(undefined);
+	}, [shown, authorized, writable, mode, armPlacement]);
 	const latest = useRef({ io, snapshot, dirty, saving, changed, writable: authorized && writable, design });
 	latest.current = { io, snapshot, dirty, saving, changed, writable: authorized && writable, design };
 	useLayoutEffect(() => {
@@ -174,13 +196,20 @@ export function DesignEditor({
 		setReadable(false);
 		setWritable(false);
 	}, [connected]);
-	const intake = useCallback((incoming: Snapshot) => {
-		const parsed = decode(incoming.content);
-		setSnapshot(incoming);
-		setEncodedBase(encode(parsed));
-		setHistory({ all: [parsed], at: 0 });
-		setChanged(false);
-	}, []);
+	const intake = useCallback(
+		(incoming: Snapshot) => {
+			const parsed = decode(incoming.content);
+			setSnapshot(incoming);
+			setEncodedBase(encode(parsed));
+			const nextSelection = liveSelection(parsed, selectionRef.current);
+			const next = { all: [{ design: parsed, selection: nextSelection }], at: 0 };
+			timeline.current = next;
+			setHistory(next);
+			showSelection(nextSelection);
+			setChanged(false);
+		},
+		[showSelection],
+	);
 	const liveRevision = live?.revision;
 	useEffect(() => {
 		if (!shown || !connected) return;
@@ -238,35 +267,96 @@ export function DesignEditor({
 		resize.observe(el);
 		return () => resize.disconnect();
 	}, [readable]);
-	function edit(op: Operation) {
+	function publishDraft(next: Design, content: string, picks?: readonly Pick[]) {
 		const current = latest.current;
-		if (!current.writable || current.saving || !current.design) return false;
+		if (!current.design || content === encode(current.design)) return true;
+		const former = liveSelection(current.design, selectionRef.current);
+		const first = picks?.[0];
+		const nextSelection = liveSelection(
+			next,
+			first ? { ...former, items: picks, primary: first, anchor: first } : former,
+		);
+		const previous = timeline.current;
+		const all = previous
+			? [
+					...previous.all.slice(0, previous.at),
+					{ design: current.design, selection: former },
+					{ design: next, selection: nextSelection },
+				].slice(-HISTORY_FRAMES)
+			: [{ design: next, selection: nextSelection }];
+		const frame = { all, at: all.length - 1 };
+		generation.current += 1;
+		timeline.current = frame;
+		setHistory(frame);
+		showSelection(nextSelection);
+		current.design = next;
+		current.dirty = content !== encodedBase;
+		guarded.current = true;
+		setError(undefined);
+		return true;
+	}
+	function editBatch(ops: Operation[], picks?: readonly Pick[]) {
+		const current = latest.current;
+		if (!current.writable || current.saving || !current.design || mode === "preview") return false;
 		try {
-			const next = apply(current.design, [op]);
-			const nextContent = encode(next);
-			if (nextContent === encode(current.design)) return true;
-			generation.current += 1;
-			setHistory((previous) => {
-				if (!previous) return { all: [next], at: 0 };
-				const all = [...previous.all.slice(0, previous.at + 1), next].slice(-HISTORY_FRAMES);
-				return { all, at: all.length - 1 };
-			});
-			latest.current.design = next;
-			latest.current.dirty = nextContent !== encodedBase;
-			guarded.current = true;
-			setError(undefined);
-			return true;
+			const next = apply(current.design, ops);
+			return publishDraft(next, encode(next), picks);
+		} catch (error) {
+			setError(message(error));
+			return false;
+		}
+	}
+	function edit(op: Operation, picks?: readonly Pick[]) {
+		return editBatch([op], picks);
+	}
+	function structure(op: StructureEdit) {
+		const current = latest.current;
+		if (
+			!current.writable ||
+			current.saving ||
+			!current.design ||
+			mode === "preview" ||
+			(op.kind !== "patch" && hasPending()) ||
+			dragging.current
+		)
+			return false;
+		try {
+			const result = applyStructure(current.design, op);
+			return publishDraft(result.design, result.content, result.selection);
+		} catch (error) {
+			setError(message(error));
+			return false;
+		}
+	}
+	function moveLayers(
+		source: { board: string; nodes: readonly string[] },
+		target: Pick,
+		zone: "before" | "inside" | "after",
+	) {
+		const current = latest.current.design;
+		if (!current) return false;
+		try {
+			return structure(relativeMove(current, source, target, zone));
 		} catch (error) {
 			setError(message(error));
 			return false;
 		}
 	}
 	function undo(delta: number) {
-		if (!latest.current.writable || latest.current.saving || hasPending()) return;
+		const current = latest.current;
+		const previous = timeline.current;
+		if (!current.writable || current.saving || hasPending() || !previous) return;
+		const at = Math.max(0, Math.min(previous.all.length - 1, previous.at + delta));
+		const frame = previous.all[at];
+		if (at === previous.at || !frame) return;
 		generation.current += 1;
-		setHistory((previous) =>
-			previous ? { ...previous, at: Math.max(0, Math.min(previous.all.length - 1, previous.at + delta)) } : previous,
-		);
+		const next = { ...previous, at };
+		timeline.current = next;
+		setHistory(next);
+		showSelection(frame.selection);
+		current.design = frame.design;
+		current.dirty = encode(frame.design) !== encodedBase;
+		setError(undefined);
 	}
 	async function save() {
 		const current = latest.current;
@@ -330,28 +420,92 @@ export function DesignEditor({
 	const selectedBoard = design?.artboards.find((item) => item.id === selected?.board);
 	const selectedLayer =
 		selected?.node && selectedBoard ? lookup(selectedBoard.data.content, selected.node) : undefined;
-	function insert(block: Block, svg?: string) {
-		if (!selectedBoard) return;
-		const id = freshId("layer");
-		const parent =
-			selectedLayer && isContainer(selectedLayer.node.type) && !selectedLayer.node.props.locked
-				? selectedLayer.node.props.id
-				: selectedLayer?.parent?.props.id;
-		const patch = svg !== undefined ? { svg, name: "SVG artwork" } : undefined;
-		edit({
-			op: "add",
-			board: selectedBoard.id,
-			...(parent ? { parent } : {}),
-			id,
-			block,
-			...(patch ? { patch } : {}),
+	const pickedNodes = selected
+		? activeSelection.items.flatMap((item) => (item.board === selected.board && item.node ? [item.node] : []))
+		: [];
+	function groupSelection() {
+		if (!selected || pickedNodes.length < 2) return false;
+		return structure({
+			kind: "group",
+			board: selected.board,
+			nodes: pickedNodes,
+			id: freshId("layer"),
+			name: t("groupedLayer"),
 		});
-		choose({ board: selectedBoard.id, node: id });
+	}
+	function ungroupSelection() {
+		if (!selected?.node || selectedLayer?.node.type !== "Frame") return false;
+		return structure({ kind: "ungroup", board: selected.board, node: selected.node });
+	}
+	function drill(pick: Pick) {
+		const board = latest.current.design?.artboards.find(({ id }) => id === pick.board);
+		const node = pick.node && board && lookup(board.data.content, pick.node)?.node;
+		if (!node || !isContainer(node.type)) return;
+		const child = node.props.children?.find(({ props }) => !props.hidden);
+		const next = child ? { board: pick.board, node: child.props.id } : pick;
+		showSelection({ items: [next], primary: next, anchor: next, scope: pick });
+	}
+	function leaveScope() {
+		const scope = selectionRef.current.scope;
+		if (!scope) return;
+		const board = latest.current.design?.artboards.find(({ id }) => id === scope.board);
+		const parent = scope.node && board && lookup(board.data.content, scope.node)?.parent;
+		showSelection({
+			items: [scope],
+			primary: scope,
+			anchor: scope,
+			...(parent ? { scope: { board: scope.board, node: parent.props.id } } : {}),
+		});
+	}
+	function insertAt(): CanvasPlacement | undefined {
+		if (!selectedBoard) return;
+		const target =
+			selectedLayer && isContainer(selectedLayer.node.type) && !selectedLayer.node.props.locked
+				? selectedLayer.node
+				: selectedLayer?.parent;
+		const siblings = target?.props.children ?? selectedBoard.data.content;
+		const step = (siblings.length % 10) * 12;
+		return { board: selectedBoard.id, ...(target ? { parent: target.props.id } : {}), x: 16 + step, y: 16 + step };
+	}
+	function insert(block: Block, svg?: string, target = insertAt()) {
+		if (!target) return false;
+		const id = freshId("layer");
+		const { x, y, ...place } = target;
+		const patch = {
+			...(svg === undefined ? {} : { svg, name: "SVG artwork" }),
+			...(x === undefined ? {} : { x }),
+			...(y === undefined ? {} : { y }),
+		};
+		return editBatch([{ op: "add", ...place, id, block, patch }], [{ board: target.board, node: id }]);
+	}
+	function insertRecipe(recipe: RecipeId, target = insertAt()) {
+		if (!target) return false;
+		const id = freshId("layer");
+		try {
+			return editBatch(recipeOperations(recipe, { ...target, id }), [{ board: target.board, node: id }]);
+		} catch (error) {
+			setError(message(error));
+			return false;
+		}
+	}
+	function placeLayer(target: CanvasPlacement) {
+		const pending = placementRef.current;
+		if (!pending || fields.current.size || dragging.current) return;
+		const inserted =
+			pending.kind === "recipe" ? insertRecipe(pending.recipe, target) : insert(pending.block, undefined, target);
+		if (inserted) armPlacement(undefined);
+	}
+	function insertFromPalette(input: Placement) {
+		if (!latest.current.writable || latest.current.saving || hasPending()) return false;
+		if (!paletteFilter.place) return input.kind === "recipe" ? insertRecipe(input.recipe) : insert(input.block);
+		setMode("select");
+		armPlacement(input);
+		viewport.current?.querySelector<HTMLElement>("[data-puck-stage]")?.focus();
+		return true;
 	}
 	function svgPaste(text: string) {
 		try {
-			insert("Svg", safeSvg(text));
-			setPaste(undefined);
+			if (insert("Svg", safeSvg(text))) setPaste(undefined);
 		} catch (error) {
 			setError(message(error));
 		}
@@ -377,21 +531,27 @@ export function DesignEditor({
 		if (mod && key === "s" && writable) void save();
 		else if (mod && key === "z" && writable && mode !== "preview") undo(event.shiftKey ? 1 : -1);
 		else if (mod && key === "y" && writable && mode !== "preview") undo(1);
+		else if (mod && key === "g" && writable && mode !== "preview") {
+			if (event.shiftKey) ungroupSelection();
+			else groupSelection();
+		} else if (!mod && key === "escape" && placementRef.current) armPlacement(undefined);
 		else if (!mod && key === "escape" && drawer) {
 			const button = drawerButtons.current[drawer];
 			setDrawer(undefined);
 			button?.focus();
-		} else if (
+		} else if (!mod && key === "escape" && activeSelection.scope && !pendingDrag) leaveScope();
+		else if (
 			!mod &&
 			mode !== "preview" &&
 			event.target instanceof Element &&
 			event.target.closest("[data-puck-stage]")
 		) {
-			if (key === "v") setMode("select");
+			if (key === "enter" && selected) drill(selected);
+			else if (key === "v") setMode("select");
 			else if (key === "h") setMode("pan");
 			else if (writable && selected && selectedBoard) {
 				if ((key === "delete" || key === "backspace") && selected.node)
-					edit({ op: "remove", board: selected.board, node: selected.node });
+					structure({ kind: "remove", board: selected.board, nodes: pickedNodes });
 				else if (/^arrow(up|down|left|right)$/.test(key)) {
 					const before = selectedLayer?.node.props ?? selectedBoard;
 					const parent = selectedLayer?.parent?.props;
@@ -437,7 +597,19 @@ export function DesignEditor({
 				].join("\n")
 			: null;
 	const editEnabled = authorized && writable && !saving && mode !== "preview";
-	const properties = design ? { design, selected, edit, writable: editEnabled, onSelect: choose } : undefined;
+	const properties = design
+		? {
+				design,
+				selected,
+				selection: activeSelection,
+				edit,
+				structure,
+				writable: editEnabled,
+				onSelect: choose,
+				onDrill: drill,
+				onMove: moveLayers,
+			}
+		: undefined;
 	const command = (
 		label: string,
 		inside: ReactNode,
@@ -586,6 +758,7 @@ export function DesignEditor({
 						</div>
 					)}
 					<ErrorLine text={error ?? action.error} />
+					{placement ? <output>{t("placeHelp")}</output> : null}
 					{paste !== undefined && (
 						<div className={styles.pastePanel}>
 							<TextArea
@@ -609,14 +782,27 @@ export function DesignEditor({
 					)}
 					<div ref={viewport} className={styles.frame} data-drawer={drawer} data-preview={mode === "preview"}>
 						<aside className={styles.left} data-puck-panel="layers" aria-label={t("layers")}>
-							<LayerTree {...properties} />
+							<InspectorDrafts.Provider value={inspectorDrafts}>
+								<LayerTree key={fieldEpoch} {...properties} />
+							</InspectorDrafts.Provider>
 							<h3>{t("components")}</h3>
-							<Palette add={insert} disabled={!editEnabled} />
+							<Palette
+								add={(block) => insertFromPalette({ kind: "block", block })}
+								addRecipe={(recipe) => insertFromPalette({ kind: "recipe", recipe })}
+								disabled={!editEnabled}
+								filter={paletteFilter}
+								change={setPaletteFilter}
+							/>
 						</aside>
 						<DesignCanvas
 							design={design}
 							selected={selected}
+							selection={activeSelection}
 							onSelect={choose}
+							onDrill={drill}
+							placing={!!placement}
+							onPlace={placeLayer}
+							cancelPlacement={() => armPlacement(undefined)}
 							edit={edit}
 							onDragDraft={markDrag}
 							writable={writable && !saving}
@@ -633,12 +819,41 @@ export function DesignEditor({
 												"▦",
 												() => {
 													const id = freshId("board");
-													edit({ op: "new_board", id });
-													choose({ board: id });
+													editBatch([{ op: "new_board", id }], [{ board: id }]);
 												},
 												undefined,
 												!editEnabled,
 											)}
+											{command(
+												t("groupLayers"),
+												<PuckMark name="group" />,
+												groupSelection,
+												undefined,
+												!editEnabled || pending || pickedNodes.length < 2,
+												"Mod+G",
+											)}
+											{command(
+												t("ungroupLayers"),
+												<PuckMark name="ungroup" />,
+												ungroupSelection,
+												undefined,
+												!editEnabled ||
+													pending ||
+													pickedNodes.length !== 1 ||
+													selectedLayer?.node.type !== "Frame" ||
+													!selectedLayer.node.props.children?.length,
+												"Mod+Shift+G",
+											)}
+											{activeSelection.scope
+												? command(
+														t("leaveScope"),
+														<PuckMark name="collapsed" />,
+														leaveScope,
+														undefined,
+														pending,
+														"Esc",
+													)
+												: null}
 											{command(t("pasteSvg"), "◇", () => setPaste(""), undefined, !editEnabled)}
 											{command(t("importSvg"), "↥", () => file.current?.click(), undefined, !editEnabled)}
 											<Button
@@ -675,9 +890,13 @@ export function DesignEditor({
 										<div className={styles.floatPalette}>
 											<Palette
 												add={(block) => {
-													insert(block);
-													setPalette(false);
+													if (insertFromPalette({ kind: "block", block })) setPalette(false);
 												}}
+												addRecipe={(id) => {
+													if (insertFromPalette({ kind: "recipe", recipe: id })) setPalette(false);
+												}}
+												filter={paletteFilter}
+												change={setPaletteFilter}
 												disabled={!editEnabled}
 											/>
 										</div>
