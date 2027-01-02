@@ -133,6 +133,7 @@ it(
 					);
 					assert.equal(stale.ok, false);
 				});
+				const newPath = join(folder, "agent-created.puck.json");
 				h.respond([
 					fauxAssistantMessage(
 						fauxToolCall(CODEMODE_TOOL_NAME, {
@@ -141,7 +142,12 @@ const target = ${JSON.stringify(selected)};
 const original = await tools.rcarmo__puck__design__inspect(target);
 const saved = await tools.rcarmo__puck__design__change({...target,expectedRevision:original.revision,operations:[{op:"add",board:"board-1",id:"from-agent",block:"Heading",patch:{text:"Agent change"}}]});
 const after = await tools.rcarmo__puck__design__inspect({...target,query:"Agent change"});
-return { sameRevision: after.revision === saved.revision, node: after.entries[0]?.node };
+const creation = { machine: target.machine, path: ${JSON.stringify(newPath)}, name: "Agent file", operations: [{op:"new_board",id:"agent-board"}] };
+const created = await tools.rcarmo__puck__design__create(creation);
+let duplicateRefused = false;
+try { await tools.rcarmo__puck__design__create({...creation, name:"Do not replace"}); } catch (error) { duplicateRefused = String(error).includes("already exists"); }
+const reopened = await tools.rcarmo__puck__design__inspect({path: creation.path, machine: creation.machine, board:"agent-board"});
+return { sameRevision: after.revision === saved.revision, node: after.entries[0]?.node, duplicateRefused, reopened:reopened.revision === created.revision };
 `,
 						}),
 						{ stopReason: "toolUse" },
@@ -149,7 +155,10 @@ return { sameRevision: after.revision === saved.revision, node: after.entries[0]
 					fauxAssistantMessage("Done."),
 				]);
 				assert.equal((await h.ask("Change the file through the Puck tools", ctx)).status, "done");
-				assert.match(h.results().at(-1)?.text ?? "", /"sameRevision":true.*"node":"from-agent"/);
+				const result = h.results().at(-1)?.text ?? "";
+				assert.match(result, /"sameRevision":true.*"node":"from-agent"/);
+				assert.match(result, /"duplicateRefused":true.*"reopened":true/);
+				assert.equal(decode(await readFile(newPath, "utf8")).name, "Agent file");
 				assert.equal(decode(await readFile(path, "utf8")).artboards[0]?.data.content[1]?.props.id, "from-agent");
 				await extra(false);
 				await worker(async (c) => {

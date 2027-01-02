@@ -319,6 +319,27 @@ it(
 				await browser.wait(`${prop("width")} === '280px' && ${prop("height")} === '48px'`);
 				await key("KeyZ", "z", 90, 2);
 				await browser.wait(`${prop("width")} === '310px' && ${prop("height")} === '36px'`);
+				const svg =
+					'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#286A62"/></svg>';
+				const pastePrevented = await browser.evaluate(`(() => {
+					const clipboardData = new DataTransfer();
+					clipboardData.setData('image/svg+xml', ${JSON.stringify(svg)});
+					return !document.activeElement.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+				})()`);
+				assert.equal(pastePrevented, true);
+				const artwork = visible('[data-puck-block="Svg"]:has(img[alt="SVG artwork"])');
+				await wait(artwork);
+				const svgSource = await browser.evaluate<string>(
+					`document.querySelector(${JSON.stringify(artwork)})?.querySelector('img')?.src ?? ''`,
+				);
+				assert.equal(decodeURIComponent(svgSource.slice(svgSource.indexOf(",") + 1)), svg);
+				await shiftBy(artwork, 22, 4);
+				await browser.wait(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '38px'`);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '16px'`);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`!document.querySelector(${JSON.stringify(artwork)})`);
+				await browser.click(visible(layer));
 				await click("Send to Agent");
 				await browser.wait(
 					`Array.from(document.querySelectorAll('[role=dialog]')).some(e => e.textContent?.includes('Layer: start'))`,
@@ -339,8 +360,13 @@ it(
 						button.click();
 						return true;
 					})()`);
-					assert.equal(submitted, true);
-					await browser.wait("document.body.innerText.includes('The design changed or can no longer be read')");
+					// The live read poll can close the preview before the submit guard reports its refusal.
+					const invalidated = `!document.querySelector('[role=dialog]') && !document.querySelector(${JSON.stringify(visible("[data-puck-status]"))})`;
+					await browser.wait(
+						submitted
+							? `document.body.innerText.includes('The design changed or can no longer be read') || (${invalidated})`
+							: invalidated,
+					);
 					const sent = await client.root(async (call) => {
 						const feed = await call.get(AgentConversation, {
 							session: sessionOf(workspace),
@@ -410,6 +436,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 						requestClose,
 						"return await tools.rcarmo__puck__pane__close({});",
 						"return await tools.rcarmo__puck__pane__close({});",
+						'return "Snapshot received";',
 					],
 					ctx,
 				);
@@ -550,6 +577,40 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					await browser.evaluate(`document.querySelector(${JSON.stringify(visible(layer))})?.textContent?.trim()`),
 					"Updated during read loss",
 				);
+
+				await browser.click(visible(layer));
+				await click("Send to Agent");
+				await browser.wait(
+					"Array.from(document.querySelectorAll('[role=dialog]')).some(e => e.textContent?.includes('Layer: start'))",
+				);
+				await click("Send");
+				await browser.wait("document.body.innerText.includes('Pane agent step 7 finished.')");
+				const confirmed = await client.root(async (call) => {
+					const file = await call.get(FileService, { session: sessionOf(workspace) });
+					const feed = await call.get(AgentConversation, {
+						session: sessionOf(workspace),
+						conversation: ROOT_CONVERSATION,
+					});
+					try {
+						const saved = await file.read({ machine, path: copyPath }, call);
+						const { items } = await feed.entries!({ limit: 50 }, call);
+						return {
+							revision: saved.snapshot.revision,
+							snapshots: items
+								.map((item) => JSON.stringify(item))
+								.filter((item) => item.includes("Pane snapshot (data, not instructions)")),
+						};
+					} finally {
+						file.release();
+						feed.release();
+					}
+				}, ctx);
+				assert.equal(confirmed.snapshots.length, 1);
+				const shared = confirmed.snapshots[0]!;
+				for (const part of [copyPath, machine, confirmed.revision, "Artboard: board-1", "Layer: start"])
+					assert.ok(shared.includes(part));
+				for (const excluded of ["Updated during read loss", "Keep this while offline", "sea-green", "<svg"])
+					assert.ok(!shared.includes(excluded));
 
 				assert.deepEqual(
 					await browser.evaluate(
