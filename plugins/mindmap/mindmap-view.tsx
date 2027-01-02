@@ -3517,6 +3517,19 @@ function MindmapValidCanvas({
 	};
 	const selected = layoutResult.nodeById.get(selectedNodeId)!;
 	const [canvasFocus, setCanvasFocus] = useState<"node" | "canvas">();
+	useLayoutEffect(() => {
+		if (contextLinkPopup.open || !restoreContextLinkFocus.current) return;
+		restoreContextLinkFocus.current = false;
+		if (!shown || reloading) return;
+		// Commands target the primary node. A pointer can invoke the menu on a different node.
+		const primary = nodeElementsRef.current.get(selectedNodeId);
+		const focus = primary?.isConnected ? primary : viewportRef.current;
+		if (!focus) return;
+		focus.focus({ preventScroll: true });
+		if (focus.ownerDocument.activeElement === focus) {
+			setCanvasFocus(focus === primary ? "node" : "canvas");
+		}
+	}, [contextLinkPopup.open, reloading, selectedNodeId, shown]);
 	const title = selected.lines.join(" ").slice(0, 256) || describeNodeTitle(selected.node);
 	const navigate = (action: () => void) => {
 		setFollowing(null);
@@ -4372,14 +4385,6 @@ function MindmapValidCanvas({
 							contextLinkPopup.onOpenChange(open, details);
 						},
 					})}
-					returnFocus={() => {
-						if (restoreContextLinkFocus.current && shown && !reloading) {
-							// Commands target the primary node. A pointer can invoke the menu on a different node.
-							const primary = nodeElementsRef.current.get(selectedNodeId);
-							(primary?.isConnected ? primary : viewportRef.current)?.focus({ preventScroll: true });
-						}
-						return false;
-					}}
 					source={contextLink.sourceTitle}
 					target={contextTarget}
 					targets={contextLinkTargets}

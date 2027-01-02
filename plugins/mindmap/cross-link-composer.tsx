@@ -19,7 +19,6 @@ export function CrossLinkComposer({
 	onLabel,
 	onAdd,
 	onCancel,
-	returnFocus,
 }: {
 	readonly popup: Popup;
 	readonly viewport: RefObject<HTMLDivElement | null>;
@@ -35,7 +34,6 @@ export function CrossLinkComposer({
 	readonly onLabel: (label: string) => void;
 	readonly onAdd: () => void;
 	readonly onCancel: () => void;
-	readonly returnFocus: () => false;
 }) {
 	const { t } = useMessages(messages);
 	const picker = useRef<HTMLSelectElement>(null);
@@ -54,7 +52,7 @@ export function CrossLinkComposer({
 					<Popover.Popup
 						className={`${styles.popoverBody} ${styles.linkComposer}`}
 						data-mindmap-link-composer=""
-						finalFocus={returnFocus}
+						finalFocus={false}
 						initialFocus={() => picker.current ?? close.current}
 					>
 						<Popover.Title className={styles.popoverHeading}>{t("linkFromNode", source)}</Popover.Title>
