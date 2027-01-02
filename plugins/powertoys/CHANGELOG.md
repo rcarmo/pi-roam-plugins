@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.4.2] - 2027-01-02
+
+- Move **Draft handoff request** to an icon beside **Send** or **Stop**. On phones with extra composer controls, look in **More**.
+
 ## [1.4.1] - 2027-01-02
 
 - System meters switch to two columns at 210 pixels of panel width with the default text size. The breakpoint grows with the text size. In the compact two-column layout, charts sit below their labels and values. Wider panels put the charts inline and add more columns as space allows.

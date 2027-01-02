@@ -197,8 +197,9 @@ export default defineFacet((host, self) => {
 	]);
 	pageHold(self, PowertoysPageHold);
 	contributeQuestionReminder(host, self);
-	contributeHandoffRequest(host, self);
+	// Keep dictation ahead of handoff when the composer puts extra phone controls in More.
 	contributeDictation(host, self);
+	contributeHandoffRequest(host, self);
 	for (const each of [
 		OpenPowertoysCommand,
 		OpenTimingCommand,

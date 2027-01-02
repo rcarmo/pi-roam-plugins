@@ -1,4 +1,4 @@
-import { Button, Composer, type ComposerChip, type ComposerValue } from "@earendil-works/elanor-react";
+import { Composer, type ComposerChip, type ComposerValue, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import {
 	contribute,
 	type FacetHost,
@@ -7,7 +7,15 @@ import {
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
-import { PageConnection, pageHold, useHeld, useMe, useMessages, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import {
+	MoveUpIcon,
+	PageConnection,
+	pageHold,
+	useHeld,
+	useMe,
+	useMessages,
+	useRegistry,
+} from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
@@ -24,7 +32,7 @@ import { powertoysPlugin } from "./plugin.ts";
 const CURRENT = ["current"] as const;
 const NO_PARTS: readonly ComposerPart[] = [];
 const HANDOFF_REQUEST: readonly ComposerPart[] = [
-	{ slot: "below", part: powertoysPlugin.id("handoff-request"), component: HandoffRequest },
+	{ slot: "controls", part: powertoysPlugin.id("handoff-request"), component: HandoffRequest },
 ];
 
 /** Publish no composer part until this person's preference has been read. */
@@ -85,19 +93,33 @@ function BoundHandoffRequest({ session, where, focus }: ComposerButtonProps & { 
 		draft.some((part) => typeof part === "string" && part.includes(request));
 	const alreadyDrafted = Composer.useValue(containsRequest);
 	if (main.kind !== "ready" || main.main !== where.conversation) return null;
+	const label = t("handoffRequestAction");
 	return (
-		<Button
-			type="button"
-			hierarchy="tertiary"
-			density="compact"
-			disabled={alreadyDrafted}
-			onClick={(event) => {
-				if (document.hidden || !event.currentTarget.isConnected || containsRequest(actions.getValue())) return;
-				// The host's caret insertion replaces a selection. Append on its own line so no text or chip is replaced.
-				if (actions.insert(request, { at: "end", startLine: true })) focus();
-			}}
-		>
-			{t("handoffRequestAction")}
-		</Button>
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<IconButton
+						type="button"
+						hierarchy="tertiary"
+						density="default"
+						aria-label={label}
+						disabled={alreadyDrafted}
+						onClick={(event) => {
+							if (document.hidden || !event.currentTarget.isConnected || containsRequest(actions.getValue()))
+								return;
+							// Append on its own line so no selected text or chip is replaced.
+							if (actions.insert(request, { at: "end", startLine: true })) focus();
+						}}
+					/>
+				}
+			>
+				<MoveUpIcon />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner side="top">
+					<Tooltip.Popup role="tooltip">{label}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }
