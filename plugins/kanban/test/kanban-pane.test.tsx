@@ -698,12 +698,23 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 	await page.user.type(newCardBox, "Links [[missing-board]] and [[../private/restricted]]");
 	await page.user.click(within(document.body).getByRole("button", { name: "Add card" }));
 
-	await page.user.click(await within(document.body).findByRole("button", { name: "Open board missing-board" }));
+	// Let the save banner settle first, then bring each link fully into the scrollport before clicking.
+	await waitFor(() => assert.ok(document.querySelector('[data-kanban-status="saved"]')));
+	const clickBoardLink = async (name: string) => {
+		const link = await within(document.body).findByRole("button", { name });
+		link.scrollIntoView({ block: "center", inline: "nearest" });
+		await waitFor(() => {
+			const box = link.getBoundingClientRect();
+			assert.ok(link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)));
+		});
+		await page.user.click(link);
+	};
+	await clickBoardLink("Open board missing-board");
 	await waitFor(() => {
 		assert.match(document.body.textContent ?? "", /Linked board not found/);
 	});
 
-	await page.user.click(within(document.body).getByRole("button", { name: "Open board restricted" }));
+	await clickBoardLink("Open board restricted");
 	await waitFor(() => {
 		assert.match(document.body.textContent ?? "", /Outside this workspace's folders/);
 	});
