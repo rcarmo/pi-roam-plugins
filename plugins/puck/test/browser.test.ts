@@ -37,6 +37,15 @@ import { type RecipeId, recipeOperations } from "../recipes.ts";
 import type { Spot } from "../spot.ts";
 import { stagePuck } from "./stage.ts";
 
+// Pi's live link can acknowledge or answer heartbeats independently of the designed controls.
+// The pinned Chord binary codec uses low five bits for kind: ack=13, ping=15, pong=16.
+// Keep all other socket traffic (including calls, holds and traffic to another origin) in the assertion.
+const isHostHousekeeping = `(socket, payload) => {
+	const bytes = payload instanceof ArrayBuffer ? new Uint8Array(payload) :
+		ArrayBuffer.isView(payload) ? new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength) : undefined;
+	return new URL(socket.url).host === location.host && !!bytes?.length && [13, 15, 16].includes(bytes[0] & 31);
+}`;
+
 const cover = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 310 140">
 <rect width="310" height="140" fill="#A7D3D7"/>
 <circle cx="239" cy="40" r="24" fill="#FFEDAD"/>
@@ -350,6 +359,21 @@ it(
 				await key("KeyQ", "?", 81, 8);
 				await wait(helpDialog);
 				await awaitPage(`document.activeElement?.closest(${JSON.stringify(helpDialog)})`);
+				const svgCount = () =>
+					browser.evaluate<number>(
+						`document.querySelectorAll(${JSON.stringify(visible('[data-puck-block="Svg"]'))}).length`,
+					);
+				const beforeHelpPaste = await svgCount();
+				const swallowedHelpPaste = await browser.evaluate<boolean>(`(() => {
+					const transfer = new DataTransfer();
+					transfer.setData('image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect width="12" height="12"/></svg>');
+					const event = new ClipboardEvent('paste',{bubbles:true, cancelable:true, clipboardData:transfer});
+					document.activeElement.dispatchEvent(event);
+					return event.defaultPrevented;
+				})()`);
+				assert.equal(swallowedHelpPaste, false);
+				assert.equal(await svgCount(), beforeHelpPaste);
+				await wait('[data-puck-status="saved"]');
 				await key("Tab", "Tab", 9);
 				assert.ok(
 					await browser.evaluate<boolean>(
@@ -782,7 +806,8 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 						{
 							version: 1,
 							value: {
-								[puckCommands.pan.id]: { remove: ["h"], add: ["q", "f"] },
+								[puckCommands.pan.id]: { remove: ["h"], add: ["q", "f", "g shift+/"] },
+								[puckCommands.save.id]: { remove: ["mod+s"] },
 								[puckCommands.help.id]: { add: ["j k"] },
 							},
 						},
@@ -863,7 +888,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				 const submit = () => calls.form++;
 				 window.fetch = function(...args) { calls.fetch++; return Reflect.apply(fetch, this, args); };
 				 XMLHttpRequest.prototype.send = function(...args) { calls.xhr++; return Reflect.apply(send, this, args); };
-				 WebSocket.prototype.send = function(...args) { calls.socket++; return Reflect.apply(socket, this, args); };
+				 WebSocket.prototype.send = function(...args) { if (!(${isHostHousekeeping})(this, args[0])) calls.socket++; return Reflect.apply(socket, this, args); };
 				 stage.addEventListener('submit',submit);
 				 const art = stage.querySelector('[data-puck-artboard]');
 				 for (const button of art.querySelectorAll('[data-puck-block="Button"] button')) { button.click(); calls.button++; }
@@ -921,9 +946,51 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				const visiblePanShortcut = await browser.text(visible('[data-shortcut-row="pan"]'));
 				assert.match(visiblePanShortcut, /Q/i);
 				assert.match(visiblePanShortcut, /Other defaults:.*H/i);
+				assert.equal(
+					await browser.text(visible('[data-shortcut-row="save"] [data-shortcut-current]')),
+					"Unassigned",
+				);
+				assert.match(
+					await browser.text(visible('[data-shortcut-row="save"] [data-shortcut-defaults]')),
+					/Other defaults:.*S/i,
+				);
+				assert.match(await browser.text(visible('[data-shortcut-row="tree"]')), /Home \/ End/);
 				await click("Close keyboard shortcuts");
 				await awaitPage(
 					`!document.querySelector(${JSON.stringify(helpDialog)}) && document.activeElement?.hasAttribute('data-puck-stage')`,
+				);
+
+				// A literal ? can be the physical Shift+/ step of a pending Pi chord.
+				await key("KeyG", "g", 71);
+				await key("Slash", "?", 191, 8);
+				await wait('[data-puck-stage][data-mode="pan"]');
+				assert.equal(await check(helpDialog), false);
+				await key("KeyV", "v", 86);
+				await wait('[data-puck-stage][data-mode="select"]');
+				const overview = visible("[data-puck-overview] button");
+				const overviewBox = await browser.box(overview);
+				assert.ok(overviewBox.width > 0);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(overview)}).focus()`);
+				await browser.drag(
+					overview,
+					overviewBox.x + overviewBox.width * 0.63,
+					overviewBox.y + overviewBox.height * 0.55,
+					async () => {
+						await key("KeyJ", "j", 74);
+						await key("KeyK", "k", 75);
+						assert.equal(await check(helpDialog), false);
+						const retainsCapture = await browser.evaluate<boolean>(
+							`Boolean(document.activeElement?.closest('[data-puck-overview]'))`,
+						);
+						assert.equal(retainsCapture, true);
+					},
+				);
+				await key("KeyJ", "j", 74);
+				await key("KeyK", "k", 75);
+				await wait(helpDialog);
+				await key("Escape", "Escape", 27);
+				await awaitPage(
+					`!document.querySelector(${JSON.stringify(helpDialog)}) && document.activeElement?.closest('[data-puck-overview]')`,
 				);
 
 				await browser.colorScheme("light");
@@ -1339,7 +1406,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					const submit = () => calls[4]++;
 					window.fetch = function(...args) { calls[0]++; return Reflect.apply(fetch,this,args); };
 					XMLHttpRequest.prototype.send = function(...args) { calls[1]++; return Reflect.apply(send,this,args); };
-					WebSocket.prototype.send = function(...args) { calls[2]++; return Reflect.apply(socket,this,args); };
+					WebSocket.prototype.send = function(...args) { if (!(${isHostHousekeeping})(this, args[0])) calls[2]++; return Reflect.apply(socket,this,args); };
 					window.open = function() { calls[3]++; return null; };
 					stage.addEventListener('submit',submit);
 					try {

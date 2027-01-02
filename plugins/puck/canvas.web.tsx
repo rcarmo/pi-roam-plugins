@@ -623,7 +623,7 @@ export function DesignCanvas(props: {
 					canZoomOut={view.zoom > limits.min}
 				/>
 			</div>
-			<div className={styles.minimap}>
+			<div className={styles.minimap} data-puck-overview="">
 				<OverviewMap
 					grid
 					marks={marks}

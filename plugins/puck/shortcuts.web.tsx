@@ -12,6 +12,7 @@ import {
 } from "../../shared/shortcut-reference/shortcut-reference.tsx";
 import { puckCommands } from "./commands.web.ts";
 import { messages } from "./messages.ts";
+import { shortcutReferenceGroups } from "./shortcut-policy.ts";
 
 type CommandId = keyof typeof puckCommands;
 const actionKeys = {
@@ -70,13 +71,14 @@ export function PuckShortcutReference({
 		gesture: true,
 	});
 	const arrow = "↑ ↓ ← →";
+	const available = shortcutReferenceGroups(writable, preview);
 	const groups = [
 		{
 			id: "help",
 			title: t("shortcutHelp"),
 			rows: [local("local-help", t("shortcutHelpLocal"), "?"), command("help")],
 		},
-		...(!preview
+		...(available.view
 			? [
 					{
 						id: "view",
@@ -95,7 +97,7 @@ export function PuckShortcutReference({
 						id: "layers",
 						title: t("shortcutLayers"),
 						rows: [
-							local("tree", t("shortcutTree"), arrow),
+							local("tree", t("shortcutTree"), `${arrow} / Home / End`),
 							local("range", t("shortcutRange"), "Shift+↑ / ↓"),
 							local("focus", t("shortcutFocus"), `${apple ? "⌘" : "Ctrl"}+↑ / ↓`),
 							local("toggle", t("shortcutToggle"), "Space"),
@@ -105,14 +107,14 @@ export function PuckShortcutReference({
 					},
 				]
 			: []),
-		...(writable
+		...(available.save
 			? [
 					{
 						id: "changes",
 						title: t("shortcutChanges"),
 						rows: [
 							command("save"),
-							...(!preview
+							...(available.edit
 								? [
 										command("undo"),
 										command("redo"),

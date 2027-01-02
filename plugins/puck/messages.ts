@@ -138,7 +138,7 @@ export const messages = puckPlugin.messages({
 		shortcutAvailability:
 			"Editing shortcuts depend on write access, the current selection and unfinished edits. Preview keeps the design controls separate.",
 		shortcutDefaultsNote: "Other defaults are a reference, not necessarily bindings on this device.",
-		shortcutNudge: "Move selection on the canvas (Shift: ten pixels)",
+		shortcutNudge: "Move the primary free layer or artboard (Shift: ten pixels)",
 		shortcutTree: "Navigate the layer tree",
 		shortcutRange: "Extend the layer selection",
 		shortcutFocus: "Move focus without changing selection",

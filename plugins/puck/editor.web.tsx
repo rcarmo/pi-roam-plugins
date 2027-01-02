@@ -52,6 +52,7 @@ import { freshId, Inspector, InspectorDrafts, LayerTree, Palette, type PaletteFi
 import styles from "./puck.module.css";
 import { type RecipeId, recipeOperations } from "./recipes.ts";
 import { type LayerSelection, liveSelection, type SelectLayers, sameLayer, selectLayers } from "./selection.ts";
+import { acceptsPuckQuestion, blockedInputPath, overlayElement, protectedElement } from "./shortcut-policy.ts";
 import { PuckShortcutReference, usePuckCommandKeys } from "./shortcuts.web.tsx";
 import { identity, type Spot } from "./spot.ts";
 import { applyStructure, relativeMove, type StructureEdit } from "./structure.ts";
@@ -74,14 +75,6 @@ function download(content: string, name: string, type: string) {
 	a.click();
 	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const protectedElement = (target: EventTarget | null | undefined) =>
-	target instanceof HTMLElement &&
-	(target.isContentEditable ||
-		target.closest(
-			"input,textarea,select,[role=combobox],[role=menuitem],[role=textbox],.cm-editor,[role=terminal],iframe",
-		));
-const overlayElement = (target: EventTarget | null | undefined) =>
-	target instanceof Element && target.closest('[role="dialog"],[role="menu"],[role="listbox"]');
 
 type EditorProps = Parameters<typeof ScopedEditor>[0];
 export function DesignEditor(props: EditorProps) {
@@ -592,7 +585,17 @@ function ScopedEditor({
 		}
 	}
 	function handlePaste(event: ClipboardEvent<HTMLElement>) {
-		if (!writable || mode === "preview" || protectedElement(event.target)) return;
+		const root = editorRoot.current;
+		if (
+			!shown ||
+			!writable ||
+			mode === "preview" ||
+			help.open ||
+			event.defaultPrevented ||
+			!root?.contains(root.ownerDocument.activeElement) ||
+			blockedInputPath(event.nativeEvent.composedPath())
+		)
+			return;
 		const text = event.clipboardData.getData("image/svg+xml") || event.clipboardData.getData("text/plain");
 		if (!/^\s*(?:<\?xml[^?]*\?>\s*)?<svg[\s>]/i.test(text)) return;
 		event.preventDefault();
@@ -668,23 +671,18 @@ function ScopedEditor({
 		});
 	}, [help, shown, authorized]);
 	function maybeOpenHelp(event: KeyboardEvent<HTMLElement>) {
-		if (
-			event.key !== "?" ||
-			event.ctrlKey ||
-			event.metaKey ||
-			event.altKey ||
-			event.repeat ||
-			keepDraft(event.nativeEvent) ||
-			commandTakes(event.nativeEvent)
-		)
-			return;
+		if (event.key !== "?") return;
+		const root = editorRoot.current;
 		const target = event.target;
+		if (!(target instanceof HTMLElement) || !root?.contains(target)) return;
 		if (
-			!(target instanceof HTMLElement) ||
-			target.ownerDocument.activeElement !== target ||
-			!editorRoot.current?.contains(target) ||
-			!target.matches('[data-puck-stage], [role="treeitem"][data-puck-layer]') ||
-			event.nativeEvent.composedPath().some((entry) => protectedElement(entry) || overlayElement(entry))
+			!acceptsPuckQuestion(event.nativeEvent, {
+				shown,
+				focused: root.ownerDocument.activeElement === target,
+				localSurface: target.matches('[data-puck-stage], [role="treeitem"][data-puck-layer]'),
+				hostTakes: commandTakes(event.nativeEvent),
+				path: event.nativeEvent.composedPath(),
+			})
 		)
 			return;
 		if (openHelp(target, event.nativeEvent)) event.preventDefault();
@@ -873,7 +871,7 @@ function ScopedEditor({
 				maybeOpenHelp(event);
 			}}
 			onPointerDownCapture={(event) => {
-				if (event.target instanceof Element && event.target.closest("[data-puck-stage]"))
+				if (event.target instanceof Element && event.target.closest("[data-puck-stage], [data-puck-overview]"))
 					pointerContacts.current.add(event.pointerId);
 				if (keyboardMarker && !help.open) setKeyboardMarker(undefined);
 			}}
