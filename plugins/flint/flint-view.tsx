@@ -1795,7 +1795,7 @@ export function FlintFileViewer({
 						>
 							<DescriptionIcon />
 						</IconButton>
-						<Stack direction="row" gap="xSmall" align="center" className={styles.headTools}>
+						<Stack direction="row" gap="xSmall" align="center" wrap="wrap" className={styles.headTools}>
 							<input
 								accept="image/*"
 								hidden
@@ -3467,7 +3467,7 @@ export function FlintSidePane({ session, conversation, route }: SidePartProps<Fl
 				canSwitch={() => !guard.current?.()}
 				onPick={replaceTarget}
 			/>
-			{hold.kind === "ready" && (
+			{!activeDocument && hold.kind === "ready" && (
 				<>
 					<WorkspaceMachinePicker
 						picker={picker}

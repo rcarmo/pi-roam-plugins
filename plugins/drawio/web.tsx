@@ -122,58 +122,60 @@ export function DrawioSidePane({ session, conversation, route }: SidePartProps<D
 					canSwitch={() => !!side || !guard.current?.()}
 					onPick={switchTarget}
 				/>
-				<form
-					onSubmit={async (event) => {
-						event.preventDefault();
-						const captured = latest.current;
-						const { machine } = captured;
-						if (!machine || !service || (!side && guard.current?.())) return;
-						const result = await action.run((ctx) =>
-							service.resolve(
-								{
-									workspace: session,
-									machine,
-									path: workspaceMachinePath(captured.path.trim(), machine, captured.from),
-								},
-								ctx,
-							),
-						);
-						if (
-							result.kind === "done" &&
-							latest.current.key === captured.key &&
-							latest.current.machine === machine &&
-							latest.current.path === captured.path
-						)
-							switchTarget({ machine, path: result.value.path });
-					}}
-				>
-					<Stack direction="row" align="end" gap="small" wrap="wrap">
-						<WorkspaceMachinePicker
-							picker={picker}
-							sessionMachine={from?.machine}
-							label={t("pickMachine")}
-							onChange={() => {}}
-						/>
-						<Field.Root>
-							<Field.Label>{t("filePath")}</Field.Label>
-							<Input
-								data-drawio-file-path=""
-								value={path}
-								onValueChange={(next) => setInput({ key, path: next })}
+				{!thing && (
+					<form
+						onSubmit={async (event) => {
+							event.preventDefault();
+							const captured = latest.current;
+							const { machine } = captured;
+							if (!machine || !service || (!side && guard.current?.())) return;
+							const result = await action.run((ctx) =>
+								service.resolve(
+									{
+										workspace: session,
+										machine,
+										path: workspaceMachinePath(captured.path.trim(), machine, captured.from),
+									},
+									ctx,
+								),
+							);
+							if (
+								result.kind === "done" &&
+								latest.current.key === captured.key &&
+								latest.current.machine === machine &&
+								latest.current.path === captured.path
+							)
+								switchTarget({ machine, path: result.value.path });
+						}}
+					>
+						<Stack direction="row" align="end" gap="small" wrap="wrap">
+							<WorkspaceMachinePicker
+								picker={picker}
+								sessionMachine={from?.machine}
+								label={t("pickMachine")}
+								onChange={() => {}}
 							/>
-						</Field.Root>
-						<Button
-							data-drawio-open-file=""
-							type="submit"
-							density="compact"
-							hierarchy="secondary"
-							pending={action.pending}
-							disabled={!service || !picker.machine || !path.trim()}
-						>
-							{t("openFile")}
-						</Button>
-					</Stack>
-				</form>
+							<Field.Root>
+								<Field.Label>{t("filePath")}</Field.Label>
+								<Input
+									data-drawio-file-path=""
+									value={path}
+									onValueChange={(next) => setInput({ key, path: next })}
+								/>
+							</Field.Root>
+							<Button
+								data-drawio-open-file=""
+								type="submit"
+								density="compact"
+								hierarchy="secondary"
+								pending={action.pending}
+								disabled={!service || !picker.machine || !path.trim()}
+							>
+								{t("openFile")}
+							</Button>
+						</Stack>
+					</form>
+				)}
 			</div>
 			<ErrorLine text={action.error} />
 			{thing ? (

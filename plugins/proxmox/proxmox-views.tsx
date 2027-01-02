@@ -13,7 +13,6 @@ import {
 	type MakeProps,
 	type MakeState,
 	NotAvailable,
-	RefreshIcon,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -42,6 +41,7 @@ import { PaneReadCache, pendingOnly } from "../../shared/pane-read-cache/cache.t
 import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
 import { refreshInterval } from "../../shared/resource-dashboard/refresh.ts";
 import { useDashboardRefresh } from "../../shared/resource-dashboard/refresh.web.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import resourceStyles from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { useDashboardSend } from "../../shared/resource-dashboard/resource-send.tsx";
 import { useDashboardLayout } from "../../shared/resource-dashboard/view-layout.web.ts";
@@ -793,6 +793,17 @@ export function ProxmoxClusterDashboard({
 				</span>
 
 				<div className={styles.headTools}>
+					{summaryButton}
+					<span data-proxmox-refresh="" style={{ display: "contents" }}>
+						<RefreshAction
+							label={t("refreshButton")}
+							onClick={() => {
+								void loadOverview(true);
+							}}
+							busy={busy}
+							disabled={!useAccess || !summary.tokenConfigured}
+						/>
+					</span>
 					{canEdit ? (
 						<DashboardAction
 							label={t("commandOpenSettings")}
@@ -801,19 +812,6 @@ export function ProxmoxClusterDashboard({
 							<SettingsIcon />
 						</DashboardAction>
 					) : null}
-
-					{summaryButton}
-					<span data-proxmox-refresh="" style={{ display: "contents" }}>
-						<DashboardAction
-							label={t("refreshButton")}
-							disabled={busy || !useAccess || !summary.tokenConfigured}
-							onClick={() => {
-								void loadOverview(true);
-							}}
-						>
-							<RefreshIcon />
-						</DashboardAction>
-					</span>
 				</div>
 			</header>
 
@@ -1027,10 +1025,6 @@ export function ProxmoxSidePane({ session, conversation }: SidePartProps<Convers
 		return (
 			<div className={styles.view} data-proxmox-pane="empty">
 				<header className={styles.bar}>
-					<span className={styles.summaryText}>
-						<ProxmoxIcon size={16} />
-						<span>{t("paneTitle")}</span>
-					</span>
 					<div className={styles.headTools}>
 						<DashboardAction
 							label={t("commandOpenSettings")}

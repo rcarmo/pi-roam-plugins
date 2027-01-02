@@ -212,6 +212,81 @@ it("admits bounded attachment metadata and exact binary bytes to archive readers
 	}, context);
 });
 
+it("binds Browse message and attachment references to the held archive and revokes existing reads", async () => {
+	const first = await make(ArchiveKind, "First Browse archive");
+	const second = await make(ArchiveKind, "Second Browse archive");
+	for (const archive of [first, second]) {
+		const path = join(server.dataDir, "crm", archive);
+		await mkdir(path, { recursive: true });
+		const store = new CrmStore(join(path, "crm.sqlite"));
+		try {
+			assert.equal(
+				store.putRaw(Buffer.from(ATTACHMENT_MIME), {
+					subject: "Attachment transport",
+					bodyText: "One fixture body",
+					hasAttachments: true,
+				}).id,
+				1,
+			);
+		} finally {
+			store.close();
+		}
+	}
+	const viewer = await person(server, { name: "Browse archive viewer", in: [pi], role: "viewer" }, context);
+	const client = await server.client(viewer, context);
+	await client.root(async (ctx) => {
+		const one = await ctx.get(ArchiveKind.contract, { workspace: pi, thing: first });
+		const other = await ctx.get(ArchiveKind.contract, { workspace: pi, thing: second });
+		const search = { query: "fixture", field: "body" as const, includeBulk: false };
+		const start = await one.browseMessages!(search, ctx);
+		const ref = start.items[0]!.header.ref;
+		const elsewhere = (await other.browseMessages!(search, ctx)).items[0]!.header.ref;
+		assert.equal(ref.id, elsewhere.id);
+		assert.notEqual(ref.revision, elsewhere.revision);
+		assert.equal(one.putContact, undefined);
+		assert.equal(one.importUploads, undefined);
+		assert.equal((await one.stats!({}, ctx)).messages, 1);
+		assert.deepEqual((await one.browseThread!({ seed: ref }, ctx)).items, [start.items[0]!.header]);
+		assert.deepEqual(await one.browseBody!({ ref, format: "plain" }, ctx), {
+			kind: "plain",
+			text: "One fixture body",
+			truncated: false,
+		});
+		await assert.rejects(other.browseThread!({ seed: ref }, ctx), /changed or was not found/);
+		await assert.rejects(other.browseAttachments!({ ref }, ctx), /changed or was not found/);
+		await assert.rejects(one.browseMessages!({ ...search, limit: 26 }, ctx));
+		const meta = (await one.browseAttachments!({ ref }, ctx)).items[0]!;
+		assert.equal("data" in meta, false);
+		const target = { ref, index: meta.index, sha256: meta.sha256, purpose: "download" as const };
+		assert.deepEqual(await one.browseAttachment!(target, ctx), {
+			kind: "download",
+			name: "report.bin",
+			data: ATTACHMENT_BYTES,
+		});
+		const things = await thingsStore(server.host, context);
+		await things.setRole(
+			{
+				workspace: pi,
+				thing: first,
+				party: { kind: "person", person: viewer.person },
+				role: "none",
+				source: { kind: "plugin", plugin: crmPlugin.name },
+				by: { kind: "plugin", plugin: crmPlugin.name },
+			},
+			context,
+		);
+		await assert.rejects(
+			one.browseMessages!(search, ctx),
+			/forbidden|not readable|nothing given|withdrawn|not granted/i,
+		);
+		await assert.rejects(
+			one.browseAttachment!(target, ctx),
+			/forbidden|not readable|nothing given|withdrawn|not granted/i,
+		);
+		assert.equal((await other.browseMessages!(search, ctx)).items.length, 1);
+	}, context);
+});
+
 it("retains archive records across a restart and does not give a Viewer write or staging paths", async () => {
 	const archive = await make(ArchiveKind, "Restart archive");
 	await server.host.root(async (ctx) => {

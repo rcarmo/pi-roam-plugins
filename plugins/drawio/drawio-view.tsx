@@ -768,16 +768,6 @@ export function DrawioFrame({
 				</div>
 			)}
 			<div className="drawio-toolbar drawio-status">
-				{snapshot.writable && (
-					<Button
-						className="drawio-save"
-						density="compact"
-						disabled={canWrite === false || status === "loading" || status === "saving" || status === "conflict"}
-						onClick={() => requestSave.current?.()}
-					>
-						{t("save")}
-					</Button>
-				)}
 				{status !== "loading" && (
 					<>
 						<Button
@@ -838,6 +828,17 @@ export function DrawioFrame({
 									? t("unsaved")
 									: null}
 				</output>
+				{snapshot.writable && (
+					<Button
+						className="drawio-save"
+						density="compact"
+						hierarchy={canWrite !== false && status === "unsaved" ? "primary" : "secondary"}
+						disabled={canWrite === false || status === "loading" || status === "saving" || status === "conflict"}
+						onClick={() => requestSave.current?.()}
+					>
+						{t("save")}
+					</Button>
+				)}
 			</div>
 		</>
 	);

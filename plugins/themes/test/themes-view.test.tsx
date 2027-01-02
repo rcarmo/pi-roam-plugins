@@ -68,12 +68,16 @@ async function openGallery(test: TestContext) {
 it("renders the Themes swatch gallery, switches palettes live, and supports Default accent tinting", async (test) => {
 	const page = await openGallery(test);
 	page.render(<Root />);
+	await page.loaded();
 	await waitFor(() => assert.ok(document.querySelector("[data-themes-gallery]") !== null, "renders Themes gallery"));
 	assert.ok(document.querySelector("[data-themes-icon]") !== null, "renders the Pi Mosaic & Wire ThemesIcon");
 	assert.equal(document.querySelectorAll("[data-theme-card]").length, 56, "renders all 56 theme cards");
 
 	assert.ok(document.querySelector("[data-themes-folder-themes]") !== null, "renders folder themes entry point");
-	assert.ok(document.querySelector('[data-theme-duplicate="dracula"]') !== null, "offers duplicate as theme Thing");
+	assert.ok(
+		document.querySelector('[data-theme-duplicate="dracula"]') !== null,
+		"offers an inactive copy to the current folder",
+	);
 	const draculaCard = document.querySelector<HTMLButtonElement>('[data-theme-pick="dracula"]');
 	assert.ok(draculaCard !== null);
 	await page.user.click(draculaCard);
@@ -104,6 +108,7 @@ it("renders the Themes swatch gallery, switches palettes live, and supports Defa
 it("combines the palette query and mode, retaining mode and focus when clearing the query", async (test) => {
 	const page = await openGallery(test);
 	page.render(<Root />);
+	await page.loaded();
 	const { screen, user } = page;
 	const search = await screen.findByRole<HTMLInputElement>("searchbox", { name: "Palette name or ID…" });
 	const modes = within(screen.getByRole("group", { name: "Palette mode" }));
@@ -176,6 +181,7 @@ it("combines the palette query and mode, retaining mode and focus when clearing 
 it("persists the Striped tables checkbox independently of the palette", async (test) => {
 	const page = await openGallery(test);
 	page.render(<Root />);
+	await page.loaded();
 	const root = document.documentElement;
 	const checkbox = await page.screen.findByRole("checkbox", { name: "Striped tables" });
 	const stripesWrites = () =>
@@ -254,6 +260,7 @@ it("applies remembered stripes before live preferences arrive and removes the at
 	} finally {
 		page.frames.release();
 	}
+	await page.loaded();
 	const checkbox = await page.screen.findByRole("checkbox", { name: "Striped tables" });
 	await waitFor(() => {
 		assert.equal(checkbox.getAttribute("aria-checked"), "false");

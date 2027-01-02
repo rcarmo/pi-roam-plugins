@@ -14,6 +14,7 @@ import {
 	tabArea,
 } from "../../../shared/pane-close/test/tabs.tsx";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { type Change, type Snapshot, SyncService, SyncthingPaneClose } from "../contract.ts";
 import { SyncthingPane } from "../contract.web.ts";
 import { Management } from "../pane.tsx";
@@ -311,6 +312,11 @@ it("opens device identity on demand and returns keyboard focus on Escape", async
 	await page.user.keyboard("{Escape}");
 	await waitFor(() => assert.equal(page.screen.queryByText(state.localID) === null, true));
 	assert.equal(document.activeElement === trigger, true);
+	const refresh = page.screen.getByRole("button", { name: "Refresh" });
+	await checkPaneChrome(page, refresh.parentElement!, [
+		refresh,
+		page.screen.getByRole("button", { name: "Syncthing preferences" }),
+	]);
 });
 
 it("rechecks a changed destination and keeps the selected path and versioning", async (test) => {

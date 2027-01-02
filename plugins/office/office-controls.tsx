@@ -67,6 +67,9 @@ export function OfficeZoom({
 	const { t } = useMessages(messages);
 	return (
 		<ZoomStrip
+			canZoomIn={scale < maxScale}
+			canZoomOut={scale > minScale}
+			focusableAtBounds
 			value={`${Math.round(scale * 100)}%`}
 			labels={{
 				group: t("zoomControls"),

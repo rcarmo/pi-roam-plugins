@@ -53,13 +53,19 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
+.toolbarStart,
 .toolbarEnd {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-inline-start: auto;
 	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.toolbarEnd {
+	justify-content: flex-end;
+	margin-inline-start: auto;
 }
 
 .statusText {

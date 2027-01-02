@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.3] - 2027-01-01
+
+- Show first-load and refresh progress while retaining the Activity display hint and rate-limit guard.
+
 ## [1.3.2] - 2027-01-01
 
 - Label the owner Preferences control **Trust this certificate** and keep the local-network guidance with the checkbox.

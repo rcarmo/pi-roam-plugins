@@ -78,6 +78,12 @@ Turn on **Remind me of questions waiting in this chat** in **Your preferences �
 
 With the setting on, PowerToys reads one page of your actionable Pi Inbox requests at a time, up to five pages of 100, and again whenever Pi reports that the Inbox changed. It keeps only Questions that name this readable chat. It links to a Question once Pi has a committed transcript entry. Requests from other plugins, approvals and chats you can't read are ignored. If more than the cap is waiting, the note says “at least” and gives the count it found. The note disappears when you sign out, disconnect or lose access to the conversation. It sends nothing, polls nothing and adds no agent tool.
 
+## Draft a handoff request
+
+Turn on **Show a handoff request in the compose box** in **Your preferences → PowerToys**. This personal setting is off by default. In a writable main conversation in Coding, choose **Draft handoff request**. PowerToys adds an editable request on a new line after your draft, leaving existing text and mentions intact. Review or change it before you choose **Send**, or discard it.
+
+The shortcut sends nothing itself and does not change automatic compaction. A handoff continues the same conversation in a fresh model context with its transcript intact. The agent can perform it only if the native handoff tool is available there and you send an explicit request.
+
 ## Find slow steps in a session
 
 Choose **Timing** from the session’s **+** menu or run **Open timing pane** from `Cmd+K` or `Ctrl+K`. Each turn has its own chart. Read it from left to right to separate the wait for the first token from the time the model spent streaming its answer.

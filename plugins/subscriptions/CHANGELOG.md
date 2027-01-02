@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.1] - 2027-01-01
+
+- Keep the title in the rail, omit it in the session pane, and show refresh progress in place.
+
 ## [1.3.0] - 2027-01-01
 
 - Show the five-hour and weekly GLM Coding Plan allowances, the plan level and the monthly tool calls for Z.AI and Z.AI Coding CN accounts.

@@ -1,3 +1,7 @@
+## [1.2.4] - 2027-01-01
+
+- Place Refresh before machine settings and show progress on that card during the read.
+
 ## [1.2.3] - 2027-01-01
 
 - Put installation and account first in pairing. Optional relay settings show the selected route and discovery state while collapsed.

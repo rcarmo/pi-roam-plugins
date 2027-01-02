@@ -150,6 +150,25 @@ it(
 					);
 					const side = "[data-kanban-thing-pane]";
 					await waitFor(`${side} ${surface}`);
+					const chrome = `document.querySelector('${side} [data-kanban-toolbar]')`;
+					assert.ok(
+						await browser.evaluate(
+							`!document.querySelector('${side} [data-workspace-finder-input], ${side} [data-kanban-open-files]')`,
+						),
+						"native boards omit file controls",
+					);
+					await browser.evaluate(`void (${chrome}.style.maxInlineSize = '390px')`);
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						await browser.wait(`matchMedia('(prefers-color-scheme: ${scheme})').matches`);
+						assert.equal(
+							await browser.evaluate(
+								`(() => { const bar = ${chrome}; return bar.scrollWidth <= bar.clientWidth + 1; })()`,
+							),
+							true,
+						);
+					}
+					await browser.evaluate(`${chrome}.style.removeProperty('max-inline-size')`);
 					await browser.click(`${side} [data-kanban-add-lane]`);
 					await waitFor("[data-kanban-new-lane-input]");
 					await browser.call("Input.insertText", { text: "Draft kept" });

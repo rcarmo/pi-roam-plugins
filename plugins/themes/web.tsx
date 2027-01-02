@@ -5,7 +5,7 @@
 
 import "./effects.css";
 import { Button, SegmentedControl } from "@earendil-works/elanor-react";
-import { defineFacet, mayMake, PI_WORKSPACE, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PI_WORKSPACE, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import {
@@ -23,7 +23,6 @@ import {
 	useHeld,
 	useHeldEach,
 	useLinks,
-	useMakeIn,
 	useMe,
 	useMessages,
 	useThings,
@@ -38,7 +37,8 @@ import {
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { openModalRoute, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { preferenceSection, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import {
 	DEFAULT_TINT_OPTIONS,
 	IgnoreFolderThemesPreference,
@@ -56,6 +56,7 @@ import {
 } from "./contract.ts";
 import { deriveSemanticVariables, deriveTintVariables } from "./derive.ts";
 import { ThemeEditor } from "./editor.tsx";
+import { type FolderCopy, FolderGallery } from "./folder-gallery.tsx";
 import styles from "./gallery.module.css";
 import { ThemesIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -73,8 +74,6 @@ import { effectiveMode, paletteForMode, resolveFolderTheme, type ThemeThingState
 
 const CURRENT = ["current"] as const;
 const THEME_READ = ["theme"] as const;
-const SUMMARY_READ = ["summary"] as const;
-const MAKES = ["makes"] as const;
 
 export const ChoosePaletteCommand: Command = {
 	id: themesPlugin.id("choose-palette"),
@@ -146,13 +145,18 @@ function setBrowserThemeColor(hex: string | null): void {
 }
 
 /** The folder being viewed, from the page route. Home is Pi; unknown has none. */
-function useRouteWorkspace(): WorkspaceId | null {
+function useRouteWorkspaceState(): { workspace: WorkspaceId | null; loading: boolean } {
 	const route = useRoute();
 	// PI_WORKSPACE is an empty hold alias, not a valid link or storage key.
 	const root = useWorkspace(route.kind === "home" ? PI_WORKSPACE : undefined, ["info"]);
-	if (route.kind === "target" || route.kind === "at") return route.target.workspace;
-	if (route.kind === "home" && root.kind === "ready") return root.held.data.info.workspace;
-	return null;
+	if (route.kind === "target" || route.kind === "at") return { workspace: route.target.workspace, loading: false };
+	if (route.kind === "home" && root.kind === "ready")
+		return { workspace: root.held.data.info.workspace, loading: false };
+	return { workspace: null, loading: route.kind === "home" && root.kind === "loading" };
+}
+
+function useRouteWorkspace(): WorkspaceId | null {
+	return useRouteWorkspaceState().workspace;
 }
 
 interface LiveFolder {
@@ -514,30 +518,74 @@ function swatchColors(preset: ThemePreset): readonly string[] {
 
 function ThemeGallerySection() {
 	const { t } = useMessages(messages);
-	const workspace = useRouteWorkspace() ?? PI_WORKSPACE;
-	const links = useLinks();
-	const makeIn = useMakeIn();
-	const workspaceHold = useWorkspace(workspace, MAKES);
-	const canMake =
-		workspace !== PI_WORKSPACE && workspaceHold.kind === "ready" && mayMake(workspaceHold.held.data.makes, ThemeKind);
-	const folderList = useThings(workspace, { kind: ThemeKind });
-	const folderRows = useMemo(
-		() =>
-			folderList.kind === "ready" && workspace !== PI_WORKSPACE
-				? folderList.rows.filter((row) => row.letIn && !row.hidden)
-				: [],
-		[folderList, workspace],
+	const { workspace, loading } = useRouteWorkspaceState();
+	const [ignoreFolder, setIgnoreFolder] = usePreference(IgnoreFolderThemesPreference);
+	const personal = useRef<HTMLDivElement>(null);
+	const focusPalettes = () => personal.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+	const liveCopy = useRef<{ workspace: WorkspaceId; copy: FolderCopy }>(undefined);
+	const [folderActions, setFolderActions] = useState<{ workspace: WorkspaceId; canCopy: boolean; pending: boolean }>();
+	const publish = useCallback((where: WorkspaceId, copy: FolderCopy | undefined) => {
+		if (!copy) {
+			if (liveCopy.current?.workspace === where) liveCopy.current = undefined;
+			setFolderActions((before) => (before?.workspace === where ? undefined : before));
+			return;
+		}
+		liveCopy.current = { workspace: where, copy };
+		const { canCopy, pending } = copy;
+		setFolderActions((before) =>
+			before?.workspace === where && before.canCopy === canCopy && before.pending === pending
+				? before
+				: { workspace: where, canCopy, pending },
+		);
+	}, []);
+	const copy: FolderCopy = {
+		canCopy: folderActions?.workspace === workspace && folderActions?.canCopy === true,
+		pending: folderActions?.workspace === workspace && folderActions?.pending === true,
+		copyPreset: (preset) => {
+			const current = liveCopy.current;
+			if (current && current.workspace === workspace) current.copy.copyPreset(preset);
+		},
+	};
+	return (
+		<div className={styles.section} data-themes-gallery="">
+			{workspace && workspace !== PI_WORKSPACE ? (
+				<FolderGallery
+					key={workspace}
+					workspace={workspace}
+					ignoreFolder={ignoreFolder}
+					focusPalettes={focusPalettes}
+					onCopyChange={publish}
+				/>
+			) : (
+				<section className={styles.folderBox} data-themes-folder-themes="">
+					<h3 className={styles.heading}>{t("folderThemesHeading")}</h3>
+					{loading ? (
+						<LoadingStatus label={t("folderThemesLoading")} />
+					) : (
+						<p className={styles.lead}>{t("folderThemesUnavailable")}</p>
+					)}
+				</section>
+			)}
+			<div ref={personal}>
+				<PersonalPalette copy={copy} ignoreFolder={ignoreFolder} setIgnoreFolder={setIgnoreFolder} />
+			</div>
+		</div>
 	);
-	const summaryParams = useMemo(
-		() => folderRows.map((row) => ({ workspace, thing: row.thing })),
-		[folderRows, workspace],
-	);
-	const summaries = useHeldEach(ThemeKind.contract, summaryParams, SUMMARY_READ);
+}
 
+function PersonalPalette({
+	copy,
+	ignoreFolder,
+	setIgnoreFolder,
+}: {
+	readonly copy: FolderCopy;
+	readonly ignoreFolder: boolean;
+	readonly setIgnoreFolder: ReturnType<typeof usePreference<boolean>>[1];
+}) {
+	const { t } = useMessages(messages);
 	const [palette, setPalette] = usePreference(PalettePreference);
 	const [tint, setTint] = usePreference(TintPreference);
 	const [stripedTables, setStripedTables] = usePreference(StripedTablesPreference);
-	const [ignoreFolder, setIgnoreFolder] = usePreference(IgnoreFolderThemesPreference);
 	const action = useAction();
 
 	const [query, setQuery] = useState("");
@@ -569,21 +617,9 @@ function ThemeGallerySection() {
 		});
 	};
 
-	const duplicatePreset = (preset: ThemePreset) => {
-		void action.run(async (ctx) => {
-			const made = await makeIn(
-				workspace,
-				ThemeKind,
-				{ name: t("duplicateThemeName", preset.label), input: { base: preset.id } },
-				ctx,
-			);
-			links.open({ kind: "thing", workspace, thing: made.thing }, { kind: "view", view: ThemeEditorView });
-		});
-	};
-
 	return (
-		<div className={styles.section} data-themes-gallery="">
-			<p className={styles.lead}>{t("sectionLead")}</p>
+		<section className={styles.personal} aria-label={t("myPalette")}>
+			<h3 className={styles.heading}>{t("myPalette")}</h3>
 			<RowList>
 				<CheckRow
 					checked={stripedTables}
@@ -603,44 +639,8 @@ function ThemeGallerySection() {
 				/>
 			</RowList>
 
-			<div className={styles.folderBox} data-themes-folder-themes="">
-				<span className={styles.cardTitle}>{t("folderThemesHeading")}</span>
-				<p className={styles.lead}>{t("folderThemesLead")}</p>
-				{folderRows.length === 0 ? (
-					<p className={styles.lead}>{t("folderThemesEmpty")}</p>
-				) : (
-					<ul className={styles.folderList}>
-						{folderRows.map((row, index) => {
-							const summary =
-								summaries[index]?.kind === "ready" ? summaries[index].held.data.summary : undefined;
-							return (
-								<li className={styles.folderRow} key={row.thing}>
-									<span className={styles.cardTitle}>{row.name}</span>
-									{row.from !== null ? <span className={styles.badge}>{t("inheritedBadge")}</span> : null}
-									{summary?.active ? <span className={styles.badge}>{t("activeBadge")}</span> : null}
-									{summary ? <span className={styles.badge}>{summary.mode}</span> : null}
-									<Button
-										density="compact"
-										hierarchy="tertiary"
-										aria-label={t("openThemeLabel", row.name)}
-										onClick={() =>
-											links.open(
-												{ kind: "thing", workspace, thing: row.thing },
-												{ kind: "view", view: ThemeEditorView },
-											)
-										}
-										type="button"
-									>
-										{t("openTheme")}
-									</Button>
-								</li>
-							);
-						})}
-					</ul>
-				)}
-			</div>
-
 			<div className={styles.tintBox} data-themes-tint-box="">
+				<p className={styles.lead}>{t("tintSwitchLead")}</p>
 				<div className={styles.tintRow}>
 					<span className={styles.cardTitle}>{t("customTintHeading")}</span>
 					<div className={styles.tintSwatches}>
@@ -768,20 +768,20 @@ function ThemeGallerySection() {
 								</span>
 							</button>
 							<Button
-								aria-label={t("duplicateLabel", preset.label)}
+								aria-label={t("copyToFolderLabel", preset.label)}
 								data-theme-duplicate={preset.id}
 								density="compact"
-								disabled={!canMake || action.pending}
+								disabled={!copy.canCopy || copy.pending}
 								hierarchy="tertiary"
-								onClick={() => duplicatePreset(preset)}
+								onClick={() => copy.copyPreset(preset)}
 								type="button"
 							>
-								{t("duplicateAsTheme")}
+								{t("copyToFolder")}
 							</Button>
 						</div>
 					);
 				})}
 			</div>
-		</div>
+		</section>
 	);
 }

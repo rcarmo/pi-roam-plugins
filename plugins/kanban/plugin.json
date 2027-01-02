@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.kanban",
-	"version": "0.7.1",
+	"version": "0.7.2",
 	"title": "Kanban",
 	"description": "Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance.",
 	"icon": "view_column_2",

@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-themes",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "Fifty-six UI, syntax, and terminal colour palettes for Pi Roam, plus editable theme Things that theme a folder and below.",
 	"type": "module",
 	"license": "MIT",

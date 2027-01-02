@@ -17,7 +17,6 @@
 }
 
 .bar,
-.headTools,
 .rowActions,
 .webhookHead,
 .invocationHead,
@@ -34,6 +33,11 @@
 	z-index: 1;
 	background-color: var(--semantic-color-background-canvas);
 	min-block-size: var(--semantic-dimension-size-medium);
+	justify-content: flex-end;
+}
+
+.summary {
+	margin: 0 0 var(--semantic-dimension-space-gap-medium);
 }
 
 .summary,
@@ -42,10 +46,6 @@
 .invocationMeta {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
-}
-
-.headTools {
-	margin-inline-start: auto;
 }
 
 .scrollBody {
@@ -333,14 +333,6 @@
 
 	.urlRow .rowActions {
 		justify-content: flex-start;
-	}
-
-	.bar {
-		align-items: flex-start;
-	}
-
-	.headTools {
-		margin-inline-start: 0;
 	}
 
 	.invocationHead {

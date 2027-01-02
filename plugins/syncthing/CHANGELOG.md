@@ -1,5 +1,9 @@
 # Syncthing changes
 
+## [0.2.1] - 2027-01-01
+
+- Show progress in the existing Refresh button and add a tooltip to Settings.
+
 ## [0.2.0] - 2026-12-29
 
 Still experimental.

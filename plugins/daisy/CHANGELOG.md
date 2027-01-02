@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.1] - 2027-01-01
+
+- Show scan progress, cancellation and errors next to the toolbar instead of below the chart.
+
 ## [1.2.0] - 2026-12-30
 
 - Use **Files and folders** to find and select individual files, folders and links in a scan, including entries too small to draw. Filter by name or page through the results without losing focus when the last page is short.

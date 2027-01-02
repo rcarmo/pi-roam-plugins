@@ -1,6 +1,5 @@
 // Read-only navigator for one CRM archive: browse and search contacts,
-// organisations and pipelines, then open a record. It only calls the
-// archive's existing Read methods; editing stays with agents/tools.
+// organisations, pipelines and stored mail. Editing stays with agents/tools.
 import { Button, EmptyState, Field, Input, Stack } from "@earendil-works/elanor-react";
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import {
@@ -15,14 +14,15 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import type { ArchiveKind } from "./contract.ts";
+import { type BrowseHeader, MailBrowseList, MailThread, MailTitle, type OpenThread } from "./mail-navigator.tsx";
+import type { ArchiveRead } from "./mail-request.ts";
 import { messages } from "./messages.ts";
 import styles from "./web.module.css";
 
 const READ = [] as const;
-type ArchiveRead = NonNullable<ThingViewProps<typeof ArchiveKind, typeof READ>["held"]["can"]["read"]>;
 type Section = "contacts" | "orgs" | "pipelines";
 type Row = Record<string, JsonValue>;
 
@@ -127,19 +127,34 @@ export function ArchiveNavigator({ held, thing, workspace }: ThingViewProps<type
 function Navigator({ read }: { readonly read: ArchiveRead }) {
 	const { t } = useMessages(messages);
 	const action = useAction(read);
-	const [section, setSection] = useState<Section>("contacts");
+	const [section, setSection] = useState<Section | "messages">("contacts");
 	const [query, setQuery] = useState("");
 	const [rows, setRows] = useState<Row[]>();
 	const [detail, setDetail] = useState<JsonValue>();
 	const [detailTitle, setDetailTitle] = useState("");
 	const [stats, setStats] = useState<string>();
 	const sequence = useRef(0);
+	const [contactMail, setContactMail] = useState<BrowseHeader[]>([]);
+	const [thread, setThread] = useState<BrowseHeader>();
+	const threadTrigger = useRef<HTMLButtonElement>(null);
+	const openThread: OpenThread = (header, trigger) => {
+		threadTrigger.current = trigger;
+		setThread(header);
+	};
+	useLayoutEffect(
+		() => () => {
+			sequence.current++;
+		},
+		[],
+	);
 
 	async function load(nextSection: Section, nextQuery: string) {
 		const ticket = ++sequence.current;
 		setDetail(undefined);
+		setContactMail([]);
+		setThread(undefined);
 		const needle = nextQuery.trim();
-		const answer = await action.run(async (ctx) => {
+		const answer = await action.overlap(async (ctx) => {
 			if (stats === undefined) {
 				const counts = await read.stats({}, ctx);
 				if (ticket === sequence.current) {
@@ -177,24 +192,31 @@ function Navigator({ read }: { readonly read: ArchiveRead }) {
 
 	async function open(row: Row) {
 		const id = rowId(row);
-		if (id === undefined) return;
+		if (id === undefined || section === "messages") return;
 		const ticket = ++sequence.current;
+		setThread(undefined);
+		setDetail(undefined);
+		setContactMail([]);
 		setDetailTitle(rowTitle(section, row));
 		if (section === "pipelines") {
 			setDetail(row);
 			return;
 		}
-		const answer = await action.run((ctx) =>
-			section === "contacts" ? read.brief({ contactId: id }, ctx) : read.orgRecord({ row: id }, ctx),
+		const answer = await action.overlap(async (ctx) =>
+			section === "contacts"
+				? await read.browseContactMail({ contactId: id }, ctx)
+				: { ...(await read.orgRecord({ row: id }, ctx)), messages: [] },
 		);
 		if (ticket !== sequence.current) return;
-		if (answer.kind === "done") setDetail(answer.value.data);
+		if (answer.kind === "done") {
+			setDetail(answer.value.data);
+			setContactMail(answer.value.messages);
+		}
 		if (answer.kind === "failed") setDetail(undefined);
 	}
 
 	const brief = section === "contacts" ? asRow(detail) : undefined;
 	const briefContact = brief ? asRow(brief.contact) : undefined;
-	const briefMessages = brief ? asRows(brief.messages) : [];
 	const briefPipelines = brief ? asRows(brief.pipelines) : [];
 
 	return (
@@ -202,89 +224,108 @@ function Navigator({ read }: { readonly read: ArchiveRead }) {
 			<RowNote>{t("navigatorNote")}</RowNote>
 			{stats && <RowNote data-crm-stats="">{stats}</RowNote>}
 			<RowList>
-				<PickRow<Section>
+				<PickRow<Section | "messages">
 					label={t("navigatorSection")}
 					value={section}
 					options={[
 						{ value: "contacts", label: t("navigatorContacts") },
 						{ value: "orgs", label: t("navigatorOrgs") },
 						{ value: "pipelines", label: t("navigatorPipelines") },
+						{ value: "messages", label: t("mailMessages") },
 					]}
 					onPick={(next) => {
+						if (next === section) return;
+						sequence.current++;
 						setSection(next);
 						setRows(undefined);
-						void load(next, query);
+						setDetail(undefined);
+						setContactMail([]);
+						setThread(undefined);
+						if (next !== "messages") void load(next, query);
 					}}
 				/>
 			</RowList>
-			<Field.Root>
-				<Field.Label>{t("navigatorSearch")}</Field.Label>
-				<Input value={query} onValueChange={setQuery} data-crm-search="" />
-			</Field.Root>
-			<Button data-crm-search-button="" pending={action.pending} onClick={() => void load(section, query)}>
-				{t("navigatorSearchButton")}
-			</Button>
-			<LoadingStatus label={action.pending ? t("navigatorLoading") : undefined} />
-			<ErrorLine text={action.error ? t("navigatorFailed") : undefined} />
-			{!action.pending && !action.error && rows !== undefined && rows.length === 0 && (
-				<CrmEmpty text={t("navigatorEmpty")} />
+			{section === "messages" ? (
+				<MailBrowseList read={read} open={openThread} resetThread={() => setThread(undefined)} />
+			) : (
+				<>
+					<Field.Root>
+						<Field.Label>{t("navigatorSearch")}</Field.Label>
+						<Input value={query} onValueChange={setQuery} data-crm-search="" />
+					</Field.Root>
+					<Button data-crm-search-button="" pending={action.pending} onClick={() => void load(section, query)}>
+						{t("navigatorSearchButton")}
+					</Button>
+					<LoadingStatus label={action.pending ? t("navigatorLoading") : undefined} />
+					<ErrorLine text={action.error ? t("navigatorFailed") : undefined} />
+					{!action.pending && !action.error && rows !== undefined && rows.length === 0 && (
+						<CrmEmpty text={t("navigatorEmpty")} />
+					)}
+					{rows !== undefined && rows.length > 0 && (
+						<RowList data={{ "data-crm-navigator-rows": "" }}>
+							{rows.map((row) => (
+								<ValueRow
+									key={rowId(row) ?? rowTitle(section, row)}
+									data={{ "data-crm-navigator-row": "" }}
+									label={rowTitle(section, row)}
+									value={<span className={styles.recordValue}>{rowSubtitle(section, row)}</span>}
+									control={
+										<Button density="compact" hierarchy="secondary" onClick={() => void open(row)}>
+											{t("navigatorOpen")}
+										</Button>
+									}
+								/>
+							))}
+						</RowList>
+					)}
+					{detail !== undefined && (
+						<Stack gap="small" align="stretch">
+							<RowHeading>{detailTitle}</RowHeading>
+							<RecordValue value={briefContact ?? detail} />
+							{brief && asRow(brief.org) && (
+								<>
+									<RowHeading>{t("navigatorOrg")}</RowHeading>
+									<RecordValue value={brief.org} />
+								</>
+							)}
+							{briefPipelines.length > 0 && (
+								<>
+									<RowHeading>{t("navigatorPipelines")}</RowHeading>
+									<RowList>
+										{briefPipelines.map((pipeline) => (
+											<ValueRow
+												key={rowId(pipeline) ?? text(pipeline, "title")}
+												label={text(pipeline, "title")}
+												value={`${text(pipeline, "kind")} · ${text(pipeline, "stage")}`}
+											/>
+										))}
+									</RowList>
+								</>
+							)}
+							{contactMail.length > 0 && (
+								<>
+									<RowHeading>{t("navigatorRecentMail")}</RowHeading>
+									<ul className={styles.mailList} data-crm-navigator-mail="">
+										{contactMail.map((header) => (
+											<MailTitle key={header.ref.revision} header={header} open={openThread} />
+										))}
+									</ul>
+								</>
+							)}
+						</Stack>
+					)}
+				</>
 			)}
-			{rows !== undefined && rows.length > 0 && (
-				<RowList data={{ "data-crm-navigator-rows": "" }}>
-					{rows.map((row) => (
-						<ValueRow
-							key={rowId(row) ?? rowTitle(section, row)}
-							data={{ "data-crm-navigator-row": "" }}
-							label={rowTitle(section, row)}
-							value={<span className={styles.recordValue}>{rowSubtitle(section, row)}</span>}
-							control={
-								<Button density="compact" hierarchy="secondary" onClick={() => void open(row)}>
-									{t("navigatorOpen")}
-								</Button>
-							}
-						/>
-					))}
-				</RowList>
-			)}
-			{detail !== undefined && (
-				<Stack gap="small" align="stretch">
-					<RowHeading>{detailTitle}</RowHeading>
-					<RecordValue value={briefContact ?? detail} />
-					{brief && asRow(brief.org) && (
-						<>
-							<RowHeading>{t("navigatorOrg")}</RowHeading>
-							<RecordValue value={brief.org} />
-						</>
-					)}
-					{briefPipelines.length > 0 && (
-						<>
-							<RowHeading>{t("navigatorPipelines")}</RowHeading>
-							<RowList>
-								{briefPipelines.map((pipeline) => (
-									<ValueRow
-										key={rowId(pipeline) ?? text(pipeline, "title")}
-										label={text(pipeline, "title")}
-										value={`${text(pipeline, "kind")} · ${text(pipeline, "stage")}`}
-									/>
-								))}
-							</RowList>
-						</>
-					)}
-					{briefMessages.length > 0 && (
-						<>
-							<RowHeading>{t("navigatorRecentMail")}</RowHeading>
-							<RowList data={{ "data-crm-navigator-mail": "" }}>
-								{briefMessages.slice(0, 20).map((message) => (
-									<ValueRow
-										key={rowId(message) ?? text(message, "subject")}
-										label={text(message, "subject") || t("navigatorNoSubject")}
-										value={`${text(message, "sent_at")} · ${text(message, "from_name") || text(message, "addr_from")}`}
-									/>
-								))}
-							</RowList>
-						</>
-					)}
-				</Stack>
+			{thread && (
+				<MailThread
+					key={thread.ref.revision}
+					read={read}
+					seed={thread}
+					close={() => {
+						setThread(undefined);
+						threadTrigger.current?.focus();
+					}}
+				/>
 			)}
 		</Stack>
 	);

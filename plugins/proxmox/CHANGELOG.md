@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.4] - 2027-01-01
+
+- Place Send to Agent and Refresh before settings in both dashboards. The empty session pane keeps setup guidance without repeating the tab title.
+
 ## [1.2.3] - 2027-01-01
 
 - Stage the API token without a probe in New. Test saved connections and manage the HTTPS certificate setting in Preferences.

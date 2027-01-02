@@ -22,6 +22,7 @@ import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
 import { detachedSharing, resourceSharing } from "../../../shared/resource-dashboard/test/reference.ts";
 import { fixturePage, standIn, standInValue } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	EMPTY_PORTAINER_HEALTH_STATUS,
 	EndpointKind,
@@ -611,6 +612,12 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	assert.ok(!screen.queryByRole("combobox", { name: envName }));
 	environments = [local, nas];
 
+	page.behavior.setTicks(endpointA, ["use", "edit"]);
+	await checkPaneChrome(page, refresh.closest("header")!, [
+		refresh,
+		await screen.findByRole("button", { name: "Open Portainer settings" }),
+	]);
+
 	// Switch inherited endpoints without losing focus when the dashboard remounts.
 	page.render(<StandalonePortainerPane />);
 	const endpointName = "Portainer endpoint";
@@ -618,6 +625,12 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	await page.user.click(endpointTrigger);
 	await page.user.click(await page.screen.findByRole("option", { name: "Lab Portainer" }));
 	await page.screen.findByText("portainer.lan:9443");
+	const paneRefresh = screen.getByRole("button", { name: "Refresh" });
+	await checkPaneChrome(page, paneRefresh.closest("header")!, [
+		screen.getByRole("button", { name: "Send to Agent" }),
+		paneRefresh,
+		screen.getByRole("button", { name: "Open Portainer settings" }),
+	]);
 	const readPreview = async () => {
 		const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
 		await waitFor(() => assert.equal(send().disabled, false));
@@ -696,6 +709,7 @@ it("scopes host cards, independent filters and one container stats panel to the 
 	page.behavior.setTicks(endpointA, []);
 	await page.screen.findByText("No Portainer endpoint applies to this session.");
 	assert.ok(!screen.queryByRole("dialog", { name: "Send to Agent" }), "losing Use dismisses the card preview");
+	assert.ok(!document.querySelector("[data-portainer-pane=empty] header")?.textContent?.trim());
 	assert.ok(!screen.queryByRole("button", { name: /^Send to Agent/ }));
 	assert.deepEqual(page.errors, []);
 });

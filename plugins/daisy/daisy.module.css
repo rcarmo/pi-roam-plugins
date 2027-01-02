@@ -20,6 +20,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: var(--daisy-gap);
 	padding: var(--daisy-gap);
 	border-block-end: var(--daisy-rule);
@@ -39,7 +40,19 @@
 }
 
 .barTools {
-	flex: none;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	margin-inline-start: auto;
+}
+
+.scanStatus {
+	display: flex;
+	flex: 1 0 100%;
+	flex-wrap: wrap;
+	align-items: center;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
 .chartColumn {

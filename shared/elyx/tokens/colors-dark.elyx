@@ -1,0 +1,31 @@
+// Elanor & Pi Roam semantic colour tokens (Dark appearance).
+// Exact OKLCH values from @earendil-works/design-tokens (dist/pi/tokens.css).
+import "./colors.elyx" as base
+
+@context(appearance=dark)
+file {}
+
+export darkColors = tokens : base.colors {
+  board-backdrop: oklch(16%, 0, 0deg),
+  canvas: oklch(22.27%, 0, 0deg),
+  surface: oklch(20.1%, 0, 0deg),
+  fill-primary: oklch(48.15%, 0.075, 231.49deg),
+  fill-secondary: oklch(30.15%, 0, 0deg),
+  fill-selected: oklch(56.88%, 0.0921, 231.49deg),
+  fill-ghost-hover: oklch(97.31%, 0, 0deg, 0.08),
+  fill-info-soft: oklch(30.15%, 0.0305, 231.49deg),
+  fill-positive-soft: oklch(30.15%, 0.0332, 158.68deg),
+  fill-warning-soft: oklch(30.15%, 0.0511, 82.36deg),
+  fill-negative-soft: oklch(30.15%, 0.0508, 25deg),
+  border-primary: oklch(65.56%, 0, 0deg),
+  border-secondary: oklch(39.29%, 0, 0deg),
+  border-edge: oklch(97.31%, 0, 0deg, 0.12),
+  focus-ring: oklch(65.56%, 0.0959, 231.49deg),
+  text-primary: oklch(97.31%, 0, 0deg),
+  text-secondary: oklch(74.2%, 0, 0deg),
+  text-on-primary: oklch(97.31%, 0, 0deg),
+  text-info: oklch(74.2%, 0.077, 231.49deg),
+  text-positive: oklch(74.2%, 0.0946, 158.68deg),
+  text-warning: oklch(74.2%, 0.1384, 82.36deg),
+  text-negative: oklch(74.2%, 0.1087, 25deg)
+}

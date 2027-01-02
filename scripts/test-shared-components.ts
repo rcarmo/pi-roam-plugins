@@ -22,6 +22,7 @@ const files = components.flatMap((name) =>
 		.map((file) => join(shared, name, file)),
 );
 if (!files.length) throw Error("No shared component tests found");
+files.push(join(shared, "resource-dashboard/refresh-action.test.tsx"));
 const proc = Bun.spawn(
 	[
 		process.env.PI_NODE_BIN ?? "node",

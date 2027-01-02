@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-daisy",
-	"version": "1.2.0",
+	"version": "1.2.1",
 	"description": "Storage sunburst for This device and every machine Pi Roam can connect to: scan a folder with du or a bounded walk and see what is using the space.",
 	"type": "module",
 	"license": "MIT",

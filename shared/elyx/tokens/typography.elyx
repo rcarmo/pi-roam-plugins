@@ -1,0 +1,10 @@
+// Pi Roam & Elanor font families.
+// Note: Pi Roam's src/web/page.css overrides --semantic-font-family-ui to
+// --primitive-font-family-sans-serif ("Niphra Sans"), matching Radius.
+// Niphra Serif (--semantic-font-family-prose) is used only for prose/catalogue reading,
+// never inside UI controls, buttons, inputs, tabs, or app headings.
+export typography = tokens {
+  font-ui: "Niphra Sans",
+  font-code: "Niphra Mono",
+  font-prose: "Niphra Serif"
+}

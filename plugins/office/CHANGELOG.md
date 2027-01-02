@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.4] - 2027-01-01
+
+- Disable zoom steps at the document zoom limits and use host spacing in the toolbar.
+
 ## [0.5.3] - 2027-01-01
 
 - Turn to any slide while a search is active. The viewer no longer jumps back to the first match.

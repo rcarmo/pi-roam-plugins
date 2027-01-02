@@ -1,0 +1,1244 @@
+// Canonical Pi Roam Pane UX Blueprints (Wide 640px & Narrow 390px, Light & Dark).
+import "tokens/colors.elyx" as palette
+import "tokens/lengths.elyx" as dims
+import "tokens/typography.elyx" as typo
+import "components/controls.elyx" as ui
+
+// 1A. Dashboard / Tracker / Monitor — Wide (640px, Light).
+dashboardWideLight = frame {
+  doc: "1A · Dashboard / Tracker / Monitor (640px Light)\nRow 1: [Target] [Range] ··· [Send] [Refresh] [Settings] [+ New]\nRow 2: SearchField · Secondary scope\nFeedback: Freshness + non-displacing ErrorLine",
+  left: 300px,
+  top: 60px,
+  width: dims.lengths.pane-wide,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, toolbar, body],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%
+  }
+
+  toolbar = frame {
+    width: 100%,
+    padding: 12px,
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [row1, row2, statusRow, errRow],
+
+    row1 = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [leadGroup, trailGroup],
+
+      leadGroup = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+        children: [endpointPick, windowSeg],
+
+        endpointPick = frame : ui.targetPicker {}
+        windowSeg = frame : ui.segmentedThree {}
+      }
+      trailGroup = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+        children: [sendBtn, refreshBtn, settingsBtn, newBtn],
+
+        sendBtn = frame : ui.sendAction {}
+        refreshBtn = frame : ui.refreshAction {}
+        settingsBtn = frame : ui.settingsAction {}
+        newBtn = frame : ui.secondaryButton {
+          label {
+            contents: "New sandbox"
+          }
+        }
+      }
+    }
+
+    row2 = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between, item-gap: 8px}},
+      children: [filterBox, stateSeg],
+
+      filterBox = frame : ui.searchField {
+        width: 450px
+      }
+      stateSeg = frame : ui.segmentedTwo {
+        segA {
+          txtA {
+            contents: "All (18)"
+          }
+        }
+        segB {
+          txtB {
+            contents: "Running (14)"
+          }
+        }
+      }
+    }
+
+    statusRow = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [freshText, roBadge],
+
+      freshText = text {
+        contents: "Checked 2m ago · 2 Docker hosts · 14/18 running",
+        font-family: typo.typography.font-ui,
+        font-size: 11,
+        fill: palette.colors.text-secondary
+      }
+      roBadge = frame : ui.statusBadge {
+        fill: palette.colors.fill-info-soft,
+        txt {
+          contents: "Read-only",
+          fill: palette.colors.text-info
+        }
+      }
+    }
+
+    errRow = frame : ui.errorLine {
+      width: 100%
+    }
+  }
+
+  body = frame {
+    width: 100%,
+    padding: 12px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [secHead, cardOne, cardTwo],
+
+    secHead = text {
+      contents: "Containers · Page 1 of 3",
+      font-family: typo.typography.font-ui,
+      font-style: "Bold",
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+
+    cardOne = frame {
+      width: 100%,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [cLeft, cRight],
+
+      cLeft = frame {
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [cTitle, cMeta],
+
+        cTitle = text {
+          contents: "caddy-ingress · ghcr.io/caddy:2.9",
+          font-family: typo.typography.font-ui,
+          font-style: "Bold",
+          font-size: 13,
+          fill: palette.colors.text-primary
+        }
+        cMeta = text {
+          contents: "CPU 4.2% · RAM 84 MB · Net 1.4 GiB",
+          font-family: typo.typography.font-code,
+          font-size: 11,
+          fill: palette.colors.text-secondary
+        }
+      }
+      cRight = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [okPill, rowSend],
+
+        okPill = frame : ui.statusBadge {
+          fill: palette.colors.fill-positive-soft,
+          txt {
+            contents: "Running",
+            fill: palette.colors.text-positive
+          }
+        }
+        rowSend = frame : ui.sendAction {}
+      }
+    }
+
+    cardTwo = frame {
+      width: 100%,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [cLeft2, cRight2],
+
+      cLeft2 = frame {
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [cTitle2, cMeta2],
+
+        cTitle2 = text {
+          contents: "postgres-main · postgres:17-alpine",
+          font-family: typo.typography.font-ui,
+          font-style: "Bold",
+          font-size: 13,
+          fill: palette.colors.text-primary
+        }
+        cMeta2 = text {
+          contents: "CPU 11.8% · RAM 612 MB · Disk 8.2 GiB",
+          font-family: typo.typography.font-code,
+          font-size: 11,
+          fill: palette.colors.text-secondary
+        }
+      }
+      cRight2 = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [okPill2, rowSend2],
+
+        okPill2 = frame : ui.statusBadge {
+          fill: palette.colors.fill-positive-soft,
+          txt {
+            contents: "Running",
+            fill: palette.colors.text-positive
+          }
+        }
+        rowSend2 = frame : ui.sendAction {}
+      }
+    }
+  }
+}
+
+// 1B. Dashboard / Tracker / Monitor — Narrow (390px, Light).
+dashboardNarrowLight = frame {
+  doc: "1B · Dashboard Narrow Wrap (390px Light)\nLogical groups wrap cleanly without clipping focus rings.\nUtility cluster stays S → R → G.",
+  left: 1240px,
+  top: 60px,
+  width: dims.lengths.pane-narrow,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, toolbar, body],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    hint {
+      contents: "390px pane"
+    }
+  }
+
+  toolbar = frame {
+    width: 100%,
+    padding: 10px,
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [row1a, row1b, row2, statusRow],
+
+    row1a = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [endpointPick, iconsCluster],
+
+      endpointPick = frame : ui.targetPicker {}
+      iconsCluster = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+        children: [sBtn, rBtn, gBtn],
+
+        sBtn = frame : ui.sendAction {}
+        rBtn = frame : ui.refreshAction {}
+        gBtn = frame : ui.settingsAction {}
+      }
+    }
+
+    row1b = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [windowSeg, newBtn],
+
+      windowSeg = frame : ui.segmentedThree {}
+      newBtn = frame : ui.secondaryButton {
+        label {
+          contents: "New sandbox"
+        }
+      }
+    }
+
+    row2 = frame : ui.searchField {
+      width: 100%
+    }
+
+    statusRow = text {
+      width: 100%,
+      contents: "Checked 2m ago · Read-only · 14/18 running",
+      font-family: typo.typography.font-ui,
+      font-size: 11,
+      fill: palette.colors.text-secondary
+    }
+  }
+
+  body = frame {
+    width: 100%,
+    padding: 10px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [cardA],
+
+    cardA = frame {
+      width: 100%,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [cInfo, cAct],
+
+      cInfo = frame {
+        layout: {stack: {direction: .column, item-gap: 2px}},
+        children: [cName, cStat],
+
+        cName = text {
+          contents: "caddy-ingress",
+          font-family: typo.typography.font-ui,
+          font-style: "Bold",
+          font-size: 13,
+          fill: palette.colors.text-primary
+        }
+        cStat = text {
+          contents: "CPU 4.2% · RAM 84 MB",
+          font-family: typo.typography.font-code,
+          font-size: 11,
+          fill: palette.colors.text-secondary
+        }
+      }
+      cAct = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [pill, sIcon],
+
+        pill = frame : ui.statusBadge {
+          fill: palette.colors.fill-positive-soft,
+          txt {
+            contents: "Running",
+            fill: palette.colors.text-positive
+          }
+        }
+        sIcon = frame : ui.sendAction {}
+      }
+    }
+  }
+}
+
+// 1C. Dashboard / Tracker — Narrow Dark + Shared RefreshAction Busy State (390px, Dark).
+@with-context(appearance=dark)
+dashboardNarrowDark = frame {
+  doc: "1C · Shared RefreshAction Busy State (390px Dark)\nSame button stays mounted with WorkingMark in-place,\naria-busy=true, focusableWhenDisabled, zero layout shift.",
+  left: 1930px,
+  top: 60px,
+  width: dims.lengths.pane-narrow,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, toolbar, body],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    tabs {
+      activeTab {
+        tabLabel {
+          contents: "Usage"
+        }
+      }
+    }
+    hint {
+      contents: "Dark · Refreshing"
+    }
+  }
+
+  toolbar = frame {
+    width: 100%,
+    padding: 10px,
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [row1, statusRow],
+
+    row1 = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [rangeSeg, actions],
+
+      rangeSeg = frame : ui.segmentedTwo {
+        segA {
+          txtA {
+            contents: "7 days"
+          }
+        }
+        segB {
+          txtB {
+            contents: "30 days"
+          }
+        }
+      }
+      actions = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+        children: [sBtn, rBusy, gBtn],
+
+        sBtn = frame : ui.sendAction {}
+        rBusy = frame : ui.refreshBusyAction {}
+        gBtn = frame : ui.settingsAction {}
+      }
+    }
+
+    statusRow = text {
+      width: 100%,
+      contents: "Refreshing report… · All instances · Previous reading kept",
+      font-family: typo.typography.font-ui,
+      font-size: 11,
+      fill: palette.colors.text-secondary
+    }
+  }
+
+  body = frame {
+    width: 100%,
+    padding: 10px,
+    layout: {stack: {direction: .column, item-gap: 8px}},
+    children: [kpiCard],
+
+    kpiCard = frame {
+      width: 100%,
+      padding: 12px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      children: [kpiTop, barTrack],
+
+      kpiTop = frame {
+        width: 100%,
+        layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+        children: [kpiTitle, kpiSend],
+
+        kpiTitle = text {
+          contents: "Tokens · 14.8M total ($38.40)",
+          font-family: typo.typography.font-ui,
+          font-style: "Bold",
+          font-size: 13,
+          fill: palette.colors.text-primary
+        }
+        kpiSend = frame : ui.sendAction {}
+      }
+      barTrack = frame {
+        width: 100%,
+        height: 8px,
+        corner-radius: 4px,
+        fill: palette.colors.fill-secondary,
+        children: [barFill],
+
+        barFill = frame {
+          left: 0px,
+          top: 0px,
+          width: 220px,
+          height: 8px,
+          corner-radius: 4px,
+          fill: palette.colors.fill-selected
+        }
+      }
+    }
+  }
+}
+
+// 2A. File-Backed Document / Editor — Wide (640px, Light).
+documentWideLight = frame {
+  doc: "2A · File-Backed Editor (640px Light)\nGrouped filePickerBar [typeahead + Open] on top (file panes ONLY),\nseparated from the Editor Toolbar [Mode] [Status] ··· [Files] [Send] [Reload] [Revert] [Save].",
+  left: 300px,
+  top: 520px,
+  width: dims.lengths.pane-wide,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, fileBar, editorToolbar, boardArea, footer],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    tabs {
+      activeTab {
+        tabLabel {
+          contents: "Kanban"
+        }
+      }
+    }
+  }
+
+  fileBar = frame : ui.filePickerBar {
+    width: 100%
+  }
+
+  editorToolbar = frame {
+    width: 100%,
+    padding: [8px, 12px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    children: [modeCluster, docActions],
+
+    modeCluster = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      children: [modeSeg, dirtyBadge],
+
+      modeSeg = frame : ui.segmentedTwo {}
+      dirtyBadge = frame : ui.statusBadge {}
+    }
+
+    docActions = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+      children: [filesBtn, sendBtn, reloadBtn, revertBtn, saveBtn],
+
+      filesBtn = frame : ui.folderAction {}
+      sendBtn = frame : ui.sendAction {}
+      reloadBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Reload disk"
+        }
+      }
+      revertBtn = frame : ui.tertiaryButton {}
+      saveBtn = frame : ui.primaryButton {}
+    }
+  }
+
+  boardArea = frame {
+    width: 100%,
+    padding: 12px,
+    layout: {stack: {direction: .row, item-gap: 10px}},
+    children: [laneTodo, laneDoing],
+
+    laneTodo = frame {
+      width: 303px,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      children: [lHead1, kCard1],
+
+      lHead1 = text {
+        contents: "Next · 3",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 12,
+        fill: palette.colors.text-secondary
+      }
+      kCard1 = frame {
+        width: 100%,
+        padding: 8px,
+        corner-radius: dims.lengths.radius-small,
+        fill: palette.colors.canvas,
+        border: {color: palette.colors.border-secondary, width: 1px},
+        layout: {stack: {direction: .column}},
+        children: [kTxt1],
+
+        kTxt1 = text {
+          width: 100%,
+          contents: "Extract RefreshAction in shared/resource-dashboard",
+          font-family: typo.typography.font-ui,
+          font-size: 12,
+          fill: palette.colors.text-primary
+        }
+      }
+    }
+
+    laneDoing = frame {
+      width: 303px,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 6px}},
+      children: [lHead2, kCard2],
+
+      lHead2 = text {
+        contents: "In Progress · 1",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 12,
+        fill: palette.colors.text-secondary
+      }
+      kCard2 = frame {
+        width: 100%,
+        padding: 8px,
+        corner-radius: dims.lengths.radius-small,
+        fill: palette.colors.canvas,
+        border: {color: palette.colors.focus-ring, width: 1px},
+        layout: {stack: {direction: .column}},
+        children: [kTxt2],
+
+        kTxt2 = text {
+          width: 100%,
+          contents: "Align S → R → G utility icon order across panes",
+          font-family: typo.typography.font-ui,
+          font-size: 12,
+          fill: palette.colors.text-primary
+        }
+      }
+    }
+  }
+
+  footer = frame : ui.editorFooter {
+    width: 100%
+  }
+}
+
+// 2B. File-Backed Editor — Narrow Wrap (390px, Dark).
+@with-context(appearance=dark)
+documentNarrowDark = frame {
+  doc: "2B · File-Backed Editor Narrow Wrap (390px Dark)\nGrouped filePickerBar stays together on top;\neditor toolbar splits mode/status above draft/save actions.",
+  left: 1240px,
+  top: 520px,
+  width: dims.lengths.pane-narrow,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, fileBar, editorToolbar, contentArea, footer],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    tabs {
+      activeTab {
+        tabLabel {
+          contents: "Kanban"
+        }
+      }
+    }
+    hint {
+      contents: "390px Dark"
+    }
+  }
+
+  fileBar = frame : ui.filePickerBar {
+    width: 100%,
+    padding: [8px, 10px],
+    pathInput {
+      width: 308px
+    }
+  }
+
+  editorToolbar = frame {
+    width: 100%,
+    padding: [8px, 10px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [modeRow, draftRow],
+
+    modeRow = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [modeSeg, statusCluster],
+
+      modeSeg = frame : ui.segmentedTwo {}
+      statusCluster = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [dirtyBadge, filesBtn],
+
+        dirtyBadge = frame : ui.statusBadge {}
+        filesBtn = frame : ui.folderAction {}
+      }
+    }
+
+    draftRow = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .end, item-gap: 4px}},
+      children: [sendBtn, reloadBtn, revertBtn, saveBtn],
+
+      sendBtn = frame : ui.sendAction {}
+      reloadBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Reload"
+        }
+      }
+      revertBtn = frame : ui.tertiaryButton {}
+      saveBtn = frame : ui.primaryButton {}
+    }
+  }
+
+  contentArea = frame {
+    width: 100%,
+    padding: 10px,
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [laneCard],
+
+    laneCard = frame {
+      width: 100%,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.surface,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [lnTitle, lnItem],
+
+      lnTitle = text {
+        contents: "In Progress · 1",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 12,
+        fill: palette.colors.text-secondary
+      }
+      lnItem = text {
+        width: 100%,
+        contents: "Align S → R → G utility icon order across panes",
+        font-family: typo.typography.font-ui,
+        font-size: 12,
+        fill: palette.colors.text-primary
+      }
+    }
+  }
+
+  footer = frame : ui.editorFooter {
+    width: 100%,
+    metaLeft {
+      contents: "Ln 42 · Modified"
+    }
+    metaRight {
+      contents: "Wrap · Find"
+    }
+  }
+}
+
+// 2C. Thing / Session Editor — No File Picker (390px, Light).
+thingEditorNarrowLight = frame {
+  doc: "2C · Thing / Session Editor — No File Picker (390px Light)\nEdits a Thing or session state (Plan, Webhook script, Theme).\nOmits filePickerBar completely; starts at the Editor Toolbar.",
+  left: 1930px,
+  top: 520px,
+  width: dims.lengths.pane-narrow,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, editorToolbar, sourceBody, footer],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    tabs {
+      activeTab {
+        tabLabel {
+          contents: "Plan"
+        }
+      }
+    }
+    hint {
+      contents: "No file picker (session/Thing)"
+    }
+  }
+
+  editorToolbar = frame {
+    width: 100%,
+    padding: [8px, 10px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [topRow, actionsRow],
+
+    topRow = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+      children: [viewSeg, statusGroup],
+
+      viewSeg = frame : ui.segmentedTwo {
+        segA {
+          txtA {
+            contents: "Checklist"
+          }
+        }
+        segB {
+          txtB {
+            contents: "Markdown"
+          }
+        }
+      }
+      statusGroup = frame {
+        layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+        children: [doneCount, modBadge],
+
+        doneCount = text {
+          contents: "2/6 done · rev 18",
+          font-family: typo.typography.font-code,
+          font-size: 11,
+          fill: palette.colors.text-secondary
+        }
+        modBadge = frame : ui.statusBadge {}
+      }
+    }
+
+    actionsRow = frame {
+      width: 100%,
+      layout: {stack: {direction: .row, align-items: .center, justify-content: .end, item-gap: 4px}},
+      children: [cancelBtn, orderBtn, saveSendBtn],
+
+      cancelBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Cancel"
+        }
+      }
+      orderBtn = frame : ui.secondaryButton {
+        label {
+          contents: "Review order"
+        }
+      }
+      saveSendBtn = frame : ui.primaryButton {
+        label {
+          contents: "Save & send"
+        }
+      }
+    }
+  }
+
+  sourceBody = frame {
+    width: 100%,
+    padding: 10px,
+    layout: {stack: {direction: .column, item-gap: 6px}},
+    children: [stepOne, stepTwo, stepThree],
+
+    stepOne = text {
+      width: 100%,
+      contents: "✓ Audit all 25 side panes and 9 Thing views",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+    stepTwo = text {
+      width: 100%,
+      contents: "✓ Deliver Elanor-aligned Elyx blueprints",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+    stepThree = text {
+      width: 100%,
+      contents: "● Implement RefreshAction and target pane fixes",
+      font-family: typo.typography.font-ui,
+      font-style: "Bold",
+      font-size: 12,
+      fill: palette.colors.text-primary
+    }
+  }
+
+  footer = frame : ui.editorFooter {
+    width: 100%,
+    metaLeft {
+      contents: "Session plan · Draft unsent"
+    }
+    metaRight {
+      contents: "⌘S Save"
+    }
+  }
+}
+
+// 3A. Spatial / Canvas Side Pane — Wide (640px, Light).
+spatialWideLight = frame {
+  doc: "3A · Spatial / Canvas Side Pane (640px Light)\nGrouped filePickerBar [typeahead + Open] on top (file-backed Mindmap),\nthen Layout TargetPicker + Presence ··· [Export] [Send] [?].\nCanvas: separate editing dock (left) from OverviewMap + ZoomStrip (right).",
+  left: 300px,
+  top: 930px,
+  width: dims.lengths.pane-wide,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [tabBar, fileBar, toolsRow, stage],
+
+  tabBar = frame : ui.hostSideTabStrip {
+    width: 100%,
+    tabs {
+      activeTab {
+        tabLabel {
+          contents: "Mindmap"
+        }
+      }
+    }
+  }
+
+  fileBar = frame : ui.filePickerBar {
+    width: 100%,
+    pathInput {
+      pathText {
+        contents: "architecture/pane-taxonomy.myaml"
+      }
+    }
+  }
+
+  toolsRow = frame {
+    width: 100%,
+    padding: [8px, 12px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    children: [leftTools, rightTools],
+
+    leftTools = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 8px}},
+      children: [layoutPick, peerBadge],
+
+      layoutPick = frame : ui.targetPicker {
+        label {
+          contents: "Layout: Horizontal"
+        }
+      }
+      peerBadge = frame : ui.statusBadge {
+        fill: palette.colors.fill-info-soft,
+        txt {
+          contents: "2 viewing · Follow",
+          fill: palette.colors.text-info
+        }
+      }
+    }
+
+    rightTools = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+      children: [exportBtn, sendBtn, filesBtn, helpBtn],
+
+      exportBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Export SVG"
+        }
+      }
+      sendBtn = frame : ui.sendAction {}
+      filesBtn = frame : ui.folderAction {}
+      helpBtn = frame : ui.helpAction {}
+    }
+  }
+
+  stage = frame {
+    width: 100%,
+    height: 230px,
+    fill: palette.colors.surface,
+    children: [edgeStem, edgeSpine, edgeTop, edgeBot, rootNode, childTop, childBot, editDock, navStack],
+
+    edgeStem = frame {
+      left: 141px,
+      top: 90px,
+      width: 34px,
+      height: 2px,
+      fill: palette.colors.border-primary
+    }
+    edgeSpine = frame {
+      left: 175px,
+      top: 52px,
+      width: 2px,
+      height: 66px,
+      fill: palette.colors.border-primary
+    }
+    edgeTop = frame {
+      left: 175px,
+      top: 52px,
+      width: 35px,
+      height: 2px,
+      fill: palette.colors.border-primary
+    }
+    edgeBot = frame {
+      left: 175px,
+      top: 116px,
+      width: 35px,
+      height: 2px,
+      fill: palette.colors.border-primary
+    }
+
+    rootNode = frame {
+      left: 60px,
+      top: 74px,
+      padding: [8px, 14px],
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.focus-ring, width: 2px},
+      layout: {stack: {direction: .row, align-items: .center}},
+      children: [rTxt],
+
+      rTxt = text {
+        contents: "Pane UX",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 13,
+        fill: palette.colors.text-primary
+      }
+    }
+
+    childTop = frame {
+      left: 210px,
+      top: 38px,
+      padding: [6px, 12px],
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center}},
+      children: [cTxt1],
+
+      cTxt1 = text {
+        contents: "Dashboard (S → R → G)",
+        font-family: typo.typography.font-ui,
+        font-size: 12,
+        fill: palette.colors.text-primary
+      }
+    }
+
+    childBot = frame {
+      left: 210px,
+      top: 102px,
+      padding: [6px, 12px],
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center}},
+      children: [cTxt2],
+
+      cTxt2 = text {
+        contents: "Editor (File bar optional)",
+        font-family: typo.typography.font-ui,
+        font-size: 12,
+        fill: palette.colors.text-primary
+      }
+    }
+
+    editDock = frame {
+      left: 14px,
+      bottom: 12px,
+      padding: 4px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+      children: [toolMode, addNodeBtn],
+
+      toolMode = frame : ui.segmentedTwo {
+        segA {
+          txtA {
+            contents: "Select"
+          }
+        }
+        segB {
+          txtB {
+            contents: "Hand"
+          }
+        }
+      }
+      addNodeBtn = frame : ui.secondaryButton {
+        label {
+          contents: "+ Child"
+        }
+      }
+    }
+
+    navStack = frame {
+      right: 14px,
+      bottom: 12px,
+      layout: {stack: {direction: .column, align-items: .end, item-gap: 6px}},
+      children: [mini, zoom],
+
+      mini = frame : ui.overviewMinimap {}
+      zoom = frame : ui.zoomStrip {}
+    }
+  }
+}
+
+// 3B. Standalone Workspace Thing Main View — Wide (640px, Dark).
+@with-context(appearance=dark)
+thingMainDark = frame {
+  doc: "3B · Workspace Thing Main View (640px Dark, area: main)\nNo filePickerBar (edits/views a Thing). Uses Pi Roam TitleRow (Niphra Sans, size=6)\nfor instance identity where no session side-tab names it.",
+  left: 1240px,
+  top: 930px,
+  width: dims.lengths.pane-wide,
+  corner-radius: dims.lengths.radius-large,
+  overflow: .clip,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .column}},
+  children: [titleHeader, pathBar, mapStage, selectionFooter],
+
+  titleHeader = frame {
+    width: 100%,
+    padding: [10px, 16px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    children: [instanceHeading, headerActions],
+
+    instanceHeading = text {
+      contents: "Photo service · Production",
+      font-family: typo.typography.font-ui,
+      font-style: "Bold",
+      font-size: 16,
+      fill: palette.colors.text-primary
+    }
+
+    headerActions = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [jumpCard, scriptsBtn, specBtn, moreBtn],
+
+      jumpCard = frame : ui.targetPicker {
+        label {
+          contents: "Jump to service…"
+        }
+      }
+      scriptsBtn = frame : ui.secondaryButton {
+        label {
+          contents: "Scripts (2)"
+        }
+      }
+      specBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Spec"
+        }
+      }
+      moreBtn = frame : ui.moreAction {}
+    }
+  }
+
+  pathBar = frame {
+    width: 100%,
+    padding: [8px, 16px],
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    children: [pathSegs, zoomControls],
+
+    pathSegs = frame : ui.segmentedThree {
+      segA {
+        txtA {
+          contents: "All services"
+        }
+      }
+      segB {
+        txtB {
+          contents: "Upload path"
+        }
+      }
+      segC {
+        txtC {
+          contents: "Burst queue"
+        }
+      }
+    }
+    zoomControls = frame : ui.zoomStrip {}
+  }
+
+  mapStage = frame {
+    width: 100%,
+    height: 176px,
+    fill: palette.colors.surface,
+    children: [wireA, wireB, svcApi, svcQueue, svcWorker],
+
+    wireA = frame {
+      left: 186px,
+      top: 84px,
+      width: 50px,
+      height: 2px,
+      fill: palette.colors.focus-ring
+    }
+    wireB = frame {
+      left: 400px,
+      top: 84px,
+      width: 50px,
+      height: 2px,
+      fill: palette.colors.border-primary
+    }
+
+    svcApi = frame {
+      left: 36px,
+      top: 56px,
+      width: 150px,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [s1Name, s1Metric],
+
+      s1Name = text {
+        contents: "Upload API",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 13,
+        fill: palette.colors.text-primary
+      }
+      s1Metric = text {
+        contents: "210 req/s · p95 38ms",
+        font-family: typo.typography.font-code,
+        font-size: 11,
+        fill: palette.colors.text-positive
+      }
+    }
+
+    svcQueue = frame {
+      left: 236px,
+      top: 56px,
+      width: 164px,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.focus-ring, width: 2px},
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [s2Name, s2Metric],
+
+      s2Name = text {
+        contents: "Resize queue",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 13,
+        fill: palette.colors.text-primary
+      }
+      s2Metric = text {
+        contents: "depth: 4 · rev 19",
+        font-family: typo.typography.font-code,
+        font-size: 11,
+        fill: palette.colors.text-info
+      }
+    }
+
+    svcWorker = frame {
+      left: 450px,
+      top: 56px,
+      width: 154px,
+      padding: 10px,
+      corner-radius: dims.lengths.radius-medium,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .column, item-gap: 4px}},
+      children: [s3Name, s3Metric],
+
+      s3Name = text {
+        contents: "Burst worker",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 13,
+        fill: palette.colors.text-primary
+      }
+      s3Metric = text {
+        contents: "6 previews/tick",
+        font-family: typo.typography.font-code,
+        font-size: 11,
+        fill: palette.colors.text-secondary
+      }
+    }
+  }
+
+  selectionFooter = frame {
+    width: 100%,
+    padding: [8px, 16px],
+    fill: palette.colors.canvas,
+    border: {color: palette.colors.border-edge, width: 1px, sides: [.top]},
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+    children: [selInfo, selActions],
+
+    selInfo = text {
+      contents: "Selected: Resize queue (rev 19)",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+    selActions = frame {
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [clearBtn, sendThingBtn],
+
+      clearBtn = frame : ui.tertiaryButton {
+        label {
+          contents: "Clear"
+        }
+      }
+      sendThingBtn = frame : ui.primaryButton {
+        label {
+          contents: "Send to Agent…"
+        }
+      }
+    }
+  }
+}

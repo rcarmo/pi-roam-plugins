@@ -18,7 +18,6 @@ import {
 	ErrorLine,
 	type Held,
 	NotAvailable,
-	RefreshIcon,
 	RowList,
 	RowNote,
 	SettingsIcon,
@@ -37,6 +36,7 @@ import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { PaneReadCache } from "../../shared/pane-read-cache/cache.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	DEFAULT_SCHEDULER_SYSTEM_PROMPT,
@@ -490,6 +490,12 @@ export function SchedulerConnectedView({
 							target={sendHere}
 						/>
 					) : null}
+					<RefreshAction
+						label={t("refreshButton")}
+						data={{ "data-scheduler-refresh": "" }}
+						onClick={() => void load(true)}
+						busy={busy}
+					/>
 					<span data-scheduler-open-settings="" style={{ display: "contents" }}>
 						<IconButton
 							aria-label={t("commandOpenSettings")}
@@ -501,22 +507,11 @@ export function SchedulerConnectedView({
 							<SettingsIcon />
 						</IconButton>
 					</span>
-					<IconButton
-						aria-label={t("refreshButton")}
-						data-scheduler-refresh=""
-						density="compact"
-						disabled={busy}
-						hierarchy="tertiary"
-						onClick={() => void load(true)}
-						title={t("refreshButton")}
-					>
-						<RefreshIcon />
-					</IconButton>
 					<span data-scheduler-new="" style={{ display: "contents" }}>
 						<Button
 							density="compact"
 							disabled={busy}
-							hierarchy="secondary"
+							hierarchy={formOpen ? "secondary" : "primary"}
 							onClick={() => (formOpen ? closeForm() : openCreateForm())}
 						>
 							{formOpen ? t("cancelButton") : t("newTaskButton")}

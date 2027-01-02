@@ -20,7 +20,6 @@ import {
 	ErrorLine,
 	type Held,
 	pageHold,
-	RefreshIcon,
 	RowList,
 	RowNote,
 	SettingsIcon,
@@ -42,12 +41,12 @@ import {
 	type SideCommandsProps,
 	type SidePartProps,
 	sidePart,
-	WorkingMark,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { PaneReadCache } from "../../shared/pane-read-cache/cache.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import { type SendTarget, usePaneSend } from "../../shared/send-to-agent/send-to-agent.tsx";
 import {
 	CacheRebillDiagnosticsCard,
@@ -495,6 +494,16 @@ export function UsageChartsView({
 								source: t("paneTitle"),
 								t,
 							})}
+							<span data-usage-refresh="" style={{ display: "contents" }}>
+								<RefreshAction
+									label={t("refreshAction")}
+									focusableWhenDisabled
+									onClick={() => runQuery(effectiveScope, windowDays, queryKey, true)}
+									busy={refreshBusy}
+									showProgress={showRefreshProgress}
+								/>
+							</span>
+
 							{telemetryInstalled ? (
 								<span data-usage-open-telemetry="" style={{ display: "contents" }}>
 									<IconButton
@@ -508,21 +517,6 @@ export function UsageChartsView({
 									</IconButton>
 								</span>
 							) : null}
-
-							<span data-usage-refresh="" style={{ display: "contents" }}>
-								<IconButton
-									aria-busy={refreshBusy}
-									aria-label={t("refreshAction")}
-									density="compact"
-									disabled={refreshBusy}
-									focusableWhenDisabled
-									hierarchy="tertiary"
-									onClick={() => runQuery(effectiveScope, windowDays, queryKey, true)}
-									title={t("refreshAction")}
-								>
-									{showRefreshProgress ? <WorkingMark working /> : <RefreshIcon />}
-								</IconButton>
-							</span>
 						</div>
 					</div>
 				</header>

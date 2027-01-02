@@ -22,6 +22,20 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_INDEX, MAX_ATTACHMENT_LIST_LIMIT } from "./limits.ts";
+import {
+	ContactMail,
+	ContactMailInput,
+	MailBody,
+	MailBodyInput,
+	MailFile,
+	MailFileInput,
+	MailFilesInput,
+	MailFilesPage,
+	MailSearchInput,
+	MailSearchPage,
+	MailThreadInput,
+	MailThreadPage,
+} from "./mail-browse-contract.ts";
 import { messages } from "./messages.ts";
 import { crmPlugin } from "./plugin.ts";
 import { UploadBatch } from "./upload-batch.ts";
@@ -161,6 +175,31 @@ export const input = {
 };
 
 const INGEST = ["write", "registerIdentity", "importMail", "graphSync", "reindex"] as const;
+const ARCHIVE_READ = [
+	"stats",
+	"stages",
+	"identities",
+	"brief",
+	"due",
+	"next",
+	"roster",
+	"thread",
+	"search",
+	"findContact",
+	"findOrg",
+	"pipelines",
+	"contactRecord",
+	"orgRecord",
+	"triage",
+	"duplicates",
+	"orgs",
+	"messages",
+	"dropPreview",
+	"forgetPreview",
+	"raw",
+	"attachments",
+	"attachment",
+] as const;
 const ArchiveKindV1 = crmPlugin.thing("archive", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
@@ -207,31 +246,7 @@ const ArchiveKindV1 = crmPlugin.thing("archive", {
 		read: {
 			label: messages.message("read"),
 			atLeast: viewer,
-			gives: [
-				"stats",
-				"stages",
-				"identities",
-				"brief",
-				"due",
-				"next",
-				"roster",
-				"thread",
-				"search",
-				"findContact",
-				"findOrg",
-				"pipelines",
-				"contactRecord",
-				"orgRecord",
-				"triage",
-				"duplicates",
-				"orgs",
-				"messages",
-				"dropPreview",
-				"forgetPreview",
-				"raw",
-				"attachments",
-				"attachment",
-			],
+			gives: ARCHIVE_READ,
 		},
 		write: {
 			label: messages.message("write"),
@@ -266,8 +281,27 @@ const ArchiveKindV1 = crmPlugin.thing("archive", {
 	},
 });
 
-export const ArchiveKind = ArchiveKindV1.evolve((e) =>
+const ArchiveKindV2 = ArchiveKindV1.evolve((e) =>
 	e.addMethod("importUploads", UploadBatch, Result).changeTick("ingest", { gives: [...INGEST, "importUploads"] }),
+);
+
+const MAIL_READ = [
+	"browseMessages",
+	"browseContactMail",
+	"browseThread",
+	"browseBody",
+	"browseAttachments",
+	"browseAttachment",
+] as const;
+export const ArchiveKind = ArchiveKindV2.evolve((e) =>
+	e
+		.addMethod("browseMessages", MailSearchInput, MailSearchPage)
+		.addMethod("browseContactMail", ContactMailInput, ContactMail)
+		.addMethod("browseThread", MailThreadInput, MailThreadPage)
+		.addMethod("browseBody", MailBodyInput, MailBody)
+		.addMethod("browseAttachments", MailFilesInput, MailFilesPage)
+		.addMethod("browseAttachment", MailFileInput, MailFile)
+		.changeTick("read", { gives: [...ARCHIVE_READ, ...MAIL_READ] }),
 );
 
 export type ArchiveId = IdOf<typeof ArchiveKind>;

@@ -9,16 +9,16 @@
 	overflow: hidden;
 	background: var(--semantic-color-surface-primary);
 	color: var(--semantic-color-text-primary);
-	font-family: var(--primitive-font-family-sans-serif, system-ui, -apple-system, sans-serif);
+	font-family: var(--semantic-font-family-ui, system-ui, -apple-system, sans-serif);
 }
 
 .toolbar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px;
-	padding: 6px 10px;
-	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-surface-secondary);
 	flex-shrink: 0;
 }
@@ -27,7 +27,7 @@
 	display: inline-flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 4px;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	max-inline-size: 100%;
 }
 

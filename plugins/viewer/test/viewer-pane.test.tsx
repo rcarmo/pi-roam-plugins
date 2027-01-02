@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 // catalogue-test: preferences
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -15,6 +16,7 @@ import { useState } from "react";
 import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import type { FindFilesInput, FindFilesResult } from "../../../shared/workspace-finder/schema.ts";
 import {
 	ViewerBackdropPreference,
@@ -483,6 +485,12 @@ it("completes files and directories on the slot machine while retaining direct o
 	const watch = page.screen.getByRole("button", { name: "Watch", pressed: true });
 	await page.user.click(watch);
 	assert.equal(watch.getAttribute("aria-pressed"), "false");
+	assert.equal(watch.getAttribute("data-density"), "compact");
+	const toolbar = watch.parentElement!;
+	const finder = document.querySelector<HTMLElement>("[data-workspace-finder-input]")!.closest("form")!;
+	assert.ok(finder.querySelector("[data-workspace-finder-open] button"));
+	assert.ok(finder.compareDocumentPosition(toolbar) & Node.DOCUMENT_POSITION_FOLLOWING);
+	await checkPaneChrome(page, toolbar, [watch, reload, page.screen.getByRole("button", { name: "Send to Agent" })]);
 
 	const filterInput = page.screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter files…" });
 	assert.equal(filterInput.value, inheritedFilter, "the inherited filter is not truncated to the typed limit");

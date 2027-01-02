@@ -16,6 +16,7 @@ import { PageView, useHeld, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { RefreshScale } from "../../../shared/resource-dashboard/refresh.ts";
 import { fixturePage, standIn } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { Hydra, HydraDashboard as HydraDashboardKind, type HydraId } from "../contract.ts";
 import { HydraDashboard, HydraDashboardView } from "../dashboard.tsx";
 import { LinkMetrics, type Report, windows } from "../metrics.ts";
@@ -161,9 +162,12 @@ for (const width of [375, 1280])
 			await page.user.keyboard("{Escape}");
 			const settingsTrigger = page.screen.getByRole("button", { name: "Open machine settings for Lab machine" });
 			const refresh = page.screen.getByRole("button", { name: "Refresh link for Lab machine" });
-			settingsTrigger.focus();
+			await checkPaneChrome(page, refresh.parentElement!.parentElement!, [refresh, settingsTrigger]);
+			refresh.focus();
 			await page.user.tab();
-			assert.equal(document.activeElement === refresh, true);
+			assert.ok(document.activeElement === settingsTrigger);
+			await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+			assert.ok(document.activeElement === refresh);
 			await page.user.keyboard("{Enter}");
 			await waitFor(() => assert.equal(refresh.getAttribute("aria-disabled"), "true"));
 			await page.behavior.setViewport(viewport, "dark");
@@ -326,7 +330,9 @@ it(
 
 			assert.equal(loads, 10);
 			assert.deepEqual(seen, [proj]);
-			assert.ok(page.screen.getByRole("button", { name: "Open machine settings for Zebra target" }));
+			const settings = page.screen.getByRole("button", { name: "Open machine settings for Zebra target" });
+			const refresh = page.screen.getByRole("button", { name: "Refresh link for Zebra target" });
+			await checkPaneChrome(page, refresh.parentElement!.parentElement!, [refresh, settings]);
 
 			assert.equal(document.activeElement === search, true);
 			await page.behavior.setViewport({ width: 1280, height: 820, phone: false }, "dark");

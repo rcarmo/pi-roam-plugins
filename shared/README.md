@@ -20,6 +20,12 @@ Import Pi Roam controls from `@earendil-works/pi-roam/v1/web` and Elanor control
 | Show why content is missing | Pi Roam `ErrorLine` for a failed action or `NotAvailable` for unavailable content. Use Elanor `EmptyState` for a view with no content. | [Viewer](../plugins/viewer/viewer-view.tsx) |
 | Edit collaborative plain text or Markdown | Pi Roam `TextEditor` with `useCollabText`. | [Host component source](https://github.com/earendil-works/pi/blob/v1.11.0/apps/roam/src/api/v1/web/text-editor.ts) |
 
+### Pane chrome
+
+A session side pane uses the host tab’s title. A Thing main view keeps its instance identity, with `TitleRow` when needed. In data panes, put domain actions before Send to Agent, [RefreshAction](resource-dashboard/README.md#refresh-a-reading), Settings and the primary action. Keep a card’s Send action on the card. Show errors with `ErrorLine` outside the action group so the controls stay in place.
+
+Keep the workspace file typeahead and Open button together in row 1. Thing and session-state editors and route-bound viewers omit them. Let toolbar groups wrap based on the pane’s width; test at 390 px and at desktop widths. Use the host’s UI font for controls and its code font for paths or identifiers.
+
 ### Search and path completion
 
 `SearchField` limits query length. [Office](../plugins/office/office-controls.tsx) uses Elanor `Search` for long document queries. [Dream](../plugins/dream/dream-pane.tsx) and [Mindmap](../plugins/mindmap/mindmap-view.tsx) use [DraftSearch](draft-keys/README.md) to keep a query when another pane consumes Escape. [Webterm](../plugins/webterm/webterm-view.tsx) handles Enter and Shift+Enter to step through matches and Escape to return to the terminal. Use Pi Roam’s `FolderPicker` from `@earendil-works/pi-roam/v1/web/files` to browse folders on a selected machine. Use [WorkspacePathFinder](workspace-finder/README.md) for inline workspace path completion.
@@ -57,6 +63,7 @@ Mark the visible content with `data-selectable` and enable both `user-select: te
 - [Compact Markdown](compact-markdown/README.md): render short read-only Markdown in Dream, Gitea Tracker, Mindmap and Notify.
 - [Cron and time zones](cron/README.md): pure calendar calculation for Scheduler and Restic.
 - [DOM change filter](dom-observer/README.md): check added and removed subtrees before rescanning the page in PowerToys and Subscriptions.
+- [Elyx design blueprints](elyx/README.md): prototype session panes and Thing views in light and dark with Elanor OKLCH tokens, Niphra typography and reusable controls.
 - [File revision guard](file-revision/README.md): bounded `noFollow` UTF-8 snapshots, path-bound SHA-256 revisions and per-target save serialisation.
 - [Markdown properties](markdown-properties/README.md): edit YAML and append tags inline with Editor and Flint.
 - [Markdown source](markdown-source/README.md): edit a local draft with undo, save shortcuts and Markdown colours in Plan, Editor, Flint and Webhooks; edit Live preview tables in Editor and Flint.

@@ -22,6 +22,7 @@ import { CloseReady } from "../../../shared/pane-close/test/close-request.tsx";
 import { sidePaneId, TabNameReporters, tabArea } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { encodeOfficeShowSpot, OfficePaneClose } from "../contract.ts";
 import { OfficePane, officePaneRoute } from "../contract.web.ts";
 import { generateDocxBytes } from "../office-codec.ts";
@@ -724,14 +725,23 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	await page.user.click(doc.getByRole("button", { name: "Fit to pane" }));
 	const zoomBox = shadow.querySelector<HTMLElement>(".office-docx-zoom");
 	assert.equal(zoomBox?.style.zoom, "2.5", "DOCX fit has a lower cap than manual zoom");
-	const zoomIn = doc.getByRole("button", { name: "Zoom in" });
+	const zoomIn = doc.getByRole<HTMLButtonElement>("button", { name: "Zoom in" });
+	const zoomOut = doc.getByRole<HTMLButtonElement>("button", { name: "Zoom out" });
 	await page.user.click(zoomIn);
 	await page.user.click(zoomIn);
 	assert.equal(zoomBox?.style.zoom, "3");
+	assert.equal(zoomIn.getAttribute("aria-disabled"), "true");
+	assert.notEqual(zoomOut.getAttribute("aria-disabled"), "true");
+	assert.ok(document.activeElement === zoomIn);
 	await page.user.click(doc.getByRole("button", { name: "Reset zoom to 100%" }));
 	assert.equal(zoomBox?.style.zoom, "1");
-	for (let i = 0; i < 10; i += 1) await page.user.click(doc.getByRole("button", { name: "Zoom out" }));
+	for (let i = 0; i < 10 && zoomOut.getAttribute("aria-disabled") !== "true"; i += 1) {
+		await page.user.click(zoomOut);
+	}
 	assert.equal(zoomBox?.style.zoom, "0.35");
+	assert.equal(zoomOut.getAttribute("aria-disabled"), "true");
+	assert.notEqual(zoomIn.getAttribute("aria-disabled"), "true");
+	assert.ok(document.activeElement === zoomOut);
 
 	// PPTX outline navigation.
 	const deckRoot = document.querySelector<HTMLElement>('[data-office-viewer="presentation"]')!;
@@ -754,7 +764,10 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	fireEvent.change(number, { target: { value: "42" } });
 	assert.equal(number.value, "2");
 	const fit = deck.getByRole("button", { name: "Fit to pane" });
-	for (let i = 0; i < 10; i += 1) await page.user.click(deck.getByRole("button", { name: "Zoom out" }));
+	const deckZoomOut = deck.getByRole("button", { name: "Zoom out" });
+	for (let i = 0; i < 10 && deckZoomOut.getAttribute("aria-disabled") !== "true"; i += 1) {
+		await page.user.click(deckZoomOut);
+	}
 	assert.ok(deck.getByText("40%"));
 	await page.user.click(fit);
 	assert.ok(deck.getByText("100%"));
@@ -832,6 +845,11 @@ it("keeps DOCX toggles and text matches in the sanitized shadow tree and preserv
 	);
 	assert.ok(replacementDeck.getByText("1 slide"));
 
+	await checkPaneChrome(page, zoomOut.closest('[role="group"]')!.parentElement!, [
+		zoomOut,
+		zoomIn,
+		doc.getByRole("button", { name: "Fit to pane" }),
+	]);
 	assert.deepEqual(page.errors, []);
 });
 

@@ -518,11 +518,11 @@ it("rejects unsafe supplemental values even when parser fields could replace the
 	assert.throws(() => normalizeUploadMetadata({}, 0), /supply at least one/);
 });
 
-it("migrates V0, V1 and V2 archives without guessing the provenance of older mail", async (t) => {
+it("migrates V0 through V3 archives without guessing the provenance of older mail", async (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "crm-version-fixture-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const sql = readFileSync(new URL("./fixtures/archive-v1.sql", import.meta.url), "utf8");
-	for (const version of [0, 1, 2, 4]) {
+	for (const version of [0, 1, 2, 3, 5]) {
 		const path = join(dir, `v${version}.sqlite`);
 		const before = new CrmDatabase(path);
 		try {
@@ -547,7 +547,7 @@ it("migrates V0, V1 and V2 archives without guessing the provenance of older mai
 			before
 				.prepare("INSERT INTO messages (raw_sha256,raw_gz,raw_bytes,source_file,body_text) VALUES (?,?,?,?,?)")
 				.run(sha256(classic), gzipSync(classic), classic.byteLength, "old-export.eml", "Prior body.\n");
-			if (version === 2) {
+			if (version === 2 || version === 3) {
 				before.exec("ALTER TABLE messages ADD COLUMN upload_metadata TEXT");
 				before
 					.prepare(
@@ -561,28 +561,34 @@ it("migrates V0, V1 and V2 archives without guessing the provenance of older mai
 						'{"subject":"Old supplemental subject"}',
 					);
 			}
-			assert.ok(
-				!before
+			if (version === 3) {
+				before.exec(
+					"ALTER TABLE messages ADD COLUMN session_upload INTEGER NOT NULL DEFAULT 0 CHECK (session_upload IN (0, 1)); UPDATE messages SET session_upload = 1 WHERE upload_metadata IS NOT NULL",
+				);
+			}
+			assert.equal(
+				before
 					.query<{ name: string }, []>("PRAGMA table_info(messages)")
 					.all()
 					.some(({ name }) => name === "session_upload"),
+				version === 3,
 			);
 		} finally {
 			before.close();
 		}
-		if (version === 4) {
+		if (version === 5) {
 			assert.throws(() => new CrmStore(path), /newer version/);
 			continue;
 		}
 		for (let openCount = 0; openCount < 2; openCount++) {
 			const store = new CrmStore(path);
 			try {
-				assert.equal(store.db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version, 3);
+				assert.equal(store.db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version, 4);
 				assert.equal(
 					store.db.query<{ stage: string }, []>("SELECT stage FROM pipelines").get()!.stage,
 					version === 0 ? "declined" : "pitched",
 				);
-				assert.equal((await reindex(store)).reindexed, version === 2 ? 3 : 2);
+				assert.equal((await reindex(store)).reindexed, version >= 2 ? 3 : 2);
 				const row = rows(store)[0]!;
 				assert.deepEqual(
 					[row.subject, row.direction, row.hash, row.metadata],
@@ -591,10 +597,10 @@ it("migrates V0, V1 and V2 archives without guessing the provenance of older mai
 				assert.deepEqual(store.getRaw(1), new Uint8Array(MIME));
 				assert.deepEqual(
 					rows(store).map(({ session_upload }) => session_upload),
-					version === 2 ? [0, 0, 1] : [0, 0],
+					version >= 2 ? [0, 0, 1] : [0, 0],
 				);
 				assert.equal(rows(store)[1]?.body, "Prior body.\n");
-				if (version === 2) {
+				if (version === 2 || version === 3) {
 					assert.equal(rows(store)[2]?.subject, "Old supplemental subject");
 					assert.equal(rows(store)[2]?.body, LABELLED.toString());
 					assert.deepEqual(store.getRaw(3), new Uint8Array(LABELLED));

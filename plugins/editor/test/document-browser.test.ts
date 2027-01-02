@@ -192,7 +192,7 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 								await browser.call("Input.insertText", { text });
 							};
 							for (const [index, slug] of slugs.entries()) {
-								await browser.size(index === 0 ? DESKTOP : PHONE);
+								await browser.size(index === 0 ? DESKTOP : { ...PHONE, width: 390 });
 								await browser.colorScheme(index === 0 ? "light" : "dark");
 								await page.open(side(slug));
 								await assertView(slug);
@@ -200,6 +200,25 @@ for (const slugs of [["editor"], ["flint"], ["editor", "flint"], ["flint", "edit
 									await browser.evaluate(`document.body.innerText.includes('Workshop agenda')`),
 									true,
 								);
+								const pane = paneScope(slug);
+								const chrome = `${pane} [data-document-toolbar]`;
+								const source = `${chrome} ${modeButton("source")}`;
+								await browser.evaluate(`${query(source)}.focus()`);
+								for (const scheme of ["dark", "light"] as const) {
+									await browser.colorScheme(scheme);
+									await browser.wait(`matchMedia('(prefers-color-scheme: ${scheme})').matches`);
+									assert.equal(
+										await browser.evaluate(`!${query(`${pane} [data-workspace-finder-input]`)}`),
+										true,
+									);
+									assert.equal(await browser.evaluate(`document.activeElement === ${query(source)}`), true);
+									assert.equal(
+										await browser.evaluate(
+											`(() => { const el = ${query(chrome)}; return el.scrollWidth <= el.clientWidth + 1; })()`,
+										),
+										true,
+									);
+								}
 								await clickMode(slug, "source");
 								await insertAtEnd(slug, `\n${slug} local edit`);
 								await remote(

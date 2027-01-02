@@ -30,6 +30,7 @@ import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage, type StandIn, standIn, standInValue } from "../../../shared/test/component.ts";
 import { handledKey } from "../../../shared/test/handled-key.ts";
 import { machineDirectoryStandIn } from "../../../shared/test/machines.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	encodeKanbanShowSpot,
 	KanbanBoardFeed,
@@ -213,8 +214,9 @@ function StatefulTabbedKanban({ initialPiece }: { readonly initialPiece: readonl
 }
 
 it("edits, drags by card grip with before/after slot ordering, preserves focus & selection across real narrow/wide light/dark switches, saves and reopens UI", async () => {
+	const revisionFor = (save: number) => save.toString(16).padStart(64, "0");
 	let diskText = INITIAL_MARKDOWN;
-	let diskRevision = "1".repeat(64);
+	let diskRevision = revisionFor(0);
 	const savedWrites: Array<{ path: string; content: string; expectedRevision: string }> = [];
 	const openedSideCalls: Array<{ token: unknown; value: unknown }> = [];
 	const sentMessages: unknown[] = [];
@@ -292,7 +294,7 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 										};
 									}
 									diskText = content;
-									diskRevision = "2".repeat(64);
+									diskRevision = revisionFor(savedWrites.length);
 									return {
 										ok: true,
 										path,
@@ -350,6 +352,20 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 	});
 	assert.equal(openedSideCalls[0]!.token, KanbanPane);
 	assert.deepEqual(openedSideCalls[0]!.value, { machine, path: LINKED_BOARD_PATH });
+
+	const boardBar = document.querySelector<HTMLElement>("[data-kanban-toolbar]")!;
+	const finder = document.querySelector("[data-workspace-finder-input]")!.closest("form")!;
+	assert.ok(finder.querySelector("[data-workspace-finder-open] button"));
+	assert.ok(finder.compareDocumentPosition(boardBar) & Node.DOCUMENT_POSITION_FOLLOWING);
+	const addLane = within(boardBar).getByRole("button", { name: "Add lane" });
+	await checkPaneChrome(page, boardBar, [
+		within(boardBar).getByRole("button", { name: "Board" }),
+		addLane,
+		within(boardBar).getByRole("button", { name: "Open sprint.kanban.md in Files" }),
+		within(boardBar).getByRole("button", { name: "Send to Agent" }),
+		within(boardBar).getByRole("button", { name: "Keyboard shortcuts" }),
+	]);
+	await setBrowserViewport(1040, 740);
 
 	// Open in Files opens FilePane for original Markdown source access.
 	const openFilesBtn = within(document.body).getByRole("button", { name: "Open sprint.kanban.md in Files" });
@@ -526,10 +542,16 @@ it("edits, drags by card grip with before/after slot ordering, preserves focus &
 		assert.match(document.body.textContent ?? "", /Outside this workspace's folders/);
 	});
 
+	// Slow interactions can cross the debounce between board edits. Check the final save and every revision, not the number of idle windows.
 	await waitFor(() => {
-		assert.equal(savedWrites.length, 1);
+		assert.ok(savedWrites.at(-1)?.content.includes("Links [[missing-board]] and [[../private/restricted]]"));
 		assert.equal(document.querySelector('[data-kanban-status="saved"]') !== null, true);
 	});
+	assert.deepEqual(
+		savedWrites.map(({ expectedRevision }) => expectedRevision),
+		Array.from({ length: savedWrites.length }, (_, index) => revisionFor(index)),
+	);
+	assert.equal(new Set(savedWrites.map(({ content }) => content)).size, savedWrites.length);
 
 	// Send to Agent shares board path, counts and selected card summary
 	const sendTrigger = within(document.body).getByRole("button", { name: /Send to agent/i });

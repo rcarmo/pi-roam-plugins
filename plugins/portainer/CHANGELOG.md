@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.5] - 2027-01-02
+
+- Place Send to Agent and Refresh before settings in both dashboards. The empty session pane keeps setup guidance without repeating the tab title.
+
 ## [1.2.4] - 2027-01-01
 
 - Standalone upgrades copy the inspected container settings and verify the pulled image ID and existing mount sources before starting the replacement.

@@ -2909,58 +2909,59 @@ function KanbanEditorSurfaceInner({
 			tabIndex={-1}
 		>
 			<header aria-label={t("toolbarAria")} className={styles.toolbar} data-kanban-toolbar="" role="toolbar">
-				<SegmentedControl.Root<ViewMode>
-					aria-label={t("viewModeLabel")}
-					data-kanban-modes=""
-					density="compact"
-					onValueChange={([next]) => {
-						if (next) setViewMode(next);
-					}}
-					value={[viewMode]}
-				>
-					<SegmentedControl.Item data-kanban-mode="board" value="board">
-						<ViewColumn2Icon size={14} /> {t("modeBoard")}
-					</SegmentedControl.Item>
-					<SegmentedControl.Item data-kanban-mode="source" value="source">
-						<CodeIcon size={14} /> {t("modeSource")}
-					</SegmentedControl.Item>
-				</SegmentedControl.Root>
-
-				{live ? (
-					<Activity
-						state={live}
-						items={items ?? undefined}
-						revision={loaded.snapshot.revision}
-						onLocate={(id) => {
-							setManualNavigation((n) => n + 1);
-							reveal(id);
+				<div className={styles.toolbarStart}>
+					<SegmentedControl.Root<ViewMode>
+						aria-label={t("viewModeLabel")}
+						data-kanban-modes=""
+						density="compact"
+						onValueChange={([next]) => {
+							if (next) setViewMode(next);
 						}}
-					/>
-				) : null}
-				{!hasWrite || feedError ? (
-					<Chip.Root data-kanban-readonly="">
-						<Chip.Label>{t("readOnlyBadge")}</Chip.Label>
-					</Chip.Root>
-				) : !board.editable ? (
-					<Chip.Root data-kanban-unsupported="">
-						<Chip.Label>{t("unsupportedBadge")}</Chip.Label>
-					</Chip.Root>
-				) : null}
+						value={[viewMode]}
+					>
+						<SegmentedControl.Item data-kanban-mode="board" value="board">
+							<ViewColumn2Icon size={14} /> {t("modeBoard")}
+						</SegmentedControl.Item>
+						<SegmentedControl.Item data-kanban-mode="source" value="source">
+							<CodeIcon size={14} /> {t("modeSource")}
+						</SegmentedControl.Item>
+					</SegmentedControl.Root>
 
-				{saving ? (
-					<output className={styles.statusText} data-kanban-status="saving">
-						{t("statusSaving")}
-					</output>
-				) : dirty ? (
-					<output className={`${styles.statusText} ${styles.statusDirty}`} data-kanban-status="dirty">
-						{t("statusModified")}
-					</output>
-				) : justSaved ? (
-					<output className={`${styles.statusText} ${styles.statusSaved}`} data-kanban-status="saved">
-						{t("statusSaved")}
-					</output>
-				) : null}
+					{live ? (
+						<Activity
+							state={live}
+							items={items ?? undefined}
+							revision={loaded.snapshot.revision}
+							onLocate={(id) => {
+								setManualNavigation((n) => n + 1);
+								reveal(id);
+							}}
+						/>
+					) : null}
+					{!hasWrite || feedError ? (
+						<Chip.Root data-kanban-readonly="">
+							<Chip.Label>{t("readOnlyBadge")}</Chip.Label>
+						</Chip.Root>
+					) : !board.editable ? (
+						<Chip.Root data-kanban-unsupported="">
+							<Chip.Label>{t("unsupportedBadge")}</Chip.Label>
+						</Chip.Root>
+					) : null}
 
+					{saving ? (
+						<output className={styles.statusText} data-kanban-status="saving">
+							{t("statusSaving")}
+						</output>
+					) : dirty ? (
+						<output className={`${styles.statusText} ${styles.statusDirty}`} data-kanban-status="dirty">
+							{t("statusModified")}
+						</output>
+					) : justSaved ? (
+						<output className={`${styles.statusText} ${styles.statusSaved}`} data-kanban-status="saved">
+							{t("statusSaved")}
+						</output>
+					) : null}
+				</div>
 				<div className={styles.toolbarEnd}>
 					{viewMode === "board" && canEdit ? (
 						<Button

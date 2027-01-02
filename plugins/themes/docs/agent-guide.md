@@ -22,7 +22,7 @@ The list call also returns `folderThemes`: theme Things visible from this sessio
 - Activate with `expectedRevision` and the theme's `home` as `expectedHome`. Activation is visible to everyone in the folder and below, and reversible the same way. Switching also needs Configure on the theme it replaces.
 - Export is plain JSON (activation and revision never travel); import validates it, drops unknown fields with a report, and never activates itself.
 
-The editor pane and gallery reflect your changes live. Moving a theme does not select it in the new folder, and **Disable here** skips a theme in a subtree. For a local change to an inherited theme, duplicate it into the current folder first; editing the original affects the parent folder too.
+The editor and gallery reflect your changes live. In **Your preferences → Themes**, a person can select an admitted local theme directly, copy an inherited theme into the current folder, or import a local file or pasted text as an inactive theme. In the editor, import changes only the draft. Agents use the same Theme Thing tools and permissions; they cannot access a person’s local file picker, paste area or draft. Moving a theme does not select it in the new folder, and **Disable here** skips a theme in a subtree. For a local change to an inherited theme, duplicate it into the current folder first; editing the original affects the parent folder too.
 
 ## Personal preferences are the person's
 

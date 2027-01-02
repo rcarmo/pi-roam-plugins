@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased
+## [0.1.2] - 2027-01-01
 
 - Add default and named HTTPS redirect destinations. A script can select a destination, submit a prompt, do both, or ignore the request. Redirect-only deliveries do not access the target conversation.
 - Add six script starters with editable test samples, including GET, form and valid and invalid demo HMAC requests. Loading and testing use local drafts and never follow a redirect or submit a prompt.
 - Add an opt-in redirecting bookmarklet that opens the response in a new tab. Bookmark triage and form intake demonstrate admitting a prompt before redirecting.
 - Record redirects in invocation history and replay them on same-key retries only while the original destination is still configured.
 - Refuse `HEAD` before running a webhook. Keep keyboard focus when removing a destination or replacing a test sample.
+- Place New webhook on its own action row above the session pane guidance.
 
 ## [0.1.1] - 2026-12-29
 

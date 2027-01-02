@@ -578,6 +578,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		summary: "Hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks.",
 		...itemPaths("autoresearch"),
 	},
+	{
+		slug: "elyx",
+		title: "Elyx",
+		pluginName: "rcarmo.elyx",
+		issueNumber: 488,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "edit_square",
+		subtitle: "Design Canvas",
+		summary: "Session .elyx design canvas with shared ZoomStrip and OverviewMap navigation, file-picker bar, and layer-focused Send to Agent.",
+		...itemPaths("elyx"),
+	},
 ];
 
 export const TIER_COLOR_TOKEN: Record<TierId, CellColor> = {
@@ -1440,6 +1452,27 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 					[1, 2, "violet"],
 					[2, 0, "coral"],
 					[2, 1, "coral"],
+					[2, 2, "yellow"],
+				],
+			},
+		],
+	},
+	elyx: {
+		wire: [
+			`<rect x="15" y="15" width="34" height="34" rx="4"/>`,
+			`<line x1="15" y1="23" x2="49" y2="23"/>`,
+			`<rect x="40" y="39" width="6" height="6" rx="1"/>`,
+		],
+		groups: [
+			{
+				originX: 20,
+				originY: 28,
+				cellSize: 5,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "cyan"],
+					[1, 0, "blue"],
+					[1, 2, "coral"],
 					[2, 2, "yellow"],
 				],
 			},

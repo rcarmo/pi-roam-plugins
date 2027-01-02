@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rcarmo.syncthing",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Syncthing",
 	"description": "Pair devices, share local folders and keep earlier versions with a managed Syncthing daemon.",
 	"icon": "folder",

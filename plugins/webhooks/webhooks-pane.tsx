@@ -34,13 +34,9 @@ export function WebhooksSidePane({ session }: SidePartProps<ConversationKey | un
 	const rows = useMemo(() => (list.kind === "ready" ? [...list.rows].sort(compareNames) : []), [list]);
 	return (
 		<section aria-label={t("paneTitle")} className={styles.view} data-webhooks-pane={list.kind}>
-			<header className={styles.bar}>
-				<span className={styles.summary}>{t("paneLead")}</span>
-				<div className={styles.headTools}>
-					<NewWebhook workspace={workspace} />
-				</div>
-			</header>
+			<NewWebhook workspace={workspace} />
 			<div className={styles.scrollBody}>
+				<p className={styles.summary}>{t("paneLead")}</p>
 				{list.kind === "loading" ? (
 					<LoadingStatus label={t("loading")} />
 				) : list.kind === "failed" ? (
@@ -69,21 +65,23 @@ function NewWebhook({ workspace }: { readonly workspace: WorkspaceId }) {
 	const action = useAction();
 	if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, WebhookKind)) return null;
 	return (
-		<Button
-			data-webhooks-new=""
-			density="compact"
-			hierarchy="secondary"
-			onClick={async () => {
-				const made = await action.run((ctx) =>
-					makeIn(workspace, WebhookKind, { name: t("newWebhookName"), input: {} }, ctx),
-				);
-				if (made.kind === "done") links.open({ kind: "thing", workspace, thing: made.value.thing });
-			}}
-			pending={action.pending}
-			type="button"
-		>
-			{t("newWebhookButton")}
-		</Button>
+		<header className={styles.bar}>
+			<Button
+				data-webhooks-new=""
+				density="compact"
+				hierarchy="primary"
+				onClick={async () => {
+					const made = await action.run((ctx) =>
+						makeIn(workspace, WebhookKind, { name: t("newWebhookName"), input: {} }, ctx),
+					);
+					if (made.kind === "done") links.open({ kind: "thing", workspace, thing: made.value.thing });
+				}}
+				pending={action.pending}
+				type="button"
+			>
+				{t("newWebhookButton")}
+			</Button>
+		</header>
 	);
 }
 

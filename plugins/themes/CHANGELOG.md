@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] - 2027-01-02
+
+- Select a saved folder theme directly from the gallery. See what is inherited and copy a built-in or ancestor palette without changing the current selection.
+- Preview JSON or VS Code theme imports from a local file or paste. Create an inactive theme from the gallery, or replace the editor draft after confirmation.
+- Keep Save beside activation and open export JSON and contrast pairs only when needed.
+
 ## [0.3.0] - 2027-01-01
 
 - Session agents get full access to theme Things under the same role rules as people: `rcarmo__themes__theme__list`, `__read`, `__make` (from a built-in or a full state, forced inactive), `__save` (revision-fenced), `__set_active` (home-checked), `__export` and `__import`, plus `rcarmo__themes__catalog__read` for one built-in palette's full colour values. Personal preferences stay the person's.

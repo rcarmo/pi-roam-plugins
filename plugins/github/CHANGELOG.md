@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.1] - 2027-01-01
+
+- Use the host loading mark for the first tracker read and show refresh progress in the existing button.
+
 ## [1.1.0] - 2027-01-01
 
 - Choose a personal activity window from one hour to seven days. The default remains 24 hours. Changing it uses cached activity and leaves the shared schedule and 30-day charts unchanged.

@@ -2084,6 +2084,7 @@ for (const surface of ["Files", "Editor"])
 		const events: string[] = [];
 		const late = Promise.withResolvers<void>();
 		const retirement = Promise.withResolvers<void>();
+		let deviceStatus: ((value: Status) => void) | undefined;
 		const page = await fixturePage(
 			{
 				tree: {
@@ -2134,6 +2135,7 @@ for (const surface of ["Files", "Editor"])
 								Copilot,
 								(params, _principal, _admitted, self) => {
 									const status = self.writable<Status>({ kind: "ready" });
+									deviceStatus = (value) => status.set(value);
 									assert.equal(params.machine, testMachine);
 									assert.equal(params.workspace, testSession);
 									assert.equal(params.path, path);
@@ -2219,11 +2221,11 @@ for (const surface of ["Files", "Editor"])
 		await waitFor(() => assert.equal(ghost(), "ar\nnext"), { timeout: 3000 });
 		assert.equal(cm.state.doc.toString(), "foob");
 		const bar = document.querySelector<HTMLElement>("[data-editor-bar]")!;
-		for (const width of [320, 540])
+		for (const width of [390, 640])
 			for (const scheme of ["dark", "light"] as const) {
 				bar.parentElement!.style.width = `${width}px`;
 				bar.parentElement!.style.flex = "none";
-				await page.behavior.setViewport(width === 320 ? PHONE : DESKTOP, scheme);
+				await page.behavior.setViewport(width === 390 ? PHONE : DESKTOP, scheme);
 				assert.equal(cm.hasFocus, true);
 				assert.equal(ghost(), "ar\nnext");
 				assert.ok(bar.scrollWidth <= bar.clientWidth + 1);
@@ -2275,6 +2277,20 @@ for (const surface of ["Files", "Editor"])
 			await waitFor(() => assert.match(button().textContent ?? "", /sign-out incomplete/));
 			fireEvent.click(button());
 			await waitFor(() => assert.equal(button().textContent, "Copilot"));
+		}
+		if (surface !== "Files") {
+			assert.ok(deviceStatus);
+			deviceStatus({ kind: "device", code: "FIXTURE-AUTH-CODE" });
+			const code = await page.screen.findByText(/FIXTURE-AUTH-CODE/);
+			const confirm = code.parentElement!.querySelector("button")!;
+			confirm.focus();
+			for (const width of [390, 640])
+				for (const scheme of ["light", "dark"] as const) {
+					bar.parentElement!.style.width = `${width}px`;
+					await page.behavior.setViewport({ width, height: 850, phone: width === 390 }, scheme);
+					assert.ok(bar.scrollWidth <= bar.clientWidth + 1);
+					assert.ok(document.activeElement === confirm);
+				}
 		}
 		await page.behavior.setPreference(EditorCopilotPreference, false);
 		await waitFor(() => assert.ok(!document.querySelector("[data-editor-copilot]")));

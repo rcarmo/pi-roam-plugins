@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.14] - 2027-01-01
+
+- Use compact host controls for the preview toolbar, including Fit, Watch, Reload and Open in new tab.
+
 ## [0.1.13] - 2026-12-29
 
 - Show a file or directory opened by an agent in the named Viewer tab if you can read it. Agent reloads reach the open pane and leave other named tabs alone.

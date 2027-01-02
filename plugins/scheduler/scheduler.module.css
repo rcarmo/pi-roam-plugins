@@ -38,7 +38,10 @@
 
 .headTools {
 	display: flex;
-	flex: none;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	min-inline-size: 0;
+	max-inline-size: 100%;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	margin-inline-start: auto;
@@ -73,6 +76,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.formPanel fieldset,
+.formPanel .fieldGrid > * {
+	min-inline-size: 0;
 }
 
 .segmentedRow {

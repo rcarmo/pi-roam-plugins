@@ -3,7 +3,6 @@ import { type SessionId, type WorkspaceId, withAbortSignal } from "@earendil-wor
 import {
 	ErrorLine,
 	NotAvailable,
-	RefreshIcon,
 	SettingsIcon,
 	type ThingViewProps,
 	useAction,
@@ -18,6 +17,7 @@ import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { DashboardAction } from "../../shared/resource-dashboard/dashboard-action.tsx";
 import { Freshness } from "../../shared/resource-dashboard/freshness.tsx";
 import { REFRESH_SCALES, type RefreshScale } from "../../shared/resource-dashboard/refresh.ts";
+import { RefreshAction } from "../../shared/resource-dashboard/refresh-action.tsx";
 import dashboard from "../../shared/resource-dashboard/resource-dashboard.module.css";
 import { ResourceCard, ResourceSection } from "../../shared/resource-dashboard/resource-section.tsx";
 import { SparklineInspector } from "../../shared/sparkline/inspector.tsx";
@@ -185,6 +185,13 @@ function MachineCard({
 					</span>
 				)}
 				<div className={styles.actions}>
+					<RefreshAction
+						label={t("refreshLink", name)}
+						focusableWhenDisabled
+						onClick={held ? () => void refresh.run((ctx) => held.plain.refresh(ctx)) : undefined}
+						busy={refresh.pending}
+						disabled={!held || status === "loading"}
+					/>
 					{canEdit ? (
 						<DashboardAction
 							label={t("machineSettings", name)}
@@ -193,14 +200,6 @@ function MachineCard({
 							<SettingsIcon />
 						</DashboardAction>
 					) : null}
-					<DashboardAction
-						label={t("refreshLink", name)}
-						disabled={!held || status === "loading" || refresh.pending}
-						focusableWhenDisabled
-						onClick={held ? () => void refresh.run((ctx) => held.plain.refresh(ctx)) : undefined}
-					>
-						<RefreshIcon />
-					</DashboardAction>
 				</div>
 			</div>
 			<ErrorLine text={refresh.error} />

@@ -35,6 +35,19 @@ export class CrmDatabase {
 		};
 	}
 
+	/** A synchronous deferred read transaction; it never takes the writer lock. */
+	snapshot<T>(read: () => T): T {
+		this.exec("BEGIN");
+		try {
+			const result = read();
+			this.exec("COMMIT");
+			return result;
+		} catch (error) {
+			this.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
 	transaction<Args extends unknown[], Answer>(write: (...args: Args) => Answer) {
 		return (...args: Args): Answer => {
 			const depth = this.#depth;

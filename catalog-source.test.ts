@@ -1,10 +1,73 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { changelogSince } from "@earendil-works/pi-roam/v1";
 
 const ROOT = resolve(import.meta.dir);
 
 describe("catalogue source checks", () => {
+	for (const [slug, previous, release, date, entries, previousEntry] of [
+		[
+			"hydra",
+			"1.2.3",
+			"1.2.4",
+			"2027-01-01",
+			["Place Refresh before machine settings"],
+			"Put installation and account first in pairing.",
+		],
+		[
+			"powertoys",
+			"1.4.0",
+			"1.4.1",
+			"2027-01-02",
+			[
+				"System meters switch to two columns",
+				"Lead with the live summary in Timing",
+				"Use singular and plural labels",
+			],
+			"Add an optional **Draft handoff request** action",
+		],
+		[
+			"webhooks",
+			"0.1.1",
+			"0.1.2",
+			"2027-01-01",
+			[
+				"Add default and named HTTPS redirect destinations",
+				"Add six script starters",
+				"Add an opt-in redirecting bookmarklet",
+				"Record redirects in invocation history",
+				"Refuse `HEAD`",
+				"Place New webhook on its own action row",
+			],
+			"Mark the plugin experimental",
+		],
+	] as const) {
+		test(`shows ${slug} ${release} release notes when upgrading from ${previous}`, () => {
+			const changelog = readFileSync(join(ROOT, "plugins", slug, "CHANGELOG.md"), "utf8");
+			const upgrade = changelogSince(changelog, previous) ?? "";
+			const heading = `## [${release}]`;
+			const start = upgrade.indexOf(heading);
+			expect(start).toBeGreaterThanOrEqual(0);
+			const releaseNotes = upgrade.slice(start);
+			expect(releaseNotes.match(/^## .+/gm)).toEqual([`${heading} - ${date}`]);
+			const bullets = releaseNotes.split("\n").filter((line) => line.startsWith("- "));
+			expect(bullets).toHaveLength(entries.length);
+			for (const [index, entry] of entries.entries()) expect(bullets[index]?.startsWith(`- ${entry}`)).toBe(true);
+			expect(upgrade).not.toContain(previousEntry);
+			const previousNotes = changelog.slice(changelog.indexOf(`## [${previous}]`)).split(/\n(?=## )/, 1)[0];
+			expect(previousNotes).toContain(`- ${previousEntry}`);
+		});
+	}
+
+	test("shows both PowerToys releases when upgrading from 1.3.0", () => {
+		const changelog = readFileSync(join(ROOT, "plugins", "powertoys", "CHANGELOG.md"), "utf8");
+		const upgrade = changelogSince(changelog, "1.3.0") ?? "";
+		expect(upgrade.match(/^## .+/gm)).toEqual(["## [1.4.1] - 2027-01-02", "## [1.4.0] - 2027-01-02"]);
+		expect(upgrade).toContain("Draft handoff request");
+		expect(upgrade.match(/System meters switch to two columns/g)).toHaveLength(1);
+	});
+
 	test("never passes raw DOM nodes to assert.equal/notEqual/deepEqual in plugin tests (jsdom inspect OOM guard)", () => {
 		const pluginsDir = join(ROOT, "plugins");
 		const violations: string[] = [];

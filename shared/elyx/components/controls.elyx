@@ -1,0 +1,632 @@
+// Reusable Elanor & Pi Roam pane controls for Elyx blueprints.
+// Sticker-sheet coordinates apply only when viewing this file directly; stacked instances ignore left/top.
+import "tokens/colors.elyx" as palette
+import "tokens/lengths.elyx" as dims
+import "tokens/typography.elyx" as typo
+import "icons/chat-bubble.svg" as chatSvg
+import "icons/refresh.svg" as refreshSvg
+import "icons/settings.svg" as settingsSvg
+import "icons/search.svg" as searchSvg
+import "icons/chevron-down.svg" as chevronSvg
+import "icons/folder-open.svg" as folderSvg
+import "icons/add.svg" as addSvg
+import "icons/remove.svg" as removeSvg
+import "icons/fit-screen.svg" as fitSvg
+import "icons/help.svg" as helpSvg
+import "icons/more-horiz.svg" as moreSvg
+
+// Simulated Pi Roam session side-tab bar showing why sidePart omits a duplicate TitleRow.
+export hostSideTabStrip = frame {
+  left: 40px,
+  top: 40px,
+  width: 640px,
+  height: 32px,
+  fill: palette.colors.surface,
+  border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+  padding: [0px, 12px],
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+  children: [tabs, hint],
+
+  tabs = frame {
+    layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+    children: [activeTab, plusTab],
+
+    activeTab = frame {
+      height: 24px,
+      padding: [0px, 8px],
+      corner-radius: dims.lengths.radius-small,
+      fill: palette.colors.canvas,
+      border: {color: palette.colors.border-secondary, width: 1px},
+      layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+      children: [dot, tabLabel],
+
+      dot = shape {
+        type: .ellipse,
+        width: 6px,
+        height: 6px,
+        fill: palette.colors.fill-selected
+      }
+      tabLabel = text {
+        contents: "Portainer",
+        font-family: typo.typography.font-ui,
+        font-style: "Bold",
+        font-size: 12,
+        fill: palette.colors.text-primary
+      }
+    }
+    plusTab = text {
+      contents: "+",
+      font-family: typo.typography.font-ui,
+      font-size: 13,
+      fill: palette.colors.text-secondary
+    }
+  }
+  hint = text {
+    contents: "Host tab names sidePart",
+    font-family: typo.typography.font-ui,
+    font-size: 11,
+    fill: palette.colors.text-secondary
+  }
+}
+
+// Compact tertiary Elanor IconButton: Send to Agent.
+export sendAction = frame {
+  left: 40px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: chatSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+// Compact tertiary Elanor IconButton: RefreshAction (idle).
+export refreshAction = frame {
+  left: 80px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: refreshSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+// RefreshAction busy state: keeps trigger mounted with WorkingMark comet in-place.
+export refreshBusyAction = frame {
+  left: 120px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-info-soft,
+  border: {color: palette.colors.focus-ring, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center, item-gap: 2px}},
+  children: [tail, head],
+
+  tail = shape {
+    type: .ellipse,
+    width: 4px,
+    height: 4px,
+    fill: palette.colors.text-secondary
+  }
+  head = shape {
+    type: .ellipse,
+    width: 7px,
+    height: 7px,
+    fill: palette.colors.fill-selected
+  }
+}
+
+// Compact tertiary Elanor IconButton: Settings / Preferences gear (always last utility icon).
+export settingsAction = frame {
+  left: 160px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: settingsSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+export folderAction = frame {
+  left: 200px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: folderSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+export helpAction = frame {
+  left: 240px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: helpSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+export moreAction = frame {
+  left: 280px,
+  top: 100px,
+  width: dims.lengths.size-control-compact,
+  height: dims.lengths.size-control-compact,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-ghost-hover,
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+  children: [glyph],
+
+  glyph = asset {
+    width: 16px,
+    height: 16px,
+    contents: moreSvg,
+    fill: palette.colors.text-primary
+  }
+}
+
+// Compact Primary Button (Elanor density="compact", hierarchy="primary", radius-small).
+export primaryButton = frame {
+  left: 40px,
+  top: 150px,
+  height: dims.lengths.size-control-compact,
+  padding: [0px, 10px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-primary,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+  children: [label],
+
+  label = text {
+    contents: "Save",
+    font-family: typo.typography.font-ui,
+    font-size: 13,
+    fill: palette.colors.text-on-primary
+  }
+}
+
+// Compact Secondary Button (Elanor density="compact", hierarchy="secondary", radius-small).
+export secondaryButton = frame {
+  left: 120px,
+  top: 150px,
+  height: dims.lengths.size-control-compact,
+  padding: [0px, 10px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-secondary,
+  border: {color: palette.colors.border-edge, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+  children: [label],
+
+  label = text {
+    contents: "Open",
+    font-family: typo.typography.font-ui,
+    font-size: 13,
+    fill: palette.colors.text-primary
+  }
+}
+
+// Compact Tertiary Text Button.
+export tertiaryButton = frame {
+  left: 200px,
+  top: 150px,
+  height: dims.lengths.size-control-compact,
+  padding: [0px, 8px],
+  corner-radius: dims.lengths.radius-small,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 4px}},
+  children: [label],
+
+  label = text {
+    contents: "Revert",
+    font-family: typo.typography.font-ui,
+    font-size: 13,
+    fill: palette.colors.text-secondary
+  }
+}
+
+// Shared TargetPicker (compact Elanor Dropdown).
+export targetPicker = frame {
+  left: 40px,
+  top: 200px,
+  height: dims.lengths.size-control-compact,
+  padding: [0px, 8px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-secondary,
+  border: {color: palette.colors.border-edge, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+  children: [label, chevron],
+
+  label = text {
+    contents: "homelab-docker · This Pi",
+    font-family: typo.typography.font-ui,
+    font-size: 13,
+    fill: palette.colors.text-primary
+  }
+  chevron = asset {
+    width: 14px,
+    height: 14px,
+    contents: chevronSvg,
+    fill: palette.colors.text-secondary
+  }
+}
+
+// Elanor SegmentedControl (3 segments).
+export segmentedThree = frame {
+  left: 260px,
+  top: 200px,
+  height: dims.lengths.size-control-compact,
+  padding: 2px,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-secondary,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 2px}},
+  children: [segA, segB, segC],
+
+  segA = frame {
+    height: 22px,
+    padding: [0px, 8px],
+    corner-radius: dims.lengths.radius-small,
+    fill: palette.colors.canvas,
+    border: {color: palette.colors.border-edge, width: 1px},
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [txtA],
+
+    txtA = text {
+      contents: "Hour",
+      font-family: typo.typography.font-ui,
+      font-style: "Bold",
+      font-size: 12,
+      fill: palette.colors.text-primary
+    }
+  }
+  segB = frame {
+    height: 22px,
+    padding: [0px, 8px],
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [txtB],
+
+    txtB = text {
+      contents: "Day",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+  }
+  segC = frame {
+    height: 22px,
+    padding: [0px, 8px],
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [txtC],
+
+    txtC = text {
+      contents: "Week",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+  }
+}
+
+// Elanor SegmentedControl (2 segments).
+export segmentedTwo = frame {
+  left: 430px,
+  top: 200px,
+  height: dims.lengths.size-control-compact,
+  padding: 2px,
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-secondary,
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 2px}},
+  children: [segA, segB],
+
+  segA = frame {
+    height: 22px,
+    padding: [0px, 8px],
+    corner-radius: dims.lengths.radius-small,
+    fill: palette.colors.canvas,
+    border: {color: palette.colors.border-edge, width: 1px},
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [txtA],
+
+    txtA = text {
+      contents: "Board",
+      font-family: typo.typography.font-ui,
+      font-style: "Bold",
+      font-size: 12,
+      fill: palette.colors.text-primary
+    }
+  }
+  segB = frame {
+    height: 22px,
+    padding: [0px, 8px],
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [txtB],
+
+    txtB = text {
+      contents: "Source",
+      font-family: typo.typography.font-ui,
+      font-size: 12,
+      fill: palette.colors.text-secondary
+    }
+  }
+}
+
+// Pi Roam SearchField (Elanor Input: fill-secondary + border-edge + radius-small).
+export searchField = frame {
+  left: 40px,
+  top: 250px,
+  width: 616px,
+  height: dims.lengths.size-control-compact,
+  padding: [0px, 8px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-secondary,
+  border: {color: palette.colors.border-edge, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 6px}},
+  children: [glyph, query],
+
+  glyph = asset {
+    width: 15px,
+    height: 15px,
+    contents: searchSvg,
+    fill: palette.colors.text-secondary
+  }
+  query = text {
+    contents: "Filter containers, stacks or tags…",
+    font-family: typo.typography.font-ui,
+    font-size: 13,
+    fill: palette.colors.text-secondary
+  }
+}
+
+// Grouped File-Picker Unit (WorkspacePathFinder: typeahead input + Open button).
+// Used ONLY when browsing/switching workspace files; omitted on Thing & session-state editors.
+export filePickerBar = frame {
+  left: 40px,
+  top: 300px,
+  width: 640px,
+  padding: [8px, 12px],
+  fill: palette.colors.surface,
+  border: {color: palette.colors.border-edge, width: 1px, sides: [.bottom]},
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between, item-gap: 6px}},
+  children: [pathInput, openBtn],
+
+  pathInput = frame {
+    width: 554px,
+    height: dims.lengths.size-control-compact,
+    padding: [0px, 8px],
+    corner-radius: dims.lengths.radius-small,
+    fill: palette.colors.fill-secondary,
+    border: {color: palette.colors.border-edge, width: 1px},
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [pathText],
+
+    pathText = text {
+      contents: "docs/roadmap.kanban.md",
+      font-family: typo.typography.font-code,
+      font-size: 12,
+      fill: palette.colors.text-primary
+    }
+  }
+  openBtn = frame : ::secondaryButton {
+    label {
+      contents: "Open"
+    }
+  }
+}
+
+// Status Pill / Badge (Modified, Read-only, Healthy).
+export statusBadge = frame {
+  left: 40px,
+  top: 356px,
+  height: 20px,
+  padding: [0px, 6px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-warning-soft,
+  layout: {stack: {direction: .row, align-items: .center}},
+  children: [txt],
+
+  txt = text {
+    contents: "Modified",
+    font-family: typo.typography.font-ui,
+    font-size: 11,
+    fill: palette.colors.text-warning
+  }
+}
+
+// Pi Roam ErrorLine (in-flow below controls, non-displacing).
+export errorLine = frame {
+  left: 40px,
+  top: 396px,
+  width: 616px,
+  padding: [6px, 8px],
+  corner-radius: dims.lengths.radius-small,
+  fill: palette.colors.fill-negative-soft,
+  border: {color: palette.colors.text-negative, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center}},
+  children: [msg],
+
+  msg = text {
+    width: 100%,
+    contents: "Could not refresh edge-02; showing last cached inventory from 2m ago.",
+    font-family: typo.typography.font-ui,
+    font-size: 12,
+    fill: palette.colors.text-negative
+  }
+}
+
+// Shared ZoomStrip ([-] [100%] [+] [Fit]).
+export zoomStrip = frame {
+  left: 40px,
+  top: 445px,
+  height: 28px,
+  padding: 2px,
+  corner-radius: dims.lengths.radius-medium,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  layout: {stack: {direction: .row, align-items: .center, item-gap: 2px}},
+  children: [outBtn, pct, inBtn, fitBtn],
+
+  outBtn = frame {
+    width: 24px,
+    height: 24px,
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+    children: [outGlyph],
+
+    outGlyph = asset {
+      width: 14px,
+      height: 14px,
+      contents: removeSvg,
+      fill: palette.colors.text-primary
+    }
+  }
+  pct = frame {
+    height: 24px,
+    padding: [0px, 6px],
+    layout: {stack: {direction: .row, align-items: .center}},
+    children: [pctText],
+
+    pctText = text {
+      contents: "100%",
+      font-family: typo.typography.font-code,
+      font-size: 11,
+      fill: palette.colors.text-primary
+    }
+  }
+  inBtn = frame {
+    width: 24px,
+    height: 24px,
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+    children: [inGlyph],
+
+    inGlyph = asset {
+      width: 14px,
+      height: 14px,
+      contents: addSvg,
+      fill: palette.colors.text-primary
+    }
+  }
+  fitBtn = frame {
+    width: 24px,
+    height: 24px,
+    layout: {stack: {direction: .row, align-items: .center, justify-content: .center}},
+    children: [fitGlyph],
+
+    fitGlyph = asset {
+      width: 14px,
+      height: 14px,
+      contents: fitSvg,
+      fill: palette.colors.text-primary
+    }
+  }
+}
+
+// Shared OverviewMap minimap card.
+export overviewMinimap = frame {
+  left: 200px,
+  top: 445px,
+  width: 116px,
+  height: 68px,
+  corner-radius: dims.lengths.radius-medium,
+  fill: palette.colors.canvas,
+  border: {color: palette.colors.border-secondary, width: 1px},
+  children: [nodeA, nodeB, nodeC, viewportRect],
+
+  nodeA = frame {
+    left: 12px,
+    top: 24px,
+    width: 22px,
+    height: 14px,
+    corner-radius: 2px,
+    fill: palette.colors.fill-info-soft,
+    border: {color: palette.colors.text-info, width: 1px}
+  }
+  nodeB = frame {
+    left: 48px,
+    top: 14px,
+    width: 24px,
+    height: 14px,
+    corner-radius: 2px,
+    fill: palette.colors.fill-positive-soft,
+    border: {color: palette.colors.text-positive, width: 1px}
+  }
+  nodeC = frame {
+    left: 48px,
+    top: 38px,
+    width: 26px,
+    height: 14px,
+    corner-radius: 2px,
+    fill: palette.colors.fill-secondary,
+    border: {color: palette.colors.border-primary, width: 1px}
+  }
+  viewportRect = frame {
+    left: 8px,
+    top: 8px,
+    width: 74px,
+    height: 50px,
+    corner-radius: 3px,
+    border: {color: palette.colors.focus-ring, width: 1px}
+  }
+}
+
+// Document / Editor bottom status bar.
+export editorFooter = frame {
+  left: 40px,
+  top: 540px,
+  width: 640px,
+  height: 26px,
+  padding: [0px, 12px],
+  fill: palette.colors.surface,
+  border: {color: palette.colors.border-edge, width: 1px, sides: [.top]},
+  layout: {stack: {direction: .row, align-items: .center, justify-content: .space-between}},
+  children: [metaLeft, metaRight],
+
+  metaLeft = text {
+    contents: "Ln 42, Col 8 · 3 lanes · 14 cards · Saved rev a4c9",
+    font-family: typo.typography.font-code,
+    font-size: 11,
+    fill: palette.colors.text-secondary
+  }
+  metaRight = text {
+    contents: "Wrap · Vim off · Find (⌘F)",
+    font-family: typo.typography.font-ui,
+    font-size: 11,
+    fill: palette.colors.text-secondary
+  }
+}

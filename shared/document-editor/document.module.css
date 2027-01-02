@@ -12,6 +12,13 @@
 	padding: var(--semantic-dimension-space-padding-small);
 }
 
+.actions {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin-inline-start: auto;
+	justify-content: flex-end;
+}
+
 .quote {
 	margin: 0;
 	white-space: pre-wrap;

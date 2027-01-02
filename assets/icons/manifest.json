@@ -605,6 +605,20 @@
       "assetPath": "assets/icons/autoresearch.svg",
       "lightAssetPath": "assets/icons/light/autoresearch.svg",
       "darkAssetPath": "assets/icons/dark/autoresearch.svg"
+    },
+    {
+      "slug": "elyx",
+      "title": "Elyx",
+      "pluginName": "rcarmo.elyx",
+      "issueNumber": 488,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "edit_square",
+      "subtitle": "Design Canvas",
+      "summary": "Session .elyx design canvas with shared ZoomStrip and OverviewMap navigation, file-picker bar, and layer-focused Send to Agent.",
+      "assetPath": "assets/icons/elyx.svg",
+      "lightAssetPath": "assets/icons/light/elyx.svg",
+      "darkAssetPath": "assets/icons/dark/elyx.svg"
     }
   ]
 }

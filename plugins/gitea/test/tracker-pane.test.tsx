@@ -15,6 +15,7 @@ import {
 } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { fixturePage } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { type CommentOutcome, type CommentPreview, CommentReviews, type PendingComment } from "../comments-contract.ts";
 import {
 	type BrowsePage,
@@ -710,7 +711,14 @@ it("closes the pane on an agent request and keeps repository actions out of it",
 
 it("uses GitHub Tracker's toolbar and shows refresh state in its status", async (test) => {
 	const gate = Promise.withResolvers<boolean>();
-	const { screen, user } = await mount(test, { refresh: () => gate.promise });
+	let reads = 0;
+	const page = await mount(test, {
+		refresh: () => {
+			reads++;
+			return gate.promise;
+		},
+	});
+	const { screen, user } = page;
 	const refresh = await screen.findByRole("button", { name: "Refresh now" });
 	const bar = refresh.parentElement!;
 	const status = bar.querySelector("output")!;
@@ -730,10 +738,19 @@ it("uses GitHub Tracker's toolbar and shows refresh state in its status", async 
 		await user.click(refresh);
 		await waitFor(() => assert.equal(status.textContent, "Refreshing…"));
 		assert.deepEqual(topLevel(), ["DIV", "DIV"]);
+		assert.ok(refresh.querySelector("[data-working]"));
 	} finally {
 		gate.resolve(true);
 	}
 	await waitFor(() => assert.match(status.textContent, /^Checked /));
+	const settings = screen.getByRole("button", { name: "Gitea Tracker preferences" });
+	await checkPaneChrome(page, bar, [refresh, settings]);
+	page.replace({ ...page.snapshot, rateUntil: Date.now() + 60_000 });
+	await waitFor(() => assert.equal(refresh.getAttribute("aria-disabled"), "true"));
+	assert.equal(refresh.getAttribute("aria-busy"), null);
+	refresh.focus();
+	await user.keyboard("{Enter}");
+	assert.equal(reads, 1, "rate limiting prevents a second refresh");
 });
 
 it("warns before replacing a connection and preserves the form when cancelled", async (test) => {
@@ -1007,10 +1024,11 @@ it("renders Markdown in expanded descriptions and comments without loading image
 it("aligns activity at 720px and on a phone in both schemes", async (test) => {
 	const { screen, behavior, user } = await mount(test, { shot: true });
 	const gear = await screen.findByRole("button", { name: "Gitea Tracker preferences" });
-	assert.equal(
-		gear.getAttribute("title"),
-		"Gitea Tracker preferences — activity display, connection and repository actions",
-	);
+	await user.hover(gear);
+	await screen.findByRole("tooltip", {
+		name: "Gitea Tracker preferences — activity display, connection and repository actions",
+	});
+	await user.mouse.move({ x: 0, y: 0 });
 	const repository = screen.getByRole("region", { name: "team/public" });
 	const row = within(repository);
 	const privateRepo = screen.getByRole("region", { name: "team/private" });

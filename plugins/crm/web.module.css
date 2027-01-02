@@ -21,3 +21,75 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+
+.mailForm,
+.mailSection {
+	display: grid;
+	min-inline-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow-wrap: anywhere;
+}
+
+.mailHeading {
+	margin: 0;
+	font: inherit;
+	font-weight: 600;
+	padding-block: var(--semantic-dimension-space-gap-small);
+}
+
+.mailActions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.mailList {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	min-inline-size: 0;
+}
+
+.mailRow {
+	display: grid;
+	min-inline-size: 0;
+	justify-items: start;
+	padding-block: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-small);
+	overflow-wrap: anywhere;
+}
+
+.mailTitle {
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: start;
+}
+
+.mailMeta {
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+}
+
+.mailText {
+	margin: 0;
+	max-inline-size: 100%;
+	white-space: pre-wrap;
+}
+
+.mailFrame {
+	display: block;
+	inline-size: 100%;
+	min-inline-size: 0;
+	block-size: min(60vh, 30rem);
+	border: 0;
+}
+
+.mailRaster {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 60vh;
+	object-fit: contain;
+}

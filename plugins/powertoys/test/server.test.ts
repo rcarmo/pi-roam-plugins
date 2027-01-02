@@ -40,6 +40,7 @@ import {
 	FocusTitlePreference,
 	formatTimingZoom,
 	formatToolArgsPreview,
+	HandoffRequestPreference,
 	HideInvitePreference,
 	HydraLocationIconPreference,
 	horizontalSawtoothBandPath,
@@ -627,7 +628,7 @@ async function assertPersonalPreferences(server: TestServer) {
 	const admin = await server.client(await owner(server, context), context);
 	const viewer = await server.client(await person(server, { name: "Another person" }, context), context);
 	try {
-		for (const { name: key } of [VoiceDictationPreference, HydraLocationIconPreference]) {
+		for (const { name: key } of [VoiceDictationPreference, HydraLocationIconPreference, HandoffRequestPreference]) {
 			const read = (client: typeof viewer) =>
 				client.root(async (call) => {
 					const pref = await call.get(MyPreferences, { key });

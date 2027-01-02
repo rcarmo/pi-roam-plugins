@@ -5,7 +5,7 @@
 // - `ViewerSidePane` (`~side/rcarmo.viewer.pane`): live-watching workspace preview pane + filtered directory pinboard.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import { EmptyState } from "@earendil-works/elanor-react";
+import { Button, EmptyState } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	PI_WORKSPACE,
@@ -270,14 +270,15 @@ export function ViewerSvgFileViewer({ file, onStatus }: FileViewerProps) {
 				<span className="rcarmo-viewer-badge" data-viewer-badge="">
 					{dimensions ? `SVG · ${dimensions}` : "SVG"}
 				</span>
-				<button
-					className="rcarmo-viewer-pill-btn"
+				<Button
+					density="compact"
+					hierarchy="tertiary"
 					data-viewer-fit=""
 					onClick={() => setFitMode((m) => (m === "fit" ? "actual" : "fit"))}
 					type="button"
 				>
 					{fitMode === "fit" ? t("fitToggle") : t("actualSizeToggle")}
-				</button>
+				</Button>
 				<BackdropPicker onChange={setBackdrop} value={backdrop} />
 			</div>
 			<div className="rcarmo-viewer-stage" data-backdrop={backdrop} data-zoom={fitMode}>
@@ -415,23 +416,25 @@ export function ViewerSceneFileViewer({ file, onStatus }: FileViewerProps) {
 		<div className="rcarmo-viewer-root" data-viewer-scene-file={file.path} ref={rootRef}>
 			<div className="rcarmo-viewer-toolbar">
 				<span className="rcarmo-viewer-badge">HTML · Three.js ready</span>
-				<button
-					className="rcarmo-viewer-pill-btn"
+				<Button
+					density="compact"
+					hierarchy="tertiary"
 					data-viewer-scene-reload=""
 					onClick={() => setReloadSeq((n) => n + 1)}
 					type="button"
 				>
 					{t("reloadButton")}
-				</button>
+				</Button>
 				{iframeSrc ? (
-					<button
-						className="rcarmo-viewer-pill-btn"
+					<Button
+						density="compact"
+						hierarchy="tertiary"
 						data-viewer-scene-external=""
 						onClick={() => window.open(iframeSrc, "_blank", "noopener,noreferrer")}
 						type="button"
 					>
 						{t("openExternal")}
-					</button>
+					</Button>
 				) : null}
 			</div>
 			<div className="rcarmo-viewer-body">
@@ -852,35 +855,38 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 				) : null}
 				{cap && (cap.kind === "svg" || cap.kind === "image") ? (
 					<>
-						<button
-							className="rcarmo-viewer-pill-btn"
+						<Button
+							density="compact"
+							hierarchy="tertiary"
 							data-viewer-side-fit=""
 							onClick={() => setFitMode((m) => (m === "fit" ? "actual" : "fit"))}
 							type="button"
 						>
 							{fitMode === "fit" ? t("fitToggle") : t("actualSizeToggle")}
-						</button>
+						</Button>
 						<BackdropPicker onChange={setBackdrop} value={backdrop} />
 					</>
 				) : null}
-				<button
+				<Button
 					aria-pressed={watchEnabled}
-					className="rcarmo-viewer-pill-btn"
+					density="compact"
+					hierarchy={watchEnabled ? "secondary" : "tertiary"}
 					data-viewer-watch-toggle=""
 					onClick={() => setWatchEnabled((w) => !w)}
 					type="button"
 				>
 					{t("watchToggle")}
-				</button>
-				<button
-					className="rcarmo-viewer-pill-btn"
+				</Button>
+				<Button
+					density="compact"
+					hierarchy="tertiary"
 					data-viewer-reload-btn=""
 					disabled={!svc || !resolvedTarget?.path}
 					onClick={() => setLocalReload((n) => n + 1)}
 					type="button"
 				>
 					{t("reloadButton")}
-				</button>
+				</Button>
 				{shareCurrent ? (
 					<SendToAgent
 						compact
@@ -897,14 +903,15 @@ export function ViewerSidePane({ session, conversation, route }: SidePartProps<V
 					/>
 				) : null}
 				{frameSrc && cap?.kind === "html" ? (
-					<button
-						className="rcarmo-viewer-pill-btn"
+					<Button
+						density="compact"
+						hierarchy="tertiary"
 						data-viewer-external-btn=""
 						onClick={() => window.open(frameSrc, "_blank", "noopener,noreferrer")}
 						type="button"
 					>
 						{t("openExternal")}
-					</button>
+					</Button>
 				) : null}
 			</div>
 

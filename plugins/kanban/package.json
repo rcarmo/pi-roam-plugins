@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-kanban",
-	"version": "0.7.1",
+	"version": "0.7.2",
 	"description": "Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance.",
 	"type": "module",
 	"license": "MIT",

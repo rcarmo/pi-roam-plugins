@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-github",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"description": "Track open issues and pull requests updated within a chosen window and compare 30 days of GitHub repository activity.",
 	"type": "module",
 	"license": "MIT",

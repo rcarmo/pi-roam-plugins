@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 // catalogue-test: preferences
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
@@ -13,6 +14,7 @@ import { CloseReady, closeTabFixture } from "../../../shared/pane-close/test/clo
 import { TabNameReporters, TestSessionTabsProvider } from "../../../shared/pane-close/test/tabs.tsx";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { type FixturePage, fixturePage, type StandIn } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import { modelPageServices } from "../../goals/test/model-page-services.ts";
 import { anthropic, gpt, modelRows, openai, sonnet } from "../../powertoys/test/model-fixtures.ts";
 import {
@@ -244,7 +246,8 @@ it("protects a stale edit draft from agent close and refuses to overwrite a newe
 });
 
 it("previews only selected current-session task or run metadata", async (t) => {
-	const { user, screen, errors } = await taskFormFixture(t, {}, { allowSend: true });
+	const page = await taskFormFixture(t, {}, { allowSend: true });
+	const { user, screen, errors } = page;
 	const task = await store.createTask({
 		name: "Nightly backup",
 		session: testSession,
@@ -263,11 +266,28 @@ it("previews only selected current-session task or run metadata", async (t) => {
 		cron: "0 2 * * *",
 		prompt: "other session private prompt",
 	});
-	await user.click(button("Refresh schedules"));
-	const selectTask = await screen.findByRole("button", { name: "Select task Nightly backup to send" });
+	const refresh = button("Refresh schedules");
+	const readyToSelect = (name: string | RegExp) =>
+		waitFor(() => {
+			assert.notEqual(refresh.getAttribute("aria-busy"), "true");
+			assert.notEqual(refresh.getAttribute("aria-disabled"), "true");
+			assert.equal(refresh.disabled, false);
+			const select = screen.getByRole<HTMLButtonElement>("button", { name });
+			assert.equal(select.disabled, false);
+			assert.notEqual(select.getAttribute("aria-disabled"), "true");
+			return select;
+		});
+	await user.click(refresh);
+	const selectTask = await readyToSelect("Select task Nightly backup to send");
 	assert.ok(screen.queryByRole("button", { name: "Send to Agent" }) === null);
 	await user.click(selectTask);
 	assert.equal(selectTask.getAttribute("aria-pressed"), "true");
+	await checkPaneChrome(page, refresh.closest("header")!, [
+		screen.getByRole("button", { name: "Send to Agent" }),
+		refresh,
+		button("Open scheduler settings…"),
+		button("New task"),
+	]);
 	await user.click(await screen.findByRole("button", { name: "Send to Agent" }));
 	let dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
 	assert.equal(
@@ -277,7 +297,9 @@ it("previews only selected current-session task or run metadata", async (t) => {
 	await user.keyboard("{Escape}");
 	const row = document.querySelector<HTMLElement>(`[data-scheduler-task="${task.id}"]`)!;
 	await user.click(within(row).getByRole("button", { name: "Run now" }));
-	await user.click(await screen.findByRole("button", { name: /Select run of Nightly backup/ }));
+	const selectRun = await readyToSelect(/Select run of Nightly backup/);
+	await user.click(selectRun);
+	assert.equal(selectRun.getAttribute("aria-pressed"), "true");
 	await user.click(await screen.findByRole("button", { name: "Send to Agent" }));
 	dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
 	const preview = dialog.querySelector("[data-pane-send-preview]")?.textContent ?? "";
@@ -292,9 +314,10 @@ it("previews only selected current-session task or run metadata", async (t) => {
 });
 
 it("creates and edits an agent task, cancels drafts, and clears stored instruction and model overrides", async (t) => {
-	const { user, errors } = await taskFormFixture(t, {
+	const page = await taskFormFixture(t, {
 		defaultModel: { provider: anthropic, model: sonnet.model, thinking: "low" },
 	});
+	const { user, errors } = page;
 	const rows = "[data-scheduler-task-model-rows]";
 	const agentBadge = () => document.querySelector('[data-scheduler-mode="agent"]')?.textContent;
 	const modelTrigger = () => document.querySelector<HTMLElement>(`${rows} [data-providers-model-trigger]`)!;
@@ -306,6 +329,13 @@ it("creates and edits an agent task, cancels drafts, and clears stored instructi
 	await user.click(name.labels![0]!);
 	assert.ok(document.activeElement === name);
 	await user.type(name, "Review build");
+	const form = name.closest("form")!;
+	for (const scheme of ["light", "dark"] as const) {
+		await page.behavior.setViewport({ width: 390, height: 850, phone: true }, scheme);
+		assert.ok(form.scrollWidth <= form.clientWidth + 1);
+		assert.ok(document.activeElement === name);
+		assert.equal(name.value, "Review build");
+	}
 	await user.tab();
 	assert.ok(document.activeElement === textBox("Cron (5-field)"));
 	setValue(textBox("Cron (5-field)"), "@hourly");

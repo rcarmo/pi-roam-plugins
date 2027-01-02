@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.2] - 2027-01-02
+
+- Wrap mode and status separately from board actions in both file panes and native boards.
+
 ## [0.7.1] - 2027-01-01
 
 - Autosave valid Kanban board changes after a short idle delay, for native Things and workspace files. Keep manual Save for immediate writes and preserve conflicts, access loss and save refusals as reviewable local drafts.

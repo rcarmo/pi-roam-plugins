@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-drawio",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Edit native Draw.io diagrams and workspace files in one offline sandboxed editor. Inspect and update saved diagrams from Code Mode.",
 	"type": "module",
 	"license": "MIT",

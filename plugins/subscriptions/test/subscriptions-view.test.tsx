@@ -33,6 +33,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor, within } from "@testing-library/dom";
 import { sendStandIn } from "../../../shared/send-to-agent/test/stand-in.ts";
 import { type FixturePageOptions, fixturePage, standInValue } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	MISTRAL_VIBE_FEATURE,
 	RailPanelPreference,
@@ -1031,6 +1032,10 @@ it("previews just the pane conversation's active provider quota without account 
 	const { screen, user } = activePage;
 	const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send to Agent" });
 	await waitFor(() => assert.equal(send().disabled, false));
+	const refresh = screen.getByRole("button", { name: "Refresh subscriptions" });
+	const toolbar = refresh.closest("header")!;
+	assert.ok(!toolbar.querySelector(".subscriptions-title"));
+	await checkPaneChrome(activePage, toolbar, [send(), refresh]);
 	await user.click(send());
 	const dialog = await screen.findByRole("dialog", { name: "Send to Agent" });
 	assert.equal(

@@ -25,9 +25,12 @@ export async function stageCrm(): Promise<string> {
 				filter: (path) => !path.endsWith("node_modules"),
 			}),
 			cp(join(REPO, "shared"), join(root, "shared"), { recursive: true }),
-			cp(join(REPO, "node_modules", "postal-mime"), join(root, "node_modules", "postal-mime"), {
-				recursive: true,
-			}),
+			...["postal-mime", "parse5", "entities"].map((name) =>
+				cp(join(REPO, "node_modules", name), join(root, "node_modules", name), {
+					recursive: true,
+					dereference: true,
+				}),
+			),
 		]);
 		for (const task of tasks) if (task.status === "rejected") throw task.reason;
 		return root;

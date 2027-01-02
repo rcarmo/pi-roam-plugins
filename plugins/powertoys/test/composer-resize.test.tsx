@@ -1,3 +1,4 @@
+// roam-test: server shared/test/scheme.node.ts
 // catalogue-test: preferences
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -9,6 +10,7 @@ import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { fixturePage, type StandIn, standIn } from "../../../shared/test/component.ts";
+import { checkPaneChrome } from "../../../shared/test/pane-chrome.ts";
 import {
 	ComposerResizePreference,
 	FocusTitlePreference,
@@ -310,7 +312,7 @@ const NOOP_ON_PIECE = () => {};
 function StandaloneTimingPane() {
 	const route = useHostedRoute(timingPaneRoute, EMPTY_PIECE, NOOP_ON_PIECE);
 	return (
-		<div style={{ width: "680px", height: "620px" }}>
+		<div style={{ width: "min(100%, 680px)", height: "620px" }}>
 			<TimingSidePane conversation={ROOT_CONVERSATION} route={route} session={testSession} />
 		</div>
 	);
@@ -320,6 +322,7 @@ async function mountPowertoysPage(options?: {
 	readonly requests?: string[];
 	readonly renderTimingPane?: boolean;
 	readonly customTimingPage?: TimingPage;
+	readonly readTiming?: () => Promise<TimingPage>;
 	readonly globalSettings?: boolean;
 }) {
 	document.title = "Pi";
@@ -404,7 +407,8 @@ async function mountPowertoysPage(options?: {
 											return {
 												pulse: () => pulse,
 												timingCloseSeq: () => timingCloseSeq,
-												timing: async () => options?.customTimingPage ?? SAMPLE_TIMING_PAGE,
+												timing: async () =>
+													options?.readTiming?.() ?? options?.customTimingPage ?? SAMPLE_TIMING_PAGE,
 											};
 										},
 										{
@@ -528,7 +532,12 @@ it("renders PowerToys preferences, resizes the composer, and tears down cleanly"
 });
 
 it("renders the Timing waterfall pane with per-chart zoom, inline subagent work, and theme-reactive OKLCH colours", async () => {
-	const activePage = await mountPowertoysPage({ renderTimingPane: true });
+	const reply = Promise.withResolvers<TimingPage>();
+	let reads = 0;
+	const activePage = await mountPowertoysPage({
+		renderTimingPane: true,
+		readTiming: async () => (++reads === 1 ? SAMPLE_TIMING_PAGE : reply.promise),
+	});
 
 	await waitFor(() => {
 		assert.equal(document.querySelectorAll("[data-timing-svg]").length, 2);
@@ -630,6 +639,26 @@ it("renders the Timing waterfall pane with per-chart zoom, inline subagent work,
 		assert.doesNotMatch(tip.textContent ?? "", /plugins\/powertoys\/timing\.ts/);
 	});
 
+	const refresh = activePage.screen.getByRole("button", { name: "Refresh timing" });
+	const toolbar = refresh.closest("header")!;
+	assert.ok(!toolbar.querySelector("h2"));
+	await checkPaneChrome(activePage, toolbar, [
+		activePage.screen.getByRole("button", { name: "Collapse all" }),
+		activePage.screen.getByRole("combobox", { name: "Conversation" }),
+		refresh,
+	]);
+	try {
+		refresh.focus();
+		await activePage.user.keyboard("{Enter}{Enter}");
+		await waitFor(() => assert.equal(reads, 2));
+		assert.equal(refresh.getAttribute("aria-busy"), "true");
+		assert.ok(refresh.querySelector("[data-working]"));
+		assert.ok(document.activeElement === refresh);
+	} finally {
+		reply.resolve(SAMPLE_TIMING_PAGE);
+	}
+	await waitFor(() => assert.equal(refresh.getAttribute("aria-busy"), null));
+	assert.ok(document.activeElement === refresh);
 	assert.deepEqual(activePage.errors, []);
 });
 
