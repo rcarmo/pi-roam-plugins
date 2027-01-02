@@ -1,0 +1,413 @@
+import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	type ReactNode,
+	type PointerEvent as ReactPointerEvent,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { attachGestures } from "../../shared/canvas-gestures/gestures.ts";
+import { OverviewMap } from "../../shared/navigation-controls/overview-map.tsx";
+import { ZoomStrip } from "../../shared/navigation-controls/zoom-strip.tsx";
+import { CameraStore } from "../../shared/viewport/camera.ts";
+import { framed } from "../../shared/viewport/framing.ts";
+import { type Box as SceneBox, type ViewSize, viewOf } from "../../shared/viewport/geometry.ts";
+import { messages } from "./messages.ts";
+import {
+	COORD,
+	type Design,
+	lookup,
+	MAX_EXTENT,
+	MIN_EXTENT,
+	type Operation,
+	type Pick,
+	resolvePaint,
+} from "./model.ts";
+import styles from "./puck.module.css";
+import { RenderArtboard } from "./registry.web.tsx";
+
+const limits = { min: 0.1, max: 4 };
+const fitOptions = { ...limits, closest: 1.35, insets: { left: 18, right: 18, top: 50, bottom: 56 } };
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
+type Pointer = {
+	pointerId: number;
+	clientX: number;
+	clientY: number;
+	target: EventTarget | null;
+};
+type Drag = {
+	pointer: number;
+	x: number;
+	y: number;
+	box: SceneBox;
+	selection: Pick;
+	resize: boolean;
+	flow: boolean;
+	originX: number;
+	originY: number;
+	zoom: number;
+};
+
+export function DesignCanvas(props: {
+	design: Design;
+	selected?: Pick;
+	onSelect: (target: Pick) => void;
+	edit: (op: Operation) => void;
+	writable: boolean;
+	shown: boolean;
+	mode: "select" | "pan" | "preview";
+	controls: ReactNode;
+}) {
+	const { design, selected, writable, shown, mode, controls } = props;
+	const { t } = useMessages(messages);
+	const [camera] = useState(() => new CameraStore({ x: 0, y: 0, zoom: 1 }, limits));
+	const [view, setView] = useState(camera.value);
+	const [, setSize] = useState<ViewSize>(camera.size);
+	const stage = useRef<HTMLElement>(null);
+	const drag = useRef<Drag | null>(null);
+	const [ghost, setGhost] = useState<SceneBox>();
+	const [selectionBox, setSelectionBox] = useState<SceneBox>();
+	const [locked, setLocked] = useState(false);
+	const fitted = useRef(false);
+	const latest = useRef(props);
+	latest.current = props;
+	const marks = design.artboards.map((b) => ({
+		id: b.id,
+		x: b.x,
+		y: b.y,
+		w: b.width,
+		h: b.height,
+		selected: b.id === selected?.board,
+	}));
+	const fit = useCallback(
+		(boxes: SceneBox[]) => {
+			const next = framed(boxes, camera.size, fitOptions);
+			if (next) camera.set(next, "auto-fit");
+		},
+		[camera],
+	);
+	const elementOf = useCallback(
+		(pick: Pick) =>
+			stage.current?.querySelector<HTMLElement>(
+				pick.node ? `[data-puck-node="${pick.node}"]` : `[data-puck-artboard="${pick.board}"]`,
+			),
+		[],
+	);
+	const rectOf = useCallback(
+		(pick: Pick, at = camera.value): SceneBox | undefined => {
+			const el = elementOf(pick),
+				host = stage.current;
+			if (!el || !host) return undefined;
+			const rect = el.getBoundingClientRect(),
+				outer = host.getBoundingClientRect();
+			if (!(rect.width && rect.height)) return undefined;
+			const { x, y, zoom } = at;
+			return {
+				x: x + (rect.left - outer.left) / zoom,
+				y: y + (rect.top - outer.top) / zoom,
+				w: rect.width / zoom,
+				h: rect.height / zoom,
+			};
+		},
+		[camera, elementOf],
+	);
+	const cancelled = useCallback(() => {
+		const active = drag.current,
+			el = stage.current;
+		if (!active) return false;
+		drag.current = null;
+		setGhost(undefined);
+		if (el?.hasPointerCapture(active.pointer)) el.releasePointerCapture(active.pointer);
+		return true;
+	}, []);
+	const hit = useCallback((target: EventTarget | null): Pick | undefined => {
+		if (!(target instanceof Element)) return undefined;
+		if (target.closest("[data-puck-resize]")) return latest.current.selected;
+		const board = target.closest<HTMLElement>("[data-puck-board]")?.dataset.puckBoard;
+		const node = target.closest<HTMLElement>("[data-puck-node]")?.dataset.puckNode;
+		return board ? { board, ...(node ? { node } : {}) } : undefined;
+	}, []);
+	const blocked = useCallback((el: Element | null | undefined, target: Pick) => {
+		const board = latest.current.design.artboards.find((item) => item.id === target.board);
+		if (!board) return true;
+		let current = target.node ? lookup(board.data.content, target.node) : undefined;
+		if (current?.node.props.locked) return true;
+		while (current?.parent) {
+			if (current.parent.props.locked) return true;
+			current = lookup(board.data.content, current.parent.props.id);
+		}
+		return !el;
+	}, []);
+	const start = useCallback(
+		(event: Pointer, hold = false) => {
+			const { mode, onSelect, writable, design } = latest.current;
+			if (mode !== "select" || drag.current) return false;
+			const pick = hit(event.target);
+			if (!pick) return false;
+			onSelect(pick);
+			const board = design.artboards.find((item) => item.id === pick.board);
+			const layer = board && pick.node ? lookup(board.data.content, pick.node) : undefined;
+			const target = elementOf(pick),
+				box = rectOf(pick);
+			if (!writable || !board || !box || blocked(target, pick)) return false;
+			const resize = event.target instanceof Element && Boolean(event.target.closest("[data-puck-resize]"));
+			const props = layer?.node.props ?? board;
+			const flow = Boolean(layer?.parent?.props.layout && layer.parent.props.layout !== "free");
+			if (flow && !resize) return false; // Flow position is controlled by the parent and accessible layer ordering.
+			const el = stage.current;
+			if (!el) return false;
+			if (!hold) el.setPointerCapture(event.pointerId);
+			el.focus({ preventScroll: true });
+			drag.current = {
+				pointer: event.pointerId,
+				x: event.clientX,
+				y: event.clientY,
+				zoom: camera.value.zoom,
+				box,
+				originX: props.x,
+				originY: props.y,
+				selection: pick,
+				resize,
+				flow,
+			};
+			return true;
+		},
+		[blocked, camera, elementOf, hit, rectOf],
+	);
+	function motion(active: Drag, event: Pointer) {
+		const dx = (event.clientX - active.x) / active.zoom,
+			dy = (event.clientY - active.y) / active.zoom;
+		if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < 3) return undefined;
+		const { box, originX, originY } = active;
+		return active.resize
+			? { ...box, w: clamp(box.w + dx, MIN_EXTENT, MAX_EXTENT), h: clamp(box.h + dy, MIN_EXTENT, MAX_EXTENT) }
+			: {
+					...box,
+					x: box.x + clamp(originX + dx, -COORD, COORD) - originX,
+					y: box.y + clamp(originY + dy, -COORD, COORD) - originY,
+				};
+	}
+	function move(event: ReactPointerEvent) {
+		const active = drag.current;
+		if (active?.pointer === event.pointerId) setGhost(motion(active, event));
+	}
+	function end(event: ReactPointerEvent, save: boolean) {
+		const active = drag.current;
+		if (!active || active.pointer !== event.pointerId) return;
+		cancelled();
+		if (!save || !latest.current.writable) return;
+		const box = motion(active, event);
+		if (!box) return;
+		const { board, node } = active.selection;
+		const patch = active.resize
+			? { width: box.w, height: box.h }
+			: { x: active.originX + box.x - active.box.x, y: active.originY + box.y - active.box.y };
+		latest.current.edit(node ? { op: "set", board, node, patch } : { op: "set_board", board, patch });
+	}
+	useEffect(() => {
+		const el = stage.current;
+		if (!el || !shown) return;
+		const size = (width: number, height: number) => {
+			if (!width || !height) return;
+			camera.resize(width, height);
+			setSize(camera.size);
+			if (!fitted.current) {
+				fitted.current = true;
+				fit(latest.current.design.artboards.map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
+			}
+		};
+		const observer = new ResizeObserver((entries) => {
+			const rect = entries[0]?.contentRect;
+			if (rect) size(rect.width, rect.height);
+		});
+		const stop = camera.subscribe(setView);
+		observer.observe(el);
+		size(el.clientWidth, el.clientHeight);
+		const detach = attachGestures(el, {
+			camera,
+			wheel: "grid",
+			allowCtrlWheel: true,
+			pointerAccepts: (e) =>
+				latest.current.mode !== "preview" &&
+				(e.button === 1 || latest.current.mode === "pan" || e.pointerType === "touch" || !hit(e.target)),
+			wheelAccepts: () => !drag.current && latest.current.mode !== "preview",
+			touchDrag: (e) => (hit(e.target) ? () => start(e, true) : undefined),
+			onStart: cancelled,
+			cancelDrag: cancelled,
+		});
+		return () => {
+			cancelled();
+			detach();
+			observer.disconnect();
+			stop();
+		};
+	}, [camera, shown, fit, cancelled, hit, start]);
+	useEffect(() => {
+		if (!writable || mode !== "select") cancelled();
+	}, [writable, mode, cancelled]);
+	useLayoutEffect(() => {
+		const previous = stage.current;
+		const target = selected && elementOf(selected);
+		if (
+			!previous ||
+			!target ||
+			!selected ||
+			mode === "preview" ||
+			!design.artboards.some((b) => b.id === selected.board)
+		) {
+			setSelectionBox(undefined);
+			return;
+		}
+		const measure = () => {
+			setSelectionBox(rectOf(selected, view));
+			setLocked(blocked(target, selected));
+		};
+		measure();
+		const resize = new ResizeObserver(measure);
+		resize.observe(target);
+		resize.observe(previous);
+		return () => resize.disconnect();
+	}, [design, selected, view, mode, blocked, elementOf, rectOf]);
+	const box = ghost ?? selectionBox;
+	return (
+		<div className={styles.canvasArea}>
+			<section
+				ref={stage}
+				// biome-ignore lint/a11y/noNoninteractiveTabindex: focus is required to navigate and edit the canvas.
+				tabIndex={0}
+				aria-label={t("canvas")}
+				aria-description={t("coordinates")}
+				className={styles.stage}
+				data-puck-stage=""
+				data-mode={mode}
+				data-zoom={view.zoom}
+				style={{
+					backgroundPosition: `${-view.x * view.zoom}px ${-view.y * view.zoom}px`,
+					backgroundSize: `${Math.max(8, 18 * view.zoom)}px ${Math.max(8, 18 * view.zoom)}px`,
+				}}
+				onPointerDown={(e) => {
+					if (e.pointerType !== "touch" && e.button === 0 && mode === "select") start(e);
+				}}
+				onKeyDown={(e) => {
+					if (
+						e.target !== stage.current ||
+						e.defaultPrevented ||
+						e.ctrlKey ||
+						e.metaKey ||
+						e.altKey ||
+						mode === "preview"
+					)
+						return;
+					if (["=", "+"].includes(e.key)) camera.zoomBy(1.25);
+					else if (e.key === "-") camera.zoomBy(0.8);
+					else if (e.key === "0") camera.zoomBy(1 / camera.value.zoom);
+					else if (e.key.toLowerCase() === "f") fit(e.shiftKey && selectionBox ? [selectionBox] : marks);
+					else return;
+					e.preventDefault();
+					e.stopPropagation();
+				}}
+				onPointerMove={move}
+				onPointerUp={(e) => end(e, true)}
+				onPointerCancel={(e) => end(e, false)}
+				onLostPointerCapture={(e) => end(e, false)}
+				onClick={(e) => {
+					if (mode === "select" && !drag.current) {
+						const pick = hit(e.target);
+						if (pick) props.onSelect(pick);
+					}
+				}}
+			>
+				<div
+					className={styles.world}
+					style={{
+						transform: `translate(${-view.x * view.zoom}px, ${-view.y * view.zoom}px) scale(${view.zoom})`,
+					}}
+				>
+					{design.artboards.map((board) => (
+						<section
+							key={board.id}
+							data-puck-board={board.id}
+							aria-label={board.name}
+							className={styles.board}
+							style={{ left: board.x, top: board.y, width: board.width }}
+							data-selected={selected?.board === board.id}
+						>
+							<div className={styles.boardLabel}>
+								{board.name}
+								<small>
+									{board.width} × {board.height}
+								</small>
+							</div>
+							<div
+								className={styles.artboard}
+								data-puck-artboard={board.id}
+								style={{ height: board.height, backgroundColor: resolvePaint(design, board.background) }}
+							>
+								<RenderArtboard board={board} tokens={design.tokens} editing={mode !== "preview"} />
+							</div>
+						</section>
+					))}
+				</div>
+				{box && mode !== "preview" && (
+					<div
+						className={styles.selection}
+						data-puck-selection=""
+						data-locked={locked}
+						style={{
+							left: (box.x - view.x) * view.zoom,
+							top: (box.y - view.y) * view.zoom,
+							width: box.w * view.zoom,
+							height: box.h * view.zoom,
+						}}
+					>
+						{writable && !locked && <span className={styles.resize} aria-hidden="true" data-puck-resize="" />}
+					</div>
+				)}
+			</section>
+			<div className={styles.float} data-canvas-navigation="">
+				{controls}
+			</div>
+			<div className={styles.nav}>
+				<ZoomStrip
+					grid={{ actions: null, keys: { in: "=", out: "−", fit: "F", reset: "0" } }}
+					value={`${Math.round(view.zoom * 100)}%`}
+					labels={{
+						group: t("zoom"),
+						zoomIn: t("zoomIn"),
+						zoomOut: t("zoomOut"),
+						fit: t("fit"),
+						reset: t("resetZoom"),
+						fitSelection: t("fitSelection"),
+					}}
+					onStep={(direction) => camera.zoomBy(direction === 1 ? 1.25 : 0.8)}
+					onFit={() => fit(marks)}
+					onFitSelection={selectionBox ? () => fit([selectionBox]) : undefined}
+					onReset={() => camera.zoomBy(1 / view.zoom)}
+					canZoomIn={view.zoom < limits.max}
+					canZoomOut={view.zoom > limits.min}
+				/>
+			</div>
+			<div className={styles.minimap}>
+				<OverviewMap
+					grid
+					marks={marks}
+					visible={viewOf(view, camera.size)}
+					label={t("overview")}
+					instructions={t("overviewKeys")}
+					onCentre={(point) =>
+						camera.set(
+							{
+								x: point.x - camera.size.width / view.zoom / 2,
+								y: point.y - camera.size.height / view.zoom / 2,
+								zoom: view.zoom,
+							},
+							"manual",
+						)
+					}
+				/>
+			</div>
+		</div>
+	);
+}

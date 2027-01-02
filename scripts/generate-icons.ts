@@ -313,6 +313,18 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		...itemPaths("drawio"),
 	},
 	{
+		slug: "puck",
+		title: "Puck",
+		pluginName: "rcarmo.puck",
+		issueNumber: 488,
+		tier: "tier3",
+		tierLabel: "STUDIO",
+		roamManifestIcon: "dock_to_right",
+		subtitle: "Design artboards",
+		summary: "Build editable artboards with Elanor components, SVG artwork, and scoped agent tools.",
+		...itemPaths("puck"),
+	},
+	{
 		slug: "kanban",
 		title: "Kanban",
 		pluginName: "rcarmo.kanban",
@@ -1062,6 +1074,31 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			{ originX: 26.5, originY: 14, cellSize: 5, cells: [[0, 0, "coral"], [0, 1, "coral"]] },
 			{ originX: 15.5, originY: 40, cellSize: 5, cells: [[0, 0, "yellow"], [0, 1, "yellow"]] },
 			{ originX: 37.5, originY: 40, cellSize: 5, cells: [[0, 0, "blue"], [0, 1, "cyan"]] },
+		],
+	},
+	puck: {
+		wire: [
+			`<rect x="12" y="19" width="17" height="27" rx="2"/><rect x="35" y="14" width="17" height="37" rx="2"/><path d="M16 33H25M39 30H48M39 42H48"/>`,
+		],
+		groups: [
+			{
+				originX: 16,
+				originY: 23,
+				cellSize: 4,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "cyan"],
+				],
+			},
+			{
+				originX: 39,
+				originY: 19,
+				cellSize: 4,
+				cells: [
+					[0, 0, "yellow"],
+					[1, 0, "coral"],
+				],
+			},
 		],
 	},
 	kanban: {

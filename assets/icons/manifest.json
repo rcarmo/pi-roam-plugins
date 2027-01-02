@@ -299,6 +299,20 @@
       "darkAssetPath": "assets/icons/dark/drawio.svg"
     },
     {
+      "slug": "puck",
+      "title": "Puck",
+      "pluginName": "rcarmo.puck",
+      "issueNumber": 488,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "dock_to_right",
+      "subtitle": "Design artboards",
+      "summary": "Build editable artboards with Elanor components, SVG artwork, and scoped agent tools.",
+      "assetPath": "assets/icons/puck.svg",
+      "lightAssetPath": "assets/icons/light/puck.svg",
+      "darkAssetPath": "assets/icons/dark/puck.svg"
+    },
+    {
       "slug": "kanban",
       "title": "Kanban",
       "pluginName": "rcarmo.kanban",

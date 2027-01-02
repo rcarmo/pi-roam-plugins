@@ -10,6 +10,7 @@ Browse the catalogue and roadmap at **[rcarmo.github.io/pi-roam-plugins](https:/
 
 - To organise work, use [Plan](plugins/plan/) for a shared session checklist, [Kanban](plugins/kanban/) to move cards across a Markdown board, or [Goals](plugins/goals/) to let an agent work towards an objective within limits you set.
 - To open a file, use [Editor](plugins/editor/) for code and Markdown, [Viewer](plugins/viewer/) for 3D models and SVG previews, [Draw.io](plugins/drawio/) to edit a diagram, or [Office](plugins/office/) to review a document or spreadsheet.
+- To design layouts, use [Puck](plugins/puck/) for multiple artboards with native UI components and SVG artwork.
 - To check spend, use [Usage](plugins/usage/) for past token use and estimated cost, [Subscriptions](plugins/subscriptions/) for the allowance your provider reports, or [Telemetry](plugins/telemetry/) to compare several Pis through an external metrics service.
 - To start or follow up on work, use [Scheduler](plugins/scheduler/) for work at a set time, [Webhooks](plugins/webhooks/) for work started by an incoming request, or [Notify](plugins/notify/) for alerts when a session fails. You can also turn on alerts for completed turns.
 
@@ -41,6 +42,7 @@ The [catalogue](https://rcarmo.github.io/pi-roam-plugins/) lists current version
 
 | Icon | Plugin | ID | What you can do |
 |---|---|---|---|
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/puck.svg" /><img src="assets/icons/light/puck.svg" width="32" height="32" alt="" /></picture> | [Puck](plugins/puck/) | `rcarmo.puck` | Build and edit local design artboards with native components and SVG artwork. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/daisy.svg" /><img src="assets/icons/light/daisy.svg" width="32" height="32" alt="" /></picture> | [Daisy](plugins/daisy/) | `rcarmo.daisy` | Scan storage use on every connected machine, drawn as a sunburst. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/drawio.svg" /><img src="assets/icons/light/drawio.svg" width="32" height="32" alt="" /></picture> | [Draw.io](plugins/drawio/) | `rcarmo.drawio` | Edit Draw.io diagrams in Files and inspect their structure from Code Mode so that agents can modify them. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icons/dark/astgrep.svg" /><img src="assets/icons/light/astgrep.svg" width="32" height="32" alt="" /></picture> | [ast-grep code search](plugins/astgrep/) | `rcarmo.astgrep` | Search, scan and rewrite code by syntax tree with ast-grep on the session machine. |

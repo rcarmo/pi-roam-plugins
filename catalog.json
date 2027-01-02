@@ -980,6 +980,51 @@
       "contributors": []
     },
     {
+      "slug": "puck",
+      "pluginName": "rcarmo.puck",
+      "packageName": "@rcarmo/pi-roam-plugin-puck",
+      "title": "Puck",
+      "version": "0.1.0",
+      "description": "Build component-based designs in a Pi Roam session.",
+      "icon": "dock_to_right",
+      "iconSvg": "plugins/puck/icon.svg",
+      "default": "off",
+      "path": "plugins/puck",
+      "facets": [
+        "server",
+        "worker",
+        "web"
+      ],
+      "requires": [
+        "pi.chrome",
+        "pi.coding",
+        "pi.environments",
+        "pi.files",
+        "pi.harness",
+        "pi.layout",
+        "pi.mentions",
+        "pi.sessions",
+        "pi.transcript"
+      ],
+      "tags": [
+        "canvas",
+        "design",
+        "layout"
+      ],
+      "compatibleVersions": "^1.10.0",
+      "homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/puck/",
+      "install": {
+        "source": "git:github.com/rcarmo/pi-roam-plugins",
+        "enable": "pi-roam plugin on rcarmo.puck"
+      },
+      "updatedAt": "2027-01-02",
+      "owner": {
+        "login": "rcarmo",
+        "url": "https://github.com/rcarmo"
+      },
+      "contributors": []
+    },
+    {
       "slug": "restic",
       "pluginName": "rcarmo.restic",
       "packageName": "@rcarmo/pi-roam-plugin-restic",

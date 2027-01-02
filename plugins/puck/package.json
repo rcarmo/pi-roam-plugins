@@ -1,0 +1,37 @@
+{
+	"name": "@rcarmo/pi-roam-plugin-puck",
+	"version": "0.1.0",
+	"description": "Build component-based designs in a Pi Roam session.",
+	"type": "module",
+	"license": "MIT",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"dependencies": {
+		"@puckeditor/core": "0.24.0",
+		"saxes": "6.0.0"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"roam": {
+		"owner": "rcarmo",
+		"contributors": [],
+		"tags": [
+			"design",
+			"canvas",
+			"layout"
+		]
+	},
+	"homepage": "https://rcarmo.github.io/pi-roam-plugins/plugins/puck/",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	}
+}
