@@ -38,6 +38,7 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
+	usePageSlot,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -105,8 +106,16 @@ import {
 	resolveRelativeMarkdownImagePath,
 	slugifyMarkdownHeading,
 } from "./contract.ts";
-import { FlintPane, type FlintPaneSpot, flintPaneKey, flintPaneRoute } from "./contract.web.ts";
+import {
+	FlintGraphPane,
+	FlintPane,
+	type FlintPaneSpot,
+	flintPaneKey,
+	flintPaneRoute,
+	LocalGraphStartSlot,
+} from "./contract.web.ts";
 import styles from "./flint.module.css";
+import { graphMessages } from "./graph-messages.ts";
 import type { FlintImageEditRequest, FlintLivePreviewHandlers } from "./live-preview.ts";
 import { messages } from "./messages.ts";
 import {
@@ -350,6 +359,15 @@ export function FlintFileViewer({
 	const vaultKey = JSON.stringify([loaded?.machine, loaded?.path, indexFolder, exactFolder]);
 	const [vaultResult, setVault] = useState<{ key: string; info: VaultInfo } | null>(null);
 	const vault = vaultResult?.key === vaultKey ? vaultResult.info : null;
+	const { t: graphText } = useMessages(graphMessages);
+	const [, setLocalGraph] = usePageSlot(LocalGraphStartSlot, side?.area ?? "");
+	const openLocalGraph = () => {
+		if (!side || !vault || !loaded) return;
+		const relative = pathBelow(vault.root, loaded.path);
+		if (!relative?.length) return;
+		setLocalGraph({ machine: loaded.machine, folder: vault.root, path: relative.join("/") });
+		side.open(FlintGraphPane, undefined);
+	};
 	const explicitFolder = vault?.root ?? indexFolder;
 	const [backlinksTruncated, setBacklinksTruncated] = useState(false);
 	const draftRef = useRef("");
@@ -1912,6 +1930,7 @@ export function FlintFileViewer({
 										</Menu.Item>
 									</>
 								)}
+								{side && vault && <Menu.Item onClick={openLocalGraph}>{graphText("openLocal")}</Menu.Item>}
 								{vaultMenu}
 								{!vaultTools && loaded.writable && (
 									<Menu.Item disabled={!vault} onClick={() => setManage(!manage)}>

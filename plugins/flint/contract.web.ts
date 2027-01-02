@@ -68,3 +68,21 @@ export function flintPaneKey(spot: FlintPaneSpot | undefined): string {
 	if (isThingSpot(spot)) return thingSpotKey(spot);
 	return spot ? JSON.stringify(["file", encodeFlintSpot(spot)]) : "";
 }
+
+/** The shared route carries no machine, folder, note, query or selection. */
+export const FlintGraphPane = flintWeb.sidePart<undefined>("graph");
+export const flintGraphRoute: RouteShape<undefined> = {
+	parse: (segments) =>
+		segments.length === 0 || (segments.length === 1 && segments[0] === "")
+			? { value: undefined, inner: [] }
+			: undefined,
+	format: () => [],
+};
+export type LocalGraphStart = {
+	readonly machine: import("@earendil-works/pi-roam/v1/environments").MachineId;
+	readonly folder: string;
+	readonly path: string;
+};
+export const LocalGraphStartSlot = flintWeb.pageSlot<LocalGraphStart | undefined>("local-graph-start", {
+	initial: undefined,
+});

@@ -13,7 +13,7 @@
 		"katex": "^0.19.1",
 		"pele": "1.13.0"
 	},
-	"description": "Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks and autosave.",
+	"description": "Obsidian-style Markdown vault editor with cursor-aware live preview, typed properties, wikilinks, editable tables, image insert/resize/crop, outline, backlinks, autosave and a read-only vault graph.",
 	"devDependencies": {
 		"@earendil-works/pi-roam": "^1.12.0"
 	},
@@ -46,5 +46,5 @@
 		]
 	},
 	"type": "module",
-	"version": "0.2.0"
+	"version": "0.3.0"
 }

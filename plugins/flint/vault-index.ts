@@ -48,6 +48,16 @@ export class VaultIndex {
 		this.root = root.replace(/\/+$/, "") || "/";
 	}
 
+	/** Stage refreshes without exposing a partly mutated generation to another reader. */
+	fork(): VaultIndex {
+		const next = new VaultIndex(this.root);
+		for (const [path, note] of this.notes) next.notes.set(path, note);
+		next.truncated = this.truncated;
+		next.builtAtMs = this.builtAtMs;
+		next.parseCount = this.parseCount;
+		return next;
+	}
+
 	get size(): number {
 		return this.notes.size;
 	}
