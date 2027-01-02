@@ -204,6 +204,7 @@ When implementing `plugins/<slug>/`:
 | #7 | `editor` | `rcarmo.editor` | `STUDIO` | `assets/icons/{light,dark}/editor.svg` | `"code"` |
 | #8 | `office` | `rcarmo.office` | `STUDIO` | `assets/icons/{light,dark}/office.svg` | `"description"` |
 | #9 | `drawio` | `rcarmo.drawio` | `STUDIO` | `assets/icons/{light,dark}/drawio.svg` | `"draw"` |
+| #488 | `puck` | `rcarmo.puck` | `STUDIO` | `assets/icons/{light,dark}/puck.svg` | `"dock_to_right"` |
 | #155 | `kanban` | `rcarmo.kanban` | `STUDIO` | `assets/icons/{light,dark}/kanban.svg` | `"view_column_2"` |
 | #156 | `mindmap` | `rcarmo.mindmap` | `STUDIO` | `assets/icons/{light,dark}/mindmap.svg` | `"call_split"` |
 | #10 | `images` | `rcarmo.images` | `STUDIO` | `assets/icons/{light,dark}/images.svg` | `"image"` |
@@ -224,4 +225,3 @@ When implementing `plugins/<slug>/`:
 | #16 | `mail` | `rcarmo.mail` | `BRIDGE` | `assets/icons/{light,dark}/mail.svg` | `"inbox"` |
 | #17 | `astgrep` | `rcarmo.astgrep` | `DEV` | `assets/icons/{light,dark}/astgrep.svg` | `"search"` |
 | #18 | `autoresearch` | `rcarmo.autoresearch` | `LAB` | `assets/icons/{light,dark}/autoresearch.svg` | `"auto_awesome"` |
-| #488 | `elyx` | `rcarmo.elyx` | `STUDIO` | `assets/icons/{light,dark}/elyx.svg` | `"edit_square"` |

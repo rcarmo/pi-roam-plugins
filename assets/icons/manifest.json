@@ -299,6 +299,20 @@
       "darkAssetPath": "assets/icons/dark/drawio.svg"
     },
     {
+      "slug": "puck",
+      "title": "Puck",
+      "pluginName": "rcarmo.puck",
+      "issueNumber": 488,
+      "tier": "tier3",
+      "tierLabel": "STUDIO",
+      "roamManifestIcon": "dock_to_right",
+      "subtitle": "Design artboards",
+      "summary": "Build editable artboards with Elanor components, SVG artwork, and scoped agent tools.",
+      "assetPath": "assets/icons/puck.svg",
+      "lightAssetPath": "assets/icons/light/puck.svg",
+      "darkAssetPath": "assets/icons/dark/puck.svg"
+    },
+    {
       "slug": "kanban",
       "title": "Kanban",
       "pluginName": "rcarmo.kanban",
@@ -605,20 +619,6 @@
       "assetPath": "assets/icons/autoresearch.svg",
       "lightAssetPath": "assets/icons/light/autoresearch.svg",
       "darkAssetPath": "assets/icons/dark/autoresearch.svg"
-    },
-    {
-      "slug": "elyx",
-      "title": "Elyx",
-      "pluginName": "rcarmo.elyx",
-      "issueNumber": 488,
-      "tier": "tier3",
-      "tierLabel": "STUDIO",
-      "roamManifestIcon": "edit_square",
-      "subtitle": "Design Canvas",
-      "summary": "Session .elyx design canvas with shared ZoomStrip and OverviewMap navigation, file-picker bar, and layer-focused Send to Agent.",
-      "assetPath": "assets/icons/elyx.svg",
-      "lightAssetPath": "assets/icons/light/elyx.svg",
-      "darkAssetPath": "assets/icons/dark/elyx.svg"
     }
   ]
 }

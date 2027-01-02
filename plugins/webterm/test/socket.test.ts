@@ -306,6 +306,29 @@ it("disconnects only a lagging peer before sending beyond the output budget", as
 	assert.equal(f.socket.listenerCount("message"), 0);
 });
 
+it("arms the slow peer watchdog when close transitions the socket to CLOSING", async () => {
+	const f = fixture("use");
+	const close = f.socket.close;
+	f.socket.close = function (code) {
+		close.call(this, code);
+		this.readyState = this.CLOSING;
+	};
+	const done = f.start();
+	await f.ready;
+	const [peer] = f.terminal.peers;
+	assert.ok(peer);
+	f.socket.bufferedAmount = MAX_SOCKET_OUTPUT_BYTES;
+	peer.send(Uint8Array.of(66));
+	await done;
+	try {
+		assert.deepEqual(f.closed, [1013]);
+		assert.equal(f.socket.listenerCount("close"), 1);
+	} finally {
+		f.socket.emit("close");
+	}
+	assert.equal(f.socket.listenerCount("close"), 0);
+});
+
 it("drops a slow replay before announcing readiness", async () => {
 	const f = fixture("read");
 	const send = f.socket.send;

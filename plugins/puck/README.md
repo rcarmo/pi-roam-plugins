@@ -1,0 +1,38 @@
+# Puck
+
+Build layouts across several artboards with Elanor controls, shared catalogue components and SVG artwork. Open Puck beside a session, or make a **Design canvas** Thing in a workspace.
+
+![Puck in a Pi Roam session, with two artboards, a component palette and the Inspector](https://rcarmo.github.io/pi-roam-plugins/assets/screenshots/puck-artboards.png)
+
+## Start a design
+
+- **Canvases** opens a workspace canvas picker. Choose **New canvas** to make a Thing. You can also create a Design canvas through the native **New** menu.
+- **Files** switches to the machine and file picker. Choose a machine and open a `.puck.json` file inside the session's workspace folders. Enter an unused `.puck.json` filename and choose **New file** to create a design. With a design open, choose **Save as** to copy it to a new file.
+- **Add artboard** puts another board on the same canvas. Select an artboard or layer from **Layers**, then use **Insert** or **Components** to add items. Layout containers can contain other components. Use the Inspector to set position, size, layout, content, colour tokens and native component variants such as Button hierarchy. Move layers to another container with **Move to**.
+- **Import SVG** reads a local SVG. Use **Paste SVG** or paste SVG source directly into the focused canvas. Puck keeps accepted SVG source as artwork, so you can move or resize it. SVG validation refuses scripts, linked files, external references, CSS, embedded HTML, and unsupported elements or attributes. It does not silently remove them.
+
+Use the zoom strip to zoom or fit the design. On wide panes the overview can recenter the same camera. Drag a free-positioned artboard or layer to move it. Use the selection handle or Inspector to resize. In flow layouts, reorder the layers or use **Move to** to change their parent. With the canvas focused, use the arrow keys to move an item, Shift for steps of ten, F to fit and Escape to cancel an active drag. The layer tree and Inspector also work without dragging. On a narrow pane, open **Layers** or **Inspector** from the bottom controls.
+
+## Save, review and export
+
+**Preview** shows the artboards without selection controls. It does not publish to a website. **Save** checks the saved revision before writing. If the design changes elsewhere, Puck preserves your draft and offers an explicit reload. A clean pane refreshes from the saved design. Unfinished Inspector fields and token entries stay in the pane during a read interruption and reappear once the target can be read again. Use **Discard unfinished edits** to clear them without changing the saved design. Undo, redo, selection and the camera stay in each pane. File saves flush a temporary file in the same folder, then recheck permissions and the saved revision before renaming it into place.
+
+- **Private files:** Other users may be able to read the temporary file or its replacement. For example, a private `0600` file can be replaced by a `0644` file. Puck does not preserve custom access control lists (ACLs). Use a private folder or a Canvas Thing for sensitive designs.
+- **Other apps:** Puck can overwrite another app’s edit made after the last revision check. **Save as** can also overwrite a destination another app creates after Puck checks that the name is free.
+
+Download design JSON for an editable copy, or static, offline HTML for a visual reference. The HTML export uses non-interactive equivalents of the Pi-native controls. It does not load Elanor, custom scripts, fonts or external assets. Accepted SVG artwork is embedded as an image. Puck does not open `.elyx`, `.fig`, `.pen` or `.sketch` designs, edit SVG paths or run custom component code.
+
+**Send to Agent** opens a review of the saved canvas ID or file reference, revision, artboard and selected layer. Puck checks the source again before sending to the pane's conversation. Unsaved content, hidden layer properties, SVG source and history stay out of the preview.
+
+## Agent access
+
+Agents can [inspect and change saved designs](docs/agent-guide.md), preview a batch, and export a selection without opening a browser pane. Native canvases use Thing Read and Write. File tools require Work on the exact machine and an enabled Puck tools configuration. File changes also require File editor on the session-local override. No design tool takes the active browser tab as its target.
+
+Puck uses the public `Render` API from [Puck](https://github.com/puckeditor/puck/tree/v0.24.0). Pi Roam owns the editing controls, keyboard scope, history and camera. See [Third-party notices](docs/third-party.md).
+
+## Installation
+
+```sh
+pi-roam plugin install git:github.com/rcarmo/pi-roam-plugins --yes
+pi-roam plugin on rcarmo.puck
+```

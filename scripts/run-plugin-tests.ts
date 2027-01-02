@@ -51,9 +51,9 @@ for (const slug of slugs) {
 	const pageTests = files.filter((f) => f.endsWith(".test.tsx")).map((f) => join(testDir, f));
 
 	if (serverTests.length > 0 && !process.env.COMPONENT_TEST && !pattern) {
-		// Run Draw.io against its bundled editor whenever Chromium is available. The host driver still needs its opt-in.
+		// Run staged offline editor proofs when Chromium is available. The host driver still needs its opt-in.
 		const chromium =
-			slug === "drawio"
+			slug === "drawio" || slug === "puck"
 				? (process.env.CHROMIUM_BIN ?? Bun.which("chromium") ?? Bun.which("chromium-browser"))
 				: undefined;
 		const env =
