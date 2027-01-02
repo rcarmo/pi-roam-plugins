@@ -1782,6 +1782,70 @@ it("lifts on a stationary hold, opens the card menu only on release and never sa
 });
 
 it(
+	"opens Link to from a touch hold and the keyboard context menu without saving",
+	{ ...browserCase, timeout: 140_000 },
+	async (t) => {
+		const { browser, read } = await sharedMindmap(t, starter);
+		const before = await read();
+		const node = '[role="treeitem"][aria-label="Alpha"]';
+		const menu = "[data-mindmap-context-menu]";
+		const composer = "[data-mindmap-link-composer]";
+		const action = `${menu} [role="menuitem"]:nth-child(2)`;
+		const documentQuery = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+		const centre = (selector: string) =>
+			browser.evaluate<{ x: number; y: number; id: number }>(
+				`(()=>{const r=${documentQuery(selector)}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,id:1}})()`,
+			);
+		const touch = (type: string, ...touchPoints: { x: number; y: number; id: number }[]) =>
+			browser.call("Input.dispatchTouchEvent", { type, touchPoints });
+		const assertComposer = () =>
+			browser.wait(
+				`${documentQuery(composer)}?.textContent.includes('Link from Alpha') && document.activeElement?.matches('select')`,
+			);
+		const close = async () => {
+			await press(browser, "Escape");
+			await browser.wait(
+				`!${documentQuery(composer)} && document.activeElement?.matches('[role="treeitem"][tabindex="0"][aria-selected="true"]')`,
+			);
+		};
+
+		await browser.size({ width: 390, height: 840, phone: true });
+		await browser.wait(`document.querySelector('[data-mindmap-viewport]').clientWidth < 390`);
+		await browser.click('[aria-label="Fit to view"]');
+		await delay(400);
+		await touch("touchStart", await centre(node));
+		await browser.wait(`${documentQuery(`${node}[data-held]`)} && !${documentQuery(menu)}`);
+		await touch("touchEnd");
+		await browser.wait(`${documentQuery(action)}?.textContent === 'Link to…'`);
+		await touch("touchStart", await centre(action));
+		await touch("touchEnd");
+		await assertComposer();
+		await close();
+
+		await browser.size({ width: 2640, height: 840, phone: false });
+		await browser.wait(
+			`${documentQuery(node)} && document.querySelector("[data-mindmap-viewport]")?.clientWidth > 780`,
+		);
+		await browser.evaluate(`${documentQuery(node)}.focus()`);
+		for (const type of ["keyDown", "keyUp"])
+			await browser.call("Input.dispatchKeyEvent", {
+				type,
+				key: "F10",
+				code: "F10",
+				windowsVirtualKeyCode: 121,
+				modifiers: 8,
+			});
+		await browser.wait(`${documentQuery(action)}?.textContent === 'Link to…'`);
+		await browser.evaluate(`${documentQuery(action)}.focus()`);
+		await press(browser, "Enter");
+		await assertComposer();
+		await close();
+		assert.equal(await browser.evaluate(`document.activeElement === ${documentQuery(node)}`), true);
+		assert.equal((await read()).revision, before.revision);
+	},
+);
+
+it(
 	"opens a centred shortcut reference in the focused Mindmap without changing the map",
 	{ ...browserCase, timeout: 140000 },
 	async (t) => {

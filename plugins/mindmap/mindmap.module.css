@@ -417,6 +417,26 @@
 	font-weight: 600;
 }
 
+.linkComposer {
+	min-inline-size: 0;
+	inline-size: min(22rem, var(--available-width, 90vw));
+}
+
+.linkComposerForm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.linkComposer .popoverHeading {
+	overflow-wrap: anywhere;
+}
+
+.linkComposer .nativeSelect:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
 .targetList {
 	display: flex;
 	flex-direction: column;

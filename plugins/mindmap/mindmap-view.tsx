@@ -89,6 +89,7 @@ import {
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
 import { CanvasMenu } from "./canvas-menu.tsx";
 import {
+	MINDMAP_MAX_LINKS,
 	type MindmapChangeRecord,
 	type MindmapDocument,
 	type MindmapFileSnapshot,
@@ -106,6 +107,7 @@ import {
 	validateMindmapDocument,
 } from "./contract.ts";
 import { MindmapPane, type MindmapPaneSpot, mindmapPaneKey, mindmapPaneRoute } from "./contract.web.ts";
+import { CrossLinkComposer } from "./cross-link-composer.tsx";
 import { dragTranslation, GRID_UNIT, previewDrag, type Translation } from "./drag-layout.ts";
 import {
 	cameraOf,
@@ -1350,6 +1352,23 @@ function wireIdentity(local: MindmapDocument, persisted: MindmapDocument) {
 	return { toWire, toLocal };
 }
 
+interface ContextLinkDraft {
+	readonly source: string;
+	readonly sourceTitle: string;
+	readonly document: MindmapDocument;
+	readonly revision: string;
+	readonly map: string;
+}
+
+function crossLinkTargets(
+	entries: ReturnType<typeof flattenAllNodes>,
+	links: MindmapDocument["links"],
+	source: string,
+) {
+	const excluded = new Set([source, ...links.filter((link) => link.from === source).map((link) => link.to)]);
+	return entries.filter((entry) => !excluded.has(entry.node.id));
+}
+
 function MindmapValidCanvas({
 	access,
 	paneRef,
@@ -1450,6 +1469,16 @@ function MindmapValidCanvas({
 	// Popover & per-directed-pair cross-link form draft states
 	const movePopup = usePopup();
 	const linksPopup = usePopup();
+	const contextLinkPopup = usePopup();
+	const [contextLink, setContextLink] = useState<ContextLinkDraft>();
+	const [contextTarget, setContextTarget] = useState("");
+	const [contextLabel, setContextLabel] = useState("");
+	const [contextLinkError, setContextLinkError] = useState<string>();
+	const [checkingContextLink, setCheckingContextLink] = useState(false);
+	const contextLinkCheck = useRef<AbortController>(null);
+	const restoreContextLinkFocus = useRef(false);
+	const discardContextLinkOnClose = useRef(false);
+	const hasContextLinkInput = Boolean(contextLink && (contextTarget || contextLabel));
 	const exportPopup = usePopup();
 	const shortcutPopup = usePopup();
 	// Use the registered native preference section; hosted previews may not have it.
@@ -1672,6 +1701,8 @@ function MindmapValidCanvas({
 
 	// Retain close protection for any unfinished new or existing link label draft even if the Popover closes.
 	const hasPendingLinkDraft =
+		contextLinkPopup.open ||
+		hasContextLinkInput ||
 		Object.values(pendingNewLinkDrafts).some((entry) => entry.label.trim().length > 0) ||
 		Object.keys(editingLinkLabels).length > 0;
 	// Protect the tab whenever a write is in flight, even if Undo temporarily matches prior saved text.
@@ -1722,6 +1753,22 @@ function MindmapValidCanvas({
 			clearAutosaveTimer();
 		};
 	}, [clearAutosaveTimer]);
+
+	useEffect(() => {
+		if (contextLinkPopup.open && shown && readable && !reloading) return;
+		contextLinkCheck.current?.abort();
+		contextLinkCheck.current = null;
+		setCheckingContextLink(false);
+		if (contextLinkPopup.open) {
+			contextLinkPopup.onOpenChange(false);
+		} else if (!hasContextLinkInput || discardContextLinkOnClose.current) {
+			setContextLink(undefined);
+			setContextTarget("");
+			setContextLabel("");
+			setContextLinkError(undefined);
+		}
+	}, [contextLinkPopup, hasContextLinkInput, shown, readable, reloading]);
+	useEffect(() => () => contextLinkCheck.current?.abort(), []);
 
 	// Reconcile `editingNodeId` whenever the edited node is removed OR hidden behind a collapsed ancestor,
 	// and prune orphaned link-label drafts whose endpoints no longer exist.
@@ -2804,13 +2851,34 @@ function MindmapValidCanvas({
 		() => (selectedNodeId ? linksForNode(doc, selectedNodeId) : []),
 		[doc, selectedNodeId],
 	);
-	const availableLinkTargets = useMemo(() => {
-		if (!selectedNodeId) return [];
-		return allFlattened.filter((entry) => {
-			if (entry.node.id === selectedNodeId) return false;
-			return !doc.links.some((l) => l.from === selectedNodeId && l.to === entry.node.id);
+	const availableLinkTargets = useMemo(
+		() => (selectedNodeId ? crossLinkTargets(allFlattened, doc.links, selectedNodeId) : []),
+		[allFlattened, doc.links, selectedNodeId],
+	);
+	const contextLinkTargets = useMemo(() => {
+		if (!contextLink) return [];
+		const flattened = flattenAllNodes(contextLink.document.root);
+		const entries = crossLinkTargets(flattened, contextLink.document.links, contextLink.source);
+		const titlesById = new Map(flattened.map(({ node }) => [node.id, describeNodeTitle(node)]));
+		const counts = new Map<string, number>();
+		for (const { node } of entries) {
+			const title = titlesById.get(node.id)!;
+			counts.set(title, (counts.get(title) ?? 0) + 1);
+		}
+		return entries.map(({ node, parentId }) => {
+			const title = titlesById.get(node.id)!;
+			const parent = parentId ? titlesById.get(parentId) : undefined;
+			return {
+				id: node.id,
+				name:
+					counts.get(title) === 1
+						? title
+						: parent
+							? t("linkTargetWithParent", title, parent, node.id)
+							: t("linkTargetWithId", title, node.id),
+			};
 		});
-	}, [allFlattened, doc.links, selectedNodeId]);
+	}, [contextLink, t]);
 
 	useEffect(() => {
 		if (availableLinkTargets.length === 0) {
@@ -2901,6 +2969,108 @@ function MindmapValidCanvas({
 	const displayRevision = baseRevisionRef.current;
 	const liveFileChanged =
 		roomSnapshot !== undefined && hasSeenRoomFile.current && roomSnapshot?.revision !== displayRevision;
+	const contextLinkBlock = !contextLink
+		? undefined
+		: !writable
+			? t("linkWriteRefused")
+			: liveFileChanged ||
+					conflict ||
+					doc !== contextLink.document ||
+					io.key !== contextLink.map ||
+					baseRevisionRef.current !== contextLink.revision
+				? t("linkMapChanged")
+				: doc.links.length >= MINDMAP_MAX_LINKS
+					? t("linkLimitReached", MINDMAP_MAX_LINKS)
+					: undefined;
+	const contextCheckState = useRef({ blocked: contextLinkBlock, shown, reloading });
+	contextCheckState.current = { blocked: contextLinkBlock, shown, reloading };
+
+	function showContextLink() {
+		restoreContextLinkFocus.current = false;
+		discardContextLinkOnClose.current = false;
+		contextLinkPopup.onOpenChange(true);
+	}
+
+	function openContextLink(source: string) {
+		if (!shown || !writableRef.current || reloading || editingNodeId !== null || contextLinkPopup.open) return;
+		if (hasContextLinkInput && contextLink?.map === io.key) {
+			if (contextLink.source !== source) setContextLinkError(t("linkResumeExisting"));
+			showContextLink();
+			return;
+		}
+		const node = findNode(doc.root, source);
+		if (!node) return;
+		setContextLink({
+			source,
+			sourceTitle: describeNodeTitle(node),
+			document: doc,
+			revision: displayRevision,
+			map: io.key,
+		});
+		setContextTarget("");
+		setContextLabel("");
+		setContextLinkError(undefined);
+		showContextLink();
+	}
+
+	function stopContextLinkCheck() {
+		contextLinkCheck.current?.abort();
+		contextLinkCheck.current = null;
+		setCheckingContextLink(false);
+	}
+
+	function closeContextLink() {
+		restoreContextLinkFocus.current = true;
+		discardContextLinkOnClose.current = true;
+		stopContextLinkCheck();
+		contextLinkPopup.onOpenChange(false);
+	}
+
+	async function addContextLink() {
+		const draft = contextLink;
+		if (!draft || !contextLinkPopup.open || contextLinkBlock || !contextTarget || contextLinkCheck.current) return;
+		const abort = new AbortController();
+		contextLinkCheck.current = abort;
+		setCheckingContextLink(true);
+		setContextLinkError(undefined);
+		try {
+			// Check current access and disk revision before recording a local edit. The autosave
+			// still checks the same revision when it writes, in case another writer wins the race.
+			const fresh = await latestIO.current.read(withAbortSignal(abort.signal, BACKGROUND_CONTEXT));
+			if (abort.signal.aborted || unmountedRef.current) return;
+			const state = contextCheckState.current;
+			if (!state.shown || state.reloading) return;
+			if (!fresh.writable || !writableRef.current) {
+				setContextLinkError(t("linkWriteRefused"));
+				return;
+			}
+			if (
+				!fresh.valid ||
+				fresh.revision !== draft.revision ||
+				baseRevisionRef.current !== draft.revision ||
+				latestIO.current.key !== draft.map ||
+				latestDocument.current !== draft.document ||
+				state.blocked
+			) {
+				setContextLinkError(t("linkMapChanged"));
+				return;
+			}
+			const added = addCrossLink(draft.document, draft.source, contextTarget, contextLabel);
+			if (!added || !applyMutation(added.document, added.label)) {
+				setContextLinkError(t("linkTargetUnavailable"));
+				return;
+			}
+			closeContextLink();
+		} catch {
+			if (!abort.signal.aborted && !unmountedRef.current) setContextLinkError(t("linkWriteRefused"));
+		} finally {
+			if (contextLinkCheck.current === abort && !unmountedRef.current) {
+				contextLinkCheck.current = null;
+				setCheckingContextLink(false);
+			}
+		}
+	}
+
 	const people = useMemo(
 		() => room.here.filter((viewer) => viewer.tab !== tabId && viewer.tab !== "guide"),
 		[room.here, tabId],
@@ -3600,6 +3770,12 @@ function MindmapValidCanvas({
 				/>
 
 				<div className={styles.toolbarGroup}>
+					{hasContextLinkInput && !contextLinkPopup.open && contextLink?.map === io.key ? (
+						<Button density="compact" hierarchy="secondary" disabled={actionsBlocked} onClick={showContextLink}>
+							{t("linkResumeDraft")}
+						</Button>
+					) : null}
+
 					<Popover.Root popup={draftPopup({ ...linksPopup, onOpenChange: handleLinksPopupOpenChange })}>
 						<Popover.Trigger
 							render={
@@ -4167,12 +4343,57 @@ function MindmapValidCanvas({
 			<ErrorLine text={mutationError ?? exportError} />
 			{!writable && editingNodeId !== null ? <RowNote>{t("liveWriteAccessLost")}</RowNote> : null}
 
+			{contextLink?.map === io.key ? (
+				<CrossLinkComposer
+					anchor={nodeElementsRef.current.get(contextLink.source)}
+					disabled={Boolean(contextLinkBlock)}
+					error={contextLinkBlock ?? contextLinkError}
+					label={contextLabel}
+					onAdd={() => void addContextLink()}
+					onCancel={closeContextLink}
+					onLabel={(label) => {
+						stopContextLinkCheck();
+						setContextLabel(label);
+					}}
+					onTarget={(target) => {
+						stopContextLinkCheck();
+						setContextTarget(target);
+					}}
+					pending={checkingContextLink}
+					popup={draftPopup({
+						...contextLinkPopup,
+						onOpenChange(open, details) {
+							if (!open) {
+								restoreContextLinkFocus.current =
+									details?.event instanceof KeyboardEvent && details.event.key === "Escape";
+								discardContextLinkOnClose.current = restoreContextLinkFocus.current;
+								contextLinkCheck.current?.abort();
+							}
+							contextLinkPopup.onOpenChange(open, details);
+						},
+					})}
+					returnFocus={() => {
+						if (restoreContextLinkFocus.current && shown && !reloading) {
+							// Commands target the primary node. A pointer can invoke the menu on a different node.
+							const primary = nodeElementsRef.current.get(selectedNodeId);
+							(primary?.isConnected ? primary : viewportRef.current)?.focus({ preventScroll: true });
+						}
+						return false;
+					}}
+					source={contextLink.sourceTitle}
+					target={contextTarget}
+					targets={contextLinkTargets}
+					viewport={viewportRef}
+				/>
+			) : null}
+
 			<div className={styles.workspaceSplit} inert={shortcutPopup.open}>
 				<div className={styles.stage}>
 					<CanvasMenu
 						disabled={!writable || actionsBlocked}
 						layout={layoutResult}
 						edit={startEditing}
+						link={openContextLink}
 						centre={focusNode}
 						fit={() => navigate(() => glide(null))}
 					>

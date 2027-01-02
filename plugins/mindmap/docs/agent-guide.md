@@ -42,4 +42,6 @@ The portable `mindmap-edit` skill is in `skills/mindmap-edit/SKILL.md`. For disc
 
 ## Person-only actions
 
+Only people can use the node menu’s **Link to…** picker. It starts from the node whose menu you opened, includes folded targets and writes only after you select **Add link**. Open and unfinished link drafts stay private and prevent agent close requests. Use **Resume link draft** to return to a draft after closing the picker. Agents can add a link with the revision-checked `upsertLink` operation.
+
 Use **Find visible nodes** in the browser to centre a result at 100% without expanding branches. Only a person can navigate and follow viewers, locate saved changes, edit inline, export the open browser view, resolve a save conflict, or review and send a saved selection through **Send to Agent**. That preview contains the saved path, revision and selected node if any; it does not include draft content. Sending requires source access and separate permission on the selected conversation.
