@@ -157,7 +157,6 @@
 	display: flex;
 	flex: 1 1 auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
@@ -200,6 +199,10 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.laneActions {
+	flex: none;
 }
 
 .laneCount {

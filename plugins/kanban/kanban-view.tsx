@@ -1031,28 +1031,26 @@ function KanbanLaneColumn({
 									<span className={styles.laneTitle}>{lane.title}</span>
 								</button>
 							</h3>
-							<span className={styles.laneCount}>{lane.cards.length}</span>
 						</div>
 
-						{canEdit ? (
-							<Stack align="center" direction="row" gap="xxSmall">
-								{confirmDeleteOpen && laneDeletable && canMutate ? (
-									<ConfirmPopover
-										act={t("deleteLaneConfirmAct")}
-										onConfirm={async () => onConfirmDeleteLane()}
-										text={t("deleteLaneConfirmText", lane.title, lane.cards.length)}
-										title={t("deleteLaneConfirmTitle")}
-										trigger={
-											<Button
-												data-kanban-confirm-delete-lane={lane.id}
-												density="compact"
-												hierarchy="secondary"
-											>
-												{t("deleteLaneConfirmAct")}
-											</Button>
-										}
-									/>
-								) : null}
+						<Stack align="center" className={styles.laneActions} direction="row" gap="xxSmall">
+							{canEdit && confirmDeleteOpen && laneDeletable && canMutate ? (
+								<ConfirmPopover
+									act={t("deleteLaneConfirmAct")}
+									onConfirm={async () => onConfirmDeleteLane()}
+									text={t("deleteLaneConfirmText", lane.title, lane.cards.length)}
+									title={t("deleteLaneConfirmTitle")}
+									trigger={
+										<Button data-kanban-confirm-delete-lane={lane.id} density="compact" hierarchy="secondary">
+											{t("deleteLaneConfirmAct")}
+										</Button>
+									}
+								/>
+							) : null}
+							<span aria-hidden="true" className={styles.laneCount}>
+								{lane.cards.length}
+							</span>
+							{canEdit ? (
 								<Menu.Root
 									onOpenChangeComplete={(open) => {
 										if (open || !pendingLaneMenu.current) return;
@@ -1115,8 +1113,8 @@ function KanbanLaneColumn({
 										</Menu.Positioner>
 									</Menu.Portal>
 								</Menu.Root>
-							</Stack>
-						) : null}
+							) : null}
+						</Stack>
 					</>
 				)}
 			</header>
