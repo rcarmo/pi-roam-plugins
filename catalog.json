@@ -589,7 +589,7 @@
       "pluginName": "rcarmo.kanban",
       "packageName": "@rcarmo/pi-roam-plugin-kanban",
       "title": "Kanban",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "description": "Edit native Kanban board Things and .kanban.md files with revision-checked saves and live guidance.",
       "icon": "view_column_2",
       "iconSvg": "plugins/kanban/icon.svg",
@@ -601,6 +601,7 @@
         "web"
       ],
       "requires": [
+        "pi.chrome",
         "pi.coding",
         "pi.commands",
         "pi.environments",
@@ -608,6 +609,7 @@
         "pi.harness",
         "pi.layout",
         "pi.mentions",
+        "pi.preferences",
         "pi.sessions",
         "pi.transcript"
       ],

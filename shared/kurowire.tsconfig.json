@@ -12,6 +12,8 @@
 		"decision-form/**/*.ts",
 		"decision-form/**/*.tsx",
 		"decision-request/**/*.ts",
-		"decision-request/**/*.tsx"
+		"decision-request/**/*.tsx",
+		"shortcut-reference/**/*.ts",
+		"shortcut-reference/**/*.tsx"
 	]
 }

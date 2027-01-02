@@ -13,6 +13,7 @@ const components = [
 	"system-map",
 	"thing-editor",
 	"document-editor",
+	"shortcut-reference",
 ];
 const files = components.flatMap((name) =>
 	readdirSync(join(shared, name), { recursive: true, encoding: "utf8" })

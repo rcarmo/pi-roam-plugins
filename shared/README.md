@@ -43,6 +43,7 @@ Mark the visible content with `data-selectable` and enable both `user-select: te
 - [Navigation controls](navigation-controls/README.md): Mindmap, System Map and Office share zoom controls and hints. The two maps also share the minimap.
 - [Guided navigation](guided-navigation/README.md): offer a target and let the reader follow, dismiss or return.
 - [Draft keys](draft-keys/README.md): protect edits, searches and popup drafts when another pane consumes Escape. Mindmap, Dream, Daisy, Kanban, Editor, Plan and Send to Agent use these checks.
+- [Keyboard shortcut reference](shortcut-reference/README.md): show a pane-local lookup table of active command bindings, remapped chords and read-only actions in Mindmap and Kanban.
 - [Decision form](decision-form/README.md): collect a reviewed reply with controlled, private drafts. [Plan](../plugins/plan/) uses it for task order reviews, and [Decision requests](../plugins/decisions/) uses it for replies.
 - [Decision request](decision-request/README.md): raise a native chat and Inbox request, keep drafts private and send replies to the exact asking conversation. Used by [Decision requests](../plugins/decisions/).
 - [Loading status](loading-status/README.md): pair the host working mark with a translated loading label.

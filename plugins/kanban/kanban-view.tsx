@@ -13,6 +13,7 @@ import {
 	Field,
 	IconButton,
 	Input,
+	Link,
 	SegmentedControl,
 	Stack,
 	TextArea,
@@ -30,31 +31,42 @@ import {
 	AddIcon,
 	ArchiveIcon,
 	CodeIcon,
+	CommandScope,
 	ConfirmPopover,
 	DescriptionIcon,
 	ErrorLine,
 	type Held,
+	KeyboardIcon,
 	LinkIcon,
 	Menu,
 	MoreHorizIcon,
 	NotAvailable,
+	Popover,
 	RefreshIcon,
 	RowNote,
 	UnarchiveIcon,
+	useCommandTakes,
 	useHeld,
 	useMessages,
+	usePopup,
+	useRegistry,
 	ViewColumn2Icon,
 } from "@earendil-works/pi-roam/v1/web";
+import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { type SessionTabs, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
+import { useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type PaneId, usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
+import { PreferenceSections } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
+	type FocusEvent,
 	type FormEvent,
 	type KeyboardEvent,
 	type MutableRefObject,
 	type ReactNode,
+	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -62,11 +74,13 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { keepDraft } from "../../shared/draft-keys/draft-keys.ts";
+import { holdDismissedEscape } from "../../shared/canvas-gestures/gestures.ts";
+import { draftPopup, keepDraft } from "../../shared/draft-keys/draft-keys.ts";
 import { LoadingStatus } from "../../shared/loading-status/loading-status.tsx";
 import { closableSidePaneIds } from "../../shared/pane-close/pane-close.ts";
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
+import { ShortcutReference } from "../../shared/shortcut-reference/shortcut-reference.tsx";
 import { ThingEditorPicker } from "../../shared/thing-editor/picker.web.tsx";
 import { SendThingSnapshot } from "../../shared/thing-editor/send.web.tsx";
 import { isThingSpot } from "../../shared/thing-editor/target.ts";
@@ -83,6 +97,7 @@ import {
 	canDeleteLane,
 	deleteCard,
 	deleteLane,
+	extractCardBoardLinks,
 	type KanbanBoardDocument,
 	type KanbanBoardId,
 	KanbanBoardKind,
@@ -105,6 +120,7 @@ import {
 } from "./contract.ts";
 import { KanbanPane, type KanbanPaneSpot, kanbanPaneKey, kanbanPaneRoute } from "./contract.web.ts";
 import styles from "./kanban.module.css";
+import { useNavigationKeys, useNavigationReference } from "./navigation-keys.ts";
 import {
 	Activity,
 	type BoardPresence,
@@ -147,6 +163,94 @@ interface VerifiedRouteTarget {
 	readonly routeMachine: MachineId;
 	readonly routePath: string;
 	readonly resolved: KanbanSpot;
+}
+
+type BoardFocusZone =
+	| { readonly kind: "form" }
+	| { readonly kind: "card"; readonly laneId: string; readonly cardId: string }
+	| { readonly kind: "lane"; readonly laneId: string }
+	| { readonly kind: "archive"; readonly cardId: string }
+	| { readonly kind: "surface"; readonly laneId?: string | undefined };
+
+const NO_TEXT_INPUTS: ReadonlySet<string> = new Set([
+	"button",
+	"checkbox",
+	"color",
+	"file",
+	"image",
+	"radio",
+	"range",
+	"reset",
+	"submit",
+]);
+
+function isTextFieldTarget(element: Element | null): boolean {
+	if (!element) return false;
+	if (element.tagName === "TEXTAREA" || element.tagName === "SELECT") return true;
+	if (element.tagName === "INPUT") return !NO_TEXT_INPUTS.has(element.getAttribute("type") ?? "text");
+	return (
+		element.closest(
+			'[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]',
+		) !== null
+	);
+}
+
+function classifyFocusTarget(target: Element | null, root: HTMLElement | null): BoardFocusZone | undefined {
+	if (!target || !root || !root.contains(target)) return undefined;
+	if (
+		isTextFieldTarget(target) ||
+		target.closest(
+			"[data-kanban-card-edit], [data-kanban-add-card-form], [data-kanban-add-lane-form], [data-kanban-lane-rename]",
+		)
+	) {
+		return { kind: "form" };
+	}
+	const laneEl = target.closest<HTMLElement>("[data-kanban-lane]");
+	if (target.matches("[data-kanban-card]") && laneEl?.dataset.kanbanLane) {
+		return {
+			kind: "card",
+			laneId: laneEl.dataset.kanbanLane,
+			cardId: (target as HTMLElement).dataset.kanbanCard!,
+		};
+	}
+	if (target.matches("[data-kanban-lane-focus]")) {
+		return { kind: "lane", laneId: (target as HTMLElement).dataset.kanbanLaneFocus! };
+	}
+	if (target.matches("[data-kanban-archive-item]")) {
+		return { kind: "archive", cardId: (target as HTMLElement).dataset.kanbanArchiveItem! };
+	}
+	return { kind: "surface", laneId: laneEl?.dataset.kanbanLane };
+}
+
+function isUsableFocusElement(node: HTMLElement | null | undefined, root: HTMLElement | null): node is HTMLElement {
+	if (!node || !node.isConnected || !root || !root.contains(node)) return false;
+	if (node.closest("[hidden],[inert]")) return false;
+	if ("disabled" in node && Boolean((node as HTMLButtonElement).disabled)) return false;
+	return node.getAttribute("aria-disabled") !== "true";
+}
+
+function holdEscapeCancel(element: HTMLElement | null, nativeEvent: globalThis.KeyboardEvent): void {
+	const win = element?.ownerDocument.defaultView;
+	if (win) holdDismissedEscape(win, nativeEvent);
+}
+
+function findCardInBoard(
+	board: KanbanBoardDocument,
+	cardId: string,
+): {
+	readonly lane: KanbanLane;
+	readonly laneIndex: number;
+	readonly card: KanbanCard;
+	readonly cardIndex: number;
+} | null {
+	for (let laneIndex = 0; laneIndex < board.lanes.length; laneIndex += 1) {
+		const lane = board.lanes[laneIndex]!;
+		const cardIndex = lane.cards.findIndex((candidate) => candidate.id === cardId);
+		if (cardIndex !== -1) {
+			return { lane, laneIndex, card: lane.cards[cardIndex]!, cardIndex };
+		}
+	}
+	return null;
 }
 
 function cardSummary(title: string): string {
@@ -285,6 +389,7 @@ interface KanbanCardItemProps {
 	readonly onDeleteCard: () => void;
 	readonly onBoardLink: (target: string) => void;
 	readonly dragStateRef: MutableRefObject<DragCardState | null>;
+	readonly dragCancelSeq: number;
 }
 
 function KanbanCardItem({
@@ -307,6 +412,7 @@ function KanbanCardItem({
 	onDeleteCard,
 	onBoardLink,
 	dragStateRef,
+	dragCancelSeq,
 }: KanbanCardItemProps) {
 	const { t } = useMessages(messages);
 	const isEditing = editingDraft !== undefined;
@@ -317,6 +423,12 @@ function KanbanCardItem({
 	const pendingMenuAction = useRef<CardMenuAction | undefined>(undefined);
 	const [dragging, setDragging] = useState(false);
 	const [dropEdge, setDropEdge] = useState<"before" | "after" | null>(null);
+
+	useLayoutEffect(() => {
+		if (dragCancelSeq === 0) return;
+		setDragging(false);
+		setDropEdge(null);
+	}, [dragCancelSeq]);
 
 	const dropCallbacksRef = useRef({
 		canMutate,
@@ -337,6 +449,7 @@ function KanbanCardItem({
 
 	useEffect(() => {
 		if (isEditing && textareaRef.current) {
+			textareaRef.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			textareaRef.current.focus();
 			const end = textareaRef.current.value.length;
 			textareaRef.current.setSelectionRange(end, end);
@@ -430,7 +543,6 @@ function KanbanCardItem({
 		};
 	}, [dragStateRef]);
 
-	const laneIdx = allLanes.findIndex((item) => item.id === lane.id);
 	const otherLanes = allLanes.filter((item) => item.id !== lane.id);
 
 	const runMenuAction = (action: CardMenuAction) => {
@@ -453,38 +565,6 @@ function KanbanCardItem({
 			case "delete":
 				onDeleteCard();
 				break;
-		}
-	};
-
-	const handleGripKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-		if (!canEdit || isEditing) return;
-
-		if (event.altKey && !event.ctrlKey && !event.metaKey) {
-			if (event.key === "ArrowUp" && cardIndex > 0) {
-				event.preventDefault();
-				onMoveCard(lane.id, cardIndex - 1, true, card.id);
-				return;
-			}
-			if (event.key === "ArrowDown" && cardIndex < lane.cards.length - 1) {
-				event.preventDefault();
-				onMoveCard(lane.id, cardIndex + 1, true, card.id);
-				return;
-			}
-			if (event.key === "ArrowLeft" && laneIdx > 0) {
-				event.preventDefault();
-				onMoveCard(allLanes[laneIdx - 1]!.id, undefined, true, card.id);
-				return;
-			}
-			if (event.key === "ArrowRight" && laneIdx >= 0 && laneIdx < allLanes.length - 1) {
-				event.preventDefault();
-				onMoveCard(allLanes[laneIdx + 1]!.id, undefined, true, card.id);
-				return;
-			}
-		}
-
-		if (!event.altKey && !event.ctrlKey && !event.metaKey && (event.key === "e" || event.key === "F2")) {
-			event.preventDefault();
-			onStartEdit();
 		}
 	};
 
@@ -522,7 +602,6 @@ function KanbanCardItem({
 					data-kanban-card={card.id}
 					draggable={canMutate && !isEditing}
 					onClick={onSelect}
-					onKeyDown={handleGripKeyDown}
 					ref={gripButtonRef}
 					type="button"
 				>
@@ -570,7 +649,7 @@ function KanbanCardItem({
 										onApplyEdit();
 									} else if (event.key === "Escape") {
 										event.preventDefault();
-										event.stopPropagation();
+										holdEscapeCancel(event.currentTarget, event.nativeEvent);
 										onCancelEdit();
 									}
 								}}
@@ -695,7 +774,8 @@ type LaneMenuAction =
 	| { readonly kind: "rename" }
 	| { readonly kind: "moveLeft" }
 	| { readonly kind: "moveRight" }
-	| { readonly kind: "deleteEmpty" };
+	| { readonly kind: "deleteEmpty" }
+	| { readonly kind: "deleteConfirm" };
 
 interface KanbanLaneColumnProps {
 	readonly lane: KanbanLane;
@@ -704,17 +784,20 @@ interface KanbanLaneColumnProps {
 	readonly canEdit: boolean;
 	readonly canMutate: boolean;
 	readonly laneDeletable: boolean;
+	readonly laneSelected: boolean;
 	readonly selectedCard: { readonly laneId: string; readonly cardId: string } | null;
 	readonly editingCard: { readonly laneId: string; readonly cardId: string; readonly draft: string } | null;
 	readonly addingCardDraft: string | undefined;
 	readonly renamingDraft: string | undefined;
 	readonly confirmDeleteOpen: boolean;
 	readonly dragStateRef: MutableRefObject<DragCardState | null>;
-	readonly onStartRename: () => void;
+	readonly dragCancelSeq: number;
+	readonly onSelectLane: () => void;
+	readonly onStartRename: (fromMenu?: boolean) => void;
 	readonly onChangeRename: (next: string) => void;
 	readonly onApplyRename: () => void;
 	readonly onCancelRename: () => void;
-	readonly onMoveLane: (toIndex: number) => void;
+	readonly onMoveLane: (toIndex: number, fromMenu?: boolean) => void;
 	readonly onRequestDeleteLane: (requireConfirm: boolean) => void;
 	readonly onConfirmDeleteLane: () => void;
 	readonly onStartAddCard: () => void;
@@ -746,12 +829,15 @@ function KanbanLaneColumn({
 	canEdit,
 	canMutate,
 	laneDeletable,
+	laneSelected,
 	selectedCard,
 	editingCard,
 	addingCardDraft,
 	renamingDraft,
 	confirmDeleteOpen,
 	dragStateRef,
+	dragCancelSeq,
+	onSelectLane,
 	onStartRename,
 	onChangeRename,
 	onApplyRename,
@@ -781,11 +867,17 @@ function KanbanLaneColumn({
 	const pendingLaneMenu = useRef<LaneMenuAction | undefined>(undefined);
 	const [dropActive, setDropActive] = useState(false);
 
+	useLayoutEffect(() => {
+		if (dragCancelSeq === 0) return;
+		setDropActive(false);
+	}, [dragCancelSeq]);
+
 	const isRenaming = renamingDraft !== undefined;
 	const isAddingCard = addingCardDraft !== undefined;
 
 	useEffect(() => {
 		if (isRenaming && renameInputRef.current) {
+			renameInputRef.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			renameInputRef.current.focus();
 			renameInputRef.current.select();
 		}
@@ -793,6 +885,7 @@ function KanbanLaneColumn({
 
 	useEffect(() => {
 		if (isAddingCard && addCardInputRef.current) {
+			addCardInputRef.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			addCardInputRef.current.focus();
 		}
 	}, [isAddingCard]);
@@ -841,24 +934,31 @@ function KanbanLaneColumn({
 	const runLaneMenu = (act: LaneMenuAction) => {
 		switch (act.kind) {
 			case "rename":
-				onStartRename();
+				onStartRename(true);
 				break;
 			case "moveLeft":
-				onMoveLane(laneIndex - 1);
+				onMoveLane(laneIndex - 1, true);
 				break;
 			case "moveRight":
-				onMoveLane(laneIndex + 1);
+				onMoveLane(laneIndex + 1, true);
 				break;
 			case "deleteEmpty":
 				onRequestDeleteLane(false);
 				break;
+			case "deleteConfirm":
+				onRequestDeleteLane(true);
+				break;
 		}
 	};
+
+	const laneClass = [styles.lane, dropActive ? styles.laneDropActive : "", laneSelected ? styles.laneSelected : ""]
+		.filter(Boolean)
+		.join(" ");
 
 	return (
 		<section
 			aria-label={lane.title}
-			className={`${styles.lane}${dropActive ? ` ${styles.laneDropActive}` : ""}`}
+			className={laneClass}
 			data-kanban-lane={lane.id}
 			data-kanban-lane-title={lane.title}
 			ref={laneRef}
@@ -881,9 +981,12 @@ function KanbanLaneColumn({
 								disabled={!canEdit}
 								onKeyDown={(event) => {
 									if (!canEdit || keepDraft(event.nativeEvent)) return;
-									if (event.key === "Escape") {
+									if (event.key === "Enter") {
 										event.preventDefault();
-										event.stopPropagation();
+										onApplyRename();
+									} else if (event.key === "Escape") {
+										event.preventDefault();
+										holdEscapeCancel(event.currentTarget, event.nativeEvent);
 										onCancelRename();
 									}
 								}}
@@ -916,7 +1019,18 @@ function KanbanLaneColumn({
 				) : (
 					<>
 						<div className={styles.laneTitleGroup}>
-							<h3 className={styles.laneTitle}>{lane.title}</h3>
+							<h3 className={styles.laneTitleHeading}>
+								<button
+									aria-label={t("selectLaneAria", lane.title, lane.cards.length)}
+									aria-pressed={laneSelected}
+									className={styles.laneTitleButton}
+									data-kanban-lane-focus={lane.id}
+									onClick={onSelectLane}
+									type="button"
+								>
+									<span className={styles.laneTitle}>{lane.title}</span>
+								</button>
+							</h3>
 							<span className={styles.laneCount}>{lane.cards.length}</span>
 						</div>
 
@@ -989,11 +1103,10 @@ function KanbanLaneColumn({
 													disabled={!laneDeletable}
 													onClick={() => {
 														if (!laneDeletable) return;
-														if (lane.cards.length === 0) {
-															pendingLaneMenu.current = { kind: "deleteEmpty" };
-														} else {
-															onRequestDeleteLane(true);
-														}
+														pendingLaneMenu.current =
+															lane.cards.length === 0
+																? { kind: "deleteEmpty" }
+																: { kind: "deleteConfirm" };
 													}}
 												>
 													{t("deleteLaneMenu")}
@@ -1017,6 +1130,7 @@ function KanbanLaneColumn({
 						canMutate={canMutate}
 						card={card}
 						cardIndex={cardIndex}
+						dragCancelSeq={dragCancelSeq}
 						dragStateRef={dragStateRef}
 						editingDraft={
 							editingCard?.laneId === lane.id && editingCard.cardId === card.id ? editingCard.draft : undefined
@@ -1071,7 +1185,7 @@ function KanbanLaneColumn({
 										onConfirmAddCard();
 									} else if (event.key === "Escape") {
 										event.preventDefault();
-										event.stopPropagation();
+										holdEscapeCancel(event.currentTarget, event.nativeEvent);
 										onCancelAddCard();
 									}
 								}}
@@ -1136,6 +1250,7 @@ export interface KanbanBoardEditorProps {
 	readonly workspace: WorkspaceId;
 	readonly target: KanbanSpot;
 	readonly client: KanbanClient;
+	readonly paneRef?: RefObject<HTMLElement | null> | undefined;
 	readonly sendTarget?: SendTarget | undefined;
 	readonly closeKey?: string | undefined;
 	readonly onGuardChange?: ((guard: (() => boolean) | undefined) => void) | undefined;
@@ -1209,9 +1324,18 @@ function reconcileLocalIds(before: KanbanBoardDocument, after: KanbanBoardDocume
 	};
 }
 
-export function KanbanEditorSurface({
+export function KanbanEditorSurface(props: EditorSurfaceProps) {
+	return (
+		<CommandScope>
+			<KanbanEditorSurfaceInner {...props} />
+		</CommandScope>
+	);
+}
+
+function KanbanEditorSurfaceInner({
 	workspace,
 	io,
+	paneRef,
 	access,
 	session,
 	onPreviewChange,
@@ -1223,20 +1347,27 @@ export function KanbanEditorSurface({
 }: EditorSurfaceProps) {
 	const { t } = useMessages(messages);
 	const tRef = useRef(t);
-	tRef.current = t;
 	const onGuardChangeRef = useRef(onGuardChange);
-	onGuardChangeRef.current = onGuardChange;
 	const side = useSessionSide();
 	const readable = access?.readable ?? true;
 	const nativeThing = access !== undefined;
 	const shown = usePaneShown() && readable;
 	const rootRef = useRef<HTMLDivElement>(null);
+	const owningPaneRef = paneRef ?? rootRef;
 	const mouse = useRef<{ x: number; y: number } | null>(null);
 	const pendingReveal = useRef<string>(undefined);
 	const [dismissedGuide, setDismissedGuide] = useState<string>();
 	const [feedError, setFeedError] = useState<"access" | "unavailable">();
 	const [remoteStatus, setRemoteStatus] = useState<{ key: string; text: string }>();
 	const [manualNavigation, setManualNavigation] = useState(0);
+
+	const commandTakes = useCommandTakes();
+	const shortcutPopup = usePopup();
+	const keySettings = useRegistry(PreferenceSections)?.find((section) => section.name === "keys");
+	const modalHref = useModalRouteHref();
+	const shortcutTrigger = useRef<HTMLButtonElement>(null);
+	const shortcutInvoker = useRef<HTMLElement | null>(null);
+	const restoreShortcutFocus = useRef(false);
 
 	const [sendPreview, setSendPreview] = useState(false);
 	const previewChanged = useCallback(
@@ -1251,7 +1382,6 @@ export function KanbanEditorSurface({
 	const [loadError, setLoadError] = useState<string | undefined>(undefined);
 	const [loaded, setLoaded] = useState<LoadedBoardState | null>(null);
 	const loadedRef = useRef<LoadedBoardState | null>(null);
-	loadedRef.current = loaded;
 	const [board, setBoard] = useState<KanbanBoardDocument | null>(null);
 
 	const [viewMode, setViewMode] = useState<ViewMode>("board");
@@ -1261,18 +1391,54 @@ export function KanbanEditorSurface({
 	const [conflict, setConflict] = useState<ConflictState | null>(null);
 
 	const [selectedCard, setSelectedCard] = useState<{ laneId: string; cardId: string } | null>(null);
+	const [selectedLaneId, setSelectedLaneId] = useState<string | null>(null);
+	const [selectedArchiveId, setSelectedArchiveId] = useState<string | null>(null);
+	const [activeLaneId, setActiveLaneId] = useState<string | null>(null);
+	const [focusZone, setFocusZone] = useState<BoardFocusZone | undefined>(undefined);
 	const [editingCard, setEditingCard] = useState<{ laneId: string; cardId: string; draft: string } | null>(null);
 	const [addingCard, setAddingCard] = useState<{ laneId: string; draft: string } | null>(null);
 	const [addingLane, setAddingLane] = useState<{ draft: string } | null>(null);
 	const [renamingLane, setRenamingLane] = useState<{ laneId: string; draft: string } | null>(null);
 	const [confirmDeleteLaneId, setConfirmDeleteLaneId] = useState<string | null>(null);
 	const [showArchive, setShowArchive] = useState(false);
+	const [dragCancelSeq, setDragCancelSeq] = useState(0);
 
 	const dragStateRef = useRef<DragCardState | null>(null);
-	const pendingFocusSelectorRef = useRef<string | null>(null);
+	const pendingFocusSelectorsRef = useRef<readonly string[] | null>(null);
+	const renameReturnSelectorRef = useRef<string | null>(null);
+	const addCardReturnSelectorRef = useRef<string | null>(null);
+	const addLaneReturnSelectorRef = useRef<string | null>(null);
+	const lastFocusedInsideRef = useRef(false);
 	const addLaneInputRef = useRef<HTMLInputElement>(null);
 	const localLinkSeqRef = useRef(0);
 	const localLinkAbortRef = useRef<AbortController | null>(null);
+
+	useLayoutEffect(() => {
+		tRef.current = t;
+		onGuardChangeRef.current = onGuardChange;
+		loadedRef.current = loaded;
+	});
+
+	const queueFocus = useCallback((...selectors: readonly (string | null | undefined)[]) => {
+		const valid = selectors.filter((sel): sel is string => Boolean(sel));
+		if (valid.length > 0) {
+			pendingFocusSelectorsRef.current = valid;
+		}
+	}, []);
+
+	const cancelActiveDrag = useCallback(
+		(restoreDraggedCardFocus = false) => {
+			const activeDrag = dragStateRef.current;
+			if (!activeDrag) return false;
+			dragStateRef.current = null;
+			setDragCancelSeq((n) => n + 1);
+			if (restoreDraggedCardFocus) {
+				queueFocus(`[data-kanban-card="${CSS.escape(activeDrag.cardId)}"]`, "[data-kanban-lane-focus]");
+			}
+			return true;
+		},
+		[queueFocus],
+	);
 
 	useEffect(() => {
 		return () => {
@@ -1322,6 +1488,9 @@ export function KanbanEditorSurface({
 				setRenamingLane(null);
 				setConfirmDeleteLaneId(null);
 				setSelectedCard(null);
+				setSelectedLaneId(null);
+				setSelectedArchiveId(null);
+				setActiveLaneId(initialBoard.lanes[0]?.id ?? null);
 				setActionError(undefined);
 				setLoadError(undefined);
 				setJustSaved(false);
@@ -1344,15 +1513,46 @@ export function KanbanEditorSurface({
 	}, [io, workspace, reloadSeq, readable, nativeThing]);
 
 	useLayoutEffect(() => {
-		const selector = pendingFocusSelectorRef.current;
-		if (!selector) return;
-		pendingFocusSelectorRef.current = null;
-		const el = rootRef.current?.querySelector<HTMLElement>(selector);
-		el?.focus();
+		const root = rootRef.current;
+		if (!root) return;
+		const selectors = pendingFocusSelectorsRef.current;
+		if (selectors) {
+			pendingFocusSelectorsRef.current = null;
+			for (const selector of selectors) {
+				const el = root.querySelector<HTMLElement>(selector);
+				if (isUsableFocusElement(el, root)) {
+					el.focus();
+					el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+					return;
+				}
+			}
+		}
+		if (!shown || shortcutPopup.open || sendPreview || !lastFocusedInsideRef.current) return;
+		const doc = root.ownerDocument;
+		const currentActive = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+		if (currentActive && currentActive !== doc.body && isUsableFocusElement(currentActive, root)) return;
+		const fallbackSelectors = [
+			selectedCard ? `[data-kanban-card="${CSS.escape(selectedCard.cardId)}"]` : null,
+			showArchive && selectedArchiveId ? `[data-kanban-archive-item="${CSS.escape(selectedArchiveId)}"]` : null,
+			activeLaneId ? `[data-kanban-lane-focus="${CSS.escape(activeLaneId)}"]` : null,
+			"[data-kanban-lane-focus]",
+			"[data-kanban-source-view]",
+			'[data-kanban-mode="board"]',
+			'[data-kanban-mode="source"]',
+		];
+		for (const selector of fallbackSelectors) {
+			if (!selector) continue;
+			const el = root.querySelector<HTMLElement>(selector);
+			if (isUsableFocusElement(el, root)) {
+				el.focus();
+				return;
+			}
+		}
 	});
 
 	useEffect(() => {
 		if (isAddingLaneOpen && addLaneInputRef.current) {
+			addLaneInputRef.current.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 			addLaneInputRef.current.focus();
 		}
 	}, [isAddingLaneOpen]);
@@ -1378,7 +1578,14 @@ export function KanbanEditorSurface({
 		revision = loaded?.snapshot.revision;
 	const items = useMemo(() => (initial && revision ? boardItems(initial, revision) : undefined), [initial, revision]);
 	const status = useRef({ dirty, hasOpenForm, saving, loading });
-	status.current = { dirty, hasOpenForm, saving, loading };
+	useLayoutEffect(() => {
+		status.current = { dirty, hasOpenForm, saving, loading };
+	});
+	useLayoutEffect(() => {
+		if (!canMutate || shortcutPopup.open) {
+			cancelActiveDrag(false);
+		}
+	}, [canMutate, cancelActiveDrag, shortcutPopup.open]);
 	const { state: live, tab: liveTab } = useBoardPresence(
 		loaded && io.file ? { workspace: loaded.workspace, machine: io.file.machine, path: io.file.path } : undefined,
 		shown,
@@ -1464,7 +1671,7 @@ export function KanbanEditorSurface({
 						: tRef.current(io.thing ? "thingRefreshed" : "remoteRefreshed"),
 			});
 			const initialBoard = reconcileLocalIds(current.initialBoard, parseKanbanMarkdown(snap.content));
-			dragStateRef.current = null;
+			cancelActiveDrag(false);
 			setLoaded({ ...current, snapshot: snap, initialBoard });
 			setBoard(initialBoard);
 			setConflict(null);
@@ -1473,6 +1680,11 @@ export function KanbanEditorSurface({
 				old && initialBoard.lanes.some((l) => l.id === old.laneId && l.cards.some((c) => c.id === old.cardId))
 					? old
 					: null,
+			);
+			setSelectedLaneId((old) => (old && initialBoard.lanes.some((l) => l.id === old) ? old : null));
+			setSelectedArchiveId((old) => (old && initialBoard.archive.some((c) => c.id === old) ? old : null));
+			setActiveLaneId((old) =>
+				old && initialBoard.lanes.some((l) => l.id === old) ? old : (initialBoard.lanes[0]?.id ?? null),
 			);
 		},
 		io.presence,
@@ -1511,7 +1723,7 @@ export function KanbanEditorSurface({
 
 	const focusOpenFormControl = useCallback(() => {
 		const el = rootRef.current?.querySelector<HTMLElement>(
-			"[data-kanban-card-textarea], [data-kanban-new-card-input], [data-kanban-new-lane-input], [data-kanban-lane-rename] input",
+			"[data-kanban-card-textarea], [data-kanban-card-textarea] textarea, [data-kanban-new-card-input], [data-kanban-new-card-input] textarea, input[data-kanban-new-lane-input], [data-kanban-new-lane-input] input, [data-kanban-lane-rename] input",
 		);
 		el?.focus();
 	}, []);
@@ -1637,15 +1849,38 @@ export function KanbanEditorSurface({
 
 	const handleRevert = useCallback(() => {
 		if (!loaded || loading || saving) return;
-		setBoard(loaded.initialBoard);
+		const reverted = loaded.initialBoard;
+		setBoard(reverted);
 		setEditingCard(null);
 		setAddingCard(null);
 		setAddingLane(null);
 		setRenamingLane(null);
 		setConfirmDeleteLaneId(null);
+		setSelectedCard((old) =>
+			old && reverted.lanes.some((l) => l.id === old.laneId && l.cards.some((c) => c.id === old.cardId))
+				? old
+				: null,
+		);
+		setSelectedLaneId((old) => (old && reverted.lanes.some((l) => l.id === old) ? old : null));
+		setSelectedArchiveId((old) => (old && reverted.archive.some((c) => c.id === old) ? old : null));
 		setActionError(undefined);
 		setJustSaved(false);
-	}, [loaded, loading, saving]);
+		if (lastFocusedInsideRef.current || rootRef.current?.contains(rootRef.current.ownerDocument.activeElement)) {
+			const keptCard =
+				selectedCard &&
+				reverted.lanes.some(
+					(l) => l.id === selectedCard.laneId && l.cards.some((c) => c.id === selectedCard.cardId),
+				)
+					? selectedCard.cardId
+					: null;
+			queueFocus(
+				keptCard ? `[data-kanban-card="${CSS.escape(keptCard)}"]` : null,
+				"[data-kanban-lane-focus]",
+				"[data-kanban-source-view]",
+				'[data-kanban-mode="board"]',
+			);
+		}
+	}, [loaded, loading, queueFocus, saving, selectedCard]);
 
 	// Keep conflict and local draft mounted until the reload request succeeds!
 	const handleReloadDisk = useCallback(() => {
@@ -1723,15 +1958,401 @@ export function KanbanEditorSurface({
 		[beginNavigation, io.file, loaded, onOpenBoard],
 	);
 
-	const focusAdjacentAfterCardRemoval = useCallback((lane: KanbanLane, removedIndex: number) => {
-		const remaining = lane.cards.filter((_, idx) => idx !== removedIndex);
-		const neighbor = remaining[Math.min(removedIndex, remaining.length - 1)];
-		if (neighbor) {
-			pendingFocusSelectorRef.current = `[data-kanban-card="${CSS.escape(neighbor.id)}"]`;
+	const focusAdjacentAfterCardRemoval = useCallback(
+		(lane: KanbanLane, removedIndex: number) => {
+			const remaining = lane.cards.filter((_, idx) => idx !== removedIndex);
+			const neighbor = remaining[Math.min(removedIndex, remaining.length - 1)];
+			if (neighbor) {
+				setSelectedCard({ laneId: lane.id, cardId: neighbor.id });
+				queueFocus(
+					`[data-kanban-card="${CSS.escape(neighbor.id)}"]`,
+					`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
+					`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+				);
+				return;
+			}
+			setSelectedCard(null);
+			queueFocus(
+				`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
+				`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+			);
+		},
+		[queueFocus],
+	);
+
+	const preferredBoardSelectors = useCallback(
+		() => [
+			selectedCard ? `[data-kanban-card="${CSS.escape(selectedCard.cardId)}"]` : null,
+			selectedLaneId ? `[data-kanban-lane-focus="${CSS.escape(selectedLaneId)}"]` : null,
+			showArchive && selectedArchiveId ? `[data-kanban-archive-item="${CSS.escape(selectedArchiveId)}"]` : null,
+			activeLaneId ? `[data-kanban-lane-focus="${CSS.escape(activeLaneId)}"]` : null,
+			"[data-kanban-card]",
+			"[data-kanban-lane-focus]",
+			"[data-kanban-archive-toggle]",
+			'[data-kanban-mode="board"]',
+		],
+		[activeLaneId, selectedArchiveId, selectedCard, selectedLaneId, showArchive],
+	);
+
+	const currentFocusSelector = (): string | null => {
+		if (!focusZone) return null;
+		if (focusZone.kind === "card") return `[data-kanban-card="${CSS.escape(focusZone.cardId)}"]`;
+		if (focusZone.kind === "lane") return `[data-kanban-lane-focus="${CSS.escape(focusZone.laneId)}"]`;
+		if (focusZone.kind === "archive") return `[data-kanban-archive-item="${CSS.escape(focusZone.cardId)}"]`;
+		return null;
+	};
+
+	const performMoveCard = (
+		fromLaneId: string,
+		cardId: string,
+		toLaneId: string,
+		toIndex?: number,
+		keepFocus?: boolean,
+	) => {
+		if (!board || guardOpenForm()) return;
+		setManualNavigation((n) => n + 1);
+		if (keepFocus) {
+			queueFocus(`[data-kanban-card="${CSS.escape(cardId)}"]`);
+			setFocusZone({ kind: "card", laneId: toLaneId, cardId });
+		}
+		setActiveLaneId(toLaneId);
+		setSelectedCard({ laneId: toLaneId, cardId });
+		setSelectedLaneId(null);
+		setSelectedArchiveId(null);
+		applyBoardMutation(
+			moveCard(board, {
+				cardId,
+				fromLaneId,
+				toLaneId,
+				...(toIndex !== undefined ? { toIndex } : {}),
+			}),
+		);
+	};
+
+	const performArchiveCard = (lane: KanbanLane, cardId: string, cardIndex: number) => {
+		if (!board || !canEdit || guardOpenForm()) return;
+		setManualNavigation((n) => n + 1);
+		focusAdjacentAfterCardRemoval(lane, cardIndex);
+		setShowArchive(true);
+		applyBoardMutation(archiveCard(board, lane.id, cardId));
+	};
+
+	const performDeleteCard = (lane: KanbanLane, cardId: string, cardIndex: number) => {
+		if (!board || !canEdit || guardOpenForm()) return;
+		setManualNavigation((n) => n + 1);
+		focusAdjacentAfterCardRemoval(lane, cardIndex);
+		applyBoardMutation(deleteCard(board, lane.id, cardId));
+	};
+
+	const performRestoreCard = (cardId: string, archiveIndex: number) => {
+		if (!board || !canEdit || guardOpenForm()) return;
+		setManualNavigation((n) => n + 1);
+		const nextBoard = restoreArchivedCard(board, cardId);
+		if (nextBoard.archive.length > 0) {
+			const nextArch = nextBoard.archive[Math.min(archiveIndex, nextBoard.archive.length - 1)]!;
+			setSelectedArchiveId(nextArch.id);
+			queueFocus(`[data-kanban-archive-item="${CSS.escape(nextArch.id)}"]`, "[data-kanban-archive-toggle]");
+		} else {
+			setSelectedArchiveId(null);
+			const destLane = nextBoard.lanes.find((l) => l.cards.some((c) => c.id === cardId));
+			if (destLane) {
+				setSelectedCard({ laneId: destLane.id, cardId });
+				setActiveLaneId(destLane.id);
+			}
+			queueFocus(`[data-kanban-card="${CSS.escape(cardId)}"]`, "[data-kanban-lane-focus]");
+		}
+		applyBoardMutation(nextBoard);
+	};
+
+	const performDeleteLane = (lane: KanbanLane, laneIndex: number) => {
+		if (!board || !canEdit || guardOpenForm() || !canDeleteLane(board, lane.id)) return;
+		setManualNavigation((n) => n + 1);
+		setConfirmDeleteLaneId(null);
+		if (selectedCard?.laneId === lane.id) setSelectedCard(null);
+		if (selectedLaneId === lane.id) setSelectedLaneId(null);
+		const nextBoard = deleteLane(board, lane.id);
+		const adjacent = nextBoard.lanes[Math.min(laneIndex, nextBoard.lanes.length - 1)];
+		setActiveLaneId(adjacent?.id ?? null);
+		queueFocus(
+			adjacent ? `[data-kanban-lane-focus="${CSS.escape(adjacent.id)}"]` : null,
+			"[data-kanban-add-lane]",
+			'[data-kanban-mode="board"]',
+		);
+		applyBoardMutation(nextBoard);
+	};
+
+	const requestDeleteLane = (lane: KanbanLane, laneIndex: number, requireConfirm: boolean) => {
+		if (!board || !canEdit || guardOpenForm() || !canDeleteLane(board, lane.id)) return;
+		if (requireConfirm) {
+			setConfirmDeleteLaneId(lane.id);
+			queueFocus(`[data-kanban-confirm-delete-lane="${CSS.escape(lane.id)}"]`);
+		} else {
+			performDeleteLane(lane, laneIndex);
+		}
+	};
+
+	const commandsActive =
+		Boolean(loaded && board) &&
+		!loading &&
+		!shortcutPopup.open &&
+		!sendPreview &&
+		!dragStateRef.current &&
+		focusZone?.kind !== "form";
+
+	const cardLoc =
+		commandsActive && board && focusZone?.kind === "card" ? findCardInBoard(board, focusZone.cardId) : null;
+	const targetLaneId =
+		commandsActive && board
+			? focusZone?.kind === "card"
+				? cardLoc?.lane.id
+				: focusZone?.kind === "lane"
+					? focusZone.laneId
+					: focusZone?.kind === "surface" && focusZone.laneId
+						? focusZone.laneId
+						: (activeLaneId ?? board.lanes[0]?.id)
+			: undefined;
+	const targetLaneIndex =
+		commandsActive && board && targetLaneId ? board.lanes.findIndex((l) => l.id === targetLaneId) : -1;
+	const targetLane = targetLaneIndex >= 0 && board ? board.lanes[targetLaneIndex] : undefined;
+	const targetArchiveIndex =
+		commandsActive && board && focusZone?.kind === "archive"
+			? board.archive.findIndex((c) => c.id === focusZone.cardId)
+			: -1;
+	const targetArchiveCard = targetArchiveIndex >= 0 && board ? board.archive[targetArchiveIndex] : undefined;
+	const firstBoardLink =
+		commandsActive && viewMode === "board" && !hasOpenForm && io.file
+			? cardLoc
+				? extractCardBoardLinks(cardLoc.card.title)[0]?.target
+				: targetArchiveCard
+					? extractCardBoardLinks(targetArchiveCard.title)[0]?.target
+					: undefined
+			: undefined;
+
+	const keys = useNavigationKeys(
+		commandsActive && board
+			? {
+					shortcuts: shown
+						? () => {
+								const active = rootRef.current?.ownerDocument.activeElement;
+								shortcutInvoker.current =
+									active instanceof HTMLElement && rootRef.current?.contains(active)
+										? active
+										: shortcutTrigger.current;
+								shortcutPopup.onOpenChange(true);
+							}
+						: undefined,
+					toggleSource:
+						!hasOpenForm && !(feedError && !dirty)
+							? () => {
+									setManualNavigation((n) => n + 1);
+									const next: ViewMode = viewMode === "board" ? "source" : "board";
+									setViewMode(next);
+									if (next === "source") {
+										queueFocus("[data-kanban-source-view]", '[data-kanban-mode="source"]');
+									} else {
+										queueFocus(...preferredBoardSelectors());
+									}
+								}
+							: undefined,
+					toggleArchive:
+						viewMode === "board" && !hasOpenForm && board.archive.length > 0
+							? () => {
+									setManualNavigation((n) => n + 1);
+									setShowArchive((prev) => {
+										const next = !prev;
+										if (!next && focusZone?.kind === "archive") {
+											queueFocus("[data-kanban-archive-toggle]");
+										}
+										return next;
+									});
+								}
+							: undefined,
+					openLink: firstBoardLink ? () => void handleFollowBoardLink(firstBoardLink) : undefined,
+					save: canMutate && dirty && conflict === null ? () => void saveBoardNow() : undefined,
+					addLane:
+						viewMode === "board" && canEdit
+							? () => {
+									if (guardOpenForm()) return;
+									addLaneReturnSelectorRef.current = currentFocusSelector() ?? "[data-kanban-add-lane]";
+									setActionError(undefined);
+									setAddingLane({ draft: "" });
+								}
+							: undefined,
+					renameLane:
+						viewMode === "board" && canEdit && targetLane
+							? () => {
+									if (guardOpenForm()) return;
+									renameReturnSelectorRef.current =
+										currentFocusSelector() ?? `[data-kanban-lane-focus="${CSS.escape(targetLane.id)}"]`;
+									setRenamingLane({ laneId: targetLane.id, draft: targetLane.title });
+								}
+							: undefined,
+					moveLaneLeft:
+						viewMode === "board" && canMutate && targetLane && targetLaneIndex > 0
+							? () => {
+									setManualNavigation((n) => n + 1);
+									queueFocus(
+										currentFocusSelector(),
+										`[data-kanban-lane-focus="${CSS.escape(targetLane.id)}"]`,
+									);
+									applyBoardMutation(moveLane(board, targetLane.id, targetLaneIndex - 1));
+								}
+							: undefined,
+					moveLaneRight:
+						viewMode === "board" && canMutate && targetLane && targetLaneIndex < board.lanes.length - 1
+							? () => {
+									setManualNavigation((n) => n + 1);
+									queueFocus(
+										currentFocusSelector(),
+										`[data-kanban-lane-focus="${CSS.escape(targetLane.id)}"]`,
+									);
+									applyBoardMutation(moveLane(board, targetLane.id, targetLaneIndex + 1));
+								}
+							: undefined,
+					deleteLane:
+						viewMode === "board" && canMutate && targetLane && canDeleteLane(board, targetLane.id)
+							? () => requestDeleteLane(targetLane, targetLaneIndex, targetLane.cards.length > 0)
+							: undefined,
+					addCard:
+						viewMode === "board" && canEdit && targetLane
+							? () => {
+									if (guardOpenForm()) return;
+									addCardReturnSelectorRef.current =
+										currentFocusSelector() ?? `[data-kanban-add-card="${CSS.escape(targetLane.id)}"]`;
+									setActionError(undefined);
+									setAddingCard({ laneId: targetLane.id, draft: "" });
+								}
+							: undefined,
+					editCard:
+						viewMode === "board" && canEdit && cardLoc
+							? () => {
+									if (guardOpenForm()) return;
+									setSelectedCard({ laneId: cardLoc.lane.id, cardId: cardLoc.card.id });
+									setSelectedLaneId(null);
+									setSelectedArchiveId(null);
+									setEditingCard({
+										laneId: cardLoc.lane.id,
+										cardId: cardLoc.card.id,
+										draft: cardLoc.card.title,
+									});
+								}
+							: undefined,
+					toggleCard:
+						viewMode === "board" && canMutate && cardLoc
+							? () => {
+									queueFocus(`[data-kanban-card="${CSS.escape(cardLoc.card.id)}"]`);
+									applyBoardMutation(toggleCardChecked(board, cardLoc.lane.id, cardLoc.card.id));
+								}
+							: undefined,
+					moveCardUp:
+						viewMode === "board" && canMutate && cardLoc && cardLoc.cardIndex > 0
+							? () =>
+									performMoveCard(
+										cardLoc.lane.id,
+										cardLoc.card.id,
+										cardLoc.lane.id,
+										cardLoc.cardIndex - 1,
+										true,
+									)
+							: undefined,
+					moveCardDown:
+						viewMode === "board" && canMutate && cardLoc && cardLoc.cardIndex < cardLoc.lane.cards.length - 1
+							? () =>
+									performMoveCard(
+										cardLoc.lane.id,
+										cardLoc.card.id,
+										cardLoc.lane.id,
+										cardLoc.cardIndex + 1,
+										true,
+									)
+							: undefined,
+					moveCardLeft:
+						viewMode === "board" && canMutate && cardLoc && cardLoc.laneIndex > 0
+							? () =>
+									performMoveCard(
+										cardLoc.lane.id,
+										cardLoc.card.id,
+										board.lanes[cardLoc.laneIndex - 1]!.id,
+										undefined,
+										true,
+									)
+							: undefined,
+					moveCardRight:
+						viewMode === "board" && canMutate && cardLoc && cardLoc.laneIndex < board.lanes.length - 1
+							? () =>
+									performMoveCard(
+										cardLoc.lane.id,
+										cardLoc.card.id,
+										board.lanes[cardLoc.laneIndex + 1]!.id,
+										undefined,
+										true,
+									)
+							: undefined,
+					archiveCard:
+						viewMode === "board" && canMutate && cardLoc
+							? () => performArchiveCard(cardLoc.lane, cardLoc.card.id, cardLoc.cardIndex)
+							: undefined,
+					deleteCard:
+						viewMode === "board" && canMutate && cardLoc
+							? () => performDeleteCard(cardLoc.lane, cardLoc.card.id, cardLoc.cardIndex)
+							: undefined,
+					restoreCard:
+						viewMode === "board" && canMutate && targetArchiveCard
+							? () => performRestoreCard(targetArchiveCard.id, targetArchiveIndex)
+							: undefined,
+				}
+			: undefined,
+	);
+
+	const shortcutGroups = useNavigationReference(keys, canEdit);
+
+	const changeShortcutPopup: typeof shortcutPopup.onOpenChange = (open, details) => {
+		if (open) {
+			if (!shown || loading || Boolean(dragStateRef.current)) return;
+			const active = rootRef.current?.ownerDocument.activeElement;
+			shortcutInvoker.current =
+				shortcutInvoker.current ??
+				(active instanceof HTMLElement && rootRef.current?.contains(active) ? active : shortcutTrigger.current);
+		} else {
+			const reason = details && "reason" in details ? details.reason : undefined;
+			restoreShortcutFocus.current =
+				reason === "escape-key" || reason === "close-press" || reason === "trigger-press";
+			const win = rootRef.current?.ownerDocument.defaultView;
+			if (reason === "escape-key" && details?.event instanceof globalThis.KeyboardEvent && win) {
+				holdDismissedEscape(win, details.event);
+				if ("allowPropagation" in details && typeof details.allowPropagation === "function") {
+					details.allowPropagation();
+				}
+			}
+		}
+		shortcutPopup.onOpenChange(open, details);
+	};
+
+	useLayoutEffect(() => {
+		if (shortcutPopup.open) {
+			if (!shown || loading) shortcutPopup.onOpenChange(false);
 			return;
 		}
-		pendingFocusSelectorRef.current = `[data-kanban-add-card="${CSS.escape(lane.id)}"]`;
-	}, []);
+		const from = shortcutInvoker.current;
+		shortcutInvoker.current = null;
+		if (!restoreShortcutFocus.current) return;
+		restoreShortcutFocus.current = false;
+		if (!shown || loading) return;
+		const root = rootRef.current;
+		if (isUsableFocusElement(from, root)) {
+			from.focus({ preventScroll: true });
+			return;
+		}
+		for (const selector of preferredBoardSelectors()) {
+			if (!selector) continue;
+			const el = root?.querySelector<HTMLElement>(selector);
+			if (isUsableFocusElement(el, root)) {
+				el.focus({ preventScroll: true });
+				return;
+			}
+		}
+		shortcutTrigger.current?.focus({ preventScroll: true });
+	}, [loading, preferredBoardSelectors, shortcutPopup, shown]);
 
 	if (!readable) return <NotAvailable />;
 	if (loading && !loaded) {
@@ -1743,6 +2364,412 @@ export function KanbanEditorSurface({
 	if (!loaded || !board) {
 		return null;
 	}
+
+	const focusFirstUsable = (...selectors: readonly (string | null | undefined)[]): boolean => {
+		const root = rootRef.current;
+		if (!root) return false;
+		for (const selector of selectors) {
+			if (!selector) continue;
+			const el = root.querySelector<HTMLElement>(selector);
+			if (isUsableFocusElement(el, root)) {
+				setManualNavigation((n) => n + 1);
+				el.focus();
+				el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const handleSurfaceKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (shortcutPopup.open || sendPreview || event.defaultPrevented) return;
+		if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		if (!target || !rootRef.current?.contains(target)) return;
+		if (target.closest('[role="dialog"], [role="menu"]')) return;
+
+		if (
+			event.key === "Escape" &&
+			!event.repeat &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey &&
+			dragStateRef.current
+		) {
+			event.preventDefault();
+			holdEscapeCancel(rootRef.current, event.nativeEvent);
+			cancelActiveDrag(true);
+			return;
+		}
+
+		if (
+			isTextFieldTarget(target) ||
+			target.closest(
+				"[data-kanban-card-edit], [data-kanban-add-card-form], [data-kanban-add-lane-form], [data-kanban-lane-rename]",
+			)
+		) {
+			return;
+		}
+
+		if (commandTakes(event.nativeEvent)) return;
+
+		if (
+			event.key === "?" &&
+			!event.repeat &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey &&
+			shown &&
+			!loading &&
+			!hasOpenForm &&
+			!dragStateRef.current &&
+			rootRef.current.ownerDocument.activeElement === target
+		) {
+			event.preventDefault();
+			shortcutInvoker.current = target;
+			shortcutPopup.onOpenChange(true, { event: event.nativeEvent });
+		}
+	};
+
+	const handleSurfaceKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (shortcutPopup.open || sendPreview || event.defaultPrevented || keepDraft(event.nativeEvent)) return;
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		const root = rootRef.current;
+		if (!target || !root || !root.contains(target)) return;
+		if (target.closest('[role="dialog"], [role="menu"]')) return;
+		if (
+			isTextFieldTarget(target) ||
+			target.closest(
+				"[data-kanban-card-edit], [data-kanban-add-card-form], [data-kanban-add-lane-form], [data-kanban-lane-rename]",
+			)
+		) {
+			return;
+		}
+		if (commandTakes(event.nativeEvent)) return;
+
+		// Prevent browser Save Page dialog on Mod+S when clean, read-only or in conflict.
+		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
+			event.preventDefault();
+			return;
+		}
+		// Prevent accidental browser Back/Forward on boundary Alt+Left/Right card moves.
+		if (
+			event.altKey &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			(event.key === "ArrowLeft" || event.key === "ArrowRight")
+		) {
+			event.preventDefault();
+			return;
+		}
+
+		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+		if (event.key === "Escape") {
+			if (confirmDeleteLaneId !== null) {
+				event.preventDefault();
+				const cancelledLaneId = confirmDeleteLaneId;
+				setConfirmDeleteLaneId(null);
+				focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(cancelledLaneId)}"]`, "[data-kanban-lane-focus]");
+				return;
+			}
+			if (selectedCard !== null || selectedLaneId !== null || selectedArchiveId !== null) {
+				event.preventDefault();
+				setSelectedCard(null);
+				setSelectedLaneId(null);
+				setSelectedArchiveId(null);
+			}
+			return;
+		}
+
+		const { key } = event;
+		const isArrowOrEdge =
+			key === "ArrowUp" ||
+			key === "ArrowDown" ||
+			key === "ArrowLeft" ||
+			key === "ArrowRight" ||
+			key === "Home" ||
+			key === "End";
+		if (!isArrowOrEdge) return;
+
+		// Toolbar arrow navigation
+		const toolbar = target.closest<HTMLElement>("[data-kanban-toolbar]");
+		if (toolbar) {
+			if (key === "ArrowDown") {
+				const moved =
+					viewMode === "source"
+						? focusFirstUsable("[data-kanban-source-view]")
+						: focusFirstUsable(...preferredBoardSelectors());
+				if (moved) event.preventDefault();
+				return;
+			}
+			if (
+				!target.hasAttribute("data-kanban-mode") &&
+				(key === "ArrowLeft" || key === "ArrowRight" || key === "Home" || key === "End")
+			) {
+				const activeMode =
+					toolbar.querySelector<HTMLElement>(
+						'[data-kanban-mode][aria-checked="true"], [data-kanban-mode][data-checked]',
+					) ?? toolbar.querySelector<HTMLElement>("[data-kanban-mode]");
+				const others = [...toolbar.querySelectorAll<HTMLElement>("button:not([data-kanban-mode])")].filter((el) =>
+					isUsableFocusElement(el, root),
+				);
+				const items = [...(isUsableFocusElement(activeMode, root) ? [activeMode] : []), ...others];
+				const idx = items.indexOf(target);
+				if (idx !== -1 && items.length > 1) {
+					const nextIdx =
+						key === "Home"
+							? 0
+							: key === "End"
+								? items.length - 1
+								: Math.max(0, Math.min(items.length - 1, idx + (key === "ArrowRight" ? 1 : -1)));
+					if (nextIdx !== idx) {
+						event.preventDefault();
+						items[nextIdx]?.focus();
+					}
+				}
+			}
+			return;
+		}
+
+		// Leave native scrolling to Source <pre>.
+		if (viewMode === "source") return;
+
+		const scroller = root.querySelector<HTMLElement>("[data-kanban-lanes]");
+		const narrowStacked = Boolean(
+			scroller && root.ownerDocument.defaultView?.getComputedStyle(scroller).flexDirection === "column",
+		);
+
+		// Archive section navigation
+		const archiveSection = target.closest<HTMLElement>("[data-kanban-archive]");
+		if (archiveSection) {
+			if (target.hasAttribute("data-kanban-archive-toggle")) {
+				if (key === "ArrowUp") {
+					const refIdx =
+						activeLaneId !== null
+							? board.lanes.findIndex((l) => l.id === activeLaneId)
+							: narrowStacked
+								? board.lanes.length - 1
+								: 0;
+					const refLane = board.lanes[refIdx >= 0 ? refIdx : 0];
+					const lastCard = refLane?.cards.at(-1);
+					if (
+						focusFirstUsable(
+							refLane ? `[data-kanban-add-card="${CSS.escape(refLane.id)}"]` : null,
+							lastCard ? `[data-kanban-card="${CSS.escape(lastCard.id)}"]` : null,
+							refLane ? `[data-kanban-lane-focus="${CSS.escape(refLane.id)}"]` : null,
+							'[data-kanban-mode="board"]',
+						)
+					) {
+						event.preventDefault();
+					}
+				} else if (key === "ArrowDown" && showArchive && board.archive.length > 0) {
+					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
+						event.preventDefault();
+					}
+				}
+				return;
+			}
+			const archiveRow = target.closest<HTMLElement>("[data-kanban-archived-card]");
+			const archiveId = archiveRow?.dataset.kanbanArchivedCard;
+			const archIdx = archiveId ? board.archive.findIndex((c) => c.id === archiveId) : -1;
+			if (archIdx !== -1) {
+				if (key === "ArrowUp") {
+					const moved =
+						archIdx > 0
+							? focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx - 1]!.id)}"]`)
+							: focusFirstUsable("[data-kanban-archive-toggle]");
+					if (moved) event.preventDefault();
+				} else if (key === "ArrowDown" && archIdx < board.archive.length - 1) {
+					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[archIdx + 1]!.id)}"]`)) {
+						event.preventDefault();
+					}
+				} else if (key === "Home") {
+					if (focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(board.archive[0]!.id)}"]`)) {
+						event.preventDefault();
+					}
+				} else if (key === "End") {
+					const last = board.archive.at(-1);
+					if (last && focusFirstUsable(`[data-kanban-archive-item="${CSS.escape(last.id)}"]`)) {
+						event.preventDefault();
+					}
+				}
+			}
+			return;
+		}
+
+		// Lane and card spatial navigation
+		const laneEl = target.closest<HTMLElement>("[data-kanban-lane]");
+		const laneId = laneEl?.dataset.kanbanLane;
+		const laneIdx = laneId ? board.lanes.findIndex((l) => l.id === laneId) : -1;
+		if (laneIdx === -1) {
+			if (focusFirstUsable(...preferredBoardSelectors())) {
+				event.preventDefault();
+			}
+			return;
+		}
+		const lane = board.lanes[laneIdx]!;
+
+		// Add card footer button
+		if (target.hasAttribute("data-kanban-add-card")) {
+			if (key === "ArrowUp") {
+				const lastCard = lane.cards.at(-1);
+				if (
+					focusFirstUsable(
+						lastCard ? `[data-kanban-card="${CSS.escape(lastCard.id)}"]` : null,
+						`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+					)
+				) {
+					event.preventDefault();
+				}
+			} else if (key === "ArrowDown") {
+				const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
+				if (
+					focusFirstUsable(
+						nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
+						"[data-kanban-archive-toggle]",
+					)
+				) {
+					event.preventDefault();
+				}
+			} else if (key === "ArrowLeft" || key === "ArrowRight") {
+				const adjLane = board.lanes[laneIdx + (key === "ArrowRight" ? 1 : -1)];
+				const adjLastCard = adjLane?.cards.at(-1);
+				if (
+					adjLane &&
+					focusFirstUsable(
+						`[data-kanban-add-card="${CSS.escape(adjLane.id)}"]`,
+						adjLastCard ? `[data-kanban-card="${CSS.escape(adjLastCard.id)}"]` : null,
+						`[data-kanban-lane-focus="${CSS.escape(adjLane.id)}"]`,
+					)
+				) {
+					event.preventDefault();
+				}
+			} else if (key === "Home") {
+				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
+					event.preventDefault();
+				}
+			} else if (key === "End") {
+				if (focusFirstUsable("[data-kanban-archive-toggle]")) {
+					event.preventDefault();
+				}
+			}
+			return;
+		}
+
+		// Card item navigation
+		const cardArticle = target.closest<HTMLElement>("[data-kanban-card-item]");
+		if (cardArticle) {
+			const cardId = cardArticle.dataset.kanbanCardItem!;
+			const cardIdx = lane.cards.findIndex((c) => c.id === cardId);
+			if (cardIdx === -1) return;
+			if (key === "ArrowUp") {
+				const moved =
+					cardIdx > 0
+						? focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx - 1]!.id)}"]`)
+						: focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`);
+				if (moved) event.preventDefault();
+			} else if (key === "ArrowDown") {
+				if (cardIdx < lane.cards.length - 1) {
+					if (focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[cardIdx + 1]!.id)}"]`)) {
+						event.preventDefault();
+					}
+				} else {
+					const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
+					if (
+						focusFirstUsable(
+							`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
+							nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
+							"[data-kanban-archive-toggle]",
+						)
+					) {
+						event.preventDefault();
+					}
+				}
+			} else if (key === "ArrowLeft" || key === "ArrowRight") {
+				const adjLane = board.lanes[laneIdx + (key === "ArrowRight" ? 1 : -1)];
+				if (adjLane) {
+					const adjCard =
+						adjLane.cards.length > 0 ? adjLane.cards[Math.min(cardIdx, adjLane.cards.length - 1)] : undefined;
+					if (
+						focusFirstUsable(
+							adjCard ? `[data-kanban-card="${CSS.escape(adjCard.id)}"]` : null,
+							`[data-kanban-lane-focus="${CSS.escape(adjLane.id)}"]`,
+						)
+					) {
+						event.preventDefault();
+					}
+				}
+			} else if (key === "Home") {
+				if (focusFirstUsable(`[data-kanban-card="${CSS.escape(lane.cards[0]!.id)}"]`)) {
+					event.preventDefault();
+				}
+			} else if (key === "End") {
+				const last = lane.cards.at(-1);
+				if (last && focusFirstUsable(`[data-kanban-card="${CSS.escape(last.id)}"]`)) {
+					event.preventDefault();
+				}
+			}
+			return;
+		}
+
+		// Lane header navigation (`[data-kanban-lane-focus]`, `[data-kanban-lane-menu]`, `[data-kanban-confirm-delete-lane]`)
+		if (key === "ArrowLeft") {
+			if (!target.hasAttribute("data-kanban-lane-focus")) {
+				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`)) {
+					event.preventDefault();
+				}
+			} else if (laneIdx > 0) {
+				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx - 1]!.id)}"]`)) {
+					event.preventDefault();
+				}
+			}
+		} else if (key === "ArrowRight") {
+			if (laneIdx < board.lanes.length - 1) {
+				if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[laneIdx + 1]!.id)}"]`)) {
+					event.preventDefault();
+				}
+			}
+		} else if (key === "Home") {
+			if (focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(board.lanes[0]!.id)}"]`)) {
+				event.preventDefault();
+			}
+		} else if (key === "End") {
+			const lastLane = board.lanes.at(-1);
+			if (lastLane && focusFirstUsable(`[data-kanban-lane-focus="${CSS.escape(lastLane.id)}"]`)) {
+				event.preventDefault();
+			}
+		} else if (key === "ArrowDown") {
+			const firstCard = lane.cards[0];
+			const nextLane = narrowStacked ? board.lanes[laneIdx + 1] : undefined;
+			if (
+				focusFirstUsable(
+					firstCard ? `[data-kanban-card="${CSS.escape(firstCard.id)}"]` : null,
+					`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
+					nextLane ? `[data-kanban-lane-focus="${CSS.escape(nextLane.id)}"]` : null,
+					"[data-kanban-archive-toggle]",
+				)
+			) {
+				event.preventDefault();
+			}
+		} else if (key === "ArrowUp") {
+			if (narrowStacked && laneIdx > 0) {
+				const prevLane = board.lanes[laneIdx - 1]!;
+				const prevLastCard = prevLane.cards.at(-1);
+				if (
+					focusFirstUsable(
+						`[data-kanban-add-card="${CSS.escape(prevLane.id)}"]`,
+						prevLastCard ? `[data-kanban-card="${CSS.escape(prevLastCard.id)}"]` : null,
+						`[data-kanban-lane-focus="${CSS.escape(prevLane.id)}"]`,
+					)
+				) {
+					event.preventDefault();
+				}
+			} else if (focusFirstUsable('[data-kanban-mode="board"]')) {
+				event.preventDefault();
+			}
+		}
+	};
 
 	const fileName = lastName(io.label) || io.label;
 	const file = io.file;
@@ -1794,28 +2821,38 @@ export function KanbanEditorSurface({
 	};
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: Delegates spatial keyboard navigation across focusable board controls.
 		<div
 			className={styles.editorRoot}
 			data-kanban-board={io.label}
 			data-kanban-editable={canEdit ? "true" : "false"}
-			onPointerMove={(event) => {
-				mouse.current = { x: event.clientX, y: event.clientY };
+			onBlurCapture={(event: FocusEvent<HTMLDivElement>) => {
+				const related = event.relatedTarget;
+				if (related instanceof Node && !rootRef.current?.contains(related)) {
+					lastFocusedInsideRef.current = false;
+				}
 			}}
+			onFocusCapture={(event: FocusEvent<HTMLDivElement>) => {
+				const target = event.target instanceof Element ? event.target : null;
+				lastFocusedInsideRef.current = true;
+				const zone = classifyFocusTarget(target, rootRef.current);
+				setFocusZone(zone);
+				if (zone && "laneId" in zone && zone.laneId) {
+					setActiveLaneId(zone.laneId);
+				}
+			}}
+			onKeyDown={handleSurfaceKeyDown}
+			onKeyDownCapture={handleSurfaceKeyDownCapture}
 			onPointerLeave={() => {
 				mouse.current = null;
 			}}
-			onKeyDownCapture={(event) => {
-				if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s") {
-					event.preventDefault();
-					event.stopPropagation();
-					if (canMutate && dirty && !conflict) {
-						void saveBoardNow();
-					}
-				}
+			onPointerMove={(event) => {
+				mouse.current = { x: event.clientX, y: event.clientY };
 			}}
 			ref={rootRef}
+			tabIndex={-1}
 		>
-			<header className={styles.toolbar} data-kanban-toolbar="">
+			<header aria-label={t("toolbarAria")} className={styles.toolbar} data-kanban-toolbar="" role="toolbar">
 				<SegmentedControl.Root<ViewMode>
 					aria-label={t("viewModeLabel")}
 					data-kanban-modes=""
@@ -1878,6 +2915,7 @@ export function KanbanEditorSurface({
 							iconStart={<AddIcon />}
 							onClick={() => {
 								if (guardOpenForm()) return;
+								addLaneReturnSelectorRef.current = "[data-kanban-add-lane]";
 								setActionError(undefined);
 								setAddingLane({ draft: "" });
 							}}
@@ -1992,358 +3030,488 @@ export function KanbanEditorSurface({
 							{t("saveButton")}
 						</Button>
 					) : null}
+
+					<Popover.Root
+						modal="trap-focus"
+						popup={draftPopup({ ...shortcutPopup, onOpenChange: changeShortcutPopup })}
+					>
+						<Popover.Trigger
+							render={
+								<IconButton
+									aria-label={t("shortcuts")}
+									data-kanban-shortcuts-trigger=""
+									density="compact"
+									onClick={() => {
+										shortcutInvoker.current = shortcutTrigger.current;
+									}}
+									ref={shortcutTrigger}
+									title={t("shortcuts")}
+								/>
+							}
+						>
+							<KeyboardIcon />
+						</Popover.Trigger>
+						<ShortcutReference
+							dataAttribute="data-kanban-shortcuts"
+							footerAction={
+								keySettings ? (
+									<Link
+										data-kanban-shortcut-settings=""
+										href={modalHref(
+											MeModalRoute,
+											meRoute.format({ kind: "section", name: keySettings.name }),
+										)}
+										onClick={(event) => {
+											if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+												shortcutPopup.onOpenChange(false);
+											}
+										}}
+									>
+										{t("shortcutPreferences")}
+									</Link>
+								) : undefined
+							}
+							groups={shortcutGroups}
+							labels={{
+								title: t("shortcuts"),
+								close: t("shortcutClose"),
+								action: t("shortcutAction"),
+								shortcut: t("shortcutKey"),
+								unassigned: t("shortcutUnassigned"),
+								defaults: t("shortcutDefaults"),
+							}}
+							notes={[t("shortcutSettings"), t("shortcutFallbacks")]}
+							pane={owningPaneRef}
+						/>
+					</Popover.Root>
 				</div>
 			</header>
 
-			<LoadingStatus label={loading ? t("loading") : undefined} />
-			<ErrorLine
-				text={
-					feedError === "access"
-						? t("boardAccessLost")
-						: feedError
-							? t(io.thing ? "thingUnavailable" : "boardUnavailable")
-							: actionError
-				}
-			/>
-			<output className={styles.srStatus} aria-atomic="true" data-kanban-remote-status="">
-				{remoteStatus ? <span key={remoteStatus.key}>{remoteStatus.text}</span> : null}
-			</output>
-			{shown && viewMode === "board" && live ? (
-				<PeerOverlay
-					root={rootRef}
-					items={items ?? undefined}
-					views={live.revision === loaded.snapshot.revision ? live.here : NO_PEERS}
-					tab={liveTab}
-					scope={JSON.stringify([loaded.workspace, loaded.key])}
-					editing={hasOpenForm}
-					revision={loaded.snapshot.revision}
-					onLocate={reveal}
-					pulse={live.activity[0]?.seq}
-					manualNavigation={manualNavigation}
-					dismissedGuide={dismissedGuide}
-					onDismissGuide={setDismissedGuide}
+			<div className={styles.editorBody} inert={shortcutPopup.open}>
+				<LoadingStatus label={loading ? t("loading") : undefined} />
+				<ErrorLine
+					text={
+						feedError === "access"
+							? t("boardAccessLost")
+							: feedError
+								? t(io.thing ? "thingUnavailable" : "boardUnavailable")
+								: actionError
+					}
 				/>
-			) : null}
+				<output className={styles.srStatus} aria-atomic="true" data-kanban-remote-status="">
+					{remoteStatus ? <span key={remoteStatus.key}>{remoteStatus.text}</span> : null}
+				</output>
+				{shown && viewMode === "board" && live ? (
+					<PeerOverlay
+						root={rootRef}
+						items={items ?? undefined}
+						views={live.revision === loaded.snapshot.revision ? live.here : NO_PEERS}
+						tab={liveTab}
+						scope={JSON.stringify([loaded.workspace, loaded.key])}
+						editing={hasOpenForm}
+						revision={loaded.snapshot.revision}
+						onLocate={reveal}
+						pulse={live.activity[0]?.seq}
+						manualNavigation={manualNavigation}
+						dismissedGuide={dismissedGuide}
+						onDismissGuide={setDismissedGuide}
+					/>
+				) : null}
 
-			{!board.editable && board.unsupportedReason ? (
-				<div className={styles.noticeBanner} data-kanban-unsupported-banner="" role="alert">
-					<span>{board.unsupportedReason}</span>
-				</div>
-			) : null}
-
-			{conflict ? (
-				<div className={styles.noticeBanner} data-kanban-conflict="" role="alert">
-					<span>
-						{dirty || hasOpenForm
-							? live?.activity[0]?.revision === conflict.remoteRevision && live.activity[0].actorName
-								? t(
-										io.thing ? "statusThingConflictActor" : "statusConflictActor",
-										live.activity[0].actorName,
-										live.activity[0].summary,
-									)
-								: t(io.thing ? "statusThingConflict" : "statusConflict")
-							: t(io.thing ? "statusThingStale" : "statusStale")}
-					</span>
-					<div className={styles.noticeActions}>
-						{dirty || hasOpenForm ? (
-							<ConfirmPopover
-								act={t("reloadConfirmAct")}
-								onConfirm={async () => handleReloadDisk()}
-								text={t(io.thing ? "reloadThingWarning" : "reloadConfirmText")}
-								title={t("reloadConfirmTitle")}
-								trigger={
-									<Button
-										data-kanban-reload-disk=""
-										density="compact"
-										disabled={loading || saving}
-										hierarchy="secondary"
-										pending={loading}
-									>
-										{t(io.thing ? "reloadThing" : "reloadDiskButton")}
-									</Button>
-								}
-							/>
-						) : (
-							<Button
-								data-kanban-reload-disk=""
-								density="compact"
-								disabled={loading || saving}
-								hierarchy="secondary"
-								onClick={handleReloadDisk}
-								pending={loading}
-							>
-								{t(io.thing ? "reloadThing" : "reloadDiskButton")}
-							</Button>
-						)}
+				{!board.editable && board.unsupportedReason ? (
+					<div className={styles.noticeBanner} data-kanban-unsupported-banner="" role="alert">
+						<span>{board.unsupportedReason}</span>
 					</div>
-				</div>
-			) : null}
+				) : null}
 
-			{feedError && !dirty && !hasOpenForm ? null : viewMode === "source" ? (
-				<div className={styles.sourceContainer} data-kanban-source-view="">
-					<RowNote>{t(io.thing ? "sourceThingReadOnlyNote" : "sourceReadOnlyNote")}</RowNote>
-					<pre className={styles.sourcePre} data-kanban-source="" data-selectable="">
-						{serializedDraft}
-					</pre>
-				</div>
-			) : (
-				<div className={styles.boardViewport} data-kanban-viewport="">
-					{board.lanes.length === 0 && (!addingLane || !hasWrite) ? (
-						<EmptyState.Root data-kanban-empty-board="">
-							<EmptyState.Body>
-								<EmptyState.Copy>
-									<EmptyState.Description>{t("emptyBoard")}</EmptyState.Description>
-								</EmptyState.Copy>
-							</EmptyState.Body>
-						</EmptyState.Root>
-					) : (
-						<div className={styles.lanesScroller} data-kanban-lanes="">
-							{board.lanes.map((lane, laneIndex) => (
-								<KanbanLaneColumn
-									addingCardDraft={hasWrite && addingCard?.laneId === lane.id ? addingCard.draft : undefined}
-									board={board}
-									canEdit={canEdit}
-									canMutate={canMutate}
-									confirmDeleteOpen={!!hasWrite && confirmDeleteLaneId === lane.id}
-									dragStateRef={dragStateRef}
-									editingCard={hasWrite ? editingCard : null}
-									key={lane.id}
-									lane={lane}
-									laneDeletable={canDeleteLane(board, lane.id)}
-									laneIndex={laneIndex}
-									onApplyEditCard={(cardId) => {
-										if (!canEdit) return;
-										if (editingCard?.draft.trim()) {
-											applyBoardMutation(updateCardTitle(board, lane.id, cardId, editingCard.draft));
-										}
-										setEditingCard(null);
-										pendingFocusSelectorRef.current = `[data-kanban-card="${CSS.escape(cardId)}"]`;
-									}}
-									onApplyRename={() => {
-										if (!canEdit) return;
-										if (renamingLane?.draft.trim()) {
-											applyBoardMutation(renameLane(board, lane.id, renamingLane.draft));
-										}
-										setRenamingLane(null);
-										pendingFocusSelectorRef.current = `[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`;
-									}}
-									onArchiveCard={(cardId, cardIndex) => {
-										if (!canEdit || guardOpenForm()) return;
-										focusAdjacentAfterCardRemoval(lane, cardIndex);
-										setShowArchive(true);
-										applyBoardMutation(archiveCard(board, lane.id, cardId));
-									}}
-									onBoardLink={(linkTarget) => void handleFollowBoardLink(linkTarget)}
-									onCancelAddCard={() => {
-										if (!canEdit) return;
-										setAddingCard(null);
-										pendingFocusSelectorRef.current = `[data-kanban-add-card="${CSS.escape(lane.id)}"]`;
-									}}
-									onCancelEditCard={(cardId) => {
-										if (!canEdit) return;
-										setEditingCard(null);
-										pendingFocusSelectorRef.current = `[data-kanban-card="${CSS.escape(cardId)}"]`;
-									}}
-									onCancelRename={() => {
-										if (!canEdit) return;
-										setRenamingLane(null);
-										pendingFocusSelectorRef.current = `[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`;
-									}}
-									onChangeAddCard={(next) => {
-										if (!canEdit) return;
-										setAddingCard({ laneId: lane.id, draft: next });
-									}}
-									onChangeEditCard={(cardId, next) => {
-										if (!canEdit) return;
-										setEditingCard({ laneId: lane.id, cardId, draft: next });
-									}}
-									onChangeRename={(next) => {
-										if (!canEdit) return;
-										setRenamingLane({ laneId: lane.id, draft: next });
-									}}
-									onConfirmAddCard={() => {
-										if (!canEdit || !addingCard?.draft.trim()) return;
-										const res = addCard(board, lane.id, addingCard.draft);
-										applyBoardMutation(res.board);
-										setAddingCard(null);
-										if (res.cardId) {
-											setSelectedCard({ laneId: lane.id, cardId: res.cardId });
-											pendingFocusSelectorRef.current = `[data-kanban-card="${CSS.escape(res.cardId)}"]`;
-										}
-									}}
-									onConfirmDeleteLane={() => {
-										if (guardOpenForm() || !canDeleteLane(board, lane.id)) return;
-										setConfirmDeleteLaneId(null);
-										if (selectedCard?.laneId === lane.id) setSelectedCard(null);
-										applyBoardMutation(deleteLane(board, lane.id));
-									}}
-									onDeleteCard={(cardId, cardIndex) => {
-										if (guardOpenForm()) return;
-										focusAdjacentAfterCardRemoval(lane, cardIndex);
-										if (selectedCard?.cardId === cardId) setSelectedCard(null);
-										applyBoardMutation(deleteCard(board, lane.id, cardId));
-									}}
-									onMoveCard={(fromLaneId, cardId, toLaneId, toIndex, keepFocus) => {
-										if (guardOpenForm()) return;
-										if (keepFocus) {
-											pendingFocusSelectorRef.current = `[data-kanban-card="${CSS.escape(cardId)}"]`;
-										}
-										setSelectedCard({ laneId: toLaneId, cardId });
-										applyBoardMutation(
-											moveCard(board, {
-												cardId,
-												fromLaneId,
-												toLaneId,
-												...(toIndex !== undefined ? { toIndex } : {}),
-											}),
-										);
-									}}
-									onMoveLane={(toIndex) => {
-										if (guardOpenForm()) return;
-										applyBoardMutation(moveLane(board, lane.id, toIndex));
-									}}
-									onRequestDeleteLane={(requireConfirm) => {
-										if (guardOpenForm() || !canDeleteLane(board, lane.id)) return;
-										if (requireConfirm) {
-											setConfirmDeleteLaneId(lane.id);
-										} else {
-											if (selectedCard?.laneId === lane.id) setSelectedCard(null);
-											applyBoardMutation(deleteLane(board, lane.id));
-										}
-									}}
-									onSelectCard={(cardId) => setSelectedCard({ laneId: lane.id, cardId })}
-									onStartAddCard={() => {
-										if (guardOpenForm()) return;
-										setActionError(undefined);
-										setAddingCard({ laneId: lane.id, draft: "" });
-									}}
-									onStartEditCard={(card) => {
-										if (guardOpenForm()) return;
-										setSelectedCard({ laneId: lane.id, cardId: card.id });
-										setEditingCard({ laneId: lane.id, cardId: card.id, draft: card.title });
-									}}
-									onStartRename={() => {
-										if (guardOpenForm()) return;
-										setRenamingLane({ laneId: lane.id, draft: lane.title });
-									}}
-									onToggleCard={(cardId) => {
-										if (guardOpenForm()) return;
-										applyBoardMutation(toggleCardChecked(board, lane.id, cardId));
-									}}
-									renamingDraft={hasWrite && renamingLane?.laneId === lane.id ? renamingLane.draft : undefined}
-									selectedCard={selectedCard}
-								/>
-							))}
-
-							{hasWrite && addingLane ? (
-								<form
-									className={`${styles.addLaneCard} ${styles.inlineForm}`}
-									data-kanban-add-lane-form=""
-									onSubmit={(event) => {
-										event.preventDefault();
-										if (!canEdit || !addingLane.draft.trim()) return;
-										const nextBoard = addLane(board, addingLane.draft);
-										const createdLane = nextBoard.lanes.at(-1);
-										applyBoardMutation(nextBoard);
-										setAddingLane(null);
-										if (createdLane) {
-											pendingFocusSelectorRef.current = `[data-kanban-add-card="${CSS.escape(createdLane.id)}"]`;
-										}
-									}}
-								>
-									<Field.Root disabled={!canEdit}>
-										<Field.Label>{t("laneTitleLabel")}</Field.Label>
-										<Input
-											data-kanban-new-lane-input=""
-											disabled={!canEdit}
-											onKeyDown={(event) => {
-												if (!canEdit || keepDraft(event.nativeEvent)) return;
-												if (event.key === "Escape") {
-													event.preventDefault();
-													event.stopPropagation();
-													setAddingLane(null);
-													pendingFocusSelectorRef.current = "[data-kanban-add-lane]";
-												}
-											}}
-											onValueChange={(next) => {
-												if (!canEdit) return;
-												setAddingLane({ draft: next });
-											}}
-											placeholder={t("laneTitlePlaceholder")}
-											ref={addLaneInputRef}
-											value={addingLane.draft}
-										/>
-									</Field.Root>
-									<div className={styles.inlineFormActions}>
-										<Button density="compact" disabled={!canEdit || !addingLane.draft.trim()} type="submit">
-											{t("confirmAddLane")}
-										</Button>
+				{conflict ? (
+					<div className={styles.noticeBanner} data-kanban-conflict="" role="alert">
+						<span>
+							{dirty || hasOpenForm
+								? live?.activity[0]?.revision === conflict.remoteRevision && live.activity[0].actorName
+									? t(
+											io.thing ? "statusThingConflictActor" : "statusConflictActor",
+											live.activity[0].actorName,
+											live.activity[0].summary,
+										)
+									: t(io.thing ? "statusThingConflict" : "statusConflict")
+								: t(io.thing ? "statusThingStale" : "statusStale")}
+						</span>
+						<div className={styles.noticeActions}>
+							{dirty || hasOpenForm ? (
+								<ConfirmPopover
+									act={t("reloadConfirmAct")}
+									onConfirm={async () => handleReloadDisk()}
+									text={t(io.thing ? "reloadThingWarning" : "reloadConfirmText")}
+									title={t("reloadConfirmTitle")}
+									trigger={
 										<Button
+											data-kanban-reload-disk=""
 											density="compact"
-											disabled={!canEdit}
+											disabled={loading || saving}
 											hierarchy="secondary"
-											onClick={() => {
-												if (!canEdit) return;
-												setAddingLane(null);
-												pendingFocusSelectorRef.current = "[data-kanban-add-lane]";
-											}}
-											type="button"
+											pending={loading}
 										>
-											{t("cancelEdit")}
+											{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 										</Button>
-									</div>
-								</form>
-							) : null}
-						</div>
-					)}
-
-					{board.archive.length > 0 ? (
-						<section className={styles.archiveSection} data-kanban-archive="">
-							<div className={styles.archiveHeader}>
-								<h4 className={styles.archiveTitle}>
-									<ArchiveIcon aria-hidden="true" size={14} />
-									<span>{t("archiveHeading", board.archive.length)}</span>
-								</h4>
+									}
+								/>
+							) : (
 								<Button
-									data-kanban-archive-toggle=""
+									data-kanban-reload-disk=""
 									density="compact"
-									hierarchy="tertiary"
-									onClick={() => setShowArchive((prev) => !prev)}
+									disabled={loading || saving}
+									hierarchy="secondary"
+									onClick={handleReloadDisk}
+									pending={loading}
 								>
-									{showArchive ? t("hideArchive") : t("showArchive")}
+									{t(io.thing ? "reloadThing" : "reloadDiskButton")}
 								</Button>
+							)}
+						</div>
+					</div>
+				) : null}
+
+				{feedError && !dirty && !hasOpenForm ? null : viewMode === "source" ? (
+					<section
+						aria-label={t("modeSource")}
+						className={styles.sourceContainer}
+						data-kanban-source-view=""
+						// biome-ignore lint/a11y/noNoninteractiveTabindex: A keyboard user must be able to focus and scroll Markdown source.
+						tabIndex={0}
+					>
+						<RowNote>{t(io.thing ? "sourceThingReadOnlyNote" : "sourceReadOnlyNote")}</RowNote>
+						<pre className={styles.sourcePre} data-kanban-source="" data-selectable="">
+							{serializedDraft}
+						</pre>
+					</section>
+				) : (
+					<div className={styles.boardViewport} data-kanban-viewport="">
+						{board.lanes.length === 0 && (!addingLane || !hasWrite) ? (
+							<EmptyState.Root data-kanban-empty-board="">
+								<EmptyState.Body>
+									<EmptyState.Copy>
+										<EmptyState.Description>{t("emptyBoard")}</EmptyState.Description>
+									</EmptyState.Copy>
+								</EmptyState.Body>
+							</EmptyState.Root>
+						) : (
+							<div className={styles.lanesScroller} data-kanban-lanes="">
+								{board.lanes.map((lane, laneIndex) => (
+									<KanbanLaneColumn
+										addingCardDraft={
+											hasWrite && addingCard?.laneId === lane.id ? addingCard.draft : undefined
+										}
+										board={board}
+										canEdit={canEdit}
+										canMutate={canMutate}
+										confirmDeleteOpen={!!hasWrite && confirmDeleteLaneId === lane.id}
+										dragCancelSeq={dragCancelSeq}
+										dragStateRef={dragStateRef}
+										editingCard={hasWrite ? editingCard : null}
+										key={lane.id}
+										lane={lane}
+										laneDeletable={canDeleteLane(board, lane.id)}
+										laneIndex={laneIndex}
+										laneSelected={selectedLaneId === lane.id && selectedCard === null}
+										onApplyEditCard={(cardId) => {
+											if (!canEdit) return;
+											if (editingCard?.draft.trim()) {
+												applyBoardMutation(updateCardTitle(board, lane.id, cardId, editingCard.draft));
+											}
+											setEditingCard(null);
+											queueFocus(`[data-kanban-card="${CSS.escape(cardId)}"]`);
+										}}
+										onApplyRename={() => {
+											if (!canEdit) return;
+											if (renamingLane?.draft.trim()) {
+												applyBoardMutation(renameLane(board, lane.id, renamingLane.draft));
+											}
+											setRenamingLane(null);
+											const ret = renameReturnSelectorRef.current;
+											renameReturnSelectorRef.current = null;
+											queueFocus(
+												ret,
+												`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+												`[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`,
+											);
+										}}
+										onArchiveCard={(cardId, cardIndex) => performArchiveCard(lane, cardId, cardIndex)}
+										onBoardLink={(linkTarget) => void handleFollowBoardLink(linkTarget)}
+										onCancelAddCard={() => {
+											if (!canEdit) return;
+											setAddingCard(null);
+											const ret = addCardReturnSelectorRef.current;
+											addCardReturnSelectorRef.current = null;
+											queueFocus(
+												ret,
+												`[data-kanban-add-card="${CSS.escape(lane.id)}"]`,
+												`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+											);
+										}}
+										onCancelEditCard={(cardId) => {
+											if (!canEdit) return;
+											setEditingCard(null);
+											queueFocus(`[data-kanban-card="${CSS.escape(cardId)}"]`);
+										}}
+										onCancelRename={() => {
+											if (!canEdit) return;
+											setRenamingLane(null);
+											const ret = renameReturnSelectorRef.current;
+											renameReturnSelectorRef.current = null;
+											queueFocus(
+												ret,
+												`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+												`[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`,
+											);
+										}}
+										onChangeAddCard={(next) => {
+											if (!canEdit) return;
+											setAddingCard({ laneId: lane.id, draft: next });
+										}}
+										onChangeEditCard={(cardId, next) => {
+											if (!canEdit) return;
+											setEditingCard({ laneId: lane.id, cardId, draft: next });
+										}}
+										onChangeRename={(next) => {
+											if (!canEdit) return;
+											setRenamingLane({ laneId: lane.id, draft: next });
+										}}
+										onConfirmAddCard={() => {
+											if (!canEdit || !addingCard?.draft.trim()) return;
+											const res = addCard(board, lane.id, addingCard.draft);
+											applyBoardMutation(res.board);
+											setAddingCard(null);
+											addCardReturnSelectorRef.current = null;
+											if (res.cardId) {
+												setSelectedCard({ laneId: lane.id, cardId: res.cardId });
+												setSelectedLaneId(null);
+												setSelectedArchiveId(null);
+												queueFocus(`[data-kanban-card="${CSS.escape(res.cardId)}"]`);
+											}
+										}}
+										onConfirmDeleteLane={() => performDeleteLane(lane, laneIndex)}
+										onDeleteCard={(cardId, cardIndex) => performDeleteCard(lane, cardId, cardIndex)}
+										onMoveCard={(fromLaneId, cardId, toLaneId, toIndex, keepFocus) =>
+											performMoveCard(fromLaneId, cardId, toLaneId, toIndex, keepFocus)
+										}
+										onMoveLane={(toIndex, fromMenu) => {
+											if (guardOpenForm()) return;
+											setManualNavigation((n) => n + 1);
+											queueFocus(
+												fromMenu
+													? `[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`
+													: `[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+												`[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`,
+											);
+											applyBoardMutation(moveLane(board, lane.id, toIndex));
+										}}
+										onRequestDeleteLane={(requireConfirm) =>
+											requestDeleteLane(lane, laneIndex, requireConfirm)
+										}
+										onSelectCard={(cardId) => {
+											setSelectedCard({ laneId: lane.id, cardId });
+											setSelectedLaneId(null);
+											setSelectedArchiveId(null);
+										}}
+										onSelectLane={() => {
+											setSelectedLaneId(lane.id);
+											setSelectedCard(null);
+											setSelectedArchiveId(null);
+										}}
+										onStartAddCard={() => {
+											if (guardOpenForm()) return;
+											addCardReturnSelectorRef.current = `[data-kanban-add-card="${CSS.escape(lane.id)}"]`;
+											setActionError(undefined);
+											setAddingCard({ laneId: lane.id, draft: "" });
+										}}
+										onStartEditCard={(card) => {
+											if (guardOpenForm()) return;
+											setSelectedCard({ laneId: lane.id, cardId: card.id });
+											setSelectedLaneId(null);
+											setSelectedArchiveId(null);
+											setEditingCard({ laneId: lane.id, cardId: card.id, draft: card.title });
+										}}
+										onStartRename={(fromMenu) => {
+											if (guardOpenForm()) return;
+											renameReturnSelectorRef.current = fromMenu
+												? `[data-kanban-lane-menu="${CSS.escape(lane.id)}"]`
+												: `[data-kanban-lane-focus="${CSS.escape(lane.id)}"]`;
+											setRenamingLane({ laneId: lane.id, draft: lane.title });
+										}}
+										onToggleCard={(cardId) => {
+											if (guardOpenForm()) return;
+											applyBoardMutation(toggleCardChecked(board, lane.id, cardId));
+										}}
+										renamingDraft={
+											hasWrite && renamingLane?.laneId === lane.id ? renamingLane.draft : undefined
+										}
+										selectedCard={selectedCard}
+									/>
+								))}
+
+								{hasWrite && addingLane ? (
+									<form
+										className={`${styles.addLaneCard} ${styles.inlineForm}`}
+										data-kanban-add-lane-form=""
+										onSubmit={(event) => {
+											event.preventDefault();
+											if (!canEdit || !addingLane.draft.trim()) return;
+											const nextBoard = addLane(board, addingLane.draft);
+											const createdLane = nextBoard.lanes.at(-1);
+											applyBoardMutation(nextBoard);
+											setAddingLane(null);
+											addLaneReturnSelectorRef.current = null;
+											if (createdLane) {
+												setActiveLaneId(createdLane.id);
+												queueFocus(
+													`[data-kanban-add-card="${CSS.escape(createdLane.id)}"]`,
+													`[data-kanban-lane-focus="${CSS.escape(createdLane.id)}"]`,
+												);
+											}
+										}}
+									>
+										<Field.Root disabled={!canEdit}>
+											<Field.Label>{t("laneTitleLabel")}</Field.Label>
+											<Input
+												data-kanban-new-lane-input=""
+												disabled={!canEdit}
+												onKeyDown={(event) => {
+													if (!canEdit || keepDraft(event.nativeEvent)) return;
+													if (event.key === "Enter") {
+														event.preventDefault();
+														if (!addingLane.draft.trim()) return;
+														const nextBoard = addLane(board, addingLane.draft);
+														const createdLane = nextBoard.lanes.at(-1);
+														applyBoardMutation(nextBoard);
+														setAddingLane(null);
+														addLaneReturnSelectorRef.current = null;
+														if (createdLane) {
+															setActiveLaneId(createdLane.id);
+															queueFocus(
+																`[data-kanban-add-card="${CSS.escape(createdLane.id)}"]`,
+																`[data-kanban-lane-focus="${CSS.escape(createdLane.id)}"]`,
+															);
+														}
+													} else if (event.key === "Escape") {
+														event.preventDefault();
+														holdEscapeCancel(event.currentTarget, event.nativeEvent);
+														setAddingLane(null);
+														const ret = addLaneReturnSelectorRef.current;
+														addLaneReturnSelectorRef.current = null;
+														queueFocus(ret, "[data-kanban-add-lane]", "[data-kanban-lane-focus]");
+													}
+												}}
+												onValueChange={(next) => {
+													if (!canEdit) return;
+													setAddingLane({ draft: next });
+												}}
+												placeholder={t("laneTitlePlaceholder")}
+												ref={addLaneInputRef}
+												value={addingLane.draft}
+											/>
+										</Field.Root>
+										<div className={styles.inlineFormActions}>
+											<Button
+												density="compact"
+												disabled={!canEdit || !addingLane.draft.trim()}
+												type="submit"
+											>
+												{t("confirmAddLane")}
+											</Button>
+											<Button
+												density="compact"
+												disabled={!canEdit}
+												hierarchy="secondary"
+												onClick={() => {
+													if (!canEdit) return;
+													setAddingLane(null);
+													const ret = addLaneReturnSelectorRef.current;
+													addLaneReturnSelectorRef.current = null;
+													queueFocus(ret, "[data-kanban-add-lane]", "[data-kanban-lane-focus]");
+												}}
+												type="button"
+											>
+												{t("cancelEdit")}
+											</Button>
+										</div>
+									</form>
+								) : null}
 							</div>
-							{showArchive ? (
-								<div className={styles.archiveList}>
-									{board.archive.map((item) => {
-										const summary = cardSummary(item.title);
-										return (
-											<div className={styles.archiveRow} data-kanban-archived-card={item.id} key={item.id}>
-												<span className={styles.archiveCardLabel}>{summary}</span>
-												{canEdit ? (
-													<Button
-														aria-label={t("restoreCardAria", summary)}
-														density="compact"
-														disabled={!canMutate}
-														hierarchy="secondary"
-														iconStart={<UnarchiveIcon />}
-														onClick={() => {
-															if (guardOpenForm()) return;
-															applyBoardMutation(restoreArchivedCard(board, item.id));
-														}}
-													>
-														{t("restoreCardButton")}
-													</Button>
-												) : null}
-											</div>
-										);
-									})}
+						)}
+
+						{board.archive.length > 0 ? (
+							<section className={styles.archiveSection} data-kanban-archive="">
+								<div className={styles.archiveHeader}>
+									<h4 className={styles.archiveTitle}>
+										<ArchiveIcon aria-hidden="true" size={14} />
+										<span>{t("archiveHeading", board.archive.length)}</span>
+									</h4>
+									<Button
+										aria-expanded={showArchive}
+										data-kanban-archive-toggle=""
+										density="compact"
+										hierarchy="tertiary"
+										onClick={() =>
+											setShowArchive((prev) => {
+												const next = !prev;
+												if (!next && focusZone?.kind === "archive") {
+													queueFocus("[data-kanban-archive-toggle]");
+												}
+												return next;
+											})
+										}
+									>
+										{showArchive ? t("hideArchive") : t("showArchive")}
+									</Button>
 								</div>
-							) : null}
-						</section>
-					) : null}
-				</div>
-			)}
+								{showArchive ? (
+									<div className={styles.archiveList}>
+										{board.archive.map((item, archiveIndex) => {
+											const summary = cardSummary(item.title);
+											const isArchiveSelected = selectedArchiveId === item.id;
+											return (
+												<div
+													className={`${styles.archiveRow}${isArchiveSelected ? ` ${styles.archiveRowSelected}` : ""}`}
+													data-kanban-archived-card={item.id}
+													key={item.id}
+												>
+													<button
+														aria-label={t("archivedCardAria", summary)}
+														aria-pressed={isArchiveSelected}
+														className={styles.archiveCardButton}
+														data-kanban-archive-item={item.id}
+														onClick={() => {
+															setSelectedArchiveId(item.id);
+															setSelectedCard(null);
+															setSelectedLaneId(null);
+														}}
+														type="button"
+													>
+														<span className={styles.archiveCardLabel}>{summary}</span>
+													</button>
+													{canEdit ? (
+														<Button
+															aria-label={t("restoreCardAria", summary)}
+															density="compact"
+															disabled={!canMutate}
+															hierarchy="secondary"
+															iconStart={<UnarchiveIcon />}
+															onClick={() => performRestoreCard(item.id, archiveIndex)}
+														>
+															{t("restoreCardButton")}
+														</Button>
+													) : null}
+												</div>
+											);
+										})}
+									</div>
+								) : null}
+							</section>
+						) : null}
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }
@@ -2366,10 +3534,11 @@ export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>)
 	const { session, conversation, route } = props;
 	const side = useSessionSide();
 	const { t } = useMessages(messages);
+	const paneRef = useRef<HTMLElement>(null);
 	const spot = route.value;
 	if (isThingSpot<typeof KanbanBoardKind>(spot))
 		return (
-			<section className={styles.pane} data-kanban-thing-pane="">
+			<section className={styles.pane} data-kanban-thing-pane="" ref={paneRef}>
 				<div className={styles.finderWrap}>
 					<ThingEditorPicker
 						kind={KanbanBoardKind}
@@ -2383,6 +3552,7 @@ export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>)
 				</div>
 				<KanbanThingSurface
 					key={spot.thing}
+					paneRef={paneRef}
 					workspace={session}
 					board={spot.thing}
 					closeKey={kanbanPaneKey(spot)}
@@ -2395,8 +3565,11 @@ export function KanbanSidePane(props: SidePartProps<KanbanPaneSpot | undefined>)
 
 function KanbanFilePane({ session, conversation, route }: SidePartProps<KanbanPaneSpot | undefined>) {
 	const { t } = useMessages(messages);
+	const paneRef = useRef<HTMLElement>(null);
 	const tRef = useRef(t);
-	tRef.current = t;
+	useLayoutEffect(() => {
+		tRef.current = t;
+	});
 	const hold = useHeld(KanbanService, {}, EMPTY_READ);
 	const client = hold.kind === "ready" ? hold.held.plain : undefined;
 	const tabs = useSessionTabs();
@@ -2852,6 +4025,7 @@ function KanbanFilePane({ session, conversation, route }: SidePartProps<KanbanPa
 			className={styles.pane}
 			data-coding-session={session as SessionId}
 			data-kanban-pane="ready"
+			ref={paneRef}
 		>
 			<div className={styles.finderWrap}>
 				<ThingEditorPicker
@@ -2895,6 +4069,7 @@ function KanbanFilePane({ session, conversation, route }: SidePartProps<KanbanPa
 					key={`${session}:${verifiedSpot.machine}:${verifiedSpot.path}`}
 					onGuardChange={onGuardChange}
 					onOpenBoard={openLinkedBoard}
+					paneRef={paneRef}
 					sendTarget={{ session, conversation }}
 					target={verifiedSpot}
 					workspace={session}

@@ -4,9 +4,36 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Popover, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useRef } from "react";
-import { ShortcutReference } from "../shortcut-reference.tsx";
+import { commandDefaultLabels, commandShortcutRow, ShortcutReference } from "./shortcut-reference.tsx";
 
 it("lays out translated shortcut rows, long bindings and missing values in the owning pane", async () => {
+	const editCmd = {
+		id: "acme.board.edit",
+		keys: ["e", "f2", { key: "mod+enter", platform: "mac" as const }],
+	};
+	const macDefaults = commandDefaultLabels([editCmd], true);
+	const otherDefaults = commandDefaultLabels([editCmd], false);
+	assert.deepEqual(
+		commandShortcutRow({
+			id: "edit",
+			command: editCmd,
+			action: "Edit card",
+			currentKey: "E",
+			defaults: otherDefaults,
+		}),
+		{ id: "edit", action: "Edit card", shortcut: "E", defaults: ["F2"] },
+	);
+	assert.deepEqual(
+		commandShortcutRow({
+			id: "edit",
+			command: editCmd,
+			action: "Edit card",
+			currentKey: "",
+			defaults: macDefaults,
+		}),
+		{ id: "edit", action: "Edit card", shortcut: null, defaults: ["E", "F2", "⌘↩"] },
+	);
+
 	const page = await componentPage({ builtIns: [], viewport: { width: 390, height: 660, phone: true } });
 	function Fixture({ remapped = false }: { readonly remapped?: boolean }) {
 		const pane = useRef<HTMLDivElement>(null);
@@ -19,6 +46,7 @@ it("lays out translated shortcut rows, long bindings and missing values in the o
 				<Popover.Root modal="trap-focus" popup={popup}>
 					<ShortcutReference
 						pane={pane}
+						dataAttribute="data-test-shortcuts"
 						labels={{
 							title: "Raccourcis",
 							close: "Fermer",
@@ -56,6 +84,8 @@ it("lays out translated shortcut rows, long bindings and missing values in the o
 	page.render(<Fixture />);
 	await page.user.click(await page.screen.findByRole("button", { name: "Open test reference" }));
 	const dialog = await page.screen.findByRole("dialog", { name: "Raccourcis" });
+	assert.equal(dialog.hasAttribute("data-shortcut-reference"), true);
+	assert.equal(dialog.hasAttribute("data-test-shortcuts"), true);
 	const region = page.screen.getByRole("region", { name: "Raccourcis" });
 	const table = page.screen.getByRole("table");
 	await waitFor(() => assert.ok(document.activeElement === region));

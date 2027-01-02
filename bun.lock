@@ -205,7 +205,7 @@
     },
     "plugins/kanban": {
       "name": "@rcarmo/pi-roam-plugin-kanban",
-      "version": "0.5.2",
+      "version": "0.7.0",
       "devDependencies": {
         "@earendil-works/pi-roam": "^1.11.0",
       },
