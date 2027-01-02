@@ -111,7 +111,7 @@ return {canvas, info, preview, change, stale, mixed, first:initial.changed, othe
 			respond(`
 const list = await tools.rcarmo__puck__design__templates({});
 let recipes=0, nodes=0, editable=0;
-const used = ["metricGrid", "zoomStrip", "targetPicker", "sendReview", "markdownTable", "sunburst", "systemMap", "documentProperties", "decisionChoices"];
+const used = list.recipes.map(({id})=>id);
 for (const recipe of used) {
  const {canvas} = await tools.rcarmo__puck__canvas__make({name:"Recipe fixture"});
  const before = await tools.rcarmo__puck__design__inspect({canvas});
@@ -133,8 +133,8 @@ return {catalogue:list.recipes.length, recipes, nodes, editable};
 			const recipeResult = h.results().at(-1)?.text ?? "";
 			const tested = JSON.parse(recipeResult.slice(recipeResult.indexOf("{")));
 			assert.ok(tested.catalogue >= 51);
-			assert.equal(tested.recipes, 9);
-			assert.equal(tested.editable, 9);
+			assert.equal(tested.recipes, tested.catalogue);
+			assert.equal(tested.editable, tested.catalogue);
 			assert.ok(tested.nodes > 60);
 
 			const admin = await owner(server, ctx);

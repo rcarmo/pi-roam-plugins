@@ -1,5 +1,5 @@
-import { Button, Checkbox, Field, IconButton, Input, TextArea } from "@earendil-works/elanor-react";
-import { Menu, MoreHorizIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { Button, Checkbox, Field, IconButton, Input, SearchableDropdown, TextArea } from "@earendil-works/elanor-react";
+import { Menu, MoreHorizIcon, Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import {
 	createContext,
 	type DragEvent,
@@ -12,7 +12,7 @@ import {
 } from "react";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { layoutOf } from "./layout.ts";
-import { PuckMark } from "./marks.web.tsx";
+import { blockMark, PuckMark } from "./marks.web.tsx";
 import { messages } from "./messages.ts";
 import {
 	ALIGN,
@@ -40,6 +40,7 @@ import { RECIPE_IDS, RECIPES, type RecipeId } from "./recipes.ts";
 import { type LayerSelection, type SelectLayers, sameLayer } from "./selection.ts";
 import { countTokenUses, type StructureEdit } from "./structure.ts";
 
+type DestinationLayer = { value: string; label: string; board: string; parent?: string };
 type Editor = {
 	design: Design;
 	selected?: DesignPick;
@@ -387,6 +388,25 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 			<div role="tree" aria-label={t("layers")} aria-multiselectable="true" className={styles.layers}>
 				{list.map((row, index) => {
 					const key = pickKey(row.pick);
+					const previousSiblings = list
+						.slice(0, index)
+						.reverse()
+						.filter((item) => item.parent === row.parent);
+					const nextSiblings = list.slice(index + 1).filter((item) => item.parent === row.parent);
+					const before = previousSiblings.find(
+						(item) => item.pick.node && !sourceFor(row.pick).nodes.includes(item.pick.node),
+					);
+					const after = nextSiblings.find(
+						(item) => item.pick.node && !sourceFor(row.pick).nodes.includes(item.pick.node),
+					);
+					const inside = previousSiblings.find(
+						(item) =>
+							item.type &&
+							isContainer(item.type) &&
+							!item.locked &&
+							item.pick.node &&
+							!sourceFor(row.pick).nodes.includes(item.pick.node),
+					);
 					const canContain = !row.pick.node || (!!row.type && isContainer(row.type));
 					const zone = (event: DragEvent<HTMLElement>) => (!row.pick.node ? "inside" : zoneOf(event, canContain));
 					const renameOp = (name: string): Operation =>
@@ -464,6 +484,15 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 									role="treeitem"
 									aria-level={row.depth}
 									aria-label={row.label}
+									aria-description={
+										[
+											row.hidden ? t("layerHidden") : null,
+											row.locked ? t("layerLocked") : null,
+											row.folder && row.type ? t("groupedLayer") : null,
+										]
+											.filter(Boolean)
+											.join(", ") || undefined
+									}
 									aria-selected={(selection?.items ?? [selected]).some((entry) => sameLayer(entry, row.pick))}
 									aria-expanded={row.folder ? !collapsed.has(key) : undefined}
 									tabIndex={key === focusKey ? 0 : -1}
@@ -499,17 +528,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 								>
 									<PuckMark
 										name={
-											row.type === "Frame"
-												? row.folder
-													? "group"
-													: "frame"
-												: row.type === "Stack"
-													? "flow"
-													: row.type === "Grid"
-														? "grid"
-														: row.pick.node
-															? "layer"
-															: "board"
+											row.type === "Frame" && row.folder ? "group" : row.type ? blockMark[row.type] : "board"
 										}
 									/>
 									<span>{row.label}</span>
@@ -579,6 +598,28 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 														</Menu.Item>
 													</>
 												) : null}
+
+												{row.pick.node && !row.locked
+													? (
+															[
+																["before", "moveBefore", before],
+																["after", "moveAfter", after],
+																["inside", "moveInside", inside],
+															] as const
+														).map(([zone, label, target]) => (
+															<Menu.Item
+																key={zone}
+																disabled={!target}
+																onClick={() => {
+																	if (target && onMove?.(sourceFor(row.pick), target.pick, zone))
+																		refocus(key);
+																}}
+															>
+																{t(label)}
+																{target ? ` · ${target.label}` : ""}
+															</Menu.Item>
+														))
+													: null}
 												{row.pick.node && canContain ? (
 													<Menu.Item onClick={() => onDrill?.(row.pick)}>{t("drillInto")}</Menu.Item>
 												) : null}
@@ -782,6 +823,74 @@ const ascendants = (board: NonNullable<Design["artboards"][number]>, id: string)
 	return ids;
 };
 
+function MovePicker({
+	design,
+	targets,
+	disabled,
+	choose,
+}: {
+	design: Design;
+	targets: readonly DestinationLayer[];
+	disabled: boolean;
+	choose: (target: DestinationLayer) => boolean;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const [search, setSearch] = useState("");
+	const filtered = targets.filter(({ label }) =>
+		label.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+	);
+	return (
+		<Popover.Root popup={popup}>
+			<Popover.Trigger render={<Button hierarchy="secondary" density="compact" disabled={disabled} />}>
+				{t("moveTo")}
+			</Popover.Trigger>
+			<Popover.Portal>
+				<Popover.Positioner align="start" sideOffset={4}>
+					<Popover.Popup className={styles.insertPopup}>
+						<SearchableDropdown.Root<DestinationLayer>
+							items={targets}
+							filteredItems={filtered}
+							itemToStringLabel={(item) => item.label}
+							inputValue={search}
+							inline
+							open
+							value={null}
+							onInputValueChange={(text) => setSearch(text)}
+							onValueChange={(item) => {
+								if (item && choose(item)) {
+									popup.onOpenChange(false);
+									setSearch("");
+								}
+							}}
+						>
+							<SearchableDropdown.InputGroup>
+								<SearchableDropdown.Input aria-label={t("moveTo")} placeholder={t("searchLayers")} />
+							</SearchableDropdown.InputGroup>
+							<SearchableDropdown.Empty>{t("noLayers")}</SearchableDropdown.Empty>
+							<SearchableDropdown.List>
+								{design.artboards.map(({ id, name }) => {
+									const items = filtered.filter(({ board }) => board === id);
+									return items.length ? (
+										<SearchableDropdown.Group key={id}>
+											<SearchableDropdown.GroupLabel>{name}</SearchableDropdown.GroupLabel>
+											{items.map((item) => (
+												<SearchableDropdown.Item key={item.value} value={item}>
+													{item.label}
+												</SearchableDropdown.Item>
+											))}
+										</SearchableDropdown.Group>
+									) : null;
+								})}
+							</SearchableDropdown.List>
+						</SearchableDropdown.Root>
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
 export function Inspector({ design, selected, selection, writable, edit, onMove, structure }: Editor) {
 	const { t } = useMessages(messages);
 	const board = design.artboards.find((item) => item.id === selected?.board);
@@ -927,7 +1036,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 	);
 	const siblings = found?.list;
 	const boardOrNode = props ?? board;
-	const targets: { value: string; label: string; board: string; parent?: string }[] = [];
+	const targets: DestinationLayer[] = [];
 	if (node)
 		for (const candidate of design.artboards) {
 			targets.push({ value: candidate.id, label: candidate.name, board: candidate.id });
@@ -1016,11 +1125,13 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 						</div>
 						{!node && (
 							<div className={styles.controls}>
-								{[
-									["Phone", 390, 844],
-									["Tablet", 768, 1024],
-									["Desktop", 1440, 900],
-								].map(([label, w, h]) => (
+								{(
+									[
+										["phone", 390, 844],
+										["tablet", 768, 1024],
+										["desktop", 1440, 900],
+									] as const
+								).map(([label, w, h]) => (
 									<Button
 										key={label}
 										density="compact"
@@ -1028,7 +1139,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 										disabled={disabled}
 										onClick={() => patch({ width: Number(w), height: Number(h) })}
 									>
-										{label}
+										<PuckMark name={label} /> {t(label)}
 									</Button>
 								))}
 							</div>
@@ -1160,21 +1271,17 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 							))}
 					</div>
 					{node && (
-						<TargetPicker
-							placeholder={t("moveTo")}
-							label={t("moveTo")}
+						<MovePicker
+							design={design}
+							targets={targets}
 							disabled={disabled}
-							items={targets}
-							value={null}
-							onChange={(id) => {
-								const to = targets.find((item) => item.value === id);
-								if (to)
-									onMove?.(
-										{ board: board.id, nodes: [node.props.id] },
-										{ board: to.board, node: to.parent },
-										"inside",
-									);
-							}}
+							choose={(to) =>
+								onMove?.(
+									{ board: board.id, nodes: [node.props.id] },
+									{ board: to.board, node: to.parent },
+									"inside",
+								) ?? false
+							}
 						/>
 					)}
 				</div>
@@ -1195,7 +1302,7 @@ function DesignSettings({
 	const color = useDraftValue("new-token-colour", "#4682b4");
 	const [replacement, setReplacement] = useState<{ from: string; to?: string }>();
 	return (
-		<details className={styles.settings}>
+		<details className={styles.settings} data-puck-document-settings="">
 			<summary>{t("settings")}</summary>
 			<FieldValue
 				draftKey="design-name"

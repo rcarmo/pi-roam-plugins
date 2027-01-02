@@ -25,9 +25,11 @@ import {
 	targetPath,
 	testHarness,
 } from "@earendil-works/pi-roam/v1/testing";
+import { configureBookBrowserCache } from "../../../scripts/site/book/browser-cache.ts";
 import { paneAgentScript } from "../../../shared/test/pane-agent-script.node.ts";
 import { Canvas, FileService } from "../contract.ts";
 import { route } from "../contract.web.ts";
+import { renderHtml } from "../export.ts";
 import { apply, decode, emptyDesign, encode, findNode } from "../model.ts";
 import type { Spot } from "../spot.ts";
 import { stagePuck } from "./stage.ts";
@@ -518,7 +520,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await key("ArrowRight", "ArrowRight", 39);
 				await browser.wait(`${startOf(copyName)} === '17px'`);
 				await wait('[data-puck-status="saved"]');
-				const settings = visible('aside[aria-label="Inspector"] details summary');
+				const settings = visible('aside[aria-label="Inspector"] details[data-puck-document-settings] > summary');
 				await browser.click(settings);
 				const tokenName = visible('input[aria-label="Token name"]');
 				const tokenColour = visible('input[aria-label="Token colour"]');
@@ -618,6 +620,177 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					),
 					[],
 				);
+				// Compare real Puck slot geometry against the standalone, script-free export, without reading a live design.
+				const legacy = decode(await readFile(new URL("./fixtures/legacy-v1.puck.json", import.meta.url), "utf8"));
+				const wrapped = apply(legacy, [
+					{
+						op: "add",
+						board: "board-1",
+						parent: "stack",
+						id: "wrap-child",
+						block: "Text",
+						patch: { width: 140, height: 42, text: "Wrap sample" },
+					},
+				]);
+				const { thing: layoutCanvas } = await server.host.root(
+					async (call) =>
+						makeThing(
+							await call.get(Things, {}),
+							Canvas,
+							{
+								workspace,
+								name: "Geometry fixture",
+								input: { content: encode(wrapped) },
+								by: { kind: "person", person: as.person },
+							},
+							call,
+						),
+					ctx,
+				);
+				await opened.open(url({ kind: "thing", thing: layoutCanvas, board: "board-1", node: "rectangle" }));
+				await wait('[data-puck-node="wrap-child"]');
+				await browser.evaluate(`document.querySelector('${stageSelector}').focus()`);
+				await key("Digit0", "0", 48);
+				await browser.wait(
+					`Math.abs(Number(document.querySelector('${stageSelector}')?.dataset.zoom) - 1) < 0.001`,
+				);
+				const rectScript = (offline: boolean) => `(() => {
+					const find = (kind, key) => document.querySelector('[data-puck-' + kind + '="' + key + '"]${offline ? "" : ":not([data-pane-kept] *)"}');
+					const base = find('artboard','board-1').getBoundingClientRect();
+					return Object.fromEntries(['card','frame','stack','grid','heading','text','wrap-child','rectangle','ellipse'].map(id => {
+						const r = find('node',id).getBoundingClientRect();
+						return [id, [r.left-base.left, r.top-base.top, r.width, r.height]];
+					}));
+				})()`;
+				const browserOptions = configureBookBrowserCache();
+				const { chromium } = await import("playwright");
+				const exporter = await chromium.launch({ ...browserOptions, args: ["--no-sandbox"] });
+				try {
+					const page = await exporter.newPage();
+					await page.route(/^https?:\/\//, (route) => route.abort());
+					await page.setContent(renderHtml(wrapped));
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						await page.emulateMedia({ colorScheme: scheme });
+						const live = await browser.evaluate<Record<string, number[]>>(rectScript(false));
+						const exported = await page.evaluate<Record<string, number[]>>(rectScript(true));
+						for (const [id, geometry] of Object.entries(live)) {
+							assert.ok(
+								geometry.every((value, i) => Math.abs(value - (exported[id]?.[i] ?? Infinity)) <= 1),
+								`${scheme} ${id}: live ${geometry}, export ${exported[id]}`,
+							);
+						}
+					}
+				} finally {
+					await exporter.close();
+				}
+				await browser.colorScheme("light");
+				const layerRows = visible('[data-puck-layer="rectangle"]');
+				if (
+					!(await browser.evaluate(
+						`document.querySelector(${JSON.stringify(layerRows)})?.getBoundingClientRect().width > 0`,
+					))
+				)
+					await click("Layers");
+				await browser.evaluate(`document.querySelector(${JSON.stringify(layerRows)}).focus()`);
+				await key("ArrowDown", "ArrowDown", 40, 8);
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(visible('[data-puck-layer="ellipse"]'))})?.getAttribute('aria-selected') === 'true'`,
+				);
+				await key("KeyG", "g", 71, 2);
+				await wait('[data-puck-selection][data-grouped="true"]');
+				const grouped = await browser.evaluate<string>(
+					`document.querySelector(${JSON.stringify(visible('[data-puck-node="rectangle"]'))}).parentElement.dataset.puckSlot`,
+				);
+				assert.ok(grouped && grouped !== "board-1");
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`!document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)')`);
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(layerRows)})?.getAttribute('aria-selected')`,
+					),
+					"true",
+				);
+				await key("KeyZ", "Z", 90, 10);
+				await wait('[data-puck-selection][data-grouped="true"]');
+				await click("Save");
+				await wait('[data-puck-status="saved"]');
+				const savedGroup = await client.root(
+					async (call) =>
+						(await call.get(Canvas.contract, { workspace, thing: layoutCanvas })).readContent!({}, call),
+					ctx,
+				);
+				assert.deepEqual(
+					findNode(decode(savedGroup.content).artboards[0]!, grouped).node.props.children?.map(
+						({ props }) => props.id,
+					),
+					["rectangle", "ellipse"],
+				);
+				await click("Insert");
+				await click("Metric grid");
+				await wait('[data-puck-target="thing"] [data-puck-node][data-puck-block="Grid"]');
+				// The group receives a real grid and named cell children; the original saved canvas stays unchanged until Save.
+				await browser.wait(
+					`document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]') !== null`,
+				);
+				await browser.evaluate(`document.querySelector('${stageSelector}').focus()`);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(
+					`!document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]')`,
+				);
+				await key("KeyZ", "Z", 90, 10);
+				await browser.wait(
+					`document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]') !== null`,
+				);
+				await click("Save");
+				await wait('[data-puck-status="saved"]');
+				const reopened = await client.root(
+					async (call) =>
+						(await call.get(Canvas.contract, { workspace, thing: layoutCanvas })).readContent!({}, call),
+					ctx,
+				);
+				const child = findNode(decode(reopened.content).artboards[0]!, grouped).node.props.children?.find(
+					({ type }) => type === "Grid",
+				);
+				assert.deepEqual(
+					child?.props.children?.map(({ props }) => props.children?.map(({ props }) => props.name)),
+					[
+						["Label", "Value"],
+						["Label", "Value"],
+					],
+				);
+				await click("Insert");
+				await click("Place on canvas");
+				await click("Target picker");
+				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
+				await key("Escape", "Escape", 27);
+				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
+				await wait('[data-puck-status="saved"]');
+				await click("Insert");
+				await click("Target picker");
+				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
+				const placeBox = await browser.box(visible('[data-puck-node="ellipse"]'));
+				const point = { x: placeBox.x + placeBox.width / 2, y: placeBox.y + placeBox.height / 2 };
+				for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+					await browser.call("Input.dispatchMouseEvent", {
+						...point,
+						type,
+						button: type === "mouseMoved" ? "none" : "left",
+						clickCount: 1,
+					});
+				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
+				await click("Save");
+				await wait('[data-puck-status="saved"]');
+				const placed = await client.root(
+					async (call) =>
+						(await call.get(Canvas.contract, { workspace, thing: layoutCanvas })).readContent!({}, call),
+					ctx,
+				);
+				const picker = findNode(decode(placed.content).artboards[0]!, grouped).node.props.children?.find(
+					({ props }) => props.name === "Target picker",
+				);
+				assert.equal(picker?.type, "Stack");
+				assert.ok(picker.props.x >= 100, "The pointer was transformed into the container's local coordinates");
 			} finally {
 				await harness.close(ctx);
 			}

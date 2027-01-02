@@ -13,6 +13,14 @@ Build layouts across several artboards with Elanor controls, shared catalogue co
 
 Use the zoom strip to zoom or fit the design. On wide panes the overview can recenter the same camera. Drag a free-positioned artboard or layer to move it. Use the selection handle or Inspector to resize. In flow layouts, reorder the layers or use **Move to** to change their parent. With the canvas focused, use the arrow keys to move an item, Shift for steps of ten, F to fit and Escape to cancel an active drag. The layer tree and Inspector also work without dragging. On a narrow pane, open **Layers** or **Inspector** from the bottom controls.
 
+## Edit components and layer groups
+
+Switch the left panel to **Components**, or choose **Insert** above the canvas. Search by name or filter by category. An editable recipe adds ordinary layers: for example, a metric grid contains a separate label and value in each cell. The original single-layer blocks are still available. Choose **Place on canvas** before picking a component to position it explicitly; otherwise it inserts near the current selection. Press `Escape` to cancel placement.
+
+In **Layers**, hold Shift to select a visible range, or use `Mod+Click` or Space to toggle a layer. Group consecutive siblings with `Mod+G`; ungroup a neutral Frame with `Mod+Shift+G`. A group keeps its layer order and free-position geometry. Puck refuses a group or ungroup that would change a wrapped or grid arrangement or remove a Frame’s appearance. Double-click a container to edit inside it. Press `Escape` to return to its parent. Drag in the layer tree to move before, after or inside a layer; use its actions menu or **Move to** in the Inspector without dragging.
+
+With several layers selected, the Inspector shows common fields and marks differing values. Editing one field changes only that field across the selection. The paint inputs accept `#RRGGBB`, `#RRGGBBAA`, or a saved `$token`. **Design settings** shows token usage. Replace a referenced token with another existing token or leave it unchanged; Puck refuses to rewrite a locked layer.
+
 ## Save, review and export
 
 **Preview** shows the artboards without selection controls. It does not publish to a website. **Save** checks the saved revision before writing. If the design changes elsewhere, Puck preserves your draft and offers an explicit reload. A clean pane refreshes from the saved design. Unfinished Inspector fields and token entries stay in the pane during a read interruption and reappear once the target can be read again. Use **Discard unfinished edits** to clear them without changing the saved design. Undo, redo, selection and the camera stay in each pane. File saves flush a temporary file in the same folder, then recheck permissions and the saved revision before renaming it into place.

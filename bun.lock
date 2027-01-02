@@ -320,7 +320,7 @@
     },
     "plugins/puck": {
       "name": "@rcarmo/pi-roam-plugin-puck",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@puckeditor/core": "0.24.0",
         "saxes": "6.0.0",

@@ -264,32 +264,6 @@
 	inset-inline-end: 0.65rem;
 	padding: 4px;
 }
-.floatPalette,
-.export > div {
-	position: absolute;
-	inset-block-start: 100%;
-	inset-inline-end: 0;
-	overflow: auto;
-	background: var(--puck-panel);
-	border: 1px solid var(--puck-line);
-	border-radius: var(--puck-radius);
-	z-index: 3;
-	box-shadow: 0 2px 8px #0002;
-}
-.floatPalette {
-	width: min(16rem, 100%);
-	max-height: 40vh;
-	padding: var(--puck-padding);
-}
-.export {
-	position: relative;
-	padding-inline: 0.4rem;
-}
-.export > div {
-	width: max-content;
-	display: flex;
-	flex-direction: column;
-}
 .palette {
 	display: grid;
 	gap: var(--puck-gap);
@@ -300,8 +274,7 @@
 	gap: 3px;
 }
 .palette summary,
-.settings summary,
-.export summary {
+.settings summary {
 	cursor: pointer;
 	color: var(--puck-subtle);
 }
@@ -325,10 +298,9 @@
 	white-space: normal;
 }
 .layers {
-	flex: 0 1 auto;
+	flex: 1 1 auto;
 	overflow: auto;
-	min-height: 1.5rem;
-	max-height: 42%;
+	min-height: 6rem;
 }
 .layers button {
 	display: flex;
@@ -545,4 +517,48 @@
 	pointer-events: none;
 	outline: 2px dashed var(--puck-focus);
 	outline-offset: -2px;
+}
+
+.drawerClose {
+	display: none;
+}
+@container (max-width: 52rem) {
+	.drawerClose {
+		display: inline-flex;
+	}
+}
+.pickerHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 3px;
+	padding-inline-start: var(--puck-padding);
+}
+.pickerHeader .fileHeader {
+	flex: 1;
+	min-width: min(16rem, 100%);
+}
+@container (min-width: 52.001rem) {
+	.frame[data-wide-panels-hidden="true"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.frame[data-wide-panels-hidden="true"] > aside {
+		display: none;
+	}
+}
+@container (max-width: 52rem) {
+	.wideOnly {
+		display: none;
+	}
+}
+.insertPopup {
+	background: var(--semantic-color-background-surface, Canvas);
+	color: var(--semantic-color-text-primary, CanvasText);
+	border: 1px solid var(--semantic-color-border-secondary, GrayText);
+	box-shadow: var(--semantic-elevation-shadow-3, 0 2px 8px #0002);
+	border-radius: var(--semantic-dimension-radius-medium, 0.5rem);
+	inline-size: min(22rem, calc(100vw - 2rem));
+	max-block-size: min(29rem, 65vh);
+	overflow: auto;
+	padding: 0.6rem;
 }

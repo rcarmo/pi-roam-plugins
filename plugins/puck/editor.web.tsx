@@ -1,6 +1,14 @@
-import { Button, Stack, TextArea } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, NotAvailable, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import {
+	ErrorLine,
+	Menu,
+	NotAvailable,
+	Popover,
+	useAction,
+	useMessages,
+	usePopup,
+} from "@earendil-works/pi-roam/v1/web";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
 import {
 	type ClipboardEvent,
@@ -36,7 +44,7 @@ import {
 import { freshId, Inspector, InspectorDrafts, LayerTree, Palette, type PaletteFilter } from "./panels.web.tsx";
 import styles from "./puck.module.css";
 import { type RecipeId, recipeOperations } from "./recipes.ts";
-import { type LayerSelection, liveSelection, type SelectLayers, selectLayers } from "./selection.ts";
+import { type LayerSelection, liveSelection, type SelectLayers, sameLayer, selectLayers } from "./selection.ts";
 import { identity, type Spot } from "./spot.ts";
 import { applyStructure, relativeMove, type StructureEdit } from "./structure.ts";
 import { MAX_SVG, safeSvg } from "./svg.ts";
@@ -51,17 +59,6 @@ const HISTORY_FRAMES = 32;
 type TimelineFrame = { design: Design; selection: LayerSelection };
 type Timeline = { all: TimelineFrame[]; at: number };
 type Placement = { kind: "block"; block: Block } | { kind: "recipe"; recipe: RecipeId };
-
-const HandMark = () => (
-	<svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-		<path
-			d="M6 11V5a1 1 0 0 1 2 0v4-6a1 1 0 0 1 2 0v6-5a1 1 0 0 1 2 0v5-3a1 1 0 0 1 2 0v4-2a1 1 0 0 1 2 0v5a4 4 0 0 1-4 4H9l-5-5a1 1 0 0 1 1.4-1.4L6 11Z"
-			stroke="currentColor"
-			strokeLinejoin="round"
-			strokeLinecap="round"
-		/>
-	</svg>
-);
 
 function download(content: string, name: string, type: string) {
 	const url = URL.createObjectURL(new Blob([content], { type }));
@@ -153,7 +150,9 @@ export function DesignEditor({
 	}
 	const [mode, setMode] = useState<"select" | "pan" | "preview">("select");
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
-	const [showPalette, setPalette] = useState(false);
+	const [hideWidePanels, setHideWidePanels] = useState(false);
+	const [leftPanel, setLeftPanel] = useState<"layers" | "components">("layers");
+	const palettePopup = usePopup();
 	const [paletteFilter, setPaletteFilter] = useState<PaletteFilter>({ query: "", category: "all" });
 	const [paste, setPaste] = useState<string>();
 	const [selection, setSelection] = useState<LayerSelection>(() => {
@@ -169,11 +168,20 @@ export function DesignEditor({
 		showSelection(selectLayers(selectionRef.current, pick, mode, order));
 	const file = useRef<HTMLInputElement>(null);
 	const viewport = useRef<HTMLDivElement>(null);
+	const retargetFocus = useRef<Pick | undefined>(undefined);
 	const drawerButtons = useRef<{ layers?: HTMLButtonElement; inspector?: HTMLButtonElement }>({});
 	const action = useAction();
 	const design = history?.all[history.at]?.design;
 	const activeSelection = useMemo(() => (design ? liveSelection(design, selection) : selection), [design, selection]);
 	const selected = activeSelection.primary;
+	useLayoutEffect(() => {
+		const pick = retargetFocus.current;
+		if (!pick || !sameLayer(pick, activeSelection.primary)) return;
+		retargetFocus.current = undefined;
+		const row = viewport.current?.querySelector<HTMLElement>(`[data-puck-layer="${pick.node ?? pick.board}"]`);
+		if (row?.getClientRects().length) row.focus();
+		else viewport.current?.querySelector<HTMLElement>("[data-puck-stage]")?.focus();
+	}, [activeSelection]);
 	const serialized = useMemo(() => (design ? encode(design) : ""), [design]);
 	const dirty = Boolean(design && serialized !== encodedBase);
 	const guarded = useRef(false);
@@ -321,8 +329,11 @@ export function DesignEditor({
 		)
 			return false;
 		try {
+			const fromTree = document.activeElement?.closest('[role="tree"]');
 			const result = applyStructure(current.design, op);
-			return publishDraft(result.design, result.content, result.selection);
+			const applied = publishDraft(result.design, result.content, result.selection);
+			if (applied && fromTree && op.kind !== "patch") retargetFocus.current = result.selection?.[0];
+			return applied;
 		} catch (error) {
 			setError(message(error));
 			return false;
@@ -351,6 +362,7 @@ export function DesignEditor({
 		if (at === previous.at || !frame) return;
 		generation.current += 1;
 		const next = { ...previous, at };
+		if (document.activeElement?.closest('[role="tree"]')) retargetFocus.current = frame.selection.primary;
 		timeline.current = next;
 		setHistory(next);
 		showSelection(frame.selection);
@@ -505,7 +517,8 @@ export function DesignEditor({
 	}
 	function svgPaste(text: string) {
 		try {
-			if (insert("Svg", safeSvg(text))) setPaste(undefined);
+			const target = insertAt();
+			if (target && insert("Svg", safeSvg(text), { ...target, x: 16, y: 16 })) setPaste(undefined);
 		} catch (error) {
 			setError(message(error));
 		}
@@ -546,7 +559,10 @@ export function DesignEditor({
 			event.target instanceof Element &&
 			event.target.closest("[data-puck-stage]")
 		) {
-			if (key === "enter" && selected) drill(selected);
+			if (key === "enter" && placementRef.current) {
+				const target = insertAt();
+				if (target) placeLayer(target);
+			} else if (key === "enter" && selected) drill(selected);
 			else if (key === "v") setMode("select");
 			else if (key === "h") setMode("pan");
 			else if (writable && selected && selectedBoard) {
@@ -656,7 +672,7 @@ export function DesignEditor({
 						<Stack direction="row" gap="xxSmall" align="center" wrap="wrap">
 							{command(
 								t("undo"),
-								"↶",
+								<PuckMark name="undo" />,
 								() => undo(-1),
 								undefined,
 								!writable || !(history && history.at > 0),
@@ -664,7 +680,7 @@ export function DesignEditor({
 							)}
 							{command(
 								t("redo"),
-								"↷",
+								<PuckMark name="redo" />,
 								() => undo(1),
 								undefined,
 								!writable || !(history && history.at < history.all.length - 1),
@@ -780,19 +796,51 @@ export function DesignEditor({
 							</Button>
 						</div>
 					)}
-					<div ref={viewport} className={styles.frame} data-drawer={drawer} data-preview={mode === "preview"}>
+					<div
+						ref={viewport}
+						className={styles.frame}
+						data-drawer={drawer}
+						data-wide-panels-hidden={hideWidePanels}
+						data-preview={mode === "preview"}
+					>
 						<aside className={styles.left} data-puck-panel="layers" aria-label={t("layers")}>
-							<InspectorDrafts.Provider value={inspectorDrafts}>
-								<LayerTree key={fieldEpoch} {...properties} />
-							</InspectorDrafts.Provider>
-							<h3>{t("components")}</h3>
-							<Palette
-								add={(block) => insertFromPalette({ kind: "block", block })}
-								addRecipe={(recipe) => insertFromPalette({ kind: "recipe", recipe })}
-								disabled={!editEnabled}
-								filter={paletteFilter}
-								change={setPaletteFilter}
-							/>
+							<SegmentedControl.Root
+								aria-label={t("layers")}
+								density="compact"
+								value={[leftPanel]}
+								onValueChange={([panel]) => {
+									if (panel === "layers" || panel === "components") setLeftPanel(panel);
+								}}
+							>
+								<SegmentedControl.Item value="layers">{t("layers")}</SegmentedControl.Item>
+								<SegmentedControl.Item value="components">{t("components")}</SegmentedControl.Item>
+							</SegmentedControl.Root>
+							{drawer === "layers" && (
+								<Button
+									className={styles.drawerClose}
+									hierarchy="tertiary"
+									density="compact"
+									onClick={() => {
+										setDrawer(undefined);
+										drawerButtons.current.layers?.focus();
+									}}
+								>
+									{t("closePanel", t("layers"))}
+								</Button>
+							)}
+							{leftPanel === "layers" ? (
+								<InspectorDrafts.Provider value={inspectorDrafts}>
+									<LayerTree key={fieldEpoch} {...properties} />
+								</InspectorDrafts.Provider>
+							) : (
+								<Palette
+									add={(block) => insertFromPalette({ kind: "block", block })}
+									addRecipe={(recipe) => insertFromPalette({ kind: "recipe", recipe })}
+									disabled={!editEnabled}
+									filter={paletteFilter}
+									change={setPaletteFilter}
+								/>
+							)}
 						</aside>
 						<DesignCanvas
 							design={design}
@@ -812,11 +860,25 @@ export function DesignEditor({
 								<>
 									{mode !== "preview" && (
 										<>
-											{command(t("select"), "↖", () => setMode("select"), mode === "select", false, "V")}
-											{command(t("hand"), <HandMark />, () => setMode("pan"), mode === "pan", false, "H")}
+											{command(
+												t("select"),
+												<PuckMark name="select" />,
+												() => setMode("select"),
+												mode === "select",
+												false,
+												"V",
+											)}
+											{command(
+												t("hand"),
+												<PuckMark name="pan" />,
+												() => setMode("pan"),
+												mode === "pan",
+												false,
+												"H",
+											)}
 											{command(
 												t("addArtboard"),
-												"▦",
+												<PuckMark name="board" />,
 												() => {
 													const id = freshId("board");
 													editBatch([{ op: "new_board", id }], [{ board: id }]);
@@ -854,57 +916,96 @@ export function DesignEditor({
 														"Esc",
 													)
 												: null}
-											{command(t("pasteSvg"), "◇", () => setPaste(""), undefined, !editEnabled)}
-											{command(t("importSvg"), "↥", () => file.current?.click(), undefined, !editEnabled)}
+											{command(
+												t("pasteSvg"),
+												<PuckMark name="paste" />,
+												() => setPaste(""),
+												undefined,
+												!editEnabled,
+											)}
+											{command(
+												t("importSvg"),
+												<PuckMark name="import" />,
+												() => file.current?.click(),
+												undefined,
+												!editEnabled,
+											)}
+											<Popover.Root popup={palettePopup}>
+												<Popover.Trigger
+													render={
+														<Button hierarchy="tertiary" density="compact" disabled={!editEnabled} />
+													}
+												>
+													{t("insert")}
+												</Popover.Trigger>
+												<Popover.Portal>
+													<Popover.Positioner align="start" sideOffset={4}>
+														<Popover.Popup
+															className={styles.insertPopup}
+															finalFocus={paletteFilter.place ? false : undefined}
+														>
+															<Palette
+																add={(block) => {
+																	if (insertFromPalette({ kind: "block", block }))
+																		palettePopup.onOpenChange(false);
+																}}
+																addRecipe={(recipe) => {
+																	if (insertFromPalette({ kind: "recipe", recipe }))
+																		palettePopup.onOpenChange(false);
+																}}
+																filter={paletteFilter}
+																change={setPaletteFilter}
+																disabled={!editEnabled}
+															/>
+														</Popover.Popup>
+													</Popover.Positioner>
+												</Popover.Portal>
+											</Popover.Root>
 											<Button
+												className={styles.wideOnly}
 												hierarchy="tertiary"
 												density="compact"
-												aria-expanded={showPalette}
-												disabled={!editEnabled}
-												onClick={() => setPalette((v) => !v)}
+												aria-pressed={hideWidePanels}
+												onClick={() => setHideWidePanels((hide) => !hide)}
 											>
-												{t("insert")}
+												{t(hideWidePanels ? "showPanels" : "hidePanels")}
 											</Button>
 										</>
 									)}
-									<details className={styles.export}>
-										<summary>{t("export")}</summary>
-										<div>
-											<Button
-												hierarchy="tertiary"
-												density="compact"
-												onClick={() => void exportDesign("json")}
-											>
-												{t("exportJson")}
-											</Button>
-											<Button
-												hierarchy="tertiary"
-												density="compact"
-												onClick={() => void exportDesign("html")}
-											>
-												{t("exportHtml")}
-											</Button>
-										</div>
-									</details>
-									{showPalette && mode !== "preview" && (
-										<div className={styles.floatPalette}>
-											<Palette
-												add={(block) => {
-													if (insertFromPalette({ kind: "block", block })) setPalette(false);
-												}}
-												addRecipe={(id) => {
-													if (insertFromPalette({ kind: "recipe", recipe: id })) setPalette(false);
-												}}
-												filter={paletteFilter}
-												change={setPaletteFilter}
-												disabled={!editEnabled}
-											/>
-										</div>
-									)}
+									<Menu.Root>
+										<Menu.Trigger render={<Button hierarchy="tertiary" density="compact" />}>
+											{t("export")}
+										</Menu.Trigger>
+										<Menu.Portal>
+											<Menu.Positioner align="end" sideOffset={4}>
+												<Menu.Popup>
+													<Menu.Item onClick={() => void exportDesign("json")}>
+														{t("exportJson")}
+													</Menu.Item>
+													<Menu.Item onClick={() => void exportDesign("html")}>
+														{t("exportHtml")}
+													</Menu.Item>
+												</Menu.Popup>
+											</Menu.Positioner>
+										</Menu.Portal>
+									</Menu.Root>
 								</>
 							}
 						/>
 						<aside className={styles.right} data-puck-panel="inspector" aria-label={t("inspector")}>
+							{drawer === "inspector" && (
+								<Button
+									className={styles.drawerClose}
+									hierarchy="tertiary"
+									density="compact"
+									onClick={() => {
+										setDrawer(undefined);
+										drawerButtons.current.inspector?.focus();
+									}}
+								>
+									{t("closePanel", t("inspector"))}
+								</Button>
+							)}
 							<InspectorDrafts.Provider value={inspectorDrafts}>
 								<Inspector key={fieldEpoch} {...properties} />
 							</InspectorDrafts.Provider>

@@ -7,6 +7,8 @@ const escapeHtml = (text: string) =>
 const css = (value: string | number | undefined, name: string, unit = "") =>
 	value === undefined || value === "" ? "" : `${name}:${value}${unit};`;
 
+export const MAX_HTML = 384 * 1024;
+
 /** An offline, non-interactive visual export. Its controls are HTML equivalents of the Pi-native canvas widgets. */
 export function renderHtml(design: Design, boardId?: string, nodeId?: string): string {
 	if (nodeId && !boardId) throw new Error("An artboard is required when you specify a layer.");
@@ -68,7 +70,7 @@ export function renderHtml(design: Design, boardId?: string, nodeId?: string): s
 		return `<section><h2>${escapeHtml(selected?.props.name ?? b.name)}</h2><div data-puck-artboard="${escapeHtml(b.id)}" class="art" style="width:${width}px;height:${height}px;${css(resolvePaint(design, b.background), "background")}">${content}</div></section>`;
 	};
 	const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${escapeHtml(design.name || "Design")}</title><style>:root{color-scheme:light dark;font-family:system-ui,sans-serif;background:Canvas;color:CanvasText}body{margin:1rem}main{display:flex;align-items:start;gap:2rem;width:max-content}.art{position:relative;overflow:hidden;outline:1px solid GrayText;background:Canvas;isolation:isolate}img,svg{display:block;width:100%;height:100%;object-fit:contain}h2{font-size:0.875rem;font-weight:600}.ui{font-size:0.875rem}.control{display:flex;align-items:center;min-height:1em;padding:.35em .6em;border:1px solid GrayText;border-radius:.4em}.primary{background:Highlight;color:HighlightText}dd{margin:0}</style><main>${boards.map(scene).join("")}</main></html>\n`;
-	if (new TextEncoder().encode(html).length > 384 * 1024)
+	if (new TextEncoder().encode(html).length > MAX_HTML)
 		throw new Error("Visual export exceeds 384 KiB. Export an artboard or layer instead.");
 	return html;
 }
