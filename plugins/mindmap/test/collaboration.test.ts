@@ -1821,6 +1821,12 @@ it(
 		await touch("touchEnd");
 		await assertComposer();
 		await close();
+		const primaryTitle = await browser.evaluate<string>(`document.activeElement.getAttribute('aria-label')`);
+		assert.notEqual(primaryTitle, "Alpha", "a touch menu leaves the previous primary node selected");
+		await press(browser, "Enter");
+		await browser.wait(`document.activeElement?.matches('[data-node-editor]')`);
+		assert.equal(await browser.evaluate("document.activeElement.value"), primaryTitle);
+		await press(browser, "Escape");
 
 		await browser.size({ width: 2640, height: 840, phone: false });
 		await browser.wait(
