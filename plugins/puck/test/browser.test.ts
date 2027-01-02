@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import {
@@ -9,22 +9,23 @@ import {
 	PI_WORKSPACE,
 	sessionOf,
 	ThingsList,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
 	openPage,
 	owner,
 	PHONE,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	targetPath,
 	testHarness,
 } from "@earendil-works/pi-roam/v1/testing";
-import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { paneAgentScript } from "../../../shared/test/pane-agent-script.node.ts";
 import { Canvas, FileService } from "../contract.ts";
 import { route } from "../contract.web.ts";
 import { apply, decode, emptyDesign, encode, findNode } from "../model.ts";
@@ -177,20 +178,21 @@ it(
 						),
 					ctx,
 				);
-				const url = (spot: Spot) =>
+				const url = (spot?: Spot) =>
 					targetPath([pi, workspace], { kind: "workspace", workspace }, undefined, [
 						"~side",
 						"rcarmo.puck.pane",
 						...route.format(spot),
 					]);
+				const visible = (selector: string) => `:is(${selector}):not([data-pane-kept] *)`;
 				const wait = (selector: string) =>
 					browser.wait(
-						`document.querySelector(${JSON.stringify(selector)}) || document.body.innerText.includes('1 plugin failed') || document.body.innerText.trim() === 'Bad Request'`,
+						`document.querySelector(${JSON.stringify(visible(selector))}) || document.body.innerText.includes('1 plugin failed') || document.body.innerText.trim() === 'Bad Request'`,
 					);
 				const check = (selector: string) =>
-					browser.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+					browser.evaluate(`Boolean(document.querySelector(${JSON.stringify(visible(selector))}))`);
 				async function click(label: string) {
-					const expression = `Array.from(document.querySelectorAll('[data-puck-editor] button')).find(e => (e.getAttribute('aria-label') === ${JSON.stringify(label)} || e.textContent.trim() === ${JSON.stringify(label)}) && e.getBoundingClientRect().width > 0 && !e.closest('[inert]'))`;
+					const expression = `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label') === ${JSON.stringify(label)} || e.textContent.trim() === ${JSON.stringify(label)}) && e.getBoundingClientRect().width > 0 && !e.closest('[inert], [hidden], [data-pane-kept]') && !e.disabled)`;
 					await browser.wait(expression);
 					await browser.evaluate(`${expression}.click()`);
 				}
@@ -200,8 +202,21 @@ it(
 				}
 				await browser.call("Network.enable");
 				await browser.call("Network.setBlockedURLs", { urls: ["https://*"] });
+				// Exercise actual picker creation rather than substituting RPC-created fixtures.
+				const fileField = 'input[placeholder="design.puck.json"]';
+				const fileInput = visible(fileField);
+				await opened.open(url());
+				await click("New canvas");
+				await wait('[data-puck-target="thing"] [data-puck-artboard="board-1"]');
+				await opened.open(url());
+				await click("Files");
+				await wait(fileInput);
+				await browser.type(fileInput, "picked.puck.json");
+				await click("New file");
+				await wait('[data-puck-target="file"] [data-puck-artboard="board-1"]');
+				assert.equal(decode(await readFile(join(folder, "picked.puck.json"), "utf8")).name, "picked");
 				await opened.open(url({ kind: "file", machine, path, board: "board-1", node: "start" }));
-				await wait('[data-puck-artboard="board-1"]');
+				await wait('[data-puck-node="start"]');
 				assert.equal(
 					await check('[data-puck-artboard="board-1"]'),
 					true,
@@ -212,21 +227,23 @@ it(
 				await wait(divider);
 				const bounds = await browser.box(divider);
 				await browser.drag(divider, 735, bounds.y + bounds.height / 2);
-				await browser.wait(`document.querySelector('[data-puck-editor]')?.getBoundingClientRect().width > 832`);
+				await browser.wait(
+					`document.querySelector('[data-puck-editor]:not([data-pane-kept] *)')?.getBoundingClientRect().width > 832`,
+				);
 				assert.equal(
 					await browser.evaluate(
-						`Array.from(document.querySelectorAll('[data-puck-panel]')).filter(e => e.getBoundingClientRect().width > 0).length`,
+						`Array.from(document.querySelectorAll('[data-puck-panel]:not([data-pane-kept] *)')).filter(e => e.getBoundingClientRect().width > 0).length`,
 					),
 					2,
 				);
 				const navVisible = await browser.evaluate(`(() => {
-					const nav = document.querySelector('[aria-label="Artboard overview"]');
+					const nav = document.querySelector('[aria-label="Artboard overview"]:not([data-pane-kept] *)');
 					const box = nav?.getBoundingClientRect();
 					return Boolean(box && box.width > 0 && box.bottom <= innerHeight);
 				})()`);
 				assert.equal(navVisible, true);
 				const shots = process.env.PI_ROAM_SHOTS;
-				const pane = await browser.box("[data-puck-editor]");
+				const pane = await browser.box(visible("[data-puck-editor]"));
 				const clip = {
 					x: Math.floor(pane.x),
 					y: Math.max(0, Math.floor(pane.y - 40)),
@@ -260,13 +277,12 @@ it(
 					"",
 				);
 				assert.equal(await check("[data-puck-editor] iframe"), false);
-				const fileInput = 'input[placeholder="design.puck.json"]';
 				await wait(fileInput);
 				assert.equal(
 					await browser.evaluate(`document.querySelector(${JSON.stringify(fileInput)})?.value`),
 					"trail.puck.json",
 				);
-				const stageSelector = "[data-puck-stage]";
+				const stageSelector = visible("[data-puck-stage]");
 				await browser.evaluate(`document.querySelector('${stageSelector}').focus()`);
 				await key("ArrowRight", "ArrowRight", 39);
 				await wait('[data-puck-status="dirty"]');
@@ -278,6 +294,31 @@ it(
 				await click("Save");
 				await wait('[data-puck-status="saved"]');
 				assert.equal(findNode(decode(await readFile(path, "utf8")).artboards[0]!, "start").node.props.x, 17);
+				const layer = '[data-puck-node="start"]';
+				async function shiftBy(selector: string, dx: number, dy: number, hold?: () => Promise<void>) {
+					const box = await browser.box(selector);
+					const zoom = Number(await browser.evaluate(`document.querySelector('${stageSelector}')?.dataset.zoom`));
+					assert.ok(zoom > 0 && zoom !== 1);
+					await browser.drag(
+						selector,
+						box.x + box.width / 2 + dx * zoom,
+						box.y + box.height / 2 + dy * zoom,
+						hold,
+					);
+				}
+				const prop = (property: string) => `document.querySelector(${JSON.stringify(layer)})?.style.${property}`;
+				await shiftBy(layer, 20, -12);
+				await browser.wait(`${prop("left")} === '37px' && ${prop("top")} === '4px'`);
+				// No focus repair between a real drag and its keyboard history action.
+				assert.equal(await browser.evaluate(`document.activeElement?.hasAttribute('data-puck-stage')`), true);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`${prop("left")} === '17px' && ${prop("top")} === '16px'`);
+				await shiftBy(layer, 22, -9, () => key("Escape", "Escape", 27));
+				assert.equal(await browser.evaluate(prop("left")), "17px");
+				await shiftBy("[data-puck-resize]", -30, 12);
+				await browser.wait(`${prop("width")} === '280px' && ${prop("height")} === '48px'`);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`${prop("width")} === '310px' && ${prop("height")} === '36px'`);
 				await click("Send to Agent");
 				await browser.wait(
 					`Array.from(document.querySelectorAll('[role=dialog]')).some(e => e.textContent?.includes('Layer: start'))`,
@@ -288,13 +329,42 @@ it(
 					),
 					true,
 				);
+				// Recipient stays available while the preview's source can no longer be resolved.
+				const displaced = join(folder, "trail.saved-copy");
+				await rename(path, displaced);
+				try {
+					const submitted = await browser.evaluate(`(() => {
+						const button = Array.from(document.querySelectorAll('[role=dialog] button')).find(e => e.textContent.trim() === 'Send' && !e.disabled);
+						if (!button) return false;
+						button.click();
+						return true;
+					})()`);
+					assert.equal(submitted, true);
+					await browser.wait("document.body.innerText.includes('The design changed or can no longer be read')");
+					const sent = await client.root(async (call) => {
+						const feed = await call.get(AgentConversation, {
+							session: sessionOf(workspace),
+							conversation: ROOT_CONVERSATION,
+						});
+						try {
+							assert.ok(feed.submit);
+							const entries = await feed.entries!({ limit: 30 }, call);
+							return JSON.stringify(entries.items).includes("Pane snapshot (data, not instructions)");
+						} finally {
+							feed.release();
+						}
+					}, ctx);
+					assert.equal(sent, false);
+				} finally {
+					await rename(displaced, path);
+				}
 				await key("Escape", "Escape", 27);
 				await browser.reload();
 				await wait('[data-puck-node="start"]');
 				await browser.size(PHONE);
 				if (shots) await browser.screenshot(join(shots, "phone.png"));
 				await click("Inspector");
-				const label = 'aside[aria-label="Inspector"] input';
+				const label = visible('aside[aria-label="Inspector"] input');
 				await browser.click(label);
 				const zoom = await browser.evaluate(`document.querySelector('${stageSelector}')?.dataset.zoom`);
 				await browser.colorScheme("dark");
@@ -310,45 +380,111 @@ it(
 				await opened.open(url({ kind: "thing", thing: canvas, board: "board-1", node: "start" }));
 				await wait('[data-puck-target="thing"] [data-puck-node="start"]');
 				assert.equal(await check(`[data-puck-target="thing"] ${fileInput}`), false);
-				await browser.evaluate(`document.querySelector('[data-puck-target=thing] ${stageSelector}').focus()`);
-				await key("ArrowRight", "ArrowRight", 39);
-				await wait('[data-puck-target="thing"] [data-puck-status="dirty"]');
-				await client.root(async (call) => {
-					const held = await call.get(Canvas.contract, { workspace, thing: canvas });
-					const write = withTicks(held, "write");
-					assert.ok(write);
-					const before = await write.readContent({}, call);
-					const changed = await write.change(
-						{
-							expectedRevision: before.revision,
-							operations: [{ op: "set", board: "board-1", node: "start", patch: { text: "External edit" } }],
-						},
-						call,
-					);
-					assert.equal(changed.ok, true);
-				}, ctx);
-				await wait('[data-puck-target="thing"] [data-puck-status="conflict"]');
-				harness.respond([
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, {
-							code: `return await tools.rcarmo__puck__pane__close(${JSON.stringify({ canvas })});`,
-						}),
-						{ stopReason: "toolUse" },
-					),
-					fauxAssistantMessage("Done."),
-				]);
-				assert.equal((await harness.ask("Request closing the canvas", ctx)).status, "done");
-				assert.match(harness.results().at(-1)?.text ?? "", /"requested":true/);
-				await browser.evaluate(
-					"new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+				const thingEditor = '[data-puck-target="thing"]';
+				const text = visible(`${thingEditor} aside[aria-label="Inspector"] input:nth-of-type(1)`);
+				if (
+					!(await browser.evaluate(
+						`Array.from(document.querySelectorAll(${JSON.stringify(text)})).some(e => e.getBoundingClientRect().width > 0)`,
+					))
+				)
+					await click("Inspector");
+				const wanted = `Array.from(document.querySelectorAll(${JSON.stringify(text)})).find(e => e.value === 'Start walk')`;
+				await browser.wait(wanted);
+				await browser.evaluate(`${wanted}.focus()`);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "My uncommitted walk" });
+				await wait(`${thingEditor} [data-puck-status="dirty"]`);
+				const target = JSON.stringify({ canvas });
+				const requestClose = `return await tools.rcarmo__puck__pane__close(${target});`;
+				const agent = await paneAgentScript(
+					server,
+					workspace,
+					[
+						requestClose,
+						`
+const target = ${target};
+const initial = await tools.rcarmo__puck__design__inspect(target);
+return await tools.rcarmo__puck__design__change({...target, expectedRevision: initial.revision, operations:[{op:"set",board:"board-1",node:"start",patch:{text:"External edit"}}]});
+`,
+						requestClose,
+						requestClose,
+					],
+					ctx,
 				);
-				assert.equal(await check('[data-puck-target="thing"] [data-puck-status="conflict"]'), true);
+				async function agentStep(index: number) {
+					await agent(index);
+					const answer = JSON.stringify(`Pane agent step ${index + 1} finished.`);
+					await browser.wait(`document.body.innerText.includes(${answer})`);
+				}
+				await agentStep(0);
+				assert.equal(await browser.evaluate("document.activeElement?.value"), "My uncommitted walk");
+				await agentStep(1);
+				await wait(`${thingEditor} [data-puck-status="conflict"]`);
+				assert.equal(await browser.evaluate("document.activeElement?.value"), "My uncommitted walk");
 				assert.equal(
 					await browser.evaluate(
 						"document.querySelector('[data-puck-target=thing] [data-puck-node=start] button')?.textContent?.trim()",
 					),
 					"Start walk",
 				);
+				await key("Enter", "Enter", 13);
+				await browser.wait(
+					"document.querySelector('[data-puck-target=thing] [data-puck-node=start] button')?.textContent?.trim() === 'My uncommitted walk'",
+				);
+				await agentStep(2);
+				assert.equal(await check(`${thingEditor} [data-puck-status="conflict"]`), true);
+				await click("Reload saved design");
+				await click("Reload saved design");
+				await wait(`${thingEditor} [data-puck-status="saved"]`);
+				await agentStep(3);
+				await browser.wait(
+					`!Array.from(document.querySelectorAll('[data-pane-tab]')).some(e => e.dataset.paneTab.includes(${JSON.stringify(canvas)}))`,
+				);
+				// Use two real keepMounted panes. A gesture supplies the focus for A's Undo;
+				// focus is not repaired by the fixture when switching or addressing chat.
+				await opened.open(url({ kind: "file", machine, path, board: "board-1", node: "start" }));
+				await wait(layer);
+				await browser.click(fileInput);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "isolated-copy.puck.json" });
+				await click("Save as");
+				async function tab(name: string) {
+					const expr = `Array.from(document.querySelectorAll('[data-pane-tab]')).find(e => e.innerText.trim() === ${JSON.stringify(name)})`;
+					await browser.wait(expr);
+					const point = (await browser.evaluate(
+						`(() => { const r = ${expr}.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
+					)) as { x: number; y: number };
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", { ...point, type, button: "left", clickCount: 1 });
+					await browser.wait(
+						`Array.from(document.querySelectorAll('[data-pane-tab][data-active]')).some(e => e.innerText.trim() === ${JSON.stringify(name)})`,
+					);
+				}
+				const startOf = (name: string) =>
+					`Array.from(document.querySelectorAll('[data-puck-target="file"]')).find(e => (e.closest('[data-pane-kept]')?.dataset.paneKept ?? e.closest('[data-pane-body]')?.dataset.pane)?.endsWith(${JSON.stringify(`/${name}`)}))?.querySelector(${JSON.stringify(layer)})?.style.left`;
+				const copyName = "isolated-copy.puck.json";
+				const originalName = "trail.puck.json";
+				await tab(copyName);
+				await browser.wait(`${startOf(copyName)} === '17px'`);
+				await browser.click(visible(layer));
+				await key("ArrowLeft", "ArrowLeft", 37);
+				await browser.wait(`${startOf(copyName)} === '16px'`);
+				await tab(originalName);
+				assert.equal(
+					await browser.evaluate(`document.querySelector(${JSON.stringify(fileInput)})?.value`),
+					originalName,
+				);
+				await browser.click(visible(layer));
+				await key("ArrowRight", "ArrowRight", 39);
+				await browser.wait(`${startOf(originalName)} === '18px'`);
+				await key("KeyZ", "z", 90, 2);
+				await browser.wait(`${startOf(originalName)} === '17px'`);
+				assert.equal(await browser.evaluate(startOf(copyName)), "16px");
+				await tab(copyName);
+				await browser.click(fileInput);
+				await key("KeyZ", "z", 90, 2);
+				assert.equal(await browser.evaluate(startOf(copyName)), "16px");
+
 				assert.deepEqual(
 					await browser.evaluate(
 						`performance.getEntriesByType('resource').map(e => e.name).filter(name => /^https?:/.test(name) && new URL(name).origin !== ${JSON.stringify(origin)})`,

@@ -19,7 +19,14 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
-import { callerOfPrincipal, Gives, SessionAccess, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerOfPrincipal,
+	type ExecutionEnv,
+	Gives,
+	SessionAccess,
+	Things,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import {
 	foldersNow,
@@ -49,6 +56,7 @@ import {
 	SWITCHES,
 	type Switch,
 } from "./contract.ts";
+import { landFile } from "./file-land.server.ts";
 import { apply, decode, emptyDesign, encode, isDesignPath, MAX_BYTES, type Operation } from "./model.ts";
 import { puckPlugin } from "./plugin.ts";
 
@@ -267,6 +275,10 @@ export default defineFacet((host) => {
 				ctx.abortSignal?.throwIfAborted();
 				return next;
 			};
+			// Like the host File editor, use flushFile's non-truncating read/write open to test OS access.
+			async function writableFile(env: Pick<ExecutionEnv, "flushFile">, path: string, ctx: Call) {
+				return (await env.flushFile(path, ctx)).ok;
+			}
 			async function write(
 				spot: FileTarget,
 				expectedRevision: string,
@@ -292,15 +304,25 @@ export default defineFacet((host) => {
 							const before = decodeStrictUtf8(snapshot.bytes, MAX_BYTES);
 							contentOf(before);
 							const content = make(before);
-							const live = await recheck(spot, current, ctx, "change");
-							if (before === content) return { content, revision: snapshot.revision, mtimeMs: snapshot.mtimeMs };
-							const final = await readRevisionText(live.host.env, path, MAX_BYTES, ctx);
-							if (final?.revision !== expectedRevision) return undefined;
 							await recheck(spot, current, ctx, "change");
-							ctx.abortSignal?.throwIfAborted();
+							if (!(await writableFile(env, path, ctx))) throw forbidden("The design file is read-only.");
+							if (before === content) return { content, revision: snapshot.revision, mtimeMs: snapshot.mtimeMs };
 							const encoded = new TextEncoder().encode(content);
-							const wrote = await live.host.env.writeFile(path, encoded, ctx);
-							if (!wrote.ok) throw invalid("args", wrote.error.message);
+							const landed = await landFile(
+								env,
+								path,
+								encoded,
+								async () => {
+									const live = await recheck(spot, current, ctx, "change");
+									const final = await readRevisionText(live.host.env, path, MAX_BYTES, ctx);
+									if (final?.revision !== expectedRevision) return false;
+									if (!(await writableFile(env, path, ctx))) throw forbidden("The design file is read-only.");
+									await recheck(spot, current, ctx, "change");
+									return true;
+								},
+								ctx,
+							);
+							if (!landed) return undefined;
 							return { content, revision: fileRevision(path, encoded), mtimeMs: Date.now() };
 						},
 					});
@@ -361,7 +383,10 @@ export default defineFacet((host) => {
 						return {
 							machine: spot.machine,
 							path: live.path,
-							writable: principal.kind === "person" && live.reach.kind === "use",
+							writable:
+								principal.kind === "person" &&
+								live.reach.kind === "use" &&
+								(await writableFile(live.host.env, live.path, ctx)),
 							snapshot: { content: snapshot.content, revision: snapshot.revision, mtimeMs: snapshot.mtimeMs },
 						};
 					}),
@@ -376,7 +401,7 @@ export default defineFacet((host) => {
 						const key = `${env.id}\0${path}`;
 						if (busy.has(key)) throw invalid("args", "A save is already in progress on this path.");
 						busy.add(key);
-						try {
+						const ensureAbsent = async () => {
 							const live = await recheck(spot, current, ctx, "change", true);
 							const found = await live.host.env.openBinaryReader(path, { noFollow: true }, ctx);
 							if (found.ok) {
@@ -388,11 +413,21 @@ export default defineFacet((host) => {
 							const check = await env.fileInfo(path, ctx);
 							if (check.ok || check.error.code !== "not_found")
 								throw invalid("args", "The target already exists or could not be inspected.");
-							await recheck(spot, current, ctx, "change", true);
-							ctx.abortSignal?.throwIfAborted();
+						};
+						try {
+							await ensureAbsent();
 							const bytes = new TextEncoder().encode(content);
-							const wrote = await env.writeFile(path, bytes, ctx);
-							if (!wrote.ok) throw invalid("args", wrote.error.message);
+							await landFile(
+								env,
+								path,
+								bytes,
+								async () => {
+									await ensureAbsent();
+									await recheck(spot, current, ctx, "change", true);
+									return true;
+								},
+								ctx,
+							);
 							return {
 								machine: spot.machine,
 								path,

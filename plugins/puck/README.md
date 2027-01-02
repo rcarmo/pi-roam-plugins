@@ -15,7 +15,7 @@ Use the zoom strip to zoom or fit the design. On wide panes the overview can rec
 
 ## Save, review and export
 
-**Preview** shows the artboards without selection controls. It does not publish to a website. **Save** checks the saved revision before writing. If the design changes elsewhere, Puck preserves your draft and offers an explicit reload. A clean pane refreshes from the saved design. Undo, redo, selection and the camera stay in each pane. File saves serialize Puck writes and recheck current bytes and permissions. Pi Roam’s portable file API does not provide kernel-level compare-and-swap against other programs.
+**Preview** shows the artboards without selection controls. It does not publish to a website. **Save** checks the saved revision before writing. If the design changes elsewhere, Puck preserves your draft and offers an explicit reload. A clean pane refreshes from the saved design. Undo, redo, selection and the camera stay in each pane. File saves stage and flush a sibling file, then recheck current bytes and permissions before renaming it into place. Puck serializes its own writes. Pi Roam’s portable file API cannot make the final rename conditional against other programs. A replacement gets the folder’s defaults rather than the old file’s mode, ACLs or other filesystem metadata.
 
 Download design JSON for an editable copy, or static, offline HTML for a visual reference. The HTML export uses non-interactive equivalents of the Pi-native controls. It does not load Elanor, custom scripts, fonts or external assets. Accepted SVG artwork is embedded as an image. Puck does not open `.elyx`, `.fig`, `.pen` or `.sketch` designs, edit SVG paths or run custom component code.
 

@@ -64,6 +64,21 @@ function ArtComponent({ block, props: p }: { block: Block; props: RenderProps })
 	const { name, text = name, detail = "", checked, children: Children } = p;
 	const mode = p.layout ?? "free";
 	const semantic = p.tone === "danger" ? "negative" : p.tone === "success" ? "positive" : "neutral";
+	const buttonTone = p.tone === "info" ? "information" : p.tone === "warning" ? "warning" : undefined;
+	const buttonPaint: CSSProperties = buttonTone
+		? p.hierarchy === "primary"
+			? {
+					backgroundColor: `var(--semantic-color-background-fill-primary-${buttonTone})`,
+					color: "var(--semantic-color-text-on-primary-fill)",
+				}
+			: {
+					color: `var(--semantic-color-text-${buttonTone})`,
+					...(p.hierarchy !== "tertiary" && { borderColor: `var(--semantic-color-border-${buttonTone})` }),
+				}
+		: {};
+	const buttonStyle = { ...buttonPaint };
+	for (const [key, value] of Object.entries(style))
+		if (value !== undefined) Object.assign(buttonStyle, { [key]: value });
 	let element: ReactNode;
 	if (Children) {
 		const stackStyle: CSSProperties = {
@@ -115,7 +130,7 @@ function ArtComponent({ block, props: p }: { block: Block; props: RenderProps })
 						hierarchy={p.hierarchy ?? "secondary"}
 						density={p.density}
 						semantic={semantic}
-						style={{ width: "100%", ...style }}
+						style={{ width: "100%", ...buttonStyle }}
 					>
 						{text}
 					</Button>

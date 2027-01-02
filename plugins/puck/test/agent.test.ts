@@ -35,9 +35,13 @@ const after = await tools.rcarmo__puck__design__render({canvas,board:"board-1"})
 const same = await tools.rcarmo__puck__design__render({canvas,board:"board-1"});
 const read = await tools.rcarmo__puck__design__inspect({canvas,query:"Start"});
 const exportResult = await tools.rcarmo__puck__design__export({canvas,format:"json"});
+const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#123456"/></svg>';
+const art = await tools.rcarmo__puck__design__change({canvas,expectedRevision:read.revision,operations:[{op:"new_board",id:"art",patch:{background:"#ABCDEF"}},{op:"add",board:"art",id:"cover",block:"Svg",patch:{svg}}]});
+const inspected = await tools.rcarmo__puck__design__inspect({canvas,board:"art"});
+const artwork = await tools.rcarmo__puck__design__preview({canvas,expectedRevision:art.revision,operations:[{op:"set",board:"art",node:"cover",patch:{svg:svg.replace("#123456","#654321")}},{op:"set_board",board:"art",patch:{background:"#0A0B0C"}}]});
 const opened = await tools.rcarmo__puck__pane__open({canvas,board:"board-1",node:"go"});
 const closed = await tools.rcarmo__puck__pane__close({canvas});
-return {canvas, info, preview, change, stale, mixed, first:initial.changed, other:other.changed, edited:after.changed, same:same.changed, saved:JSON.parse(exportResult.content).artboards[0].data.content[0].type, found:read.total, opened, closed};
+return {canvas, info, preview, change, stale, mixed, first:initial.changed, other:other.changed, edited:after.changed, same:same.changed, saved:JSON.parse(exportResult.content).artboards[0].data.content[0].type, found:read.total, opened, closed, artboard:inspected.entries[0], privateSvg:Object.hasOwn(inspected.entries[1].properties,"svg"), artwork:artwork.changedIds};
 `);
 			assert.equal((await h.ask("Check Puck tools", ctx)).status, "done");
 			const result = h.results().at(-1)?.text ?? "";
@@ -67,6 +71,10 @@ return {canvas, info, preview, change, stale, mixed, first:initial.changed, othe
 			);
 			assert.equal(data.opened.target.canvas, data.canvas);
 			assert.deepEqual(data.preview.changedIds, ["go"]);
+			assert.equal(data.artboard.index, 1);
+			assert.equal(data.artboard.background, "#ABCDEF");
+			assert.equal(data.privateSvg, false);
+			assert.deepEqual(data.artwork, ["art", "cover"]);
 			const admin = await owner(server, ctx);
 			const { thing } = await server.host.root(
 				async (call) =>

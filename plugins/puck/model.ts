@@ -299,9 +299,12 @@ export function decode(text: string): Design {
 	return validate(JSON.parse(text.replace(/^\uFEFF/, "")));
 }
 export function encode(design: Design) {
+	const bytes = new TextEncoder();
 	const text = `${JSON.stringify(design, null, "\t")}\n`;
-	if (new TextEncoder().encode(text).length > MAX_BYTES) return fail(`document exceeds ${MAX_BYTES / 1024} KiB`);
-	return text;
+	if (bytes.encode(text).length <= MAX_BYTES) return text;
+	const compact = JSON.stringify(design);
+	if (bytes.encode(compact).length > MAX_BYTES) return fail(`document exceeds ${MAX_BYTES / 1024} KiB`);
+	return compact;
 }
 export function emptyDesign(name: string): Design {
 	return {

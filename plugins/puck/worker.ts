@@ -102,6 +102,7 @@ const row = obj({
 	y: num(),
 	width: num(),
 	height: num(),
+	background: opt(str()),
 	properties: opt(NodePatch),
 });
 const closeRequest = puckPlugin.local("close-requests", {
@@ -486,20 +487,28 @@ export default defineFacet((host, self) => {
 										throw invalid("args", "The revision is stale; inspect the saved design again.");
 									const before = decode(snapshot.content),
 										after = apply(before, operations),
-										a = snapshotEntries(before),
-										b = snapshotEntries(after);
+										a = snapshotEntries(before, undefined, undefined, true),
+										b = snapshotEntries(after, undefined, undefined, true);
 									const by = (entries: typeof a) =>
-										new Map(entries.map((entry) => [entry.node ?? entry.board, JSON.stringify(entry)]));
+										new Map(
+											entries.map((entry) => [
+												`${entry.node ? "node" : "board"}:${entry.node ?? entry.board}`,
+												entry,
+											]),
+										);
 									const old = by(a),
 										next = by(b);
-									const changedIds = [...new Set([...old.keys(), ...next.keys()])].filter(
-										(id) => old.get(id) !== next.get(id),
-									);
+									const changedIds = new Set<string>();
+									for (const key of new Set([...old.keys(), ...next.keys()])) {
+										const entry = next.get(key) ?? old.get(key)!;
+										if (JSON.stringify(old.get(key)) !== JSON.stringify(next.get(key)))
+											changedIds.add(entry.node ?? entry.board);
+									}
 									return {
 										target,
 										revision: snapshot.revision,
 										artboards: after.artboards.length,
-										changedIds,
+										changedIds: [...changedIds],
 										bytes: new TextEncoder().encode(encode(after)).length,
 									};
 								}, context),

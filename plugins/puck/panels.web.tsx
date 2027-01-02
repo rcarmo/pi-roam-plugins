@@ -1,6 +1,15 @@
 import { Button, Checkbox, Field, Input, TextArea } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	createContext,
+	type KeyboardEvent,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { messages } from "./messages.ts";
 import {
@@ -84,13 +93,15 @@ export function Palette({ add, disabled }: { add: (block: Block) => void; disabl
 								disabled={disabled}
 								onClick={() => add(block)}
 							>
-								{block === "MetricGrid"
-									? "Metric grid"
-									: block === "TargetPicker"
-										? "Target picker"
-										: block === "ZoomStrip"
-											? "Zoom strip"
-											: block}
+								<span>
+									{block === "MetricGrid"
+										? "Metric grid"
+										: block === "TargetPicker"
+											? "Target picker"
+											: block === "ZoomStrip"
+												? "Zoom strip"
+												: block}
+								</span>
 							</Button>
 						))}
 					</div>
@@ -241,6 +252,8 @@ export function LayerTree({ design, selected, onSelect }: Editor) {
 	);
 }
 
+export const InspectorDrafts = createContext<(field: symbol, pending: boolean) => void>(() => {});
+
 function FieldValue({
 	label,
 	value,
@@ -260,29 +273,34 @@ function FieldValue({
 	min?: number;
 	maximum?: number;
 }) {
+	const mark = useContext(InspectorDrafts);
+	const [key] = useState(() => Symbol("inspector field"));
 	const [draft, setDraft] = useState(String(value));
-	const [focused, setFocused] = useState(false);
-	const last = useRef(String(value));
-	useEffect(() => {
-		if (!focused) {
-			last.current = String(value);
-			setDraft(String(value));
-		}
-	}, [value, focused]);
-	const clean = () => {
-		if (draft !== last.current && (!numeric || (draft.trim() && Number.isFinite(Number(draft))))) commit(draft);
-		setFocused(false);
-	};
+	const text = useRef(String(value));
+	const baseline = useRef(String(value));
+	useLayoutEffect(() => {
+		// A focused clean field still follows updates. A typed draft retains its original base.
+		if (text.current !== baseline.current) return;
+		baseline.current = text.current = String(value);
+		setDraft(text.current);
+	}, [value]);
+	useEffect(() => () => mark(key, false), [key, mark]);
 	const shared = {
 		value: draft,
 		disabled,
 		maxLength: max,
-		onFocus: () => {
-			last.current = String(value);
-			setFocused(true);
+		onBlur: () => {
+			const next = text.current;
+			if (next !== baseline.current && (!numeric || (next.trim() && Number.isFinite(Number(next))))) commit(next);
+			baseline.current = text.current = String(value);
+			setDraft(text.current);
+			mark(key, false);
 		},
-		onBlur: clean,
-		onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
+		onChange: (event: { target: { value: string } }) => {
+			text.current = event.target.value;
+			mark(key, text.current !== baseline.current);
+			setDraft(text.current);
+		},
 	};
 	return (
 		<Field.Root>

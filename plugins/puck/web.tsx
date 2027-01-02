@@ -77,13 +77,22 @@ function TabName({
 		const event = observed.get(tabs.area);
 		if (event?.id === value.id && event.at === at) return;
 		observed.set(tabs.area, { id: value.id, at });
-		const matching = closableSidePaneIds(tabs.views, PuckPane.part, (piece) => {
-			const spot = route.parse(piece)?.value;
-			if (value.canvas) return spot?.kind === "thing" && spot.thing === value.canvas;
-			if (value.file)
-				return spot?.kind === "file" && spot.path === value.file.path && spot.machine === value.file.machine;
-			return true;
-		});
+		const matching = closableSidePaneIds(
+			tabs.views,
+			PuckPane.part,
+			value.canvas || value.file
+				? (piece) => {
+						const spot = route.parse(piece)?.value;
+						if (value.canvas) return spot?.kind === "thing" && spot.thing === value.canvas;
+						return (
+							value.file !== undefined &&
+							spot?.kind === "file" &&
+							spot.path === value.file.path &&
+							spot.machine === value.file.machine
+						);
+					}
+				: undefined,
+		);
 		const safe = unprotectedSidePaneIds(tabs.area, matching, PuckPane.part, (piece) => {
 			const parsed = route.parse(piece);
 			return parsed && identity(parsed.value);
@@ -142,8 +151,11 @@ function FilePicker({
 			chosen.kind === "done" &&
 			latest.current.input === captured.input &&
 			latest.current.machine === captured.machine
-		)
+		) {
+			// The original kept tab still edits its own target, not the destination it just opened.
+			setInput(spot ? lastName(spot.path) : "");
 			onOpen({ kind: "file", machine: chosen.value.machine, path: chosen.value.path });
+		}
 	}
 	return (
 		<div className={styles.fileHeader}>

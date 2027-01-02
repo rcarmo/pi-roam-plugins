@@ -31,7 +31,7 @@ import {
 	type Operation,
 	type Pick,
 } from "./model.ts";
-import { freshId, Inspector, LayerTree, Palette } from "./panels.web.tsx";
+import { freshId, Inspector, InspectorDrafts, LayerTree, Palette } from "./panels.web.tsx";
 import styles from "./puck.module.css";
 import { identity, type Spot } from "./spot.ts";
 import { MAX_SVG, safeSvg } from "./svg.ts";
@@ -102,6 +102,20 @@ export function DesignEditor({
 	const [saving, setSaving] = useState(false);
 	const [review, setReview] = useState(false);
 	const [reload, askReload] = useState(false);
+	const [pulling, setPulling] = useState(false);
+	const pull = useRef<symbol | undefined>(undefined);
+	const generation = useRef(0);
+	const transients = useRef(new Set<symbol>());
+	const [pending, setPending] = useState(false);
+	const [drag] = useState(() => Symbol("canvas drag"));
+	const markDraft = useCallback((key: symbol, active: boolean) => {
+		if (active) {
+			generation.current += 1;
+			transients.current.add(key);
+		} else if (!transients.current.delete(key)) return;
+		setPending(transients.current.size > 0);
+	}, []);
+	const markDrag = useCallback((active: boolean) => markDraft(drag, active), [drag, markDraft]);
 	const [mode, setMode] = useState<"select" | "pan" | "preview">("select");
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
 	const [showPalette, setPalette] = useState(false);
@@ -124,7 +138,7 @@ export function DesignEditor({
 	const dirty = Boolean(design && serialized !== encodedBase);
 	const guarded = useRef(false);
 	guarded.current = dirty || saving || changed || review || reload || paste !== undefined;
-	const checkGuard = useMemo(() => () => guarded.current, []);
+	const checkGuard = useMemo(() => () => guarded.current || transients.current.size > 0, []);
 	usePaneCloseProtection(PUCK_PANE, closeKey, checkGuard);
 	useEffect(() => {
 		mainGuard?.(checkGuard);
@@ -156,7 +170,7 @@ export function DesignEditor({
 				const previous = latest.current.snapshot;
 				if (!previous) intake(read.snapshot);
 				else if (read.snapshot.revision !== previous.revision) {
-					if (latest.current.dirty || latest.current.changed) setChanged(true);
+					if (latest.current.dirty || latest.current.changed || transients.current.size > 0) setChanged(true);
 					else intake(read.snapshot);
 				}
 				setReadable(true);
@@ -201,13 +215,16 @@ export function DesignEditor({
 		if (!current.writable || current.saving || !current.design) return;
 		try {
 			const next = apply(current.design, [op]);
-			if (encode(next) === encode(current.design)) return;
+			const nextContent = encode(next);
+			if (nextContent === encode(current.design)) return;
+			generation.current += 1;
 			setHistory((previous) => {
 				if (!previous) return { all: [next], at: 0 };
 				const all = [...previous.all.slice(0, previous.at + 1), next].slice(-HISTORY_FRAMES);
 				return { all, at: all.length - 1 };
 			});
 			latest.current.design = next;
+			latest.current.dirty = nextContent !== encodedBase;
 			guarded.current = true;
 			setError(undefined);
 		} catch (error) {
@@ -215,14 +232,23 @@ export function DesignEditor({
 		}
 	}
 	function undo(delta: number) {
-		if (!latest.current.writable || latest.current.saving) return;
+		if (!latest.current.writable || latest.current.saving || transients.current.size > 0) return;
+		generation.current += 1;
 		setHistory((previous) =>
 			previous ? { ...previous, at: Math.max(0, Math.min(previous.all.length - 1, previous.at + delta)) } : previous,
 		);
 	}
 	async function save() {
 		const current = latest.current;
-		if (!current.snapshot || !current.design || !current.writable || current.changed || current.saving) return;
+		if (
+			!current.snapshot ||
+			!current.design ||
+			!current.writable ||
+			current.changed ||
+			current.saving ||
+			transients.current.size > 0
+		)
+			return;
 		const content = encode(current.design);
 		if (content === encodedBase) return;
 		current.saving = true;
@@ -242,13 +268,34 @@ export function DesignEditor({
 		}
 	}
 	async function reloadDesign() {
-		const pulled = await action.run((ctx) => latest.current.io.read(ctx));
-		if (pulled.kind === "done") {
+		if (pull.current || transients.current.size > 0) return;
+		const start = generation.current;
+		const signal = Symbol("reload");
+		pull.current = signal;
+		setPulling(true);
+		try {
+			const pulled = await action.run((ctx) => latest.current.io.read(ctx));
+			if (pull.current !== signal || pulled.kind !== "done") return;
+			if (generation.current !== start || transients.current.size > 0 || latest.current.saving) {
+				setError(t("reloadInterrupted"));
+				return;
+			}
 			intake(pulled.value.snapshot);
 			setWritable(pulled.value.writable);
 			setReadable(true);
+			setError(undefined);
 			askReload(false);
+		} finally {
+			if (pull.current === signal) {
+				pull.current = undefined;
+				setPulling(false);
+			}
 		}
+	}
+	function cancelReload() {
+		pull.current = undefined;
+		setPulling(false);
+		askReload(false);
 	}
 	const selectedBoard = design?.artboards.find((item) => item.id === selected?.board);
 	const selectedLayer =
@@ -351,7 +398,7 @@ export function DesignEditor({
 			: undefined;
 	const reference = spot.kind === "file" ? t("shareFile", spot.machine, spot.path) : t("shareCanvas", spot.thing);
 	const share =
-		!dirty && !changed && !saving && snapshot && selected
+		!dirty && !pending && !changed && !saving && snapshot && selected
 			? [
 					reference,
 					t("shareRevision", snapshot.revision),
@@ -397,9 +444,12 @@ export function DesignEditor({
 			{((!readable && failed) || unavailable) && <NotAvailable />}
 			{connected && readable && design && properties && (
 				<>
-					<div className={styles.statusBar} data-puck-status={changed ? "conflict" : dirty ? "dirty" : "saved"}>
+					<div
+						className={styles.statusBar}
+						data-puck-status={changed ? "conflict" : dirty || pending ? "dirty" : "saved"}
+					>
 						<output>
-							{changed ? t("conflict") : !writable ? t("readOnly") : dirty ? t("draft") : t("saved")}
+							{changed ? t("conflict") : !writable ? t("readOnly") : dirty || pending ? t("draft") : t("saved")}
 						</output>
 						<Stack direction="row" gap="xxSmall" align="center" wrap="wrap">
 							{command(
@@ -439,8 +489,21 @@ export function DesignEditor({
 									guard={{
 										denied: t("shareDenied"),
 										authorize: async (ctx) => {
-											if (!share || !snapshot || latest.current.dirty || latest.current.saving) return false;
-											return (await latest.current.io.read(ctx)).snapshot.revision === snapshot.revision;
+											if (
+												!share ||
+												!snapshot ||
+												latest.current.dirty ||
+												latest.current.saving ||
+												transients.current.size > 0
+											)
+												return false;
+											const version = generation.current;
+											const saved = await latest.current.io.read(ctx);
+											return (
+												generation.current === version &&
+												!latest.current.saving &&
+												saved.snapshot.revision === snapshot.revision
+											);
 										},
 									}}
 								/>
@@ -449,7 +512,7 @@ export function DesignEditor({
 								hierarchy="secondary"
 								density="compact"
 								pending={saving}
-								disabled={!dirty || !writable || changed}
+								disabled={(!dirty && !pending) || !writable || changed}
 								onClick={() => void save()}
 							>
 								{t("save")}
@@ -461,10 +524,15 @@ export function DesignEditor({
 							{reload ? (
 								<>
 									<span>{t("confirmReload")}</span>
-									<Button semantic="negative" hierarchy="secondary" onClick={() => void reloadDesign()}>
+									<Button
+										semantic="negative"
+										hierarchy="secondary"
+										pending={pulling}
+										onClick={() => void reloadDesign()}
+									>
 										{t("reload")}
 									</Button>
-									<Button hierarchy="tertiary" onClick={() => askReload(false)}>
+									<Button hierarchy="tertiary" onClick={cancelReload}>
 										{t("cancel")}
 									</Button>
 								</>
@@ -508,6 +576,7 @@ export function DesignEditor({
 							selected={selected}
 							onSelect={choose}
 							edit={edit}
+							onDragDraft={markDrag}
 							writable={writable && !saving}
 							shown={shown}
 							mode={mode}
@@ -575,7 +644,9 @@ export function DesignEditor({
 							}
 						/>
 						<aside className={styles.right} data-puck-panel="inspector" aria-label={t("inspector")}>
-							<Inspector {...properties} />
+							<InspectorDrafts.Provider value={markDraft}>
+								<Inspector {...properties} />
+							</InspectorDrafts.Provider>
 						</aside>
 					</div>
 					<div className={styles.drawerControls}>

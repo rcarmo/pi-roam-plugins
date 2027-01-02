@@ -92,6 +92,7 @@ export const messages = puckPlugin.messages({
 		pasteAction: "Insert SVG",
 		cancel: "Cancel",
 		confirmReload: "Discard your draft and reload the saved design?",
+		reloadInterrupted: "The draft changed while reloading. Review it before trying again.",
 		coordinates: "Use the arrow keys to move the selected item. Hold Shift to move by ten units.",
 	},
 });

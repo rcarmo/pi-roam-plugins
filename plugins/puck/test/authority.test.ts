@@ -16,7 +16,16 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { owner, person, TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	owner,
+	person,
+	ROOT_CONVERSATION,
+	TEST_MODEL_PROVIDER,
+	testHarness,
+	testServer,
+} from "@earendil-works/pi-roam/v1/testing";
+import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { Canvas, FileEditor, FileService, PuckTools } from "../contract.ts";
 import { decode, emptyDesign, encode } from "../model.ts";
 import { stagePuck } from "./stage.ts";
@@ -124,6 +133,24 @@ it(
 					);
 					assert.equal(stale.ok, false);
 				});
+				h.respond([
+					fauxAssistantMessage(
+						fauxToolCall(CODEMODE_TOOL_NAME, {
+							code: `
+const target = ${JSON.stringify(selected)};
+const original = await tools.rcarmo__puck__design__inspect(target);
+const saved = await tools.rcarmo__puck__design__change({...target,expectedRevision:original.revision,operations:[{op:"add",board:"board-1",id:"from-agent",block:"Heading",patch:{text:"Agent change"}}]});
+const after = await tools.rcarmo__puck__design__inspect({...target,query:"Agent change"});
+return { sameRevision: after.revision === saved.revision, node: after.entries[0]?.node };
+`,
+						}),
+						{ stopReason: "toolUse" },
+					),
+					fauxAssistantMessage("Done."),
+				]);
+				assert.equal((await h.ask("Change the file through the Puck tools", ctx)).status, "done");
+				assert.match(h.results().at(-1)?.text ?? "", /"sameRevision":true.*"node":"from-agent"/);
+				assert.equal(decode(await readFile(path, "utf8")).artboards[0]?.data.content[1]?.props.id, "from-agent");
 				await extra(false);
 				await worker(async (c) => {
 					const files = await c.get(FileService, { session });
@@ -187,6 +214,15 @@ it(
 					assert.equal(withTicks(ref, "write"), undefined);
 					const read = withTicks(ref, "read");
 					assert.ok(read);
+					const feed = await c.get(AgentConversation, {
+						session: sessionOf(workspace),
+						conversation: ROOT_CONVERSATION,
+					});
+					try {
+						assert.equal(withTicks(feed, "send"), undefined);
+					} finally {
+						feed.release();
+					}
 					return read.readContent({}, c);
 				}, ctx);
 				await admin.root(async (c) => {

@@ -55,6 +55,7 @@ export function DesignCanvas(props: {
 	selected?: Pick;
 	onSelect: (target: Pick) => void;
 	edit: (op: Operation) => void;
+	onDragDraft: (pending: boolean) => void;
 	writable: boolean;
 	shown: boolean;
 	mode: "select" | "pan" | "preview";
@@ -118,6 +119,7 @@ export function DesignCanvas(props: {
 			el = stage.current;
 		if (!active) return false;
 		drag.current = null;
+		latest.current.onDragDraft(false);
 		setGhost(undefined);
 		if (el?.hasPointerCapture(active.pointer)) el.releasePointerCapture(active.pointer);
 		return true;
@@ -172,6 +174,7 @@ export function DesignCanvas(props: {
 				resize,
 				flow,
 			};
+			latest.current.onDragDraft(true);
 			return true;
 		},
 		[blocked, camera, elementOf, hit, rectOf],

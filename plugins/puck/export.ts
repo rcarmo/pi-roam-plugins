@@ -79,7 +79,7 @@ export function renderHtml(design: Design, boardId?: string, nodeId?: string): s
 	return html;
 }
 
-export function snapshotEntries(design: Design, boardId?: string, nodeId?: string) {
+export function snapshotEntries(design: Design, boardId?: string, nodeId?: string, includePrivate = false) {
 	if (nodeId && !boardId) throw new Error("Pass an artboard ID with the layer ID.");
 	const entries: {
 		board: string;
@@ -92,10 +92,11 @@ export function snapshotEntries(design: Design, boardId?: string, nodeId?: strin
 		y: number;
 		width: number;
 		height: number;
+		background?: string;
 		properties?: Patch;
 	}[] = [];
 	function visit(b: string, n: Node, at: number, parent?: string) {
-		const { id, name, x, y, width, height, svg: _svg, children, ...fields } = n.props;
+		const { id, name, x, y, width, height, svg, children, ...fields } = n.props;
 		entries.push({
 			board: b,
 			node: id,
@@ -107,17 +108,29 @@ export function snapshotEntries(design: Design, boardId?: string, nodeId?: strin
 			y,
 			width,
 			height,
-			properties: fields,
+			properties: includePrivate && svg !== undefined ? { ...fields, svg } : fields,
 		});
 		for (const [index, child] of (children ?? []).entries()) visit(b, child, index, id);
 	}
-	for (const [index, b] of (boardId ? [artboard(design, boardId)] : design.artboards).entries()) {
+	if (boardId) artboard(design, boardId);
+	for (const [index, b] of design.artboards.entries()) {
+		if (boardId && b.id !== boardId) continue;
 		if (nodeId) {
 			const result = findNode(b, nodeId);
 			visit(b.id, result.node, result.position, result.parent?.props.id);
 		} else {
 			const { x, y, width, height } = b;
-			entries.push({ board: b.id, type: "Artboard", name: b.name, index, x, y, width, height });
+			entries.push({
+				board: b.id,
+				type: "Artboard",
+				name: b.name,
+				index,
+				x,
+				y,
+				width,
+				height,
+				background: b.background,
+			});
 			for (const [index, item] of b.data.content.entries()) visit(b.id, item, index);
 		}
 	}

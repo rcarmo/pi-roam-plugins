@@ -113,3 +113,21 @@ it("validates limits, lock transitions, tokens and exact targets", () => {
 	]);
 	assert.equal(findNode(edited.artboards[0]!, "lake").node.props.width, 224);
 });
+
+it("opens a compact design that fits the limit when pretty printing does not", () => {
+	let design = emptyDesign("Large compact design");
+	for (let batch = 0; batch < 3; batch++) {
+		design = apply(
+			design,
+			Array.from({ length: 30 }, (_, index) => ({
+				op: "add",
+				board: "board-1",
+				id: `text-${batch}-${index}`,
+				block: "Text",
+				patch: { text: "a".repeat(2000) },
+			})),
+		);
+	}
+	const compact = JSON.stringify(design);
+	assert.equal(encode(decode(compact)), compact);
+});

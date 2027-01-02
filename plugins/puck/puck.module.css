@@ -298,6 +298,14 @@
 	text-align: center;
 	white-space: normal;
 }
+.tile span {
+	font: var(--semantic-typography-ui-tertiary, inherit);
+	font-size: 0.75rem;
+	max-inline-size: 100%;
+	padding-inline: 2px;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
 .layers {
 	flex: 0 1 auto;
 	overflow: auto;
@@ -451,14 +459,7 @@
 	grid-template-rows: minmax(0, 1fr);
 	overflow: hidden;
 }
-.tile span {
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
 .nav,
 .minimap {
 	max-width: calc(100% - 1.3rem);
-}
-.tile span {
-	font: var(--semantic-typography-ui-tertiary, inherit);
 }
