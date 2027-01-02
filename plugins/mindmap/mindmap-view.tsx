@@ -1445,6 +1445,7 @@ function MindmapValidCanvas({
 	const [previewLayout, setPreviewLayout] = useState<MindmapLayout>();
 	const [previewBranches, setPreviewBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 	const [history, setHistory] = useState<MindmapHistory>(EMPTY_MINDMAP_HISTORY);
+	const [keyboardHighlightDismissed, setKeyboardHighlightDismissed] = useState(false);
 	const [requestedSelection, setSelectedNodeIdState] = useState<string | null>(initialDoc.root.id);
 	// Only the primary node is published. Retain the private selection across our own translation only.
 	const [group, setGroup] = useState<{ document: MindmapDocument; ids: ReadonlySet<string> }>();
@@ -2316,13 +2317,14 @@ function MindmapValidCanvas({
 
 	const startEditing = useCallback(
 		(nodeId: string) => {
-			if (!writable || reloading || editingNodeId !== null) return;
+			if (!writable || reloading || editingNodeId !== null) return false;
 			const targetNode = findNode(doc.root, nodeId);
-			if (!targetNode) return;
+			if (!targetNode) return false;
 			setMutationError(undefined);
 			setSelectedNodeId(nodeId);
 			setEditingNodeId(nodeId);
 			setEditingDraft(targetNode.text);
+			return true;
 		},
 		[doc.root, editingNodeId, reloading, writable, setSelectedNodeId],
 	);
@@ -2533,6 +2535,7 @@ function MindmapValidCanvas({
 							: undefined;
 		if (!dir) return;
 		event.preventDefault();
+		if (shown) setKeyboardHighlightDismissed(false);
 		const nextId = navigateMindmapNode(displayDoc, layoutResult, selectedNodeId, dir);
 		setSelectedNodeId(nextId);
 		pendingNodeFocusRef.current = nextId;
@@ -2642,7 +2645,7 @@ function MindmapValidCanvas({
 
 			if (drag.kind === "select") {
 				if (!drag.moved) {
-					if (!drag.extend) setGroup(undefined);
+					if (shown) setKeyboardHighlightDismissed(true);
 					return;
 				}
 				const start = clientToWorld(drag.startClientX, drag.startClientY, transform),
@@ -2744,6 +2747,7 @@ function MindmapValidCanvas({
 		selectGroup,
 		selection,
 		selectedNodeId,
+		shown,
 	]);
 
 	const handleViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -3559,7 +3563,9 @@ function MindmapValidCanvas({
 	const keys = useNavigationKeys(
 		canvasFocus && !actionsBlocked
 			? {
-					edit: nodeCommand(() => startEditing(selectedNodeId)),
+					edit: nodeCommand(() => {
+						if (startEditing(selectedNodeId)) setKeyboardHighlightDismissed(true);
+					}),
 					child: nodeCommand(() => handleAddChild()),
 					sibling: nodeCommand(() => (nonRoot ? handleAddSibling() : handleAddChild())),
 					remove: nonRoot ? nodeCommand(() => handleDeleteSelected()) : undefined,
@@ -3689,15 +3695,25 @@ function MindmapValidCanvas({
 	if (!readable) return <NotAvailable />;
 	return (
 		<div
-			onFocusCapture={(e) =>
-				setCanvasFocus(
+			onFocusCapture={(e) => {
+				const zone =
 					e.target === viewportRef.current
 						? "canvas"
 						: viewportRef.current?.contains(e.target) && e.target.matches("[role=treeitem]")
 							? "node"
-							: undefined,
-				)
-			}
+							: undefined;
+				setCanvasFocus(zone);
+				if (
+					shown &&
+					zone &&
+					e.target.matches(":focus-visible") &&
+					e.relatedTarget instanceof HTMLElement &&
+					!e.currentTarget.contains(e.relatedTarget) &&
+					!e.relatedTarget.closest('[role="dialog"], [role="menu"]')
+				) {
+					setKeyboardHighlightDismissed(false);
+				}
+			}}
 			onKeyUpCapture={(e) => {
 				if (shortcutPopup.open) return;
 				if (
@@ -3710,6 +3726,27 @@ function MindmapValidCanvas({
 			}}
 			onKeyDownCapture={(e) => {
 				if (shortcutPopup.open || e.defaultPrevented) return;
+				const ownsNavigationKey =
+					shown &&
+					!actionsBlocked &&
+					!e.repeat &&
+					!keepDraft(e.nativeEvent) &&
+					!e.ctrlKey &&
+					!e.metaKey &&
+					!e.altKey &&
+					!shortcutGestureActive() &&
+					!movePopup.open &&
+					!linksPopup.open &&
+					!exportPopup.open &&
+					!contextLinkPopup.open &&
+					e.target instanceof HTMLElement &&
+					e.currentTarget.contains(e.target) &&
+					document.activeElement === e.target &&
+					!e.target.matches("input,textarea,select,[contenteditable]") &&
+					!e.target.closest('[role="dialog"], [role="menu"]');
+				if (ownsNavigationKey && e.key === "Tab" && !commandTakes(e.nativeEvent)) {
+					setKeyboardHighlightDismissed(false);
+				}
 				if (
 					!actionsBlocked &&
 					!e.nativeEvent.isComposing &&
@@ -3722,6 +3759,15 @@ function MindmapValidCanvas({
 					const key = e.key.toLowerCase();
 					if (commandTakes(e.nativeEvent)) return;
 					const mod = e.ctrlKey || e.metaKey;
+					if (
+						ownsNavigationKey &&
+						e.key === "Enter" &&
+						!e.shiftKey &&
+						(e.target === viewportRef.current || e.target.matches('[role="treeitem"][data-node-id]'))
+					) {
+						// An unclaimed Return (for example on a read-only node) has no edit action.
+						setKeyboardHighlightDismissed(true);
+					}
 					if (
 						e.key === "?" &&
 						!mod &&
@@ -3762,6 +3808,7 @@ function MindmapValidCanvas({
 			aria-busy={reloading || undefined}
 			className={styles.editorRoot}
 			data-mindmap-editor=""
+			data-mindmap-keyboard-highlight-dismissed={keyboardHighlightDismissed || undefined}
 			data-mindmap-layout={displayDoc.layout}
 			data-mindmap-reloading={reloading ? "true" : undefined}
 			data-mindmap-scheme={scheme}
@@ -4422,6 +4469,22 @@ function MindmapValidCanvas({
 									ignoreDragClick.current = false;
 									e.preventDefault();
 									e.stopPropagation();
+									return;
+								}
+								if (
+									e.target === e.currentTarget &&
+									e.detail > 0 &&
+									!e.defaultPrevented &&
+									shown &&
+									!actionsBlocked &&
+									!shortcutGestureActive() &&
+									!shortcutPopup.open &&
+									!movePopup.open &&
+									!linksPopup.open &&
+									!exportPopup.open &&
+									!contextLinkPopup.open
+								) {
+									setKeyboardHighlightDismissed(true);
 								}
 							}}
 							onPointerDownCapture={(e) => {

@@ -255,9 +255,9 @@
 }
 
 .nodeCard:focus-visible {
-	box-shadow:
-		0 0 0 2px var(--mm-canvas-bg),
-		0 0 0 4px var(--semantic-color-text-information);
+	outline: calc(var(--semantic-dimension-border-width-focus-ring) * var(--mm-inverse)) solid
+		var(--semantic-color-focus-ring);
+	outline-offset: calc(2px * var(--mm-inverse));
 }
 
 .nodeCard[data-drop-target="true"],
@@ -744,10 +744,15 @@
 	box-shadow: 0 0 0 calc(0.8px * var(--mm-inverse)) color-mix(in srgb, var(--mm-tree-edge) 58%, transparent);
 }
 .nodeCard[data-far][data-selected],
-.nodeCard[data-far][data-live-highlight],
-.nodeCard[data-far]:focus-visible {
+.nodeCard[data-far][data-live-highlight] {
 	box-shadow: 0 0 0 calc(2px * var(--mm-inverse)) var(--mm-cross-edge);
 }
+/* Leave selection fills and edit, link, drop and guidance cues in place. */
+.editorRoot[data-mindmap-keyboard-highlight-dismissed]
+.nodeCard[data-selected="true"]:where(:not([data-live-highlight], [data-drop-target], [data-link-target])) {
+	box-shadow: none;
+}
+
 .farLabel {
 	display: block;
 	overflow: hidden;

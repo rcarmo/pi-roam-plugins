@@ -251,18 +251,52 @@ it("supports spatial navigation, remapped Pi commands and chords, ? shortcut ref
 	// Card navigation across an empty middle lane & down into Add card + Archive
 	await page.user.keyboard("{ArrowDown}{ArrowDown}");
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Card Beta");
+	const highlightDismissed = () =>
+		document.querySelector("[data-kanban-board]")?.hasAttribute("data-kanban-keyboard-highlight-dismissed");
+	const beta = document.activeElement as HTMLElement;
+	assert.equal(highlightDismissed(), false);
+
 	// Escape clears card selection without losing focus
 	assert.equal(document.activeElement?.getAttribute("aria-pressed"), "true");
 	await page.user.keyboard("{Escape}");
 	assert.equal(document.activeElement?.getAttribute("aria-pressed"), "false");
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Card Beta");
-	// Enter / Space re-activates selection on the focused card
+	// Return suppresses the extra border, without swallowing native selection or moving real focus.
+	let activated = 0;
+	const countActivation = () => {
+		activated += 1;
+	};
+	beta.addEventListener("click", countActivation);
 	await page.user.keyboard("{Enter}");
+	beta.removeEventListener("click", countActivation);
+	assert.equal(activated, 1);
 	assert.equal(document.activeElement?.getAttribute("aria-pressed"), "true");
+	assert.equal(document.activeElement === beta, true);
+	assert.equal(highlightDismissed(), true);
+	assert.equal(getComputedStyle(beta).outlineStyle, "solid");
+	await page.user.tab();
+	assert.equal(highlightDismissed(), false);
+	await page.user.keyboard("{Shift>}{Tab}{/Shift}");
+	assert.equal(document.activeElement === beta, true);
+
+	fireEvent.keyDown(beta, { key: "Enter", repeat: true });
+	fireEvent.keyDown(beta, { key: "Enter", ctrlKey: true });
+	fireEvent.keyDown(beta, { key: "Enter", isComposing: true });
+	fireEvent.click(beta.closest("[data-kanban-card-item]")!, { detail: 1 });
+	assert.equal(highlightDismissed(), false);
+	fireEvent.click(document.querySelector("[data-kanban-lanes]")!, { detail: 1 });
+	await waitFor(() => assert.equal(highlightDismissed(), true));
+	assert.equal(beta.getAttribute("aria-pressed"), "true");
+	assert.equal(document.activeElement === beta, true);
+	assert.equal(savedWrites.length, 0);
 
 	// ArrowRight from Card Beta into Empty Lane lands cleanly on Empty Lane's header; ArrowRight again -> Done header -> ArrowDown -> Shipped
 	await page.user.keyboard("{ArrowRight}");
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Lane Empty Lane, 0 cards");
+	assert.equal(highlightDismissed(), false);
+	await page.user.keyboard("{Escape}{Enter}");
+	assert.equal(document.activeElement?.getAttribute("aria-pressed"), "true");
+	assert.equal(highlightDismissed(), true);
 	await page.user.keyboard("{ArrowRight}{ArrowDown}");
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Card Shipped");
 
@@ -321,6 +355,10 @@ it("supports spatial navigation, remapped Pi commands and chords, ? shortcut ref
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Archived card Old one");
 	await page.user.keyboard("{End}");
 	assert.equal(document.activeElement?.getAttribute("aria-label"), "Archived card Old two");
+	assert.equal(highlightDismissed(), false);
+	await page.user.keyboard("{Escape}{Enter}");
+	assert.equal(document.activeElement?.getAttribute("aria-pressed"), "true");
+	assert.equal(highlightDismissed(), true);
 	await page.user.keyboard("u");
 	await waitFor(() => {
 		assert.equal(document.activeElement?.getAttribute("aria-label"), "Archived card Old one");

@@ -1676,6 +1676,22 @@ it(
 		const focused = `document.activeElement===document.querySelector('${plan}')&&document.activeElement.tabIndex===0`;
 		assert.ok(await browser.evaluate(focused), "focused Plan remains the primary card");
 		assert.equal(await browser.evaluate(selected), 3);
+		const movedRevision = (await read()).revision;
+		const blank = await browser.evaluate<{ x: number; y: number; id: number }>(`(()=>{
+			const stage=document.querySelector('[data-mindmap-viewport]'),r=stage.getBoundingClientRect();
+			for(const x of [r.left+10,r.right-10])for(const y of [r.top+24,r.bottom-120]) {
+				if(document.elementFromPoint(x,y)===stage)return {x,y,id:1};
+			}
+			throw Error('No blank canvas point');
+		})()`);
+		await browser.call("Emulation.setTouchEmulationEnabled", { enabled: true });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [blank] });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await browser.wait(`document.querySelector('[data-mindmap-keyboard-highlight-dismissed]') !== null`);
+		assert.equal(await browser.evaluate(selected), 3, "a blank tap keeps the selected group");
+		assert.equal((await read()).revision, movedRevision);
+		await browser.call("Emulation.setTouchEmulationEnabled", { enabled: false });
+		await browser.evaluate(`document.querySelector('${plan}').focus()`);
 		await press(browser, "Enter");
 		await browser.wait(`document.activeElement?.matches('[data-node-editor]')`);
 		assert.equal(await browser.evaluate("document.activeElement.value"), "Plan");
