@@ -118,20 +118,63 @@ export async function readPuckSources(root: string) {
 	return result;
 }
 
-/** Elyx's inventory holds top-level frame declarations only, with comments removed lexically. */
+/** Account for every top-level declaration; reject forms this inventory does not understand. */
 export function elyxFrames(source: string, exported: boolean): string[] {
-	const clean = source.replace(/\/\*[\s\S]*?\*\/|^[ \t]*\/\/[^\n]*/gm, "");
-	const pattern = exported ? /^export\s+(\w+)\s*=\s*frame\s*\{/gm : /^(\w+)\s*=\s*frame\s*\{/gm;
-	const names = [...clean.matchAll(pattern)].map((match) => match[1]!);
-	if (names.length === 0 || new Set(names).size !== names.length) throw new Error("Missing or duplicate Elyx frames");
-	return names.sort();
+	const clean = source.replace(/"(?:[^"\\]|\\.)*"|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (token) =>
+		token.startsWith('"') ? '""' : token.replace(/[^\n]/g, " "),
+	);
+	const frame = exported ? /export\s+(\w+)\s*=\s*frame\s*\{/y : /(\w+)\s*=\s*frame\s*\{/y;
+	const directive = /(?:import "" as \w+|@with-context\([\w=-]+\))(?=\s|$)/y;
+	const white = /\s+/y;
+	const braces = /[{}]/g;
+	const names = new Set<string>();
+	for (let at = 0; at < clean.length; ) {
+		white.lastIndex = directive.lastIndex = frame.lastIndex = at;
+		if (white.test(clean)) {
+			at = white.lastIndex;
+			continue;
+		}
+		if (directive.test(clean)) {
+			at = directive.lastIndex;
+			continue;
+		}
+		const name = frame.exec(clean)?.[1];
+		if (!name || names.has(name))
+			throw new Error(`Unclassified or duplicate Elyx declaration: ${clean.slice(at, at + 80)}`);
+		names.add(name);
+		braces.lastIndex = frame.lastIndex;
+		let depth = 1;
+		while (depth) {
+			const brace = braces.exec(clean)?.[0];
+			if (!brace) throw new Error("Unbalanced Elyx frames");
+			depth += brace === "{" ? 1 : -1;
+		}
+		at = braces.lastIndex;
+	}
+	if (!names.size) throw new Error("Missing Elyx frames");
+	return [...names].sort();
+}
+
+function frameDirectory(root: string, kind: "components" | "blueprints"): string[] {
+	const directory = join(root, "shared/elyx", kind);
+	const files = readdirSync(directory, { recursive: true, encoding: "utf8", withFileTypes: true });
+	return files
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".elyx"))
+		.flatMap((entry) => {
+			const file = join(entry.parentPath, entry.name);
+			try {
+				return elyxFrames(readFileSync(file, "utf8"), kind === "components");
+			} catch (error) {
+				throw new Error(`Could not classify ${file}`, { cause: error });
+			}
+		});
 }
 
 type CoverageEntry = {
 	file: string;
 	exports: string[];
 	infrastructure?: string;
-	components?: { symbol: string; recipe: string }[];
+	components?: ({ symbol: string } & ({ recipe: string } | { infrastructure: string }))[];
 };
 
 export async function assertPuckCoverage(root: string, recipeIds: readonly string[]) {
@@ -160,15 +203,19 @@ export async function assertPuckCoverage(root: string, recipeIds: readonly strin
 			if (mapped.has(component.symbol)) throw new Error(`Duplicate Puck symbol ${name}`);
 			if (!actual.declared.includes(component.symbol) && !actual.visuals.includes(component.symbol))
 				throw new Error(`Stale Puck symbol ${name}`);
-			if (!recipeIds.includes(component.recipe)) throw new Error(`Missing recipe ${component.recipe} for ${name}`);
+			if ("infrastructure" in component) {
+				if (component.infrastructure.trim().length < 20)
+					throw new Error(`Invalid infrastructure classification for ${name}`);
+			} else if (!recipeIds.includes(component.recipe))
+				throw new Error(`Missing recipe ${component.recipe} for ${name}`);
 			mapped.add(component.symbol);
 		}
 		for (const symbol of actual.visuals)
 			if (!mapped.has(symbol)) throw new Error(`Missing Puck recipe for ${item.file}#${symbol}`);
 	}
 	for (const file of Object.keys(source)) if (!seen.has(file)) throw new Error(`Missing Puck inventory for ${file}`);
-	const controls = elyxFrames(readFileSync(join(root, "shared/elyx/components/controls.elyx"), "utf8"), true);
-	const presets = elyxFrames(readFileSync(join(root, "shared/elyx/blueprints/pane-ux-overview.elyx"), "utf8"), false);
+	const controls = frameDirectory(root, "components");
+	const presets = frameDirectory(root, "blueprints");
 	if (sorted(coverage.controls) !== sorted(controls)) throw new Error("Elyx control catalogue changed");
 	if (sorted(coverage.presets) !== sorted(presets)) throw new Error("Elyx pane presets changed");
 	for (const id of [...controls, ...presets])

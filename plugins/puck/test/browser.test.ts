@@ -11,6 +11,7 @@ import {
 	ThingsList,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -27,6 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { configureBookBrowserCache } from "../../../scripts/site/book/browser-cache.ts";
 import { paneAgentScript } from "../../../shared/test/pane-agent-script.node.ts";
+import { puckCommands } from "../commands.web.ts";
 import { Canvas, FileService } from "../contract.ts";
 import { route } from "../contract.web.ts";
 import { renderHtml } from "../export.ts";
@@ -121,7 +123,7 @@ const design = apply(emptyDesign("Fixture"), [
 
 it(
 	"edits staged file and Thing artboards, isolates panes, and retains drafts across refresh and read loss",
-	{ skip: BROWSER_SKIP, timeout: 240_000 },
+	{ skip: BROWSER_SKIP, timeout: 360_000 },
 	async (t) => {
 		const stage = await stagePuck(true);
 		t.after(stage.close);
@@ -131,6 +133,9 @@ it(
 		);
 		try {
 			const { server, browser, as, origin } = opened;
+			const trace = (step: string) => {
+				if (process.env.PI_PUCK_TEST_TRACE) process.stderr.write(`Puck browser: ${step}\n`);
+			};
 			const pi = await server.host.root(async (call) => (await call.get(Things, {})).pi({}, call), ctx);
 			const client = await server.client(as, ctx);
 			const machine = await client.root(async (call) => {
@@ -186,17 +191,43 @@ it(
 						"rcarmo.puck.pane",
 						...route.format(spot),
 					]);
+				async function awaitPage(expression: string) {
+					// Bound a failing condition without spending the whole browser case on one wait.
+					let timeout: ReturnType<typeof setTimeout> | undefined;
+					try {
+						await Promise.race([
+							browser.wait(expression),
+							new Promise<never>((_, reject) => {
+								timeout = setTimeout(
+									() => reject(new Error(`Puck browser condition did not settle: ${expression}`)),
+									20_000,
+								);
+							}),
+						]);
+					} finally {
+						clearTimeout(timeout);
+					}
+				}
+
 				const visible = (selector: string) => `:is(${selector}):not([data-pane-kept] *)`;
 				const wait = (selector: string) =>
-					browser.wait(
+					awaitPage(
 						`document.querySelector(${JSON.stringify(visible(selector))}) || document.body.innerText.includes('1 plugin failed') || document.body.innerText.trim() === 'Bad Request'`,
 					);
 				const check = (selector: string) =>
 					browser.evaluate(`Boolean(document.querySelector(${JSON.stringify(visible(selector))}))`);
-				async function click(label: string) {
-					const expression = `Array.from(document.querySelectorAll('button')).find(e => (e.getAttribute('aria-label') === ${JSON.stringify(label)} || e.textContent.trim() === ${JSON.stringify(label)}) && e.getBoundingClientRect().width > 0 && !e.closest('[inert], [hidden], [data-pane-kept]') && !e.disabled)`;
-					await browser.wait(expression);
+				async function click(label: string, scope = "button") {
+					const expression = `Array.from(document.querySelectorAll(${JSON.stringify(scope)})).find(e => (e.getAttribute('aria-label') === ${JSON.stringify(label)} || e.textContent.trim() === ${JSON.stringify(label)}) && e.getBoundingClientRect().width > 0 && !e.closest('[inert], [hidden], [data-pane-kept]') && !e.disabled)`;
+					await awaitPage(expression);
 					await browser.evaluate(`${expression}.click()`);
+				}
+				async function reloadSaved() {
+					const scope = visible("[data-puck-editor] button");
+					await click("Reload saved design", scope);
+					await awaitPage(
+						`document.querySelector(${JSON.stringify(visible("[data-puck-editor]"))})?.textContent.includes('Discard your draft and reload the saved design?')`,
+					);
+					await click("Reload saved design", scope);
 				}
 				async function key(code: string, key: string, windowsVirtualKeyCode: number, modifiers = 0) {
 					for (const type of ["keyDown", "keyUp"])
@@ -207,6 +238,7 @@ it(
 				// Exercise actual picker creation rather than substituting RPC-created fixtures.
 				const fileField = 'input[placeholder="design.puck.json"]';
 				const fileInput = visible(fileField);
+				trace("open picker");
 				await opened.open(url());
 				await click("New canvas");
 				await wait('[data-puck-target="thing"] [data-puck-artboard="board-1"]');
@@ -217,6 +249,7 @@ it(
 				await click("New file");
 				await wait('[data-puck-target="file"] [data-puck-artboard="board-1"]');
 				assert.equal(decode(await readFile(join(folder, "picked.puck.json"), "utf8")).name, "picked");
+				trace("open nested file");
 				await opened.open(url({ kind: "file", machine, path, board: "board-1", node: "start" }));
 				await wait('[data-puck-node="start"]');
 				assert.equal(
@@ -229,7 +262,7 @@ it(
 				await wait(divider);
 				const bounds = await browser.box(divider);
 				await browser.drag(divider, 735, bounds.y + bounds.height / 2);
-				await browser.wait(
+				await awaitPage(
 					`document.querySelector('[data-puck-editor]:not([data-pane-kept] *)')?.getBoundingClientRect().width > 832`,
 				);
 				assert.equal(
@@ -296,7 +329,15 @@ it(
 				await click("Save");
 				await wait('[data-puck-status="saved"]');
 				assert.equal(findNode(decode(await readFile(path, "utf8")).artboards[0]!, "start").node.props.x, 17);
+				trace("file keyboard history");
 				const layer = '[data-puck-node="start"]';
+				const selectStart = async () => {
+					await browser.click(visible(layer));
+					if (await check('[data-puck-stage] [data-puck-selection][data-grouped="true"]')) {
+						await key("Enter", "Enter", 13);
+						await browser.click(visible(layer));
+					}
+				};
 				async function shiftBy(selector: string, dx: number, dy: number, hold?: () => Promise<void>) {
 					const box = await browser.box(selector);
 					const zoom = Number(await browser.evaluate(`document.querySelector('${stageSelector}')?.dataset.zoom`));
@@ -309,18 +350,19 @@ it(
 					);
 				}
 				const prop = (property: string) => `document.querySelector(${JSON.stringify(layer)})?.style.${property}`;
+				trace("file pointer drag");
 				await shiftBy(layer, 20, -12);
-				await browser.wait(`${prop("left")} === '37px' && ${prop("top")} === '4px'`);
+				await awaitPage(`${prop("left")} === '37px' && ${prop("top")} === '4px'`);
 				// No focus repair between a real drag and its keyboard history action.
 				assert.equal(await browser.evaluate(`document.activeElement?.hasAttribute('data-puck-stage')`), true);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`${prop("left")} === '17px' && ${prop("top")} === '16px'`);
+				await awaitPage(`${prop("left")} === '17px' && ${prop("top")} === '16px'`);
 				await shiftBy(layer, 22, -9, () => key("Escape", "Escape", 27));
 				assert.equal(await browser.evaluate(prop("left")), "17px");
 				await shiftBy("[data-puck-resize]", -30, 12);
-				await browser.wait(`${prop("width")} === '280px' && ${prop("height")} === '48px'`);
+				await awaitPage(`${prop("width")} === '280px' && ${prop("height")} === '48px'`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`${prop("width")} === '310px' && ${prop("height")} === '36px'`);
+				await awaitPage(`${prop("width")} === '310px' && ${prop("height")} === '36px'`);
 				const svg =
 					'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#286A62"/></svg>';
 				const pastePrevented = await browser.evaluate(`(() => {
@@ -336,14 +378,14 @@ it(
 				);
 				assert.equal(decodeURIComponent(svgSource.slice(svgSource.indexOf(",") + 1)), svg);
 				await shiftBy(artwork, 22, 4);
-				await browser.wait(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '38px'`);
+				await awaitPage(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '38px'`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '16px'`);
+				await awaitPage(`document.querySelector(${JSON.stringify(artwork)})?.style.left === '16px'`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`!document.querySelector(${JSON.stringify(artwork)})`);
-				await browser.click(visible(layer));
+				await awaitPage(`!document.querySelector(${JSON.stringify(artwork)})`);
+				await selectStart();
 				await click("Send to Agent");
-				await browser.wait(
+				await awaitPage(
 					`Array.from(document.querySelectorAll('[role=dialog]')).some(e => e.textContent?.includes('Layer: start'))`,
 				);
 				assert.equal(
@@ -364,7 +406,7 @@ it(
 					})()`);
 					// The live read poll can close the preview before the submit guard reports its refusal.
 					const invalidated = `!document.querySelector('[role=dialog]') && !document.querySelector(${JSON.stringify(visible("[data-puck-status]"))})`;
-					await browser.wait(
+					await awaitPage(
 						submitted
 							? `document.body.innerText.includes('The design changed or can no longer be read') || (${invalidated})`
 							: invalidated,
@@ -389,6 +431,7 @@ it(
 				await key("Escape", "Escape", 27);
 				await browser.reload();
 				await wait('[data-puck-node="start"]');
+				trace("narrow");
 				await browser.size(PHONE);
 				if (shots) await browser.screenshot(join(shots, "phone.png"));
 				await click("Inspector");
@@ -403,6 +446,35 @@ it(
 				);
 				assert.equal(await browser.evaluate(`document.querySelector('${stageSelector}')?.dataset.zoom`), zoom);
 				assert.equal(await check("[data-puck-selection]"), true);
+				// Exercise actual responsive CSS at the same split, not a separate mock of its controls.
+				const viewportState = `(() => {
+				 const editor = document.querySelector(${JSON.stringify(visible("[data-puck-editor]"))});
+				 const bounds = editor.getBoundingClientRect();
+				 const buttons = [...editor.querySelectorAll('button')].filter(e => e.getClientRects().length && !e.closest('[data-puck-artboard], [data-puck-panel]'));
+				 return { width: Math.round(bounds.width), overflow: buttons.some(e => e.getBoundingClientRect().left < bounds.left - 1 || e.getBoundingClientRect().right > bounds.right + 1), zoom: editor.querySelector('[data-puck-stage]').dataset.zoom };
+				})()`;
+				await browser.size({ ...DESKTOP, width: 1680 });
+				for (const width of [390, 831, 833, 1240]) {
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(visible("[data-puck-editor]"))}).style.width = '${width}px'`,
+					);
+					const cameraAndTree = `JSON.stringify({ zoom: document.querySelector(${JSON.stringify(stageSelector)}).dataset.zoom, expanded: document.querySelector(${JSON.stringify(visible('[data-puck-layer="frame"]'))})?.getAttribute('aria-expanded') })`;
+					const initialCameraAndTree = await browser.evaluate(cameraAndTree);
+					for (const scheme of ["light", "dark"] as const) {
+						await browser.colorScheme(scheme);
+						const result = await browser.evaluate<{ width: number; overflow: boolean; zoom: string }>(
+							viewportState,
+						);
+						assert.equal(result.width, width);
+						assert.equal(result.overflow, false, `${width}px, ${scheme}`);
+						assert.equal(await browser.evaluate(cameraAndTree), initialCameraAndTree);
+						assert.equal(await check("[data-puck-selection]"), true);
+					}
+				}
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(visible("[data-puck-editor]"))}).style.removeProperty('width')`,
+				);
+
 				await browser.colorScheme("light");
 				await browser.size({ ...DESKTOP, width: 1680 });
 				await opened.open(url({ kind: "thing", thing: canvas, board: "board-1", node: "start" }));
@@ -417,7 +489,7 @@ it(
 				)
 					await click("Inspector");
 				const wanted = `Array.from(document.querySelectorAll(${JSON.stringify(text)})).find(e => e.value === 'Start walk')`;
-				await browser.wait(wanted);
+				await awaitPage(wanted);
 				await browser.evaluate(`${wanted}.focus()`);
 				await key("KeyA", "a", 65, 2);
 				await browser.call("Input.insertText", { text: "My uncommitted walk" });
@@ -445,7 +517,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				async function agentStep(index: number) {
 					await agent(index);
 					const answer = JSON.stringify(`Pane agent step ${index + 1} finished.`);
-					await browser.wait(`document.body.innerText.includes(${answer})`);
+					await awaitPage(`document.body.innerText.includes(${answer})`);
 				}
 				await agentStep(0);
 				assert.equal(await browser.evaluate("document.activeElement?.value"), "My uncommitted walk");
@@ -459,16 +531,15 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					"Start walk",
 				);
 				await key("Enter", "Enter", 13);
-				await browser.wait(
+				await awaitPage(
 					"document.querySelector('[data-puck-target=thing] [data-puck-node=start] button')?.textContent?.trim() === 'My uncommitted walk'",
 				);
 				await agentStep(2);
 				assert.equal(await check(`${thingEditor} [data-puck-status="conflict"]`), true);
-				await click("Reload saved design");
-				await click("Reload saved design");
+				await reloadSaved();
 				await wait(`${thingEditor} [data-puck-status="saved"]`);
 				await agentStep(3);
-				await browser.wait(
+				await awaitPage(
 					`!Array.from(document.querySelectorAll('[data-pane-tab]')).some(e => e.dataset.paneTab.includes(${JSON.stringify(canvas)}))`,
 				);
 				// Use two real keepMounted panes. A gesture supplies the focus for A's Undo;
@@ -481,13 +552,13 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await click("Save as");
 				async function tab(name: string) {
 					const expr = `Array.from(document.querySelectorAll('[data-pane-tab]')).find(e => e.innerText.trim() === ${JSON.stringify(name)})`;
-					await browser.wait(expr);
+					await awaitPage(expr);
 					const point = (await browser.evaluate(
 						`(() => { const r = ${expr}.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
 					)) as { x: number; y: number };
 					for (const type of ["mousePressed", "mouseReleased"])
 						await browser.call("Input.dispatchMouseEvent", { ...point, type, button: "left", clickCount: 1 });
-					await browser.wait(
+					await awaitPage(
 						`Array.from(document.querySelectorAll('[data-pane-tab][data-active]')).some(e => e.innerText.trim() === ${JSON.stringify(name)})`,
 					);
 				}
@@ -495,32 +566,41 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					`Array.from(document.querySelectorAll('[data-puck-target="file"]')).find(e => (e.closest('[data-pane-kept]')?.dataset.paneKept ?? e.closest('[data-pane-body]')?.dataset.pane)?.endsWith(${JSON.stringify(`/${name}`)}))?.querySelector(${JSON.stringify(layer)})?.style.left`;
 				const copyName = "isolated-copy.puck.json";
 				const originalName = "trail.puck.json";
+				trace("tab isolation");
 				await tab(copyName);
-				await browser.wait(`${startOf(copyName)} === '17px'`);
-				await browser.click(visible(layer));
+				await awaitPage(`${startOf(copyName)} === '17px'`);
+				await selectStart();
 				await key("ArrowLeft", "ArrowLeft", 37);
-				await browser.wait(`${startOf(copyName)} === '16px'`);
+				await awaitPage(`${startOf(copyName)} === '16px'`);
 				await tab(originalName);
 				assert.equal(
 					await browser.evaluate(`document.querySelector(${JSON.stringify(fileInput)})?.value`),
 					originalName,
 				);
-				await browser.click(visible(layer));
+				await selectStart();
 				await key("ArrowRight", "ArrowRight", 39);
-				await browser.wait(`${startOf(originalName)} === '18px'`);
+				await awaitPage(`${startOf(originalName)} === '18px'`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`${startOf(originalName)} === '17px'`);
+				await awaitPage(`${startOf(originalName)} === '17px'`);
 				assert.equal(await browser.evaluate(startOf(copyName)), "16px");
 				await tab(copyName);
+				trace("input keeps native Undo");
 				await browser.click(fileInput);
 				await key("KeyZ", "z", 90, 2);
 				assert.equal(await browser.evaluate(startOf(copyName)), "16px");
 
-				await browser.click(visible(layer));
+				await selectStart();
 				await key("ArrowRight", "ArrowRight", 39);
-				await browser.wait(`${startOf(copyName)} === '17px'`);
+				await awaitPage(`${startOf(copyName)} === '17px'`);
 				await wait('[data-puck-status="saved"]');
+				trace("token draft");
 				const settings = visible('aside[aria-label="Inspector"] details[data-puck-document-settings] > summary');
+				if (
+					!(await browser.evaluate(
+						`Boolean(document.querySelector(${JSON.stringify(settings)})?.getClientRects().length)`,
+					))
+				)
+					await click("Inspector");
 				await browser.click(settings);
 				const tokenName = visible('input[aria-label="Token name"]');
 				const tokenColour = visible('input[aria-label="Token colour"]');
@@ -529,6 +609,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await key("KeyA", "a", 65, 2);
 				await browser.call("Input.insertText", { text: "#286A62" });
 				await wait('[data-puck-status="dirty"]');
+				trace("token close protection");
 				await agentStep(4);
 				assert.equal(
 					await browser.evaluate(`document.querySelector(${JSON.stringify(tokenName)})?.value`),
@@ -537,16 +618,17 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 
 				const textInputs = visible('aside[aria-label="Inspector"] input');
 				const textBox = `Array.from(document.querySelectorAll(${JSON.stringify(textInputs)})).find(e => e.value === 'Start walk')`;
-				await browser.wait(textBox);
+				await awaitPage(textBox);
 				await browser.evaluate(`${textBox}.focus()`);
 				await key("KeyA", "a", 65, 2);
 				await browser.call("Input.insertText", { text: "Keep this while offline" });
 				const copyPath = join(folder, copyName);
 				const offline = join(folder, "copy-offline");
+				trace("file read loss");
 				await rename(copyPath, offline);
 				try {
 					const ready = JSON.stringify(visible("[data-puck-editor] [data-puck-status]"));
-					await browser.wait(`!document.querySelector(${ready})`);
+					await awaitPage(`!document.querySelector(${ready})`);
 					assert.equal(await check(textInputs), false);
 					await agentStep(5);
 					assert.equal(await check('[data-puck-target="file"]'), true);
@@ -571,22 +653,23 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					await browser.evaluate(`document.querySelector(${JSON.stringify(tokenColour)})?.value`),
 					"#286A62",
 				);
+				trace("discard and reload");
 				await click("Discard unfinished edits");
-				await click("Reload saved design");
-				await click("Reload saved design");
+				await reloadSaved();
 				await wait('[data-puck-status="saved"]');
 				assert.equal(
 					await browser.evaluate(`document.querySelector(${JSON.stringify(visible(layer))})?.textContent?.trim()`),
 					"Updated during read loss",
 				);
 
-				await browser.click(visible(layer));
+				await selectStart();
+				trace("send reopened selection");
 				await click("Send to Agent");
-				await browser.wait(
+				await awaitPage(
 					"Array.from(document.querySelectorAll('[role=dialog]')).some(e => e.textContent?.includes('Layer: start'))",
 				);
 				await click("Send");
-				await browser.wait("document.body.innerText.includes('Pane agent step 7 finished.')");
+				await awaitPage("document.body.innerText.includes('Pane agent step 7 finished.')");
 				const confirmed = await client.root(async (call) => {
 					const file = await call.get(FileService, { session: sessionOf(workspace) });
 					const feed = await call.get(AgentConversation, {
@@ -621,6 +704,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					[],
 				);
 				// Compare real Puck slot geometry against the standalone, script-free export, without reading a live design.
+				trace("editor/export parity");
 				const legacy = decode(await readFile(new URL("./fixtures/legacy-v1.puck.json", import.meta.url), "utf8"));
 				const wrapped = apply(legacy, [
 					{
@@ -632,6 +716,13 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 						patch: { width: 140, height: 42, text: "Wrap sample" },
 					},
 				]);
+				await client.root(async (call) => {
+					const pref = await call.get(MyPreferences, { key: "pi.commands.keys" });
+					await pref.set(
+						{ version: 1, value: { [puckCommands.pan.id]: { remove: ["h"], add: ["q", "f"] } } },
+						call,
+					);
+				}, ctx);
 				const { thing: layoutCanvas } = await server.host.root(
 					async (call) =>
 						makeThing(
@@ -651,9 +742,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await wait('[data-puck-node="wrap-child"]');
 				await browser.evaluate(`document.querySelector('${stageSelector}').focus()`);
 				await key("Digit0", "0", 48);
-				await browser.wait(
-					`Math.abs(Number(document.querySelector('${stageSelector}')?.dataset.zoom) - 1) < 0.001`,
-				);
+				await awaitPage(`Math.abs(Number(document.querySelector('${stageSelector}')?.dataset.zoom) - 1) < 0.001`);
 				const rectScript = (offline: boolean) => `(() => {
 					const find = (kind, key) => document.querySelector('[data-puck-' + kind + '="' + key + '"]${offline ? "" : ":not([data-pane-kept] *)"}');
 					const base = find('artboard','board-1').getBoundingClientRect();
@@ -667,7 +756,11 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				const exporter = await chromium.launch({ ...browserOptions, args: ["--no-sandbox"] });
 				try {
 					const page = await exporter.newPage();
-					await page.route(/^https?:\/\//, (route) => route.abort());
+					const requests: string[] = [];
+					await page.route(/^https?:\/\//, (route) => {
+						requests.push(route.request().url());
+						return route.abort();
+					});
 					await page.setContent(renderHtml(wrapped));
 					for (const scheme of ["light", "dark"] as const) {
 						await browser.colorScheme(scheme);
@@ -681,10 +774,80 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 							);
 						}
 					}
+					assert.deepEqual(requests, [], "Static HTML requests no external resources");
 				} finally {
 					await exporter.close();
 				}
+				trace("interactive Preview");
+				const readLayout = () =>
+					client.root(
+						async (call) =>
+							(await call.get(Canvas.contract, { workspace, thing: layoutCanvas })).readContent!({}, call),
+						ctx,
+					);
+				const prePreview = await readLayout();
+				trace("open Preview mode");
+				await click("Preview", visible("[data-puck-status] button"));
+				await wait('[data-puck-stage][data-mode="preview"]');
+				trace("exercise Preview controls");
+				const clicks = await browser.evaluate<Record<string, number>>(`(() => {
+				 const stage = document.querySelector(${JSON.stringify(stageSelector)});
+				 const calls = {fetch:0, xhr:0, socket:0, form:0, button:0, input:0, checked:0};
+				 const fetch = window.fetch, send = XMLHttpRequest.prototype.send, socket = WebSocket.prototype.send;
+				 const submit = () => calls.form++;
+				 window.fetch = function(...args) { calls.fetch++; return Reflect.apply(fetch, this, args); };
+				 XMLHttpRequest.prototype.send = function(...args) { calls.xhr++; return Reflect.apply(send, this, args); };
+				 WebSocket.prototype.send = function(...args) { calls.socket++; return Reflect.apply(socket, this, args); };
+				 stage.addEventListener('submit',submit);
+				 const art = stage.querySelector('[data-puck-artboard]');
+				 for (const button of art.querySelectorAll('[data-puck-block="Button"] button')) { button.click(); calls.button++; }
+				 for (const field of art.querySelectorAll('[data-puck-block="Input"] input')) { field.value = 'Preview only'; field.dispatchEvent(new InputEvent('input',{bubbles:true})); calls.input++; }
+				 for (const control of art.querySelectorAll('[role="switch"],[role="checkbox"]')) { control.click(); calls.checked++; }
+				 // Stop watching the shared Chord socket before the host's periodic background read can run.
+				 WebSocket.prototype.send = socket;
+				 return new Promise(resolve => setTimeout(() => {
+				   window.fetch = fetch; XMLHttpRequest.prototype.send = send;
+				   stage.removeEventListener('submit',submit); resolve(calls);
+				 }, 120));
+				})()`);
+				assert.ok(clicks.button && clicks.input && clicks.checked, JSON.stringify(clicks));
+				assert.deepEqual([clicks.fetch, clicks.xhr, clicks.socket, clicks.form], [0, 0, 0, 0]);
+				trace("verify Preview service state");
+				assert.deepEqual(await readLayout(), prePreview, "Preview controls do not call the write service");
+				await wait('[data-puck-status="saved"]');
+				assert.equal(
+					await browser.evaluate(
+						`!Array.from(document.querySelectorAll('[data-puck-panel]')).some(e => e.getClientRects().length && !e.closest('[data-pane-kept]'))`,
+					),
+					true,
+				);
+				trace("leave Preview mode");
+				await click("Edit", visible("[data-puck-status] button"));
+				await wait('[data-puck-stage][data-mode="select"]');
+
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				trace("Pi key remap");
+				// Wait for both the commands and the preference subscription rather than the old default key.
+				const panButton = visible('button[aria-label="Pan"]');
+				await browser.evaluate(`document.querySelector(${JSON.stringify(panButton)}).focus()`);
+				for (let attempt = 0; attempt < 8; attempt++) {
+					await key("KeyQ", "q", 81);
+					if (await check('[data-puck-stage][data-mode="pan"]')) break;
+					await new Promise((resolve) => setTimeout(resolve, 250));
+				}
+				await wait('[data-puck-stage][data-mode="pan"]');
+				await key("KeyV", "v", 86);
+				await wait('[data-puck-stage][data-mode="select"]');
+				await key("KeyH", "h", 72);
+				assert.equal(await check('[data-puck-stage][data-mode="select"]'), true);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				await key("KeyF", "f", 70);
+				await wait('[data-puck-stage][data-mode="pan"]');
+				await key("KeyV", "v", 86);
+				await wait('[data-puck-stage][data-mode="select"]');
+
 				await browser.colorScheme("light");
+				trace("keyboard group");
 				const layerRows = visible('[data-puck-layer="rectangle"]');
 				if (
 					!(await browser.evaluate(
@@ -692,10 +855,58 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					))
 				)
 					await click("Layers");
+				const ellipseRow = visible('[data-puck-layer="ellipse"]');
+				const closeLayers = async () => {
+					const button = visible('aside[aria-label="Layers"] button');
+					if (
+						await browser.evaluate(
+							`Array.from(document.querySelectorAll(${JSON.stringify(button)})).some(e => e.textContent.trim() === 'Close Layers' && e.getClientRects().length)`,
+						)
+					)
+						await click("Close Layers", button);
+				};
 				await browser.evaluate(`document.querySelector(${JSON.stringify(layerRows)}).focus()`);
-				await key("ArrowDown", "ArrowDown", 40, 8);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(visible('[data-puck-layer="ellipse"]'))})?.getAttribute('aria-selected') === 'true'`,
+				await key("F2", "F2", 113);
+				await awaitPage(
+					`document.activeElement?.matches('input') && document.activeElement.closest('[role="tree"]')`,
+				);
+				await key("Enter", "Enter", 13);
+				await awaitPage(`document.activeElement?.dataset.puckLayer === 'rectangle'`);
+				await wait('[data-puck-status="saved"]');
+				await key("ArrowDown", "ArrowDown", 40, 2);
+				await awaitPage(`document.activeElement?.dataset.puckLayer === 'ellipse'`);
+				assert.equal(await browser.evaluate(`document.activeElement?.dataset.keyboardMarker`), "true");
+				assert.equal(await browser.evaluate(`document.activeElement?.getAttribute('aria-selected')`), "false");
+				await key("Enter", "Enter", 13);
+				assert.equal(await browser.evaluate(`document.activeElement?.dataset.puckLayer`), "ellipse");
+				assert.equal(await browser.evaluate(`document.activeElement?.dataset.keyboardMarker`), undefined);
+				assert.equal(await browser.evaluate(`document.activeElement?.getAttribute('aria-selected')`), "true");
+				const visibleFocus = await browser.evaluate<boolean>(
+					`Boolean(document.activeElement?.matches(':focus-visible'))`,
+				);
+				assert.equal(visibleFocus, true);
+				await key("ArrowUp", "ArrowUp", 38, 2);
+				await wait('[data-keyboard-marker="true"]');
+				await browser.click(visible("[data-puck-status] > output"));
+				await awaitPage(`!document.querySelector(${JSON.stringify(visible('[data-keyboard-marker="true"]'))})`);
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(ellipseRow)})?.getAttribute('aria-selected')`,
+					),
+					"true",
+				);
+				// Alt reorders while Mod+Arrow moves focus and Space toggles without losing the selection.
+				await browser.evaluate(`document.querySelector(${JSON.stringify(ellipseRow)}).focus()`);
+				await key("ArrowUp", "ArrowUp", 38, 1);
+				await wait('[data-puck-status="dirty"]');
+				await key("KeyZ", "z", 90, 2);
+				await wait('[data-puck-status="saved"]');
+				await browser.evaluate(`document.querySelector(${JSON.stringify(layerRows)}).focus()`);
+				await key("Enter", "Enter", 13);
+				await key("ArrowDown", "ArrowDown", 40, 2);
+				await key("Space", " ", 32);
+				await awaitPage(
+					`document.querySelector(${JSON.stringify(ellipseRow)})?.getAttribute('aria-selected') === 'true'`,
 				);
 				await key("KeyG", "g", 71, 2);
 				await wait('[data-puck-selection][data-grouped="true"]');
@@ -703,8 +914,57 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					`document.querySelector(${JSON.stringify(visible('[data-puck-node="rectangle"]'))}).parentElement.dataset.puckSlot`,
 				);
 				assert.ok(grouped && grouped !== "board-1");
+				const rectangleCanvas = visible('[data-puck-node="rectangle"]');
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(visible('[data-puck-layer="divider"]'))}).click()`,
+				);
+				await awaitPage(
+					`document.querySelector(${JSON.stringify(visible("[data-puck-selection]"))})?.dataset.grouped === 'false'`,
+				);
+				await closeLayers();
+				await click("Fit", visible('[aria-label="Design zoom"] button'));
+				const canHitRectangle = `(() => {
+					const layer = document.querySelector(${JSON.stringify(rectangleCanvas)});
+					const r = layer?.getBoundingClientRect();
+					return !!r && layer.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+				})()`;
+				await awaitPage(canHitRectangle);
+				await browser.click(rectangleCanvas);
+				await wait('[data-puck-selection][data-grouped="true"]');
+				await awaitPage(canHitRectangle);
+				const groupBox = await browser.box(rectangleCanvas);
+				const pointOnGroup = { x: groupBox.x + groupBox.width / 2, y: groupBox.y + groupBox.height / 2 };
+				const clickGroup = async (clickCount: number, at?: number) => {
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", {
+							...pointOnGroup,
+							type,
+							button: "left",
+							buttons: type === "mousePressed" ? 1 : 0,
+							clickCount,
+							...(at === undefined ? {} : { timestamp: at + (type === "mousePressed" ? 0 : 0.015) }),
+						});
+				};
+				// Set input timestamps so DevTools round trips under load do not change the gesture being tested.
+				const doubleClick = Date.now() / 1_000 + 0.5;
+				await clickGroup(1, doubleClick);
+				await clickGroup(2, doubleClick + 0.12);
+				await wait(`button[aria-label="Return to parent"]`);
+				await clickGroup(1);
+				await awaitPage(
+					`document.querySelector(${JSON.stringify(layerRows)})?.getAttribute('aria-selected') === 'true'`,
+				);
+				await key("Escape", "Escape", 27);
+				await wait('[data-puck-selection][data-grouped="true"]');
+				if (
+					!(await browser.evaluate(
+						`Boolean(document.querySelector(${JSON.stringify(layerRows)})?.getClientRects().length)`,
+					))
+				)
+					await click("Layers");
+				await browser.evaluate(`document.querySelector(${JSON.stringify(layerRows)}).focus()`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(`!document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)')`);
+				await awaitPage(`!document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)')`);
 				assert.equal(
 					await browser.evaluate(
 						`document.querySelector(${JSON.stringify(layerRows)})?.getAttribute('aria-selected')`,
@@ -713,6 +973,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				);
 				await key("KeyZ", "Z", 90, 10);
 				await wait('[data-puck-selection][data-grouped="true"]');
+				await closeLayers();
 				await click("Save");
 				await wait('[data-puck-status="saved"]');
 				const savedGroup = await client.root(
@@ -727,19 +988,23 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 					["rectangle", "ellipse"],
 				);
 				await click("Insert");
-				await click("Metric grid");
+				const metricTile = `Array.from(document.querySelectorAll('[role="dialog"] button')).find(e => e.textContent.trim() === 'Metric grid' && e.getClientRects().length)`;
+				await awaitPage(metricTile);
+				await browser.evaluate(`${metricTile}.focus()`);
+				await awaitPage(`document.activeElement === ${metricTile}`);
+				await browser.enter();
 				await wait('[data-puck-target="thing"] [data-puck-node][data-puck-block="Grid"]');
 				// The group receives a real grid and named cell children; the original saved canvas stays unchanged until Save.
-				await browser.wait(
+				await awaitPage(
 					`document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]') !== null`,
 				);
 				await browser.evaluate(`document.querySelector('${stageSelector}').focus()`);
 				await key("KeyZ", "z", 90, 2);
-				await browser.wait(
+				await awaitPage(
 					`!document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]')`,
 				);
 				await key("KeyZ", "Z", 90, 10);
-				await browser.wait(
+				await awaitPage(
 					`document.querySelector('[data-puck-node="${grouped}"]:not([data-pane-kept] *)').querySelector('[data-puck-block="Grid"]') !== null`,
 				);
 				await click("Save");
@@ -762,13 +1027,13 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				await click("Insert");
 				await click("Place on canvas");
 				await click("Target picker");
-				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
+				await awaitPage(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
 				await key("Escape", "Escape", 27);
-				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
+				await awaitPage(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
 				await wait('[data-puck-status="saved"]');
 				await click("Insert");
 				await click("Target picker");
-				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
+				await awaitPage(`Boolean(document.querySelector('${stageSelector}[data-placing="true"]'))`);
 				const placeBox = await browser.box(visible('[data-puck-node="ellipse"]'));
 				const point = { x: placeBox.x + placeBox.width / 2, y: placeBox.y + placeBox.height / 2 };
 				for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
@@ -778,7 +1043,7 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 						button: type === "mouseMoved" ? "none" : "left",
 						clickCount: 1,
 					});
-				await browser.wait(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
+				await awaitPage(`Boolean(document.querySelector('${stageSelector}[data-placing="false"]'))`);
 				await click("Save");
 				await wait('[data-puck-status="saved"]');
 				const placed = await client.root(
@@ -791,6 +1056,99 @@ return await tools.rcarmo__puck__design__change({...target, expectedRevision: in
 				);
 				assert.equal(picker?.type, "Stack");
 				assert.ok(picker.props.x >= 100, "The pointer was transformed into the container's local coordinates");
+				trace("paint validation and token picker");
+				const settingsPanel = visible(
+					'aside[aria-label="Inspector"] details[data-puck-document-settings] > summary',
+				);
+				if (
+					!(await browser.evaluate(
+						`Boolean(document.querySelector(${JSON.stringify(settingsPanel)})?.getClientRects().length)`,
+					))
+				)
+					await click("Inspector");
+				await browser.click(settingsPanel);
+				const paintToken = visible('input[aria-label="Token name"]');
+				const paintColour = visible('input[aria-label="Token colour"]');
+				await browser.type(paintToken, "test-alpha");
+				await browser.click(paintColour);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "#286A6280" });
+				await click("Add colour token");
+				await browser.type(paintToken, "test-alpha");
+				await awaitPage(
+					`document.querySelector(${JSON.stringify(paintToken)})?.getAttribute('aria-invalid') === 'true'`,
+				);
+				await key("KeyA", "a", 65, 2);
+				await key("Backspace", "Backspace", 8);
+				const fillControl = `Array.from(document.querySelectorAll(${JSON.stringify(visible('aside[aria-label="Inspector"] label'))})).find(e => e.textContent.trim() === 'Fill')?.control`;
+				await awaitPage(fillControl);
+				await browser.evaluate(`${fillControl}.focus()`);
+				await key("KeyA", "a", 65, 2);
+				await browser.call("Input.insertText", { text: "url(no)" });
+				await awaitPage(`${fillControl}.getAttribute('aria-invalid') === 'true'`);
+				await click("Reset uncommitted fill edit");
+				await awaitPage(`${fillControl}.getAttribute('aria-invalid') !== 'true'`);
+				await click("Use colour token for Fill");
+				const tokenOption = `Array.from(document.querySelectorAll('[role="option"]')).find(e => e.textContent.trim() === '$test-alpha')`;
+				await awaitPage(tokenOption);
+				await browser.evaluate(`${tokenOption}.click()`);
+				await awaitPage(`${fillControl}.value === '$test-alpha'`);
+				assert.match(
+					await browser.evaluate<string>(
+						`getComputedStyle(${fillControl}.closest('[data-puck-paint-field]').querySelector('[data-puck-paint-sample]')).backgroundColor`,
+					),
+					/rgba\(40, 106, 98, 0\.5(?:0\d*)?\)/,
+				);
+				await click("Clear paint · Fill");
+				await awaitPage(`${fillControl}.value === ''`);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(stageSelector)}).focus()`);
+				await key("KeyZ", "z", 90, 2);
+				await awaitPage(`${fillControl}.value === '$test-alpha'`);
+				await click("Save");
+				await wait('[data-puck-status="saved"]');
+				const painted = decode((await readLayout()).content);
+				assert.equal(findNode(painted.artboards[0]!, picker.props.id).node.props.fill, "$test-alpha");
+				assert.equal(painted.tokens.find(({ name }) => name === "test-alpha")?.color.toLowerCase(), "#286a6280");
+				trace("tree menu lock, refused deletion and cross-board drop");
+				if (
+					!(await browser.evaluate(
+						`Boolean(document.querySelector(${JSON.stringify(layerRows)})?.getClientRects().length)`,
+					))
+				)
+					await click("Layers");
+				const menuFor = (row: string) =>
+					`document.querySelector(${JSON.stringify(row)}).parentElement.querySelector('[aria-haspopup="menu"]')`;
+				const menuItem = (label: string) =>
+					`Array.from(document.querySelectorAll('[role="menuitem"]')).find(e => e.textContent.trim() === ${JSON.stringify(label)} && e.getClientRects().length)`;
+				const layerMenu = async (row: string, label: string) => {
+					await browser.evaluate(`${menuFor(row)}.click()`);
+					const item = menuItem(label);
+					await awaitPage(item);
+					await browser.evaluate(`${item}.click()`);
+				};
+				await layerMenu(layerRows, "Lock layer");
+				await awaitPage(`document.querySelector(${JSON.stringify(layerRows)}).dataset.locked === 'true'`);
+				const groupRow = visible(`[data-puck-layer="${grouped}"]`);
+				await layerMenu(groupRow, "Delete");
+				await awaitPage(`document.body.innerText.includes('Unlock the affected layers')`);
+				assert.equal(await check(groupRow), true);
+				await layerMenu(layerRows, "Unlock layer");
+				await awaitPage(`document.querySelector(${JSON.stringify(layerRows)}).dataset.locked !== 'true'`);
+				const destination = visible('[data-puck-layer="alternate"]');
+				await browser.evaluate(`(() => {
+					const source = document.querySelector(${JSON.stringify(groupRow)});
+					const target = document.querySelector(${JSON.stringify(destination)});
+					source.click();
+					const transfer = new DataTransfer();
+					const drag = new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer:transfer});
+					source.dispatchEvent(drag);
+					target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+					target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));
+				})()`);
+				await wait(`[data-puck-board="alternate"] [data-puck-node="${grouped}"]`);
+				await awaitPage(`document.activeElement?.dataset.puckLayer === ${JSON.stringify(grouped)}`);
+				await key("KeyZ", "z", 90, 2);
+				await wait(`[data-puck-board="board-1"] [data-puck-node="${grouped}"]`);
 			} finally {
 				await harness.close(ctx);
 			}

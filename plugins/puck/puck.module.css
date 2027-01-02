@@ -38,10 +38,10 @@
 	justify-content: space-between;
 	flex-wrap: wrap;
 }
-.statusBar > span {
+.statusBar > output {
 	color: var(--puck-subtle);
 }
-.statusBar[data-puck-status="conflict"] > span {
+.statusBar[data-puck-status="conflict"] > output {
 	color: var(--semantic-color-text-warning, CanvasText);
 }
 .path {
@@ -57,7 +57,7 @@
 .frame {
 	position: relative;
 	display: grid;
-	grid-template-columns: minmax(9.5rem, 0.9fr) minmax(12rem, 3.8fr) minmax(12.5rem, 1.15fr);
+	grid-template-columns: minmax(11rem, 0.9fr) minmax(12rem, 3.8fr) minmax(12.5rem, 1.15fr);
 	flex: 1;
 	min-height: 0;
 }
@@ -155,7 +155,7 @@
 	background: var(--semantic-color-background-canvas, Canvas);
 	color: var(--puck-text);
 	outline: 1px solid var(--puck-line);
-	box-shadow: 0 2px 6px #0002;
+	box-shadow: var(--semantic-shadow-popup);
 	overflow: hidden;
 }
 .artNode {
@@ -238,7 +238,7 @@
 	background: var(--puck-panel);
 	border: 1px solid var(--puck-line);
 	border-radius: var(--puck-radius);
-	box-shadow: 0 2px 8px #0002;
+	box-shadow: var(--semantic-shadow-popup);
 }
 .float {
 	inset-block-start: 0.65rem;
@@ -305,7 +305,7 @@
 .layers button {
 	display: flex;
 	width: 100%;
-	gap: var(--puck-gap);
+	gap: var(--semantic-dimension-space-gap-xx-small, 0.25rem);
 	align-items: center;
 	text-align: start;
 	color: inherit;
@@ -403,7 +403,7 @@
 		z-index: 4;
 		width: min(83%, 20rem);
 		inset-block: 0;
-		box-shadow: 0 2px 10px #0003;
+		box-shadow: var(--semantic-shadow-popup);
 	}
 	.left {
 		inset-inline-start: 0;
@@ -555,10 +555,36 @@
 	background: var(--semantic-color-background-surface, Canvas);
 	color: var(--semantic-color-text-primary, CanvasText);
 	border: 1px solid var(--semantic-color-border-secondary, GrayText);
-	box-shadow: var(--semantic-elevation-shadow-3, 0 2px 8px #0002);
+	box-shadow: var(--semantic-shadow-popup);
 	border-radius: var(--semantic-dimension-radius-medium, 0.5rem);
 	inline-size: min(22rem, calc(100vw - 2rem));
 	max-block-size: min(29rem, 65vh);
 	overflow: auto;
 	padding: 0.6rem;
+}
+
+.drawerControls[hidden] {
+	display: none;
+}
+.statusBar > output,
+.inspectorHeading > strong {
+	display: flex;
+	align-items: center;
+	gap: var(--puck-gap);
+}
+.inspectorHeading {
+	display: grid;
+	gap: var(--puck-gap);
+	overflow-wrap: anywhere;
+}
+.inspectorHeading small {
+	color: var(--puck-subtle);
+}
+.choice > [role="group"] {
+	flex-wrap: wrap;
+	max-inline-size: 100%;
+}
+
+.layers [data-keyboard-marker="true"] {
+	box-shadow: inset var(--semantic-dimension-border-width-medium, 2px) 0 var(--puck-focus);
 }

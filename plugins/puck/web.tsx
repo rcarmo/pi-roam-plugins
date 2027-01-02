@@ -13,6 +13,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
+	command,
 	ErrorLine,
 	Recommended,
 	type ThingViewProps,
@@ -40,6 +41,7 @@ import {
 } from "../../shared/workspace-finder/machine-picker.web.tsx";
 import { workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
+import { puckCommands } from "./commands.web.ts";
 import {
 	Canvas,
 	CanvasClose,
@@ -419,6 +421,7 @@ function Screen({ workspace, thing }: ThingViewProps<typeof Canvas, typeof CONTE
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	for (const binding of Object.values(puckCommands)) command(self, binding);
 	switchesPage(self, PuckTools, {
 		makeRow: CheckRow,
 		title: messages.message("toolsTitle"),

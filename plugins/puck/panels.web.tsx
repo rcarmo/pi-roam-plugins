@@ -1,5 +1,15 @@
-import { Button, Checkbox, Field, IconButton, Input, SearchableDropdown, TextArea } from "@earendil-works/elanor-react";
-import { Menu, MoreHorizIcon, Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import {
+	Button,
+	Checkbox,
+	Field,
+	IconButton,
+	Input,
+	SearchableDropdown,
+	SegmentedControl,
+	SelectionControlAndLabel,
+	TextArea,
+} from "@earendil-works/elanor-react";
+import { Menu, Popover, useCommandTakes, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import {
 	createContext,
 	type DragEvent,
@@ -12,8 +22,8 @@ import {
 } from "react";
 import { TargetPicker } from "../../shared/target-picker/target-picker.tsx";
 import { layoutOf } from "./layout.ts";
-import { blockMark, PuckMark } from "./marks.web.tsx";
-import { messages } from "./messages.ts";
+import { blockMark, type Mark, PuckMark, recipeMark } from "./marks.web.tsx";
+import { type InspectorField, messages } from "./messages.ts";
 import {
 	ALIGN,
 	BLOCKS,
@@ -34,6 +44,7 @@ import {
 	SPEC,
 	TONES,
 	type VisualProps,
+	validId,
 } from "./model.ts";
 import styles from "./puck.module.css";
 import { RECIPE_IDS, RECIPES, type RecipeId } from "./recipes.ts";
@@ -42,6 +53,9 @@ import { countTokenUses, type StructureEdit } from "./structure.ts";
 
 type DestinationLayer = { value: string; label: string; board: string; parent?: string };
 type Editor = {
+	onKeyboardFocus?: (pick: DesignPick) => void;
+	keyboardMarker?: DesignPick;
+	onExport?: (format: "json" | "html") => void;
 	design: Design;
 	selected?: DesignPick;
 	onSelect: SelectLayers;
@@ -53,42 +67,13 @@ type Editor = {
 		source: { board: string; nodes: readonly string[] },
 		target: DesignPick,
 		zone: "before" | "inside" | "after",
+		dragFrom?: Design,
 	) => boolean;
+	onTreeDrag?: (active: boolean) => void;
 	writable: boolean;
 };
 const pickKey = (pick: DesignPick | undefined) => `${pick?.board ?? ""}/${pick?.node ?? ""}`;
 export const freshId = (prefix: string) => `${prefix}-${globalThis.crypto.randomUUID().slice(0, 12)}`;
-const keys = {
-	x: "X",
-	y: "Y",
-	width: "Width",
-	height: "Height",
-	fill: "Fill",
-	ink: "Text colour",
-	background: "Background",
-	border: "Border colour",
-	borderWidth: "Border width",
-	radius: "Corner radius",
-	opacity: "Opacity",
-	shadow: "Shadow",
-	text: "Text",
-	detail: "Detail",
-	layout: "Flow",
-	align: "Alignment",
-	padding: "Padding",
-	gap: "Gap",
-	columns: "Columns",
-	wrap: "Wrap",
-	fontSize: "Text size",
-	bold: "Bold",
-	hierarchy: "Hierarchy",
-	density: "Density",
-	tone: "Tone",
-	checked: "Checked",
-	values: "Sample values",
-	locked: "Locked",
-	hidden: "Hidden",
-} as const;
 
 export type PaletteFilter = { query: string; category: "all" | "shared" | "blueprints" | "blocks"; place?: boolean };
 export function Palette({
@@ -96,12 +81,14 @@ export function Palette({
 	addRecipe,
 	disabled,
 	filter,
+	destination,
 	change,
 }: {
-	add: (block: Block) => void;
+	add: (block: Block, direction?: "row" | "column") => void;
 	addRecipe: (id: RecipeId) => void;
 	disabled: boolean;
 	filter: PaletteFilter;
+	destination?: string;
 	change: (filter: PaletteFilter) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -111,9 +98,11 @@ export function Palette({
 		blueprints: t("blueprintComponents"),
 		blocks: t("blocks"),
 	};
-	const matches = (label: string) => label.toLocaleLowerCase().includes(filter.query.trim().toLocaleLowerCase());
+	const query = filter.query.trim().toLocaleLowerCase();
+	const matches = (label: string) => label.toLocaleLowerCase().includes(query);
 	return (
 		<section className={styles.palette} aria-label={t("components")}>
+			{destination && !filter.place ? <output>{t("insertDestination", destination)}</output> : null}
 			<Input
 				aria-label={t("findComponent")}
 				placeholder={t("findComponent")}
@@ -160,6 +149,7 @@ export function Palette({
 									disabled={disabled}
 									onClick={() => addRecipe(id)}
 								>
+									<PuckMark name={recipeMark[id]} />
 									<span>{t("componentRecipe", id)}</span>
 								</Button>
 							))}
@@ -170,32 +160,30 @@ export function Palette({
 			{(filter.category === "all" || filter.category === "blocks") &&
 				GROUPS.map((group) => {
 					const groupBlocks = BLOCKS.filter((block) => SPEC[block][0] === group && block !== "Svg")
-						.map((block) => ({
-							block,
-							label:
-								block === "MetricGrid"
-									? "Metric grid block"
-									: block === "TargetPicker"
-										? "Target picker block"
-										: block === "ZoomStrip"
-											? "Zoom strip block"
-											: block,
-						}))
+						.flatMap((block): { block: Block; label: string; direction?: "row" | "column" }[] =>
+							block === "Stack"
+								? [
+										{ block, label: t("columnStack"), direction: "column" },
+										{ block, label: t("rowStack"), direction: "row" },
+									]
+								: [{ block, label: t("blockTile", block) }],
+						)
 						.filter(({ label }) => matches(label));
 					return groupBlocks.length ? (
 						<details key={group} open>
-							<summary>{group}</summary>
+							<summary>{t("blockCategory", group)}</summary>
 							<div className={styles.tiles}>
-								{groupBlocks.map(({ block, label }) => (
+								{groupBlocks.map(({ block, label, direction }) => (
 									<Button
-										key={block}
+										key={direction ?? block}
 										type="button"
 										className={styles.tile}
 										density="compact"
 										hierarchy="secondary"
 										disabled={disabled}
-										onClick={() => add(block)}
+										onClick={() => add(block, direction)}
 									>
+										<PuckMark name={direction === "row" ? "row" : blockMark[block]} />
 										<span>{label}</span>
 									</Button>
 								))}
@@ -207,20 +195,49 @@ export function Palette({
 	);
 }
 
-export function LayerTree({ design, selected, selection, onSelect, onDrill, onMove, edit, writable }: Editor) {
+export function LayerTree({
+	design,
+	selected,
+	selection,
+	onSelect,
+	onDrill,
+	onMove,
+	onTreeDrag,
+	onKeyboardFocus,
+	keyboardMarker,
+	edit,
+	structure,
+	writable,
+}: Editor) {
 	const { t } = useMessages(messages);
+	const commandTakes = useCommandTakes();
 	const [query, setQuery] = useState("");
 	const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 	const [rename, setRename] = useState<string>();
-	const drag = useRef<{ board: string; nodes: string[] } | undefined>(undefined);
+	const drag = useRef<{ board: string; nodes: string[]; design: Design } | undefined>(undefined);
 	const [drop, setDrop] = useState<{ key: string; zone: "before" | "inside" | "after" }>();
 	const elements = useRef(new Map<string, HTMLButtonElement>());
+	const [roving, setRoving] = useState<string>();
+	useLayoutEffect(
+		() => () => {
+			if (drag.current) onTreeDrag?.(false);
+		},
+		[onTreeDrag],
+	);
+	useLayoutEffect(() => {
+		if (drag.current && (!writable || drag.current.design !== design)) {
+			drag.current = undefined;
+			setDrop(undefined);
+			onTreeDrag?.(false);
+		}
+	}, [design, writable, onTreeDrag]);
 	const list: {
 		pick: DesignPick;
 		label: string;
 		depth: number;
 		folder: boolean;
 		type?: Block;
+		layout?: VisualProps["layout"];
 		localLocked?: boolean;
 		localHidden?: boolean;
 		inheritedLocked?: boolean;
@@ -250,6 +267,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 					pick,
 					label: props.name || type,
 					type,
+					layout: props.layout,
 					depth,
 					folder: Boolean(props.children?.length),
 					parent,
@@ -268,14 +286,36 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 		const content = root ? [root] : board.data.content;
 		if (!query || matches(board.name) || content.some(subtreeMatches))
 			list.push({ pick, label: board.name, depth: 1, folder: content.length > 0 });
-		if (query || !collapsed.has(pickKey(pick))) scan(content, 2, pickKey(pick));
+		const parents = root
+			? [...ascendants(board, root.props.id)].flatMap((id) => {
+					const node = lookup(board.data.content, id)?.node;
+					return node ? [node.props] : [];
+				})
+			: [];
+		if (query || !collapsed.has(pickKey(pick)))
+			scan(
+				content,
+				2,
+				pickKey(pick),
+				parents.some((p) => p.hidden),
+				parents.some((p) => p.locked),
+			);
 	}
 	const selectedKey = pickKey(selected);
-	const focusKey = list.some((row) => pickKey(row.pick) === selectedKey) ? selectedKey : pickKey(list[0]?.pick);
+	const availableRows = new Set(list.map(({ pick }) => pickKey(pick)));
+	const focusKey =
+		roving && availableRows.has(roving)
+			? roving
+			: availableRows.has(selectedKey)
+				? selectedKey
+				: pickKey(list[0]?.pick);
+	useLayoutEffect(() => {
+		if (selectedKey) setRoving(selectedKey);
+	}, [selectedKey]);
 	const selectedBoard = design.artboards.find(({ id }) => id === selected?.board);
 	const selectedNode = selected?.node;
 	useLayoutEffect(() => {
-		if (!selectedBoard || !selectedNode) return;
+		if (!selectedBoard || !selectedNode || query) return;
 		const parents = new Set([
 			pickKey({ board: selectedBoard.id }),
 			...[...ascendants(selectedBoard, selectedNode)].map((node) => pickKey({ board: selectedBoard.id, node })),
@@ -288,14 +328,22 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 			elements.current.get(selectedKey)?.scrollIntoView({ block: "nearest" }),
 		);
 		return () => cancelAnimationFrame(reveal);
-	}, [selectedBoard, selectedNode, selectedKey]);
+	}, [selectedBoard, selectedNode, selectedKey, query]);
 	const refocus = (key: string) => requestAnimationFrame(() => elements.current.get(key)?.focus());
+	const chosen = new Set((selection?.items ?? []).flatMap(({ node }) => (node ? [node] : [])));
 	const sourceFor = (pick: DesignPick) => ({
 		board: pick.board,
-		nodes: (selection?.items.some((entry) => sameLayer(entry, pick)) ? selection.items : [pick]).flatMap((entry) =>
-			entry.board === pick.board && entry.node ? [entry.node] : [],
-		),
+		nodes: pick.node && chosen.has(pick.node) ? [...chosen] : pick.node ? [pick.node] : [],
 	});
+	const selectedFor = (pick: DesignPick, other?: string) =>
+		!!other && (!!pick.node && chosen.has(pick.node) ? chosen.has(other) : pick.node === other);
+	const buckets = new Map<string | undefined, typeof list>();
+	for (const row of list) {
+		const siblings = buckets.get(row.parent) ?? [];
+		siblings.push(row);
+		buckets.set(row.parent, siblings);
+	}
+	const expanded = (key: string, index: number) => (query ? list[index + 1]?.parent === key : !collapsed.has(key));
 	const zoneOf = (event: DragEvent<HTMLElement>, acceptChildren: boolean) => {
 		const rect = event.currentTarget.getBoundingClientRect();
 		const ratio = (event.clientY - rect.top) / rect.height;
@@ -309,7 +357,13 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 		});
 	const keydown = (event: KeyboardEvent, index: number) => {
 		const row = list[index];
-		if (!row) return;
+		if (
+			!row ||
+			event.defaultPrevented ||
+			event.nativeEvent.isComposing ||
+			(event.key !== "Enter" && commandTakes(event.nativeEvent))
+		)
+			return;
 		if (event.key === "F2" && writable && !row.locked) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -319,7 +373,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 		if (event.altKey && writable && row.pick.node && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
 			event.preventDefault();
 			event.stopPropagation();
-			const sameParent = list.filter((entry) => entry.parent === row.parent);
+			const sameParent = buckets.get(row.parent)!;
 			const at = sameParent.indexOf(row);
 			const up = event.key === "ArrowUp";
 			const source = sourceFor(row.pick);
@@ -352,11 +406,11 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 				next = pickKey(list.at(-1)?.pick);
 				break;
 			case "ArrowLeft":
-				if (row.folder && !collapsed.has(key)) toggle(key);
+				if (!query && row.folder && expanded(key, index)) toggle(key);
 				else next = row.parent;
 				break;
 			case "ArrowRight":
-				if (row.folder && collapsed.has(key)) toggle(key);
+				if (!query && row.folder && !expanded(key, index)) toggle(key);
 				else if (row.folder) next = pickKey(list[index + 1]?.pick);
 				break;
 			default:
@@ -367,12 +421,14 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 		if (next) {
 			const target = list.find((entry) => pickKey(entry.pick) === next)?.pick;
 			if (target) {
-				onSelect(
-					target,
-					event.shiftKey ? "range" : "only",
-					list.map(({ pick }) => pick),
-				);
+				if (!(event.ctrlKey || event.metaKey) || event.shiftKey)
+					onSelect(
+						target,
+						event.shiftKey ? "range" : "only",
+						list.map(({ pick }) => pick),
+					);
 				elements.current.get(next)?.focus();
+				onKeyboardFocus?.(target);
 			}
 		}
 	};
@@ -388,25 +444,21 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 			<div role="tree" aria-label={t("layers")} aria-multiselectable="true" className={styles.layers}>
 				{list.map((row, index) => {
 					const key = pickKey(row.pick);
-					const previousSiblings = list
-						.slice(0, index)
-						.reverse()
-						.filter((item) => item.parent === row.parent);
-					const nextSiblings = list.slice(index + 1).filter((item) => item.parent === row.parent);
-					const before = previousSiblings.find(
-						(item) => item.pick.node && !sourceFor(row.pick).nodes.includes(item.pick.node),
-					);
-					const after = nextSiblings.find(
-						(item) => item.pick.node && !sourceFor(row.pick).nodes.includes(item.pick.node),
-					);
+					const siblings = buckets.get(row.parent)!;
+					const at = siblings.indexOf(row);
+					const previousSiblings = siblings.slice(0, at).reverse();
+					const nextSiblings = siblings.slice(at + 1);
+					const before = previousSiblings.find((item) => item.pick.node && !selectedFor(row.pick, item.pick.node));
+					const after = nextSiblings.find((item) => item.pick.node && !selectedFor(row.pick, item.pick.node));
 					const inside = previousSiblings.find(
 						(item) =>
 							item.type &&
 							isContainer(item.type) &&
 							!item.locked &&
 							item.pick.node &&
-							!sourceFor(row.pick).nodes.includes(item.pick.node),
+							!selectedFor(row.pick, item.pick.node),
 					);
+					const isExpanded = expanded(key, index);
 					const canContain = !row.pick.node || (!!row.type && isContainer(row.type));
 					const zone = (event: DragEvent<HTMLElement>) => (!row.pick.node ? "inside" : zoneOf(event, canContain));
 					const renameOp = (name: string): Operation =>
@@ -418,7 +470,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 							className={styles.layerRow}
 							role="none"
 							key={key}
-							style={{ paddingInlineStart: (row.depth - 1) * 12 }}
+							style={{ paddingInlineStart: Math.min(5, row.depth - 1) * 8 }}
 							data-drop={drop?.key === key ? drop.zone : undefined}
 							onDragOver={(event) => {
 								if (drag.current && writable) {
@@ -440,19 +492,21 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 								event.preventDefault();
 								drag.current = undefined;
 								setDrop(undefined);
-								if (onMove?.(source, row.pick, zone(event)))
-									refocus(pickKey({ board: row.pick.board, node: source.nodes[0] }));
+								onTreeDrag?.(false);
+								const moved = onMove?.(source, row.pick, zone(event), source.design);
+								refocus(pickKey({ board: moved ? row.pick.board : source.board, node: source.nodes[0] }));
 							}}
 						>
 							{row.folder ? (
 								<IconButton
-									aria-label={t(collapsed.has(key) ? "expandLayer" : "collapseLayer", row.label)}
-									aria-expanded={!collapsed.has(key)}
+									aria-label={t(isExpanded ? "collapseLayer" : "expandLayer", row.label)}
+									disabled={!!query}
+									aria-expanded={isExpanded}
 									density="compact"
 									hierarchy="tertiary"
 									onClick={() => toggle(key)}
 								>
-									<PuckMark name={collapsed.has(key) ? "collapsed" : "expanded"} />
+									<PuckMark name={isExpanded ? "expanded" : "collapsed"} />
 								</IconButton>
 							) : (
 								<span className={styles.layerSpacer} />
@@ -465,6 +519,10 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 									disabled={!writable || !!row.locked}
 									max={120}
 									autofocus
+									onUnchanged={() => {
+										setRename(undefined);
+										refocus(key);
+									}}
 									onCancel={() => {
 										setRename(undefined);
 										refocus(key);
@@ -486,26 +544,30 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 									aria-label={row.label}
 									aria-description={
 										[
-											row.hidden ? t("layerHidden") : null,
+											row.pick.node ? t(row.hidden ? "layerHidden" : "layerVisible") : null,
 											row.locked ? t("layerLocked") : null,
 											row.folder && row.type ? t("groupedLayer") : null,
 										]
 											.filter(Boolean)
 											.join(", ") || undefined
 									}
+									title={row.label}
 									aria-selected={(selection?.items ?? [selected]).some((entry) => sameLayer(entry, row.pick))}
-									aria-expanded={row.folder ? !collapsed.has(key) : undefined}
+									aria-expanded={row.folder ? isExpanded : undefined}
 									tabIndex={key === focusKey ? 0 : -1}
 									data-puck-layer={row.pick.node ?? row.pick.board}
+									data-keyboard-marker={sameLayer(keyboardMarker, row.pick) || undefined}
 									data-hidden={row.hidden}
 									data-locked={row.locked}
 									draggable={writable && !!row.pick.node && !row.locked}
 									onDragStart={(event) => {
-										drag.current = sourceFor(row.pick);
+										drag.current = { ...sourceFor(row.pick), design };
+										onTreeDrag?.(true);
 										event.dataTransfer.effectAllowed = "move";
 										event.dataTransfer.setData("text/plain", "Puck layer");
 									}}
 									onDragEnd={() => {
+										if (drag.current) onTreeDrag?.(false);
 										drag.current = undefined;
 										setDrop(undefined);
 									}}
@@ -513,6 +575,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 										if (el) elements.current.set(key, el);
 										else elements.current.delete(key);
 									}}
+									onFocus={() => setRoving(key)}
 									onClick={(event) =>
 										onSelect(
 											row.pick,
@@ -528,7 +591,11 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 								>
 									<PuckMark
 										name={
-											row.type === "Frame" && row.folder ? "group" : row.type ? blockMark[row.type] : "board"
+											row.type === "Stack" && row.layout === "row"
+												? "row"
+												: row.type
+													? blockMark[row.type]
+													: "board"
 										}
 									/>
 									<span>{row.label}</span>
@@ -537,13 +604,17 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 											<PuckMark name="group" />
 										</span>
 									) : null}
-									{row.hidden ? (
-										<span role="img" aria-label={t("layerHidden")}>
-											<PuckMark name="hidden" />
+									{row.pick.node ? (
+										<span
+											role="img"
+											aria-label={t(row.hidden ? "layerHidden" : "layerVisible")}
+											title={t(row.hidden ? "layerHidden" : "layerVisible")}
+										>
+											<PuckMark name={row.hidden ? "hidden" : "visible"} />
 										</span>
 									) : null}
 									{row.locked ? (
-										<span role="img" aria-label={t("layerLocked")}>
+										<span role="img" aria-label={t("layerLocked")} title={t("layerLocked")}>
 											<PuckMark name="locked" />
 										</span>
 									) : null}
@@ -560,13 +631,60 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 											/>
 										}
 									>
-										<MoreHorizIcon />
+										<PuckMark name="more" />
 									</Menu.Trigger>
 									<Menu.Portal>
 										<Menu.Positioner align="end" sideOffset={4}>
 											<Menu.Popup>
 												<Menu.Item disabled={!!row.locked} onClick={() => setRename(key)}>
-													{t("renameLayer")}
+													<PuckMark name="rename" /> {t("renameLayer")}
+												</Menu.Item>
+												<Menu.Item
+													disabled={!!row.locked}
+													onClick={() => {
+														const id = freshId(row.pick.node ? "layer" : "board");
+														if (
+															structure?.({
+																kind: "duplicate",
+																board: row.pick.board,
+																node: row.pick.node,
+																id,
+															})
+														)
+															refocus(
+																row.pick.node
+																	? pickKey({ board: row.pick.board, node: id })
+																	: pickKey({ board: id }),
+															);
+													}}
+												>
+													<PuckMark name="duplicate" /> {t("duplicate")}
+												</Menu.Item>
+												<Menu.Item
+													disabled={!!row.locked || (!row.pick.node && design.artboards.length === 1)}
+													onClick={() => {
+														const next =
+															after?.pick ??
+															before?.pick ??
+															list.find((item) => pickKey(item.pick) === row.parent)?.pick ??
+															list[index + 1]?.pick ??
+															list[index - 1]?.pick;
+														if (
+															structure?.(
+																row.pick.node
+																	? {
+																			kind: "remove",
+																			board: row.pick.board,
+																			nodes: sourceFor(row.pick).nodes,
+																		}
+																	: { kind: "remove-board", board: row.pick.board },
+															) &&
+															next
+														)
+															refocus(pickKey(next));
+													}}
+												>
+													<PuckMark name="remove" /> {t("remove")}
 												</Menu.Item>
 												{row.pick.node ? (
 													<>
@@ -581,6 +699,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 																})
 															}
 														>
+															<PuckMark name={row.localHidden ? "visible" : "hidden"} />{" "}
 															{t(row.localHidden ? "showLayer" : "hideLayer")}
 														</Menu.Item>
 														<Menu.Item
@@ -594,6 +713,7 @@ export function LayerTree({ design, selected, selection, onSelect, onDrill, onMo
 																})
 															}
 														>
+															<PuckMark name="locked" />{" "}
 															{t(row.localLocked ? "unlockLayer" : "lockLayer")}
 														</Menu.Item>
 													</>
@@ -671,9 +791,13 @@ function FieldValue({
 	max,
 	autofocus,
 	onCancel,
+	onUnchanged,
 	placeholder,
 	validateText,
 	previewColor,
+	hint,
+	resetLabel,
+	resetText,
 }: {
 	draftKey: string;
 	label: string;
@@ -685,8 +809,12 @@ function FieldValue({
 	max?: number;
 	autofocus?: boolean;
 	onCancel?: () => void;
+	onUnchanged?: () => void;
 	placeholder?: string;
 	validateText?: (raw: string) => string | undefined;
+	hint?: string;
+	resetLabel?: string;
+	resetText?: string;
 	previewColor?: (raw: string) => string | undefined;
 }) {
 	const saved = String(value);
@@ -708,7 +836,11 @@ function FieldValue({
 		maxLength: max,
 		onBlur: () => {
 			const next = draft.latest.current;
-			if (disabled || next === saved || validateText?.(next)) return;
+			if (disabled || validateText?.(next)) return;
+			if (next === saved) {
+				onUnchanged?.();
+				return;
+			}
 			if (numeric && (!next.trim() || !Number.isFinite(Number(next)))) return;
 			// Keep the pane's copy if admission changed or the operation was refused.
 			if (commit(next)) draft.discard();
@@ -727,7 +859,7 @@ function FieldValue({
 			<Field.Label>{label}</Field.Label>
 			{previewColor && (
 				<span className={styles.paintSample} aria-hidden="true">
-					<span style={{ backgroundColor: paint }} />
+					<span data-puck-paint-sample="" style={{ backgroundColor: paint }} />
 				</span>
 			)}
 			{multiline ? (
@@ -746,7 +878,23 @@ function FieldValue({
 					}}
 				/>
 			)}
-			{problem && <output className={styles.fieldNotice}>{problem}</output>}
+			{problem ? (
+				<output className={styles.fieldNotice}>{problem}</output>
+			) : hint ? (
+				<Field.Description>{hint}</Field.Description>
+			) : null}
+			{resetLabel && draft.value !== saved && (
+				<Button
+					density="compact"
+					hierarchy="tertiary"
+					disabled={disabled}
+					aria-label={resetLabel}
+					onMouseDown={(event) => event.preventDefault()}
+					onClick={draft.discard}
+				>
+					{resetText ?? resetLabel}
+				</Button>
+			)}
 		</Field.Root>
 	);
 }
@@ -777,7 +925,7 @@ function PaintField({
 			? undefined
 			: t(token ? "validColor" : "validPaint");
 	return (
-		<div className={styles.paintField}>
+		<div className={styles.paintField} data-puck-paint-field="">
 			<FieldValue
 				draftKey={keyName}
 				label={label}
@@ -787,8 +935,22 @@ function PaintField({
 				max={token ? 9 : 65}
 				commit={commit}
 				validateText={validateText}
+				resetLabel={t("resetPaint", label)}
+				resetText={t("resetDraft")}
 				previewColor={(raw) => (!validateText(raw) ? resolvePaint(design, raw) : undefined)}
 			/>
+			{!token && design.tokens.length > 0 && (
+				<TargetPicker
+					label={t("chooseToken", label)}
+					placeholder={t("tokens")}
+					disabled={disabled}
+					value={value.startsWith("$") ? value : null}
+					items={design.tokens.map(({ name }) => ({ value: `$${name}`, label: `$${name}` }))}
+					onChange={(paint) => {
+						if (commit(paint)) drafts?.set(keyName, undefined);
+					}}
+				/>
+			)}
 			{!token && (
 				<Button
 					hierarchy="tertiary"
@@ -843,7 +1005,7 @@ function MovePicker({
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger render={<Button hierarchy="secondary" density="compact" disabled={disabled} />}>
-				{t("moveTo")}
+				<PuckMark name="group" /> {t("moveTo")}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" sideOffset={4}>
@@ -891,8 +1053,9 @@ function MovePicker({
 	);
 }
 
-export function Inspector({ design, selected, selection, writable, edit, onMove, structure }: Editor) {
+export function Inspector({ design, selected, selection, writable, edit, onMove, structure, onExport }: Editor) {
 	const { t } = useMessages(messages);
+	const fieldLabel = (key: InspectorField) => t("fieldLabel", key);
 	const board = design.artboards.find((item) => item.id === selected?.board);
 	const found = board && selected?.node ? lookup(board.data.content, selected.node) : undefined;
 	const node = found?.node,
@@ -934,7 +1097,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 							<FieldValue
 								key={key}
 								draftKey={batchKey(key)}
-								label={keys[key]}
+								label={fieldLabel(key)}
 								value={mixed ? "" : String(value ?? "")}
 								placeholder={mixed ? t("mixedValue") : undefined}
 								numeric
@@ -957,7 +1120,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 								key={key}
 								design={design}
 								keyName={batchKey(key)}
-								label={keys[key]}
+								label={fieldLabel(key)}
 								value={mixed ? "" : String(value ?? "")}
 								placeholder={mixed ? t("mixedValue") : undefined}
 								disabled={readOnly}
@@ -976,7 +1139,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 		return board ? edit({ op: "set_board", board: board.id, patch: value }) : false;
 	};
 	const field = (
-		key: keyof VisualProps & keyof typeof keys,
+		key: keyof VisualProps & Parameters<typeof fieldLabel>[0],
 		value: string | number,
 		numeric?: boolean,
 		min?: number,
@@ -985,57 +1148,108 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 		<FieldValue
 			key={key}
 			draftKey={draftKey(key)}
-			label={keys[key]}
+			label={fieldLabel(key)}
 			disabled={disabled}
 			value={value}
 			numeric={numeric}
-			validateText={
+			hint={
 				numeric && min !== undefined && max !== undefined
-					? (raw) =>
-							raw.trim() && Number.isFinite(Number(raw)) && Number(raw) >= min && Number(raw) <= max
-								? undefined
-								: t("numericRange", min, max)
+					? t("fieldRange", min, max, ["columns", "opacity"].includes(key) ? "" : "px")
 					: undefined
 			}
-			commit={(raw) =>
-				patch({
-					[key]: numeric
-						? Math.min(
-								max ?? Infinity,
-								Math.max(min ?? -Infinity, key === "columns" ? Math.round(Number(raw)) : Number(raw)),
-							)
-						: raw,
-				})
+			validateText={
+				numeric && min !== undefined && max !== undefined
+					? (raw) => {
+							const number = Number(raw);
+							return raw.trim() &&
+								Number.isFinite(number) &&
+								number >= min &&
+								number <= max &&
+								(key !== "columns" || Number.isInteger(number))
+								? undefined
+								: t(key === "columns" ? "integerRange" : "numericRange", min, max);
+						}
+					: undefined
 			}
+			commit={(raw) => patch({ [key]: numeric ? Number(raw) : raw })}
 		/>
 	);
-	const choice = (key: keyof VisualProps & keyof typeof keys, value: string, values: readonly string[]) => (
-		<div key={key} className={styles.choice}>
-			<span>{keys[key]}</span>
-			<TargetPicker
-				label={keys[key]}
-				disabled={disabled}
-				value={value}
-				items={values.map((v) => ({ value: v, label: v }))}
-				onChange={(next) => patch({ [key]: next })}
-			/>
-		</div>
-	);
-	const toggle = (key: keyof VisualProps & keyof typeof keys, value: boolean | undefined, locked = disabled) => (
-		<div key={key} className={styles.toggle}>
-			<Checkbox.Root
-				aria-label={keys[key]}
-				checked={value ?? false}
-				disabled={locked}
-				onCheckedChange={(next) => patch({ [key]: next })}
-			>
-				<Checkbox.Indicator />
-			</Checkbox.Root>
-			<span aria-hidden="true">{keys[key]}</span>
-		</div>
+	const choice = (
+		key: keyof VisualProps & Parameters<typeof fieldLabel>[0],
+		value: string,
+		values: readonly string[],
+	) => {
+		const marks: Record<string, Mark> = {
+			free: "outline",
+			row: "row",
+			column: "flow",
+			grid: "grid",
+			start: "start",
+			center: "center",
+			end: "end",
+			stretch: "stretch",
+		};
+		return (
+			<div key={key} className={styles.choice}>
+				<span>
+					{fieldLabel(key)}
+					{key === "layout" || key === "align" ? ` · ${t("optionLabel", value)}` : ""}
+				</span>
+				<SegmentedControl.Root
+					aria-label={fieldLabel(key)}
+					density="compact"
+					disabled={disabled}
+					value={[value]}
+					onValueChange={([next]) => {
+						if (next) patch({ [key]: next });
+					}}
+				>
+					{values.map((option) => (
+						<SegmentedControl.Item
+							key={option}
+							value={option}
+							aria-label={t("optionLabel", option)}
+							title={t("optionLabel", option)}
+						>
+							{marks[option] ? <PuckMark name={marks[option]} /> : t("optionLabel", option)}
+						</SegmentedControl.Item>
+					))}
+				</SegmentedControl.Root>
+			</div>
+		);
+	};
+	const toggle = (
+		key: keyof VisualProps & Parameters<typeof fieldLabel>[0],
+		value: boolean | undefined,
+		locked = disabled,
+	) => (
+		<SelectionControlAndLabel
+			key={key}
+			control={
+				<Checkbox.Root
+					checked={value ?? false}
+					disabled={locked}
+					onCheckedChange={(next) => patch({ [key]: next })}
+				>
+					<Checkbox.Indicator />
+				</Checkbox.Root>
+			}
+		>
+			{fieldLabel(key)}
+		</SelectionControlAndLabel>
 	);
 	const siblings = found?.list;
 	const boardOrNode = props ?? board;
+	const path = board
+		? [
+				board.name,
+				...(props
+					? [...ascendants(board, props.id)]
+							.reverse()
+							.map((id) => lookup(board.data.content, id)?.node.props.name ?? id)
+					: []),
+			]
+		: [];
 	const targets: DestinationLayer[] = [];
 	if (node)
 		for (const candidate of design.artboards) {
@@ -1055,6 +1269,13 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 			<h3>{t("inspector")}</h3>
 			{board && boardOrNode && (
 				<div key={pickKey(selected)} className={styles.inspectorFields}>
+					<header className={styles.inspectorHeading}>
+						<strong>
+							<PuckMark name={node ? blockMark[node.type] : "board"} />{" "}
+							{node ? t("blockLabel", node.type) : t("artboard")}
+						</strong>
+						{node && <small title={t("ancestry")}>{path.join(" / ")}</small>}
+					</header>
 					<Group label={t("details")}>
 						<FieldValue
 							draftKey={draftKey("name")}
@@ -1064,8 +1285,21 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 							max={120}
 							commit={(name) => patch({ name })}
 						/>
-						{node && props && (
-							<>
+					</Group>
+					{node &&
+						props &&
+						[
+							"Heading",
+							"Text",
+							"Button",
+							"Input",
+							"Switch",
+							"Checkbox",
+							"MetricGrid",
+							"TargetPicker",
+							"Sparkline",
+						].includes(node.type) && (
+							<Group label={t("component")}>
 								{[
 									"Heading",
 									"Text",
@@ -1078,7 +1312,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 								].includes(node.type) && (
 									<FieldValue
 										draftKey={draftKey("text")}
-										label={keys.text}
+										label={fieldLabel("text")}
 										value={props.text ?? props.name}
 										disabled={disabled}
 										max={2_000}
@@ -1091,7 +1325,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 								{node.type === "Sparkline" && (
 									<FieldValue
 										draftKey={draftKey("values")}
-										label={keys.values}
+										label={fieldLabel("values")}
 										value={props.values ?? "3,5,4,8"}
 										disabled={disabled}
 										max={640}
@@ -1107,11 +1341,8 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 								)}
 								{["Button", "Sparkline"].includes(node.type) && choice("tone", props.tone ?? "neutral", TONES)}
 								{["Switch", "Checkbox"].includes(node.type) && toggle("checked", props.checked)}
-								{toggle("hidden", props.hidden)}
-								{toggle("locked", props.locked, !writable || Boolean(lockedParent))}
-							</>
+							</Group>
 						)}
-					</Group>
 					<Group label={t("geometry")}>
 						<div className={styles.twoFields}>
 							{layoutOf(found?.parent?.props) === "free" ? (
@@ -1135,7 +1366,8 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 									<Button
 										key={label}
 										density="compact"
-										hierarchy="tertiary"
+										hierarchy={board.width === w && board.height === h ? "secondary" : "tertiary"}
+										aria-pressed={board.width === w && board.height === h}
 										disabled={disabled}
 										onClick={() => patch({ width: Number(w), height: Number(h) })}
 									>
@@ -1148,13 +1380,13 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 					{props && node && isContainer(node.type) && (
 						<Group label={t("layout")}>
 							{choice("layout", props.layout ?? "free", LAYOUTS)}
-							{choice("align", props.align ?? "start", ALIGN)}
+							{layoutOf(props) !== "free" && choice("align", props.align ?? "start", ALIGN)}
 							<div className={styles.twoFields}>
-								{field("gap", props.gap ?? 8, true, 0, 96)}
+								{layoutOf(props) !== "free" && field("gap", props.gap ?? 8, true, 0, 96)}
 								{field("padding", props.padding ?? 8, true, 0, 96)}
 								{props.layout === "grid" && field("columns", props.columns ?? 2, true, 1, 12)}
 							</div>
-							{toggle("wrap", props.wrap)}
+							{(props.layout === "row" || props.layout === "column") && toggle("wrap", props.wrap)}
 						</Group>
 					)}
 					<Group label={t("appearance")}>
@@ -1165,7 +1397,7 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 										key={key}
 										design={design}
 										keyName={draftKey(key)}
-										label={keys[key]}
+										label={fieldLabel(key)}
 										value={props[key] ?? ""}
 										disabled={disabled}
 										commit={(paint) => patch({ [key]: paint })}
@@ -1175,16 +1407,14 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 									{field("borderWidth", props.borderWidth ?? 1, true, 0, 24)}
 									{field("radius", props.radius ?? 0, true, 0, 128)}
 									{field("opacity", props.opacity ?? 1, true, 0, 1)}
-									{field("fontSize", props.fontSize ?? 14, true, 8, 96)}
 								</div>
 								{toggle("shadow", props.shadow)}
-								{toggle("bold", props.bold)}
 							</>
 						) : (
 							<PaintField
 								design={design}
 								keyName={draftKey("background")}
-								label={keys.background}
+								label={fieldLabel("background")}
 								value={board.background ?? ""}
 								disabled={disabled}
 								commit={(background) => edit({ op: "set_board", board: board.id, patch: { background } })}
@@ -1192,97 +1422,117 @@ export function Inspector({ design, selected, selection, writable, edit, onMove,
 						)}
 						{design.tokens.length > 0 && <p>{design.tokens.map((token) => `$${token.name}`).join(", ")}</p>}
 					</Group>
-					<div className={styles.controls}>
-						<Button
-							disabled={disabled}
-							density="compact"
-							hierarchy="secondary"
-							onClick={() => {
-								const id = freshId(node ? "layer" : "board");
-								edit(
-									node
-										? { op: "duplicate", board: board.id, node: node.props.id, id }
-										: { op: "duplicate_board", board: board.id, id },
-									[node ? { board: board.id, node: id } : { board: id }],
-								);
-							}}
-						>
-							{t("duplicate")}
-						</Button>
-						<Button
-							disabled={disabled || (!node && design.artboards.length === 1)}
-							density="compact"
-							hierarchy="secondary"
-							semantic="negative"
-							onClick={() =>
-								edit(
-									node
-										? { op: "remove", board: board.id, node: node.props.id }
-										: { op: "remove_board", board: board.id },
-								)
-							}
-						>
-							{t("remove")}
-						</Button>
-						{!node &&
-							([-1, 1] as const).map((delta) => {
-								const index = design.artboards.indexOf(board) + delta;
-								return (
+					{props && node && !["Rectangle", "Ellipse", "Divider", "Svg", "Sparkline"].includes(node.type) && (
+						<Group label={t("typography")}>
+							{field("fontSize", props.fontSize ?? 14, true, 8, 96)}
+							{toggle("bold", props.bold)}
+						</Group>
+					)}
+					<Group label={t("structure")}>
+						{props && toggle("hidden", props.hidden)}
+						{props && toggle("locked", props.locked, !writable || Boolean(lockedParent))}
+
+						<div className={styles.controls}>
+							<Button
+								disabled={disabled}
+								density="compact"
+								hierarchy="secondary"
+								onClick={() =>
+									structure?.({
+										kind: "duplicate",
+										board: board.id,
+										node: node?.props.id,
+										id: freshId(node ? "layer" : "board"),
+									})
+								}
+							>
+								<PuckMark name="duplicate" /> {t("duplicate")}
+							</Button>
+							<Button
+								disabled={disabled || (!node && design.artboards.length === 1)}
+								density="compact"
+								hierarchy="secondary"
+								semantic="negative"
+								onClick={() =>
+									structure?.(
+										node
+											? { kind: "remove", board: board.id, nodes: [node.props.id] }
+											: { kind: "remove-board", board: board.id },
+									)
+								}
+							>
+								<PuckMark name="remove" /> {t("remove")}
+							</Button>
+							{!node &&
+								([-1, 1] as const).map((delta) => {
+									const index = design.artboards.indexOf(board) + delta;
+									return (
+										<Button
+											key={delta}
+											disabled={disabled || index < 0 || index >= design.artboards.length}
+											density="compact"
+											hierarchy="tertiary"
+											onClick={() => structure?.({ kind: "reorder-board", board: board.id, index })}
+										>
+											<PuckMark name={delta < 0 ? "up" : "down"} /> {t(delta < 0 ? "raise" : "lower")}
+										</Button>
+									);
+								})}
+							{node &&
+								found &&
+								siblings &&
+								(
+									[
+										[-1, "raise"],
+										[1, "lower"],
+									] as const
+								).map(([delta, label]) => (
 									<Button
-										key={delta}
-										disabled={disabled || index < 0 || index >= design.artboards.length}
+										key={label}
+										disabled={
+											disabled || found.position + delta < 0 || found.position + delta >= siblings.length
+										}
 										density="compact"
 										hierarchy="tertiary"
-										onClick={() => edit({ op: "reorder_board", board: board.id, index })}
+										onClick={() =>
+											structure?.({
+												kind: "move",
+												board: board.id,
+												toBoard: board.id,
+												nodes: [node.props.id],
+												parent: found.parent?.props.id,
+												index: found.position + delta,
+											})
+										}
 									>
-										{t(delta < 0 ? "raise" : "lower")}
+										<PuckMark name={delta < 0 ? "up" : "down"} /> {t(label)}
 									</Button>
-								);
-							})}
-						{node &&
-							found &&
-							siblings &&
-							(
-								[
-									[-1, "raise"],
-									[1, "lower"],
-								] as const
-							).map(([delta, label]) => (
-								<Button
-									key={label}
-									disabled={
-										disabled || found.position + delta < 0 || found.position + delta >= siblings.length
-									}
-									density="compact"
-									hierarchy="tertiary"
-									onClick={() =>
-										edit({
-											op: "move",
-											board: board.id,
-											toBoard: board.id,
-											node: node.props.id,
-											parent: found.parent?.props.id,
-											index: found.position + delta,
-										})
-									}
-								>
-									{t(label)}
-								</Button>
-							))}
-					</div>
-					{node && (
-						<MovePicker
-							design={design}
-							targets={targets}
-							disabled={disabled}
-							choose={(to) =>
-								onMove?.(
-									{ board: board.id, nodes: [node.props.id] },
-									{ board: to.board, node: to.parent },
-									"inside",
-								) ?? false
-							}
-						/>
+								))}
+						</div>
+						{node && (
+							<MovePicker
+								design={design}
+								targets={targets}
+								disabled={disabled}
+								choose={(to) =>
+									onMove?.(
+										{ board: board.id, nodes: [node.props.id] },
+										{ board: to.board, node: to.parent },
+										"inside",
+									) ?? false
+								}
+							/>
+						)}
+					</Group>
+					{onExport && (
+						<Group label={t("export")}>
+							<Button density="compact" hierarchy="tertiary" onClick={() => onExport("json")}>
+								<PuckMark name="export" /> {t("exportJson")}
+							</Button>
+							<Button density="compact" hierarchy="tertiary" onClick={() => onExport("html")}>
+								<PuckMark name="export" /> {t("exportHtml")}
+							</Button>
+						</Group>
 					)}
 				</div>
 			)}
@@ -1300,6 +1550,14 @@ function DesignSettings({
 	const { t } = useMessages(messages);
 	const name = useDraftValue("new-token-name", "");
 	const color = useDraftValue("new-token-colour", "#4682b4");
+	const nameError = !name.value
+		? undefined
+		: !validId(name.value)
+			? t("invalidTokenName")
+			: design.tokens.some((token) => token.name === name.value)
+				? t("duplicateTokenName")
+				: undefined;
+	const colorError = concreteColor.test(color.value) ? undefined : t("validColor");
 	const [replacement, setReplacement] = useState<{ from: string; to?: string }>();
 	return (
 		<details className={styles.settings} data-puck-document-settings="">
@@ -1341,6 +1599,7 @@ function DesignSettings({
 									hierarchy="tertiary"
 									density="compact"
 									disabled={!writable || design.tokens.length < 2}
+									aria-label={t("tokenAction", t("replaceToken"), token.name)}
 									onClick={() => setReplacement({ from: token.name })}
 								>
 									{t("replaceToken")}
@@ -1350,6 +1609,7 @@ function DesignSettings({
 									hierarchy="tertiary"
 									density="compact"
 									disabled={!writable}
+									aria-label={t("tokenAction", t("removeToken"), token.name)}
 									onClick={() => edit({ op: "token", name: token.name })}
 								>
 									{t("removeToken")}
@@ -1370,6 +1630,11 @@ function DesignSettings({
 										hierarchy="secondary"
 										density="compact"
 										disabled={!writable || !replacement.to}
+										aria-label={
+											replacement.to
+												? t("confirmTokenReplace", token.name, replacement.to)
+												: t("replaceToken")
+										}
 										onClick={() => {
 											if (
 												replacement.to &&
@@ -1390,22 +1655,32 @@ function DesignSettings({
 				})}
 				{writable && (
 					<>
-						<Input
-							aria-label="Token name"
-							maxLength={64}
-							value={name.value}
-							onChange={(event) => name.set(event.target.value)}
-						/>
-						<Input
-							aria-label="Token colour"
-							maxLength={9}
-							value={color.value}
-							onChange={(event) => color.set(event.target.value)}
-						/>
+						<Field.Root>
+							<Field.Label>{t("tokenName")}</Field.Label>
+							<Input
+								aria-label={t("tokenName")}
+								aria-invalid={!!nameError}
+								maxLength={64}
+								value={name.value}
+								onChange={(event) => name.set(event.target.value)}
+							/>
+							{nameError && <output className={styles.fieldNotice}>{nameError}</output>}
+						</Field.Root>
+						<Field.Root>
+							<Field.Label>{t("tokenColour")}</Field.Label>
+							<Input
+								aria-label={t("tokenColour")}
+								aria-invalid={!!colorError}
+								maxLength={9}
+								value={color.value}
+								onChange={(event) => color.set(event.target.value)}
+							/>
+							{colorError && <output className={styles.fieldNotice}>{colorError}</output>}
+						</Field.Root>
 						<Button
 							density="compact"
 							hierarchy="secondary"
-							disabled={!name.value}
+							disabled={!name.value || !!nameError || !!colorError}
 							onClick={() => {
 								if (edit({ op: "token", name: name.value, color: color.value })) {
 									name.discard();

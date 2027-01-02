@@ -1,4 +1,4 @@
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useCommandTakes, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
@@ -30,7 +30,7 @@ import {
 } from "./model.ts";
 import styles from "./puck.module.css";
 import { RenderArtboard } from "./registry.web.tsx";
-import { type LayerSelection, type SelectLayers, sameLayer } from "./selection.ts";
+import { type LayerSelection, type SelectLayers, sameLayer, scopedHit } from "./selection.ts";
 
 const limits = { min: 0.1, max: 4 };
 const fitOptions = { ...limits, closest: 1.35, insets: { left: 18, right: 18, top: 50, bottom: 56 } };
@@ -40,6 +40,16 @@ type Pointer = {
 	clientX: number;
 	clientY: number;
 	target: EventTarget | null;
+};
+type LayerClick = {
+	pick: Pick;
+	x: number;
+	y: number;
+	pointer: number;
+	at: number;
+	handled?: boolean;
+	toggle?: boolean;
+	resize?: boolean;
 };
 type Drag = {
 	pointer: number;
@@ -74,6 +84,7 @@ export function DesignCanvas(props: {
 }) {
 	const { design, selected, selection, writable, shown, mode, controls, placing } = props;
 	const { t } = useMessages(messages);
+	const commandTakes = useCommandTakes();
 	const [camera] = useState(() => new CameraStore({ x: 0, y: 0, zoom: 1 }, limits));
 	const [view, setView] = useState(camera.value);
 	const [, setSize] = useState<ViewSize>(camera.size);
@@ -83,6 +94,8 @@ export function DesignCanvas(props: {
 	const [selectionBox, setSelectionBox] = useState<SceneBox>();
 	const [others, setOthers] = useState<{ id: string; box: SceneBox }[]>([]);
 	const pointerType = useRef("");
+	const clickOrigin = useRef<LayerClick | undefined>(undefined);
+	const lastClick = useRef<LayerClick | undefined>(undefined);
 	const placementPress = useRef<Pointer | undefined>(undefined);
 	const [placementOutline, setPlacementOutline] = useState<SceneBox>();
 	const [locked, setLocked] = useState(false);
@@ -139,9 +152,9 @@ export function DesignCanvas(props: {
 		if (el?.hasPointerCapture(active.pointer)) el.releasePointerCapture(active.pointer);
 		return true;
 	}, []);
-	const hit = useCallback((target: EventTarget | null): Pick | undefined => {
+	const rawHit = useCallback((target: EventTarget | null): Pick | undefined => {
 		if (!(target instanceof Element)) return undefined;
-		if (target.closest("[data-puck-resize]")) return latest.current.selected;
+
 		const board = target.closest<HTMLElement>("[data-puck-board]")?.dataset.puckBoard;
 		const node = target.closest<HTMLElement>("[data-puck-node]")?.dataset.puckNode;
 		const scope = latest.current.selection.scope;
@@ -149,6 +162,15 @@ export function DesignCanvas(props: {
 			return undefined;
 		return board ? { board, ...(node ? { node } : {}) } : undefined;
 	}, []);
+	const hit = useCallback(
+		(target: EventTarget | null): Pick | undefined => {
+			if (!(target instanceof Element)) return undefined;
+			if (target.closest("[data-puck-resize]")) return latest.current.selected;
+			const raw = rawHit(target);
+			return raw && scopedHit(latest.current.design, raw, latest.current.selection.scope);
+		},
+		[rawHit],
+	);
 	const blocked = useCallback((el: Element | null | undefined, target: Pick) => {
 		const board = latest.current.design.artboards.find((item) => item.id === target.board);
 		if (!board) return true;
@@ -198,7 +220,7 @@ export function DesignCanvas(props: {
 		[blocked, camera, elementOf, hit, rectOf],
 	);
 	function placementFor(event: Pointer) {
-		const pick = hit(event.target);
+		const pick = rawHit(event.target);
 		const board = latest.current.design.artboards.find(({ id }) => id === pick?.board);
 		if (!board) return;
 		const found = pick?.node ? lookup(board.data.content, pick.node) : undefined;
@@ -254,6 +276,33 @@ export function DesignCanvas(props: {
 					x: box.x + clamp(originX + dx, -COORD, COORD) - originX,
 					y: box.y + clamp(originY + dy, -COORD, COORD) - originY,
 				};
+	}
+	function finishClick(event: ReactPointerEvent) {
+		const before = clickOrigin.current;
+		clickOrigin.current = undefined;
+		if (
+			!before ||
+			before.pointer !== event.pointerId ||
+			Math.hypot(before.x - event.clientX, before.y - event.clientY) >= 3
+		) {
+			lastClick.current = undefined;
+			return;
+		}
+		if (!before.handled) latest.current.onSelect(before.pick, before.toggle ? "toggle" : "only");
+		if (before.toggle || before.resize || !before.pick.node) {
+			lastClick.current = undefined;
+			return;
+		}
+		const previous = lastClick.current;
+		if (
+			previous &&
+			sameLayer(before.pick, previous.pick) &&
+			event.timeStamp - previous.at <= 450 &&
+			Math.hypot(previous.x - before.x, previous.y - before.y) <= 5
+		) {
+			lastClick.current = undefined;
+			latest.current.onDrill(before.pick);
+		} else lastClick.current = { ...before, at: event.timeStamp };
 	}
 	function move(event: ReactPointerEvent) {
 		const active = drag.current;
@@ -375,14 +424,30 @@ export function DesignCanvas(props: {
 					backgroundPosition: `${-view.x * view.zoom}px ${-view.y * view.zoom}px`,
 					backgroundSize: `${Math.max(8, 18 * view.zoom)}px ${Math.max(8, 18 * view.zoom)}px`,
 				}}
-				onPointerDown={(e) => {
+				onPointerDownCapture={(e) => {
 					pointerType.current = e.pointerType;
+					clickOrigin.current = undefined;
+					if (placing || e.pointerType !== "mouse" || e.button !== 0 || mode !== "select") return;
+					const pick = hit(e.target);
+					if (pick)
+						clickOrigin.current = {
+							pick,
+							pointer: e.pointerId,
+							x: e.clientX,
+							y: e.clientY,
+							at: e.timeStamp,
+							toggle: e.metaKey || e.ctrlKey,
+							resize: e.target instanceof Element && !!e.target.closest("[data-puck-resize]"),
+						};
+				}}
+				onPointerDown={(e) => {
 					if (placing && e.button === 0) {
 						placementPress.current = e;
 						setPlacementOutline(placementFor(e)?.box);
 						return;
 					}
 					if (e.pointerType === "touch" || e.button !== 0 || mode !== "select") return;
+					if (clickOrigin.current?.pointer === e.pointerId) clickOrigin.current.handled = true;
 					if (e.metaKey || e.ctrlKey) {
 						const pick = hit(e.target);
 						if (pick) props.onSelect(pick, "toggle");
@@ -392,6 +457,7 @@ export function DesignCanvas(props: {
 					if (
 						e.target !== stage.current ||
 						e.defaultPrevented ||
+						commandTakes(e.nativeEvent) ||
 						e.ctrlKey ||
 						e.metaKey ||
 						e.altKey ||
@@ -414,6 +480,9 @@ export function DesignCanvas(props: {
 					placementPress.current = undefined;
 					if (placing) setPlacementOutline(undefined);
 				}}
+				onPointerUpCapture={(e) => {
+					if (!placing) finishClick(e);
+				}}
 				onPointerUp={(e) => {
 					if (!placing) {
 						end(e, true);
@@ -431,6 +500,7 @@ export function DesignCanvas(props: {
 					if (place) props.onPlace(place.target);
 				}}
 				onPointerCancel={(e) => {
+					clickOrigin.current = lastClick.current = undefined;
 					if (placing) props.cancelPlacement();
 					else end(e, false);
 				}}
@@ -445,8 +515,9 @@ export function DesignCanvas(props: {
 					}
 				}}
 				onDoubleClick={(e) => {
-					const pick = hit(e.target);
-					if (!placing && mode === "select" && pick?.node) props.onDrill(pick);
+					if (placing || mode !== "select" || pointerType.current === "mouse") return;
+					const pick = hit(e.target) ?? hit(e.currentTarget.ownerDocument.elementFromPoint(e.clientX, e.clientY));
+					if (pick?.node) props.onDrill(pick);
 				}}
 			>
 				<div

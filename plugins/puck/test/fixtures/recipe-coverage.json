@@ -200,7 +200,7 @@
 			"components": [
 				{
 					"symbol": "DocumentThingEditor",
-					"recipe": "thingEditorNarrowLight"
+					"recipe": "documentThingEditor"
 				}
 			]
 		},
@@ -231,7 +231,7 @@
 			"components": [
 				{
 					"symbol": "DocumentViewPreferenceRow",
-					"recipe": "preferences"
+					"recipe": "documentViewPreference"
 				}
 			]
 		},
@@ -272,7 +272,7 @@
 			"components": [
 				{
 					"symbol": "FolderTerminalAction",
-					"recipe": "terminal"
+					"recipe": "folderTerminalAction"
 				}
 			]
 		},
@@ -413,7 +413,7 @@
 			"components": [
 				{
 					"symbol": "CodeMirrorSource",
-					"recipe": "markdownSections"
+					"recipe": "codeMirrorSource"
 				}
 			]
 		},
@@ -423,7 +423,7 @@
 			"components": [
 				{
 					"symbol": "EditorTools",
-					"recipe": "editorFooter"
+					"recipe": "editorTools"
 				}
 			]
 		},
@@ -548,7 +548,7 @@
 			"components": [
 				{
 					"symbol": "ModelOrder",
-					"recipe": "settingsAction"
+					"recipe": "modelOrder"
 				}
 			]
 		},
@@ -573,7 +573,7 @@
 			"components": [
 				{
 					"symbol": "NavigationHint",
-					"recipe": "shortcutReference"
+					"recipe": "navigationHint"
 				},
 				{
 					"symbol": "ZoomStrip",
@@ -702,7 +702,7 @@
 			"components": [
 				{
 					"symbol": "Freshness",
-					"recipe": "statusBadge"
+					"recipe": "freshness"
 				}
 			]
 		},
@@ -722,7 +722,7 @@
 			"components": [
 				{
 					"symbol": "RefreshMinutesField",
-					"recipe": "preferences"
+					"recipe": "refreshMinutes"
 				}
 			]
 		},
@@ -749,11 +749,11 @@
 			"components": [
 				{
 					"symbol": "ResourceCard",
-					"recipe": "metricGrid"
+					"recipe": "resourceCard"
 				},
 				{
 					"symbol": "ResourceSection",
-					"recipe": "dashboardWideLight"
+					"recipe": "resourceSection"
 				}
 			]
 		},
@@ -810,11 +810,11 @@
 			"components": [
 				{
 					"symbol": "ConnectionPreferencesAction",
-					"recipe": "settingsAction"
+					"recipe": "connectionPreferencesAction"
 				},
 				{
 					"symbol": "ConnectionSelector",
-					"recipe": "targetPicker"
+					"recipe": "connectionSelector"
 				},
 				{
 					"symbol": "SavedConnectionControls",
@@ -889,7 +889,7 @@
 			"components": [
 				{
 					"symbol": "SparklineInspector",
-					"recipe": "sparkline"
+					"recipe": "sparklineInspector"
 				}
 			]
 		},
@@ -1019,7 +1019,7 @@
 			"components": [
 				{
 					"symbol": "App",
-					"recipe": "widgetControls"
+					"recipe": "systemMapWidget"
 				}
 			]
 		},
@@ -1044,11 +1044,11 @@
 			"components": [
 				{
 					"symbol": "ThingEditorPicker",
-					"recipe": "filePickerBar"
+					"recipe": "thingEditorPicker"
 				},
 				{
 					"symbol": "ThingEditorTabName",
-					"recipe": "hostSideTabStrip"
+					"infrastructure": "Reports the resolved title to the host; returns no DOM."
 				}
 			]
 		},

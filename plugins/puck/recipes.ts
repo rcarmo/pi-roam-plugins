@@ -141,7 +141,7 @@ const statusBadge = () =>
 		{ gap: 4, padding: 2, align: "center", fill: colors.panel, radius: 4 },
 	);
 const errorLine = () =>
-	stack("Error line", 220, 32, "row", [icon("Notice", "help", 16), text("Error", "Check the connection", 190)], {
+	stack("Error line", 230, 32, "row", [icon("Notice", "help", 16), text("Error", "Check the connection", 190)], {
 		align: "center",
 		padding: 4,
 		border: "#a6505c",
@@ -195,7 +195,7 @@ const sunburst = () => {
 			svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><path d="${path}" fill="${fill}"/></svg>`,
 		});
 	return panel("Storage chart", 220, 151, [
-		stack("Breadcrumbs", 190, 26, "row", [
+		stack("Breadcrumbs", 190, 28, "row", [
 			button("Home crumb", "Home", 60),
 			text("Separator", "›", 14),
 			button("Folder crumb", "Designs", 76),
@@ -223,7 +223,7 @@ const property = (name: string, sample: string) =>
 		{ align: "center" },
 	);
 const frontmatter = () =>
-	panel("Document properties", 254, 156, [
+	panel("Document properties", 254, 164, [
 		property("Title", "Project notes"),
 		property("Count", "12"),
 		property("Date", "2027-01-02"),
@@ -267,13 +267,13 @@ const review = (name: string, prompt: string) =>
 		]),
 	]);
 const settings = () =>
-	panel("Saved connection", 250, 146, [
-		text("Section title", "Connection", 224, 23, { bold: true }),
-		layer("Input", "Address", 225, 60, { text: "Address", detail: "https://example.test" }),
-		stack("Controls", 225, 28, "row", [
-			button("Test connection", "Test", 70),
-			button("Save settings", "Save", 70, "primary"),
-		]),
+	panel("Saved connection", 332, 182, [
+		text("Destination label", "Destination", 308, 19),
+		text("Endpoint value", "https://example.test", 308, 22, { bold: true }),
+		text("Shared scope note", "Changes apply wherever this connection is used.", 308, 20),
+		layer("Checkbox", "Skip certificate verification", 306, 26, { text: "Skip certificate verification" }),
+		text("Verification note", "For trusted local networks only.", 308, 18),
+		button("Test connection", "Test connection", 110),
 	]);
 const terminal = () =>
 	panel("Terminal", 258, 108, [
@@ -284,8 +284,6 @@ const terminal = () =>
 		text("Prompt line", "$ git status", 228, 21),
 		text("Output line", "Working tree clean", 228, 20),
 	]);
-const labelControl = (name: string) =>
-	stack(name, 198, 32, "row", [text("Label", name, 136), iconControl("Action", "more")], { align: "center" });
 const loading = () =>
 	stack(
 		"Loading status",
@@ -303,6 +301,284 @@ const viewport = () =>
 		at(shape("Background artboard", 144, 86), 12, 14),
 		at(zoomStrip(), 10, 111),
 		at(minimap(), 81, 15),
+	]);
+
+const picker = (name: string, label: string, value: string, width: number) =>
+	stack(
+		name,
+		width,
+		32,
+		"row",
+		[text("Field label", label, 96), text("Selected value", value, width - 142), icon("Open choices", "chevron", 16)],
+		{ padding: 6, align: "center", fill: colors.panel, border: colors.line, radius: 4 },
+	);
+const findField = (name: string, placeholder: string, width: number) =>
+	stack(name, width, 32, "row", [icon("Search icon", "search", 16), text("Search text", placeholder, width - 36)], {
+		padding: 4,
+		align: "center",
+		fill: colors.panel,
+		border: colors.line,
+		radius: 4,
+	});
+const modelRow = (rank: string, title: string, details: string, badge: string) =>
+	stack(
+		`${title} row`,
+		430,
+		52,
+		"row",
+		[
+			text("Drag handle", "⠿", 16),
+			text("Rank", rank, 24),
+			stack(
+				"Model details",
+				170,
+				44,
+				"column",
+				[text("Model name", title, 170, 20, { bold: true }), text("Provider and hints", details, 170, 18)],
+				{ gap: 2 },
+			),
+			text("Order chip", badge, 86, 20, { fill: colors.panel, radius: 4 }),
+			button("Move model up", "↑", 32, "tertiary"),
+			button("Move model down", "↓", 32, "tertiary"),
+		],
+		{ align: "center", border: colors.line, gap: 8, padding: 4 },
+	);
+const modelOrder = () =>
+	panel("Model order", 450, 216, [
+		text("Section title", "Model order", 420, 22, { bold: true }),
+		modelRow("1", "Swift", "Provider A · Text · $", "Least"),
+		modelRow("2", "Balanced", "Provider A · Image · $$", "Fallback"),
+		modelRow("3", "Deep", "Provider B · Text · $$$", "Most"),
+	]);
+const transferSide = (name: string, count: string, first: string, second: string, checked: boolean) =>
+	panel(name, 214, 188, [
+		stack("Pane heading", 194, 22, "row", [
+			text("Pane title", name, 128, 22, { bold: true }),
+			text("Result count", count, 52),
+		]),
+		findField(`${name} search`, `Search ${name.toLowerCase()}…`, 194),
+		button("Select visible", "Select visible", 100, "tertiary"),
+		text("Group label", "Provider A", 194, 18, { bold: true }),
+		layer("Checkbox", "First option", 194, 20, { text: first, checked }),
+		layer("Checkbox", "Second option", 194, 20, { text: second }),
+	]);
+const transferPicker = () =>
+	stack(
+		"Transfer picker",
+		522,
+		188,
+		"row",
+		[
+			transferSide("Available", "2", "Swift", "Deep", true),
+			stack("Transfer actions", 74, 68, "column", [
+				button("Add selected", "Add →", 72),
+				button("Remove selected", "← Remove", 72),
+			]),
+			transferSide("Allowed", "2", "Balanced", "Local", false),
+		],
+		{ align: "center" },
+	);
+const thingPicker = () =>
+	stack(
+		"Thing editor picker",
+		354,
+		34,
+		"row",
+		[picker("Choose a Thing", "Thing", "Design notes", 260), button("Make Thing", "Make", 76)],
+		{ align: "center" },
+	);
+const refreshMinutes = () =>
+	panel("Refresh interval", 332, 134, [
+		text("Field label", "Refresh interval (minutes)", 306, 20, { bold: true }),
+		stack("Minute input", 210, 32, "row", [
+			text("Minutes value", "5", 112, 28, { fill: colors.panel, border: colors.line }),
+			button("Decrease minutes", "−", 38),
+			button("Increase minutes", "+", 38),
+		]),
+		text("Help", "How often to refresh readings automatically.", 306, 20),
+		text("Validation message", "Enter a whole number from 1 to 60.", 306, 20, { ink: "#b45c67" }),
+	]);
+const freshness = () =>
+	panel("Freshness", 248, 86, [
+		stack(
+			"Stale reading",
+			226,
+			24,
+			"row",
+			[
+				layer("Ellipse", "Stale dot", 12, 12, { fill: "#b79b48" }),
+				text("Time since update", "Updated 18 minutes ago", 202, 20),
+			],
+			{ align: "center" },
+		),
+		text("Exact time tooltip", "Last updated 09:42:16", 226, 24, { fill: colors.panel, radius: 4 }),
+	]);
+const trend = () => layer("Sparkline", "Trend data", 244, 72, { values: "4,7,6,10,13,9" });
+const resourceCard = () =>
+	panel("Resource card", 306, 160, [
+		stack(
+			"Resource header",
+			286,
+			32,
+			"row",
+			[
+				text("Resource name", "Build host", 90, 20, { bold: true }),
+				text("Link status", "Direct", 68),
+				iconControl("Refresh resource", "refresh"),
+				iconControl("Resource settings", "settings"),
+			],
+			{ align: "center" },
+		),
+		trend(),
+		stack("Chart readings", 284, 22, "row", [
+			text("Series label", "Median latency", 150),
+			text("Reading", "18 ms", 80),
+		]),
+	]);
+const sparklineInspector = () =>
+	frame("Sparkline inspector", 264, 118, [
+		at(trend(), 8, 32),
+		at(text("Crosshair", "│", 12, 70, { ink: colors.accent, fontSize: 48 }), 155, 32),
+		at(layer("Ellipse", "Inspected point", 12, 12, { fill: colors.accent }), 151, 57),
+		at(
+			panel("Reading tooltip", 100, 54, [
+				text("Sample time", "09:42", 82, 15),
+				text("Sample reading", "13 ms", 82, 15, { bold: true }),
+			]),
+			158,
+			4,
+		),
+	]);
+const sourceBuffer = () =>
+	panel("CodeMirror source", 320, 137, [
+		text("Buffer label", "Markdown source", 296, 19, { bold: true }),
+		...[
+			["1", "# Project notes"],
+			["2", ""],
+			["3", "- [ ] Review draft"],
+		].map(([line, value]) =>
+			stack(
+				`Source line ${line}`,
+				296,
+				24,
+				"row",
+				[text("Line number", line!, 25, 24, { fill: colors.panel }), text("Source text", value!, 260, 24)],
+				{ gap: 4 },
+			),
+		),
+	]);
+const documentView = () =>
+	panel("Document view preference", 294, 176, [
+		picker("Document view", "Document view", "Automatic", 272),
+		panel("Open choices", 256, 116, [
+			text("Automatic option", "✓  Automatic", 232),
+			text("Built-in option", "Built-in", 232),
+			text("Editor option", "Editor", 232),
+			text("Flint option", "Flint", 232),
+		]),
+	]);
+const documentThing = () =>
+	panel("Document Thing editor", 342, 340, [
+		stack("Document toolbar", 320, 30, "row", [
+			button("Source mode", "Source", 63, "tertiary"),
+			button("Live mode", "Live", 46),
+			button("Reading mode", "Reading", 68, "tertiary"),
+			button("Add comment", "Comment", 66, "tertiary"),
+			iconControl("Send to Agent", "send"),
+		]),
+		panel("Visible properties", 320, 92, [property("Title", "Project notes"), property("Tags", "Design · Draft")]),
+		markdown(),
+	]);
+const editorTools = () =>
+	stack(
+		"Editor tools",
+		175,
+		32,
+		"row",
+		[
+			button("Line wrapping", "Wrap", 62),
+			button("Vim mode", "Vim", 54, "tertiary"),
+			iconControl("Find in document", "search"),
+		],
+		{ align: "center" },
+	);
+const connectionSelector = () =>
+	panel("Connection selector", 332, 88, [
+		text("Section heading", "Connections", 306, 22, { bold: true }),
+		picker("Choose saved connection", "Connections", "Build host · This Pi", 308),
+	]);
+const guideBar = () =>
+	panel("Guided navigation", 322, 92, [
+		text("Guide text", "Alex is looking at this board", 298, 22),
+		stack("Offered actions", 296, 30, "row", [
+			button("Show view", "Show", 62, "primary"),
+			button("Follow peer", "Follow Alex", 88),
+			button("Dismiss offer", "Dismiss", 64, "tertiary"),
+			button("Back to my view", "Back", 56, "tertiary"),
+		]),
+	]);
+const shortcutRow = (action: string, keys: string) =>
+	stack(`${action} row`, 256, 24, "row", [
+		text("Action label", action, 156),
+		text("Shortcut key", keys, 88, 20, { fill: colors.panel, radius: 4 }),
+	]);
+const shortcutReference = () =>
+	panel("Keyboard shortcuts", 282, 180, [
+		stack(
+			"Shortcut header",
+			256,
+			28,
+			"row",
+			[
+				text("Heading", "Keyboard shortcuts", 206, 22, { bold: true }),
+				button("Close shortcuts", "×", 32, "tertiary"),
+			],
+			{ align: "center" },
+		),
+		text("Section heading", "Design", 256, 20, { bold: true }),
+		shortcutRow("Open command menu", "Mod+K"),
+		shortcutRow("Return to draft", "Unassigned"),
+		text("Shortcut note", "Default keys apply until remapped.", 256, 20),
+	]);
+const systemMapWidget = () =>
+	panel("System map widget", 588, 224, [
+		stack("Map toolbar", 564, 34, "row", [
+			picker("Example system", "Example system", "Deployment", 240),
+			picker("Focus loop", "Loop", "All paths", 192),
+			button("Open map spec", "Spec", 50),
+			button("Copy SVG", "SVG", 50),
+		]),
+		stack("Map and spec panel", 564, 118, "row", [
+			graph(),
+			panel("Map spec panel", 270, 118, [
+				text("Panel title", "Map spec · JSON", 244, 20, { bold: true }),
+				stack("Spec actions", 244, 28, "row", [
+					button("Format JSON", "Format", 74),
+					button("Reset JSON", "Reset", 62),
+					button("Close spec", "×", 32, "tertiary"),
+				]),
+				text("Spec source", '{ "title": "Deployment" }', 242, 36, { fill: colors.panel }),
+			]),
+		]),
+		stack("Selection footer", 560, 28, "row", [
+			text("Selection status", "Source · 2 cards · 1 connection", 250),
+			button("Clear highlights", "Clear", 56),
+			button("Send map selection", "Send to Agent", 106),
+		]),
+	]);
+const sendRecipient = () =>
+	panel("Choose recipient", 282, 154, [
+		text("Heading", "Recipient", 255, 20, { bold: true }),
+		findField("Search sessions", "Search sessions", 258),
+		picker("Session picker", "Session", "Design review", 258),
+		picker("Conversation picker", "Conversation", "Main conversation", 258),
+	]);
+const workspaceFinder = () =>
+	panel("Workspace path finder", 300, 131, [
+		findField("Path query", "docs/des", 278),
+		text("Selected result", "docs/design.md", 278, 24, { fill: colors.panel, bold: true }),
+		text("Second result", "docs/design-tokens.md", 278, 24),
+		text("Result hint", "↑ ↓ Move   ↵ Select", 278, 17),
 	]);
 
 const shared = (create: () => Layer): Recipe => ({ group: "shared", create });
@@ -324,19 +600,19 @@ export const RECIPES = {
 	markdownSections: shared(markdown),
 	decisionChoices: shared(decisionChoices),
 	decisionReview: shared(() => review("Review decision", "Selected: compact layout.")),
-	sendRecipient: shared(() => panel("Choose recipient", 230, 86, [searchField(), targetPicker()])),
+	sendRecipient: shared(sendRecipient),
 	sendReview: shared(() => review("Send to Agent", "Review the selected excerpt before sending.")),
 	savedConnection: shared(settings),
 	terminal: shared(terminal),
 	loading: shared(loading),
 	viewport: shared(viewport),
-	guidedNavigation: shared(() =>
-		panel("Guidance", 236, 82, [
-			text("Location", "Alex is looking at this board", 214, 20),
-			stack("Navigation options", 218, 28, "row", [
-				button("Go back", "Back", 58),
-				button("Follow peer", "Follow", 72),
-			]),
+	guidedNavigation: shared(guideBar),
+	documentThingEditor: shared(documentThing),
+	editorTools: shared(editorTools),
+	connectionSelector: shared(connectionSelector),
+	connectionPreferencesAction: shared(() =>
+		frame("Connection preferences action", 140, 28, [
+			button("Open connection preferences", "Connection settings", 140),
 		]),
 	),
 	presenceCursor: shared(() =>
@@ -349,25 +625,52 @@ export const RECIPES = {
 			{ align: "center" },
 		),
 	),
-	shortcutReference: shared(() =>
-		panel("Keyboard shortcuts", 228, 104, [
-			text("Heading", "Keyboard shortcuts", 208, 22, { bold: true }),
-			labelControl("Open command menu"),
-			labelControl("Return to draft"),
+	shortcutReference: shared(shortcutReference),
+	transferPicker: shared(transferPicker),
+	workspaceFinder: shared(workspaceFinder),
+	modelOrder: shared(modelOrder),
+	thingEditorPicker: shared(thingPicker),
+	refreshMinutes: shared(refreshMinutes),
+	freshness: shared(freshness),
+	resourceCard: shared(resourceCard),
+	resourceSection: shared(() =>
+		panel("Resource section", 646, 220, [
+			text("Section heading", "Link resources", 620, 24, { bold: true }),
+			grid("Resource list", 620, 160, 2, [
+				resourceCard(),
+				panel("Unreachable resource", 306, 160, [
+					text("Resource name", "Archive host", 286, 22, { bold: true }),
+					text("Link status", "Unavailable", 286),
+					iconControl("Refresh resource", "refresh"),
+				]),
+			]),
 		]),
 	),
-	transferPicker: shared(() =>
-		panel("Transfer picker", 262, 100, [
-			text("Title", "Choose destination", 234),
-			targetPicker(),
-			button("Copy action", "Copy", 72, "primary"),
+	sparklineInspector: shared(sparklineInspector),
+	codeMirrorSource: shared(sourceBuffer),
+	documentViewPreference: shared(documentView),
+	systemMapWidget: shared(systemMapWidget),
+	navigationHint: shared(() =>
+		panel("Navigation hint", 176, 60, [
+			text("Action label", "Fit view", 150),
+			text("Shortcut key", "F", 34, 18, { fill: colors.panel }),
 		]),
 	),
-	workspaceFinder: shared(filePicker),
+	folderTerminalAction: shared(() =>
+		frame("Folder terminal action", 126, 28, [button("Open terminal", "Open terminal", 126, "tertiary")]),
+	),
 	hostSideTabStrip: blueprint(tabStrip),
 	sendAction: blueprint(() => iconControl("Send to Agent", "send")),
 	refreshAction: blueprint(() => iconControl("Refresh", "refresh")),
-	refreshBusyAction: blueprint(loading),
+	refreshBusyAction: blueprint(() =>
+		frame(
+			"Refresh · busy",
+			28,
+			28,
+			[at(layer("Ellipse", "Busy marker", 16, 16, { fill: "", border: colors.accent, borderWidth: 2 }), 6, 6)],
+			{ fill: colors.panel, radius: 4 },
+		),
+	),
 	settingsAction: blueprint(() => iconControl("Settings", "settings")),
 	folderAction: blueprint(() => iconControl("Open folder", "folder")),
 	helpAction: blueprint(() => iconControl("Help", "help")),
@@ -481,8 +784,9 @@ export const RECIPES = {
 } satisfies Record<string, Recipe>;
 export type RecipeId = keyof typeof RECIPES;
 export const RECIPE_IDS = Object.keys(RECIPES) as RecipeId[];
+const titles = new Map(RECIPE_IDS.map((id) => [id, RECIPES[id].create().patch.name ?? id]));
 export function recipeTitle(id: RecipeId): string {
-	return RECIPES[id].create().patch.name ?? id;
+	return titles.get(id) ?? id;
 }
 export const isRecipeId = (value: string): value is RecipeId => Object.hasOwn(RECIPES, value);
 export function recipeOperations(
@@ -503,8 +807,17 @@ export function recipeOperations(
 			...(parent ? { parent } : {}),
 			...(index === undefined ? {} : { index }),
 		});
-		for (const child of node.children ?? [])
-			push(child, id, `${target.id.slice(0, 60)}-${operations.length}`, child.patch);
+		for (const child of node.children ?? []) {
+			const suffix = `-${operations.length}`;
+			// A truncated root can itself end with an ordinal. Never reuse that name for its child.
+			const childId = `${target.id.slice(0, 64 - suffix.length)}${suffix}`;
+			push(
+				child,
+				id,
+				childId === target.id ? `${target.id.slice(0, 62 - suffix.length)}-c${suffix}` : childId,
+				child.patch,
+			);
+		}
 	};
 	const root = RECIPES[recipe].create();
 	push(

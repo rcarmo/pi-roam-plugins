@@ -1,4 +1,4 @@
-import { type Design, lookup, type Pick } from "./model.ts";
+import { type Design, isContainer, lookup, type Pick } from "./model.ts";
 
 export type LayerSelection = {
 	readonly items: readonly Pick[];
@@ -59,6 +59,34 @@ export function liveSelection(design: Design, selection: LayerSelection): LayerS
 		items: items.length ? items : [primary],
 		primary,
 		anchor: exists(selection.anchor) ? selection.anchor : primary,
-		...(exists(selection.scope) ? { scope: selection.scope } : {}),
+		...(scopeContains(design, selection.scope, primary) ? { scope: selection.scope } : {}),
 	};
+}
+
+/** Keep an old drilled scope only when the new primary still belongs to that container. */
+function scopeContains(design: Design, scope: Pick | undefined, primary: Pick) {
+	if (!scope?.node || scope.board !== primary.board || !primary.node) return false;
+	const board = design.artboards.find(({ id }) => id === scope.board);
+	const node = board && lookup(board.data.content, scope.node)?.node;
+	return (
+		!!node &&
+		isContainer(node.type) &&
+		!node.props.hidden &&
+		(scope.node === primary.node || !!lookup(node.props.children ?? [], primary.node))
+	);
+}
+
+/** The same viewport click may select a group or its direct child depending on the current drill scope. */
+export function scopedHit(design: Design, raw: Pick, scope: Pick | undefined): Pick | undefined {
+	if (!raw.node) return scope ? undefined : raw;
+	if (scope && scope.board !== raw.board) return undefined;
+	const board = design.artboards.find(({ id }) => id === raw.board);
+	if (!board) return undefined;
+	let at = lookup(board.data.content, raw.node);
+	while (at) {
+		if (at.node.props.id === scope?.node) return scope;
+		if (at.parent?.props.id === scope?.node) return { board: raw.board, node: at.node.props.id };
+		at = at.parent && lookup(board.data.content, at.parent.props.id);
+	}
+	return undefined;
 }

@@ -1,6 +1,7 @@
 // Local browser transactions only. Agents still submit at most MAX_OPS through the v1 wire contract.
 import { layoutOf } from "./layout.ts";
 import {
+	apply,
 	artboard,
 	type Box,
 	type Design,
@@ -18,6 +19,9 @@ import {
 
 export type StructureEdit =
 	| { kind: "group"; board: string; nodes: readonly string[]; id: string; name: string }
+	| { kind: "duplicate"; board: string; node?: string; id: string }
+	| { kind: "remove-board"; board: string }
+	| { kind: "reorder-board"; board: string; index: number }
 	| { kind: "ungroup"; board: string; node: string }
 	| {
 			kind: "move";
@@ -103,6 +107,33 @@ export function applyStructure(
 	design: Design,
 	edit: StructureEdit,
 ): { design: Design; content: string; selection?: Pick[] } {
+	if (edit.kind === "duplicate" || edit.kind === "remove-board" || edit.kind === "reorder-board") {
+		const original = artboard(design, edit.board);
+		const source = edit.kind === "duplicate" && edit.node ? findNode(original, edit.node).node : undefined;
+		if (source ? lockedAbove(original, source) || lockedIn(source) : original.data.content.some(lockedIn))
+			return refuse("Unlock the affected layers and their containers first.");
+		const operation =
+			edit.kind === "duplicate"
+				? edit.node
+					? { op: "duplicate" as const, board: edit.board, node: edit.node, id: edit.id }
+					: { op: "duplicate_board" as const, board: edit.board, id: edit.id }
+				: edit.kind === "remove-board"
+					? { op: "remove_board" as const, board: edit.board }
+					: { op: "reorder_board" as const, board: edit.board, index: edit.index };
+		const after = apply(design, [operation]);
+		const target =
+			edit.kind === "duplicate"
+				? edit.node
+					? { board: edit.board, node: edit.id }
+					: { board: edit.id }
+				: edit.kind === "remove-board"
+					? {
+							board: after.artboards[Math.min(design.artboards.indexOf(original), after.artboards.length - 1)]!
+								.id,
+						}
+					: { board: edit.board };
+		return { design: after, content: encode(after), selection: [target] };
+	}
 	const next = structuredClone(design);
 	let selection: Pick[] | undefined;
 	if (edit.kind === "replace-token") {

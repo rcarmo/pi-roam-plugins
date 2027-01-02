@@ -1,11 +1,15 @@
 import { Button, SegmentedControl, Stack, TextArea } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import {
+	CommandScope,
 	ErrorLine,
 	Menu,
 	NotAvailable,
 	Popover,
 	useAction,
+	useCommand,
+	useCommandKeys,
+	useCommandTakes,
 	useMessages,
 	usePopup,
 } from "@earendil-works/pi-roam/v1/web";
@@ -26,6 +30,7 @@ import { NavigationHint } from "../../shared/navigation-controls/zoom-strip.tsx"
 import { usePaneCloseProtection } from "../../shared/pane-close/protection.ts";
 import { type SendTarget, SendToAgent } from "../../shared/send-to-agent/send-to-agent.tsx";
 import { type CanvasPlacement, DesignCanvas } from "./canvas.web.tsx";
+import { puckCommands } from "./commands.web.ts";
 import { PUCK_PANE, type Saved, type Snapshot } from "./contract.ts";
 import { renderHtml } from "./export.ts";
 import { PuckMark } from "./marks.web.tsx";
@@ -48,6 +53,7 @@ import { type LayerSelection, liveSelection, type SelectLayers, sameLayer, selec
 import { identity, type Spot } from "./spot.ts";
 import { applyStructure, relativeMove, type StructureEdit } from "./structure.ts";
 import { MAX_SVG, safeSvg } from "./svg.ts";
+import { recordTimeline, stepTimeline, type Timeline } from "./timeline.ts";
 
 export type DesignIO = {
 	read: (ctx: Context) => Promise<{ snapshot: Snapshot; writable: boolean }>;
@@ -55,10 +61,7 @@ export type DesignIO = {
 };
 export type CopySource = { read: DesignIO["read"]; content: string; savedRevision: string };
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const HISTORY_FRAMES = 32;
-type TimelineFrame = { design: Design; selection: LayerSelection };
-type Timeline = { all: TimelineFrame[]; at: number };
-type Placement = { kind: "block"; block: Block } | { kind: "recipe"; recipe: RecipeId };
+type Placement = { kind: "block"; block: Block; direction?: "row" | "column" } | { kind: "recipe"; recipe: RecipeId };
 
 function download(content: string, name: string, type: string) {
 	const url = URL.createObjectURL(new Blob([content], { type }));
@@ -72,7 +75,16 @@ const protectedElement = (target: EventTarget | null) =>
 	target instanceof HTMLElement &&
 	(target.isContentEditable || target.closest("input,textarea,select,[role=combobox],[role=menuitem]"));
 
-export function DesignEditor({
+type EditorProps = Parameters<typeof ScopedEditor>[0];
+export function DesignEditor(props: EditorProps) {
+	return (
+		<CommandScope>
+			<ScopedEditor {...props} />
+		</CommandScope>
+	);
+}
+
+function ScopedEditor({
 	spot,
 	io,
 	sendTarget,
@@ -149,6 +161,8 @@ export function DesignEditor({
 		resetFields((epoch) => epoch + 1);
 	}
 	const [mode, setMode] = useState<"select" | "pan" | "preview">("select");
+	const [commandFocusBlocked, setCommandFocusBlocked] = useState(false);
+	const [keyboardMarker, setKeyboardMarker] = useState<Pick>();
 	const [drawer, setDrawer] = useState<"layers" | "inspector">();
 	const [hideWidePanels, setHideWidePanels] = useState(false);
 	const [leftPanel, setLeftPanel] = useState<"layers" | "components">("layers");
@@ -171,6 +185,7 @@ export function DesignEditor({
 	const retargetFocus = useRef<Pick | undefined>(undefined);
 	const drawerButtons = useRef<{ layers?: HTMLButtonElement; inspector?: HTMLButtonElement }>({});
 	const action = useAction();
+	const commandTakes = useCommandTakes();
 	const design = history?.all[history.at]?.design;
 	const activeSelection = useMemo(() => (design ? liveSelection(design, selection) : selection), [design, selection]);
 	const selected = activeSelection.primary;
@@ -209,7 +224,15 @@ export function DesignEditor({
 			const parsed = decode(incoming.content);
 			setSnapshot(incoming);
 			setEncodedBase(encode(parsed));
-			const nextSelection = liveSelection(parsed, selectionRef.current);
+			const former = selectionRef.current;
+			const opened = former.primary;
+			const board = parsed.artboards.find(({ id }) => id === opened?.board);
+			const parent =
+				!timeline.current && opened?.node && board ? lookup(board.data.content, opened.node)?.parent : undefined;
+			const nextSelection = liveSelection(
+				parsed,
+				parent && opened ? { ...former, scope: { board: opened.board, node: parent.props.id } } : former,
+			);
 			const next = { all: [{ design: parsed, selection: nextSelection }], at: 0 };
 			timeline.current = next;
 			setHistory(next);
@@ -284,15 +307,11 @@ export function DesignEditor({
 			next,
 			first ? { ...former, items: picks, primary: first, anchor: first } : former,
 		);
-		const previous = timeline.current;
-		const all = previous
-			? [
-					...previous.all.slice(0, previous.at),
-					{ design: current.design, selection: former },
-					{ design: next, selection: nextSelection },
-				].slice(-HISTORY_FRAMES)
-			: [{ design: next, selection: nextSelection }];
-		const frame = { all, at: all.length - 1 };
+		const frame = recordTimeline(
+			timeline.current,
+			{ design: current.design, selection: former },
+			{ design: next, selection: nextSelection },
+		);
 		generation.current += 1;
 		timeline.current = frame;
 		setHistory(frame);
@@ -343,9 +362,14 @@ export function DesignEditor({
 		source: { board: string; nodes: readonly string[] },
 		target: Pick,
 		zone: "before" | "inside" | "after",
+		dragFrom?: Design,
 	) {
 		const current = latest.current.design;
 		if (!current) return false;
+		if (dragFrom && (dragFrom !== current || latest.current.changed)) {
+			setError(t("staleDrag"));
+			return false;
+		}
 		try {
 			return structure(relativeMove(current, source, target, zone));
 		} catch (error) {
@@ -356,12 +380,11 @@ export function DesignEditor({
 	function undo(delta: number) {
 		const current = latest.current;
 		const previous = timeline.current;
-		if (!current.writable || current.saving || hasPending() || !previous) return;
-		const at = Math.max(0, Math.min(previous.all.length - 1, previous.at + delta));
-		const frame = previous.all[at];
-		if (at === previous.at || !frame) return;
+		if (!current.writable || mode === "preview" || current.saving || hasPending() || !previous) return;
+		const stepped = stepTimeline(previous, delta);
+		if (!stepped) return;
 		generation.current += 1;
-		const next = { ...previous, at };
+		const { timeline: next, frame } = stepped;
 		if (document.activeElement?.closest('[role="tree"]')) retargetFocus.current = frame.selection.primary;
 		timeline.current = next;
 		setHistory(next);
@@ -432,6 +455,12 @@ export function DesignEditor({
 	const selectedBoard = design?.artboards.find((item) => item.id === selected?.board);
 	const selectedLayer =
 		selected?.node && selectedBoard ? lookup(selectedBoard.data.content, selected.node) : undefined;
+	const insertDestination =
+		selectedLayer && isContainer(selectedLayer.node.type) && !selectedLayer.node.props.locked
+			? selectedLayer.node
+			: selectedLayer?.parent;
+	const insertLabel = insertDestination?.props.name ?? selectedBoard?.name;
+
 	const pickedNodes = selected
 		? activeSelection.items.flatMap((item) => (item.board === selected.board && item.node ? [item.node] : []))
 		: [];
@@ -446,7 +475,7 @@ export function DesignEditor({
 		});
 	}
 	function ungroupSelection() {
-		if (!selected?.node || selectedLayer?.node.type !== "Frame") return false;
+		if (!selected?.node || pickedNodes.length !== 1 || selectedLayer?.node.type !== "Frame") return false;
 		return structure({ kind: "ungroup", board: selected.board, node: selected.node });
 	}
 	function drill(pick: Pick) {
@@ -471,20 +500,18 @@ export function DesignEditor({
 	}
 	function insertAt(): CanvasPlacement | undefined {
 		if (!selectedBoard) return;
-		const target =
-			selectedLayer && isContainer(selectedLayer.node.type) && !selectedLayer.node.props.locked
-				? selectedLayer.node
-				: selectedLayer?.parent;
+		const target = insertDestination;
 		const siblings = target?.props.children ?? selectedBoard.data.content;
 		const step = (siblings.length % 10) * 12;
 		return { board: selectedBoard.id, ...(target ? { parent: target.props.id } : {}), x: 16 + step, y: 16 + step };
 	}
-	function insert(block: Block, svg?: string, target = insertAt()) {
+	function insert(block: Block, svg?: string, target = insertAt(), direction?: "row" | "column") {
 		if (!target) return false;
 		const id = freshId("layer");
 		const { x, y, ...place } = target;
 		const patch = {
-			...(svg === undefined ? {} : { svg, name: "SVG artwork" }),
+			...(svg === undefined ? {} : { svg, name: t("blockLabel", "Svg") }),
+			...(direction ? { layout: direction } : {}),
 			...(x === undefined ? {} : { x }),
 			...(y === undefined ? {} : { y }),
 		};
@@ -504,12 +531,20 @@ export function DesignEditor({
 		const pending = placementRef.current;
 		if (!pending || fields.current.size || dragging.current) return;
 		const inserted =
-			pending.kind === "recipe" ? insertRecipe(pending.recipe, target) : insert(pending.block, undefined, target);
+			pending.kind === "recipe"
+				? insertRecipe(pending.recipe, target)
+				: insert(pending.block, undefined, target, pending.direction);
 		if (inserted) armPlacement(undefined);
 	}
 	function insertFromPalette(input: Placement) {
-		if (!latest.current.writable || latest.current.saving || hasPending()) return false;
-		if (!paletteFilter.place) return input.kind === "recipe" ? insertRecipe(input.recipe) : insert(input.block);
+		if (!latest.current.writable || latest.current.saving || hasPending()) {
+			setError(t("insertBlocked"));
+			return false;
+		}
+		if (!paletteFilter.place)
+			return input.kind === "recipe"
+				? insertRecipe(input.recipe)
+				: insert(input.block, undefined, undefined, input.direction);
 		setMode("select");
 		armPlacement(input);
 		viewport.current?.querySelector<HTMLElement>("[data-puck-stage]")?.focus();
@@ -535,19 +570,14 @@ export function DesignEditor({
 			!shown ||
 			event.defaultPrevented ||
 			event.nativeEvent.isComposing ||
+			(event.key !== "Enter" && event.key !== "Escape" && commandTakes(event.nativeEvent)) ||
 			event.altKey ||
 			protectedElement(event.target)
 		)
 			return;
 		const key = event.key.toLowerCase(),
 			mod = event.ctrlKey || event.metaKey;
-		if (mod && key === "s" && writable) void save();
-		else if (mod && key === "z" && writable && mode !== "preview") undo(event.shiftKey ? 1 : -1);
-		else if (mod && key === "y" && writable && mode !== "preview") undo(1);
-		else if (mod && key === "g" && writable && mode !== "preview") {
-			if (event.shiftKey) ungroupSelection();
-			else groupSelection();
-		} else if (!mod && key === "escape" && placementRef.current) armPlacement(undefined);
+		if (!mod && key === "escape" && placementRef.current) armPlacement(undefined);
 		else if (!mod && key === "escape" && drawer) {
 			const button = drawerButtons.current[drawer];
 			setDrawer(undefined);
@@ -563,8 +593,6 @@ export function DesignEditor({
 				const target = insertAt();
 				if (target) placeLayer(target);
 			} else if (key === "enter" && selected) drill(selected);
-			else if (key === "v") setMode("select");
-			else if (key === "h") setMode("pan");
 			else if (writable && selected && selectedBoard) {
 				if ((key === "delete" || key === "backspace") && selected.node)
 					structure({ kind: "remove", board: selected.board, nodes: pickedNodes });
@@ -613,6 +641,39 @@ export function DesignEditor({
 				].join("\n")
 			: null;
 	const editEnabled = authorized && writable && !saving && mode !== "preview";
+	const canGroup = editEnabled && !pending && pickedNodes.length >= 2;
+	const canUngroup =
+		editEnabled &&
+		!pending &&
+		pickedNodes.length === 1 &&
+		selectedLayer?.node.type === "Frame" &&
+		!!selectedLayer.node.props.children?.length;
+	const canUndo = editEnabled && !pending && !!history && history.at > 0;
+	const canRedo = editEnabled && !pending && !!history && history.at < history.all.length - 1;
+	const commandsAvailable = shown && !commandFocusBlocked;
+	useCommand(
+		puckCommands.save,
+		commandsAvailable && authorized && writable && !saving && !changed && (dirty || pending) ? save : undefined,
+	);
+	useCommand(puckCommands.undo, commandsAvailable && canUndo ? () => undo(-1) : undefined);
+	useCommand(puckCommands.redo, commandsAvailable && canRedo ? () => undo(1) : undefined);
+	useCommand(puckCommands.group, commandsAvailable && canGroup ? () => void groupSelection() : undefined);
+	useCommand(puckCommands.ungroup, commandsAvailable && canUngroup ? () => void ungroupSelection() : undefined);
+	useCommand(
+		puckCommands.select,
+		commandsAvailable && authorized && mode !== "preview" ? () => setMode("select") : undefined,
+	);
+	useCommand(
+		puckCommands.pan,
+		commandsAvailable && authorized && mode !== "preview" ? () => setMode("pan") : undefined,
+	);
+	const saveKey = useCommandKeys(puckCommands.save);
+	const undoKey = useCommandKeys(puckCommands.undo) ?? undefined;
+	const redoKey = useCommandKeys(puckCommands.redo) ?? undefined;
+	const groupKey = useCommandKeys(puckCommands.group) ?? undefined;
+	const ungroupKey = useCommandKeys(puckCommands.ungroup) ?? undefined;
+	const selectKey = useCommandKeys(puckCommands.select) ?? undefined;
+	const panKey = useCommandKeys(puckCommands.pan) ?? undefined;
 	const properties = design
 		? {
 				design,
@@ -624,6 +685,10 @@ export function DesignEditor({
 				onSelect: choose,
 				onDrill: drill,
 				onMove: moveLayers,
+				onTreeDrag: markDrag,
+				onKeyboardFocus: setKeyboardMarker,
+				keyboardMarker,
+				onExport: exportDesign,
 			}
 		: undefined;
 	const command = (
@@ -653,6 +718,16 @@ export function DesignEditor({
 			className={styles.surface}
 			data-puck-editor=""
 			data-puck-target={spot.kind}
+			onFocusCapture={(event) => setCommandFocusBlocked(Boolean(protectedElement(event.target)))}
+			onBlurCapture={(event) => {
+				if (!event.currentTarget.contains(event.relatedTarget)) setCommandFocusBlocked(false);
+			}}
+			onKeyDownCapture={(event) => {
+				if (keyboardMarker && (event.key === "Enter" || event.key === "Escape")) setKeyboardMarker(undefined);
+			}}
+			onPointerDownCapture={() => {
+				if (keyboardMarker) setKeyboardMarker(undefined);
+			}}
 			onKeyDown={keyboard}
 			onPaste={handlePaste}
 		>
@@ -667,25 +742,14 @@ export function DesignEditor({
 						data-puck-status={changed ? "conflict" : dirty || pending ? "dirty" : "saved"}
 					>
 						<output>
+							<PuckMark
+								name={changed ? "warning" : !writable ? "locked" : dirty || pending ? "rename" : "saved"}
+							/>
 							{changed ? t("conflict") : !writable ? t("readOnly") : dirty || pending ? t("draft") : t("saved")}
 						</output>
 						<Stack direction="row" gap="xxSmall" align="center" wrap="wrap">
-							{command(
-								t("undo"),
-								<PuckMark name="undo" />,
-								() => undo(-1),
-								undefined,
-								!writable || !(history && history.at > 0),
-								"Mod+Z",
-							)}
-							{command(
-								t("redo"),
-								<PuckMark name="redo" />,
-								() => undo(1),
-								undefined,
-								!writable || !(history && history.at < history.all.length - 1),
-								"Mod+Shift+Z",
-							)}
+							{command(t("undo"), <PuckMark name="undo" />, () => undo(-1), undefined, !canUndo, undoKey)}
+							{command(t("redo"), <PuckMark name="redo" />, () => undo(1), undefined, !canRedo, redoKey)}
 							<Button
 								hierarchy="tertiary"
 								density="compact"
@@ -730,6 +794,7 @@ export function DesignEditor({
 								hierarchy="secondary"
 								density="compact"
 								pending={saving}
+								title={saveKey || undefined}
 								disabled={(!dirty && !pending) || !writable || changed}
 								onClick={() => void save()}
 							>
@@ -834,10 +899,11 @@ export function DesignEditor({
 								</InspectorDrafts.Provider>
 							) : (
 								<Palette
-									add={(block) => insertFromPalette({ kind: "block", block })}
+									add={(block, direction) => insertFromPalette({ kind: "block", block, direction })}
 									addRecipe={(recipe) => insertFromPalette({ kind: "recipe", recipe })}
 									disabled={!editEnabled}
 									filter={paletteFilter}
+									destination={insertLabel}
 									change={setPaletteFilter}
 								/>
 							)}
@@ -866,7 +932,7 @@ export function DesignEditor({
 												() => setMode("select"),
 												mode === "select",
 												false,
-												"V",
+												selectKey,
 											)}
 											{command(
 												t("hand"),
@@ -874,7 +940,7 @@ export function DesignEditor({
 												() => setMode("pan"),
 												mode === "pan",
 												false,
-												"H",
+												panKey,
 											)}
 											{command(
 												t("addArtboard"),
@@ -891,20 +957,16 @@ export function DesignEditor({
 												<PuckMark name="group" />,
 												groupSelection,
 												undefined,
-												!editEnabled || pending || pickedNodes.length < 2,
-												"Mod+G",
+												!canGroup,
+												groupKey,
 											)}
 											{command(
 												t("ungroupLayers"),
 												<PuckMark name="ungroup" />,
 												ungroupSelection,
 												undefined,
-												!editEnabled ||
-													pending ||
-													pickedNodes.length !== 1 ||
-													selectedLayer?.node.type !== "Frame" ||
-													!selectedLayer.node.props.children?.length,
-												"Mod+Shift+G",
+												!canUngroup,
+												ungroupKey,
 											)}
 											{activeSelection.scope
 												? command(
@@ -945,8 +1007,8 @@ export function DesignEditor({
 															finalFocus={paletteFilter.place ? false : undefined}
 														>
 															<Palette
-																add={(block) => {
-																	if (insertFromPalette({ kind: "block", block }))
+																add={(block, direction) => {
+																	if (insertFromPalette({ kind: "block", block, direction }))
 																		palettePopup.onOpenChange(false);
 																}}
 																addRecipe={(recipe) => {
@@ -954,6 +1016,7 @@ export function DesignEditor({
 																		palettePopup.onOpenChange(false);
 																}}
 																filter={paletteFilter}
+																destination={insertLabel}
 																change={setPaletteFilter}
 																disabled={!editEnabled}
 															/>
@@ -1011,7 +1074,7 @@ export function DesignEditor({
 							</InspectorDrafts.Provider>
 						</aside>
 					</div>
-					<div className={styles.drawerControls}>
+					<div className={styles.drawerControls} hidden={mode === "preview"}>
 						{(["layers", "inspector"] as const).map((key) => (
 							<Button
 								key={key}
