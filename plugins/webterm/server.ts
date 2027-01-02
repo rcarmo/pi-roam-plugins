@@ -505,11 +505,15 @@ export default defineFacet((host, self) => {
 								if (notifyTimer !== undefined) clearTimeout(notifyTimer);
 								try {
 									remoteHandle.detach();
-								} catch {}
+								} catch {
+									// The remote connector may already have detached during pane teardown.
+								}
 								for (const peer of peers) {
 									try {
 										peer.close(1000, "closed");
-									} catch {}
+									} catch {
+										// A browser peer may already have closed its socket.
+									}
 								}
 								peers.clear();
 								managed.driver = null;

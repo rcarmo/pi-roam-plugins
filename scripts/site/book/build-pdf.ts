@@ -54,7 +54,8 @@ export async function buildBookArtifacts() {
 			);
 		}
 		if (
-			!(audit.diagramMinimumPt >= 6.95) ||
+			audit.diagramMinimumPt === null ||
+			audit.diagramMinimumPt < 6.95 ||
 			!audit.layout.fonts.length ||
 			audit.layout.fonts.some((f) => f.status !== "loaded")
 		)
@@ -94,6 +95,7 @@ export function publishBookPdf(out: string, pdfBytes: Uint8Array) {
 
 if (import.meta.main) {
 	const { pdfBytes, audit, citedSources } = await buildBookArtifacts();
+	if (audit.diagramMinimumPt === null) throw new Error("Missing book diagram font metric");
 	publishBookPdf(join(ROOT, "docs"), pdfBytes);
 	console.log(
 		`Built docs/book/${BOOK_PDF}: ${audit.pages} pages, ${pdfBytes.length} bytes, ${citedSources.length} sources, ${audit.diagramMinimumPt.toFixed(2)} pt minimum diagram text.`,

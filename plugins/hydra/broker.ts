@@ -133,8 +133,8 @@ export async function broker(
 			}
 			input = socket;
 			inputClosed = observe(input);
-			// Unlink the grant before opening the controller socket. Backlogged clients get no second stream.
-			unbind();
+			// Stop accepting new streams now. The stop handler waits for the shared close promise.
+			void unbind();
 			const peer = connect(parent);
 			remote = peer;
 			remoteClosed = observe(peer);

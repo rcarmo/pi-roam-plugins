@@ -317,14 +317,14 @@ const TAB_STOP = "$" + "{}";
 
 function slashItemsFor(onInsertTable: InsertTable): Completion[] {
 	return [
-		snippetCompletion("# " + TAB_STOP, { label: "/heading 1", detail: "Heading", type: "keyword" }),
-		snippetCompletion("## " + TAB_STOP, { label: "/heading 2", detail: "Heading", type: "keyword" }),
-		snippetCompletion("### " + TAB_STOP, { label: "/heading 3", detail: "Heading", type: "keyword" }),
-		snippetCompletion("- [ ] " + TAB_STOP, { label: "/task", detail: "Task list item", type: "keyword" }),
-		snippetCompletion("- " + TAB_STOP, { label: "/bullet list", detail: "Bullet list item", type: "keyword" }),
-		snippetCompletion("1. " + TAB_STOP, { label: "/numbered list", detail: "Numbered list item", type: "keyword" }),
-		snippetCompletion("> [!note]\n> " + TAB_STOP, { label: "/callout", detail: "Callout block", type: "keyword" }),
-		snippetCompletion("```" + TAB_STOP + "\n\n```", {
+		snippetCompletion(`# ${TAB_STOP}`, { label: "/heading 1", detail: "Heading", type: "keyword" }),
+		snippetCompletion(`## ${TAB_STOP}`, { label: "/heading 2", detail: "Heading", type: "keyword" }),
+		snippetCompletion(`### ${TAB_STOP}`, { label: "/heading 3", detail: "Heading", type: "keyword" }),
+		snippetCompletion(`- [ ] ${TAB_STOP}`, { label: "/task", detail: "Task list item", type: "keyword" }),
+		snippetCompletion(`- ${TAB_STOP}`, { label: "/bullet list", detail: "Bullet list item", type: "keyword" }),
+		snippetCompletion(`1. ${TAB_STOP}`, { label: "/numbered list", detail: "Numbered list item", type: "keyword" }),
+		snippetCompletion(`> [!note]\n> ${TAB_STOP}`, { label: "/callout", detail: "Callout block", type: "keyword" }),
+		snippetCompletion(`\`\`\`${TAB_STOP}\n\n\`\`\``, {
 			label: "/code block",
 			detail: "Fenced code block",
 			type: "keyword",
@@ -337,11 +337,11 @@ function slashItemsFor(onInsertTable: InsertTable): Completion[] {
 				onInsertTable(view, { completion, from, to });
 			},
 		},
-		snippetCompletion("---\n" + TAB_STOP, { label: "/divider", detail: "Horizontal rule", type: "keyword" }),
-		snippetCompletion("[[" + TAB_STOP + "]]", { label: "/link", detail: "Wikilink", type: "keyword" }),
-		snippetCompletion("![[" + TAB_STOP + "]]", { label: "/embed", detail: "Embed note or image", type: "keyword" }),
-		snippetCompletion("$$" + TAB_STOP + "$$", { label: "/math block", detail: "Display math", type: "keyword" }),
-		snippetCompletion("> " + TAB_STOP, { label: "/quote", detail: "Blockquote", type: "keyword" }),
+		snippetCompletion(`---\n${TAB_STOP}`, { label: "/divider", detail: "Horizontal rule", type: "keyword" }),
+		snippetCompletion(`[[${TAB_STOP}]]`, { label: "/link", detail: "Wikilink", type: "keyword" }),
+		snippetCompletion(`![[${TAB_STOP}]]`, { label: "/embed", detail: "Embed note or image", type: "keyword" }),
+		snippetCompletion(`$$${TAB_STOP}$$`, { label: "/math block", detail: "Display math", type: "keyword" }),
+		snippetCompletion(`> ${TAB_STOP}`, { label: "/quote", detail: "Blockquote", type: "keyword" }),
 	];
 }
 

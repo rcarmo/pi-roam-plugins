@@ -73,7 +73,9 @@ export function validateMosaicSvg(svg: string, label: string, scheme: IconColorS
 		const expectedTile = `<rect x="2" y="2" width="60" height="60" rx="14" fill="${LIGHT_ICON_THEME.tileBg}" stroke="${LIGHT_ICON_THEME.tileStroke}" stroke-width="1.5"/>`;
 		const expectedWire = `<g stroke="${LIGHT_ICON_THEME.wireStroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">`;
 		if (!svg.includes(expectedTile)) {
-			errors.push(`${label}: missing light Layer 1 squircle tile (${LIGHT_ICON_THEME.tileBg} / ${LIGHT_ICON_THEME.tileStroke})`);
+			errors.push(
+				`${label}: missing light Layer 1 squircle tile (${LIGHT_ICON_THEME.tileBg} / ${LIGHT_ICON_THEME.tileStroke})`,
+			);
 		}
 		if (!svg.includes(expectedWire)) {
 			errors.push(`${label}: missing dark-line Layer 3 wireframe (${LIGHT_ICON_THEME.wireStroke})`);
@@ -88,7 +90,9 @@ export function validateMosaicSvg(svg: string, label: string, scheme: IconColorS
 		const expectedTile = `<rect x="2" y="2" width="60" height="60" rx="14" fill="${DARK_ICON_THEME.tileBg}" stroke="${DARK_ICON_THEME.tileStroke}" stroke-width="1.5"/>`;
 		const expectedWire = `<g stroke="${DARK_ICON_THEME.wireStroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">`;
 		if (!svg.includes(expectedTile)) {
-			errors.push(`${label}: missing dark Layer 1 squircle tile (${DARK_ICON_THEME.tileBg} / ${DARK_ICON_THEME.tileStroke})`);
+			errors.push(
+				`${label}: missing dark Layer 1 squircle tile (${DARK_ICON_THEME.tileBg} / ${DARK_ICON_THEME.tileStroke})`,
+			);
 		}
 		if (!svg.includes(expectedWire)) {
 			errors.push(`${label}: missing light-line Layer 3 wireframe (${DARK_ICON_THEME.wireStroke})`);
@@ -106,7 +110,9 @@ export function validateMosaicSvg(svg: string, label: string, scheme: IconColorS
 			errors.push(`${label}: adaptive Layer 1 tile must default to light background (${LIGHT_ICON_THEME.tileBg})`);
 		}
 		if (!svg.includes(`stroke="var(--pmw-wire, ${LIGHT_ICON_THEME.wireStroke})"`)) {
-			errors.push(`${label}: adaptive Layer 3 wireframe must default to dark lines (${LIGHT_ICON_THEME.wireStroke})`);
+			errors.push(
+				`${label}: adaptive Layer 3 wireframe must default to dark lines (${LIGHT_ICON_THEME.wireStroke})`,
+			);
 		}
 		for (const [m] of svg.matchAll(/#[0-9A-Fa-f]{3,8}\b/g)) {
 			if (!ALL_ALLOWED_HEX.has(m.toUpperCase())) {

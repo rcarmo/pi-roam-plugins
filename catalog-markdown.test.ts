@@ -18,11 +18,16 @@ describe("catalogue Markdown rendering", () => {
 	});
 
 	test("keeps comment examples in code and escapes markup beside comments", () => {
-		const doc = render("`<!-- inline -->`\n\n```html\n<!-- block -->\n```\n\n<!-- omit --><script>unsafe()</script><!-- omit -->");
+		const doc = render(
+			"`<!-- inline -->`\n\n```html\n<!-- block -->\n```\n\n<!-- omit --><script>unsafe()</script><!-- omit -->",
+		);
 		expect(doc.querySelector("script")).toBeNull();
 		expect(doc.body.textContent).not.toContain("omit");
 		expect(doc.body.textContent).toContain("<script>unsafe()</script>");
-		expect([...doc.querySelectorAll("code")].map((node) => node.textContent?.trim())).toEqual(["<!-- inline -->", "<!-- block -->"]);
+		expect([...doc.querySelectorAll("code")].map((node) => node.textContent?.trim())).toEqual([
+			"<!-- inline -->",
+			"<!-- block -->",
+		]);
 	});
 
 	test("shows inline and block raw HTML as text while preserving Markdown and code", () => {

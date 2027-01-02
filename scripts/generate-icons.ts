@@ -105,7 +105,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "SEED",
 		roamManifestIcon: "plug_connect",
 		subtitle: "Reference Plugin",
-		summary: "Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
+		summary:
+			"Starter reference plugin demonstrating a Pi Roam thing kind, live server state, React view, and automated tests.",
 		...itemPaths("sample"),
 	},
 	{
@@ -153,7 +154,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "CORE",
 		roamManifestIcon: "view_agenda",
 		subtitle: "Session Plan Checklist",
-		summary: "Live 3-state session checklist, side-pane editor, read/write/edit/patch/update tool, and prefix-safe context.",
+		summary:
+			"Live 3-state session checklist, side-pane editor, read/write/edit/patch/update tool, and prefix-safe context.",
 		...itemPaths("plan"),
 	},
 	{
@@ -177,7 +179,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "CORE",
 		roamManifestIcon: "bolt",
 		subtitle: "Alerts & Quiet Hours",
-		summary: "Multi-channel operator notifications, Web Push / webhook fan-out, priority routing, and quiet-hour suppression.",
+		summary:
+			"Multi-channel operator notifications, Web Push / webhook fan-out, priority routing, and quiet-hour suppression.",
 		...itemPaths("notify"),
 	},
 	{
@@ -213,7 +216,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "OBS",
 		roamManifestIcon: "cloud_sync",
 		subtitle: "Self-hosted repository activity",
-		summary: "Recent issues and pull requests, daily observations, and confirmed repository changes on a configured Gitea instance.",
+		summary:
+			"Recent issues and pull requests, daily observations, and confirmed repository changes on a configured Gitea instance.",
 		...itemPaths("gitea"),
 	},
 	{
@@ -273,7 +277,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "code",
 		subtitle: "Workspace Code IDE",
-		summary: "Embedded CodeMirror 6 workspace file browser and multi-buffer code editor synchronized with agent edits.",
+		summary:
+			"Embedded CodeMirror 6 workspace file browser and multi-buffer code editor synchronized with agent edits.",
 		...itemPaths("editor"),
 	},
 	{
@@ -285,7 +290,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "edit_square",
 		subtitle: "Markdown vault editor",
-		summary: "Obsidian-style live preview, typed properties, wikilinks, editable tables, image editing, outline, backlinks and autosave for Markdown vaults.",
+		summary:
+			"Obsidian-style live preview, typed properties, wikilinks, editable tables, image editing, outline, backlinks and autosave for Markdown vaults.",
 		...itemPaths("flint"),
 	},
 	{
@@ -297,7 +303,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "description",
 		subtitle: "DOCX · XLSX · PDF",
-		summary: "Rich document, spreadsheet, and slide deck viewer plus structured extraction tools for DOCX, XLSX, PPTX, and PDF.",
+		summary:
+			"Rich document, spreadsheet, and slide deck viewer plus structured extraction tools for DOCX, XLSX, PPTX, and PDF.",
 		...itemPaths("office"),
 	},
 	{
@@ -309,7 +316,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "draw",
 		subtitle: "Diagram Studio",
-		summary: "Interactive `.drawio` / `.dio.svg` architecture diagram studio with live bidirectional agent XML editing.",
+		summary:
+			"Interactive `.drawio` / `.dio.svg` architecture diagram studio with live bidirectional agent XML editing.",
 		...itemPaths("drawio"),
 	},
 	{
@@ -333,7 +341,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "call_split",
 		subtitle: "YAML mind map editor",
-		summary: "Open .mindmap.yaml and .mindmap.yml files. Edit nodes and cross-references, switch layouts, and save to YAML.",
+		summary:
+			"Open .mindmap.yaml and .mindmap.yml files. Edit nodes and cross-references, switch layouts, and save to YAML.",
 		...itemPaths("mindmap"),
 	},
 	{
@@ -369,7 +378,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "visibility_off",
 		subtitle: "Whitelist & Auto Routing",
-		summary: "Wrap an upstream model provider in a place, hide it there, and expose only a whitelist of its models, with optional Auto routing.",
+		summary:
+			"Wrap an upstream model provider in a place, hide it there, and expose only a whitelist of its models, with optional Auto routing.",
 		...itemPaths("steward"),
 	},
 	{
@@ -381,7 +391,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "build",
 		subtitle: "Composer Resize & UX Tweaks",
-		summary: "Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
+		summary:
+			"Opt-in Pi Roam UX enhancements gated by personal preferences, starting with a vertically resizable compose box.",
 		...itemPaths("powertoys"),
 	},
 	{
@@ -443,7 +454,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "computer",
 		subtitle: "PVE Cluster & VMs",
-		summary: "Proxmox VE cluster status dashboard, QEMU/LXC lifecycle controls, snapshot management, and safety-gated tools.",
+		summary:
+			"Proxmox VE cluster status dashboard, QEMU/LXC lifecycle controls, snapshot management, and safety-gated tools.",
 		...itemPaths("proxmox"),
 	},
 	{
@@ -455,7 +467,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "layers",
 		subtitle: "Docker & Stacks",
-		summary: "Container fleet overview, Compose stack inspection, streaming container logs, and controlled stack redeploys.",
+		summary:
+			"Container fleet overview, Compose stack inspection, streaming container logs, and controlled stack redeploys.",
 		...itemPaths("portainer"),
 	},
 	{
@@ -479,7 +492,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "archive",
 		subtitle: "Encrypted Backups",
-		summary: "Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
+		summary:
+			"Encrypted Restic repository browser, snapshot diffing, retention policy checks, and verifiable restore drills.",
 		...itemPaths("restic"),
 	},
 	{
@@ -491,7 +505,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "key",
 		subtitle: "KDBX Vault & OTP",
-		summary: "Wrapper for keepass-mcp providing pi.secrets-unlocked .kdbx lookup, live TOTP codes, and SSH key inspection.",
+		summary:
+			"Wrapper for keepass-mcp providing pi.secrets-unlocked .kdbx lookup, live TOTP codes, and SSH key inspection.",
 		...itemPaths("keepass"),
 	},
 	{
@@ -515,7 +530,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "INFRA",
 		roamManifestIcon: "public",
 		subtitle: "CDP Automation",
-		summary: "Managed Chromium CDP session controller, accessibility tree snapshots, visual viewport preview, and web actions.",
+		summary:
+			"Managed Chromium CDP session controller, accessibility tree snapshots, visual viewport preview, and web actions.",
 		...itemPaths("browser"),
 	},
 	{
@@ -527,7 +543,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "BRIDGE",
 		roamManifestIcon: "forum",
 		subtitle: "Forum Topic Bridge",
-		summary: "Bidirectional Telegram Bot & supergroup forum-topic bridge mapping threads cleanly to Pi Roam sessions.",
+		summary:
+			"Bidirectional Telegram Bot & supergroup forum-topic bridge mapping threads cleanly to Pi Roam sessions.",
 		...itemPaths("telegram"),
 	},
 	{
@@ -539,7 +556,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "BRIDGE",
 		roamManifestIcon: "group",
 		subtitle: "Contacts & Email Archive",
-		summary: "Workspace-scoped contacts, organisations and pipelines with original MIME and bounded attachment downloads.",
+		summary:
+			"Workspace-scoped contacts, organisations and pipelines with original MIME and bounded attachment downloads.",
 		...itemPaths("crm"),
 	},
 	{
@@ -551,7 +569,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "BRIDGE",
 		roamManifestIcon: "inbox",
 		subtitle: "EML & Outbound Mail",
-		summary: "Inbound `.eml` / IMAP triage thing view, attachment extraction, and human-approved outbound SMTP/API dispatch.",
+		summary:
+			"Inbound `.eml` / IMAP triage thing view, attachment extraction, and human-approved outbound SMTP/API dispatch.",
 		...itemPaths("mail"),
 	},
 	{
@@ -563,7 +582,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "DEV",
 		roamManifestIcon: "search",
 		subtitle: "Structural AST Rewrite",
-		summary: "Syntax-aware structural code search, rule linting, and previewable multi-file AST rewrites powered by ast-grep.",
+		summary:
+			"Syntax-aware structural code search, rule linting, and previewable multi-file AST rewrites powered by ast-grep.",
 		...itemPaths("astgrep"),
 	},
 	{
@@ -575,7 +595,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "LAB",
 		roamManifestIcon: "auto_awesome",
 		subtitle: "Experiment Loops",
-		summary: "Hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks.",
+		summary:
+			"Hypothesis-driven benchmark loops, metric scorecards, keep/revert branch gates, and experiment lab notebooks.",
 		...itemPaths("autoresearch"),
 	},
 	{
@@ -587,7 +608,8 @@ export const ICON_ITEMS: readonly IconManifestItem[] = [
 		tierLabel: "STUDIO",
 		roamManifestIcon: "edit_square",
 		subtitle: "Design Canvas",
-		summary: "Session .elyx design canvas with shared ZoomStrip and OverviewMap navigation, file-picker bar, and layer-focused Send to Agent.",
+		summary:
+			"Session .elyx design canvas with shared ZoomStrip and OverviewMap navigation, file-picker bar, and layer-focused Send to Agent.",
 		...itemPaths("elyx"),
 	},
 ];
@@ -653,32 +675,44 @@ const PACKAGE_CUBE_SPEC: IconGeometrySpec = {
 	],
 	groups: [],
 	polygons: [
-		...isoFaceQuads([32, 13], [17, 9.5], [-17, 9.5], [
-			[0, 0, "yellow"],
-			[1, 0, "coral"],
-			[1, 1, "yellow"],
-		]),
-		...isoFaceQuads([15, 22.5], [17, 9.5], [0, 19], [
-			[0, 0, "blue"],
-			[1, 0, "cyan"],
-			[0, 1, "green"],
-			[1, 1, "blue"],
-		]),
-		...isoFaceQuads([32, 32], [17, -9.5], [0, 19], [
-			[0, 0, "coral"],
-			[1, 0, "green"],
-			[0, 1, "yellow"],
-		]),
+		...isoFaceQuads(
+			[32, 13],
+			[17, 9.5],
+			[-17, 9.5],
+			[
+				[0, 0, "yellow"],
+				[1, 0, "coral"],
+				[1, 1, "yellow"],
+			],
+		),
+		...isoFaceQuads(
+			[15, 22.5],
+			[17, 9.5],
+			[0, 19],
+			[
+				[0, 0, "blue"],
+				[1, 0, "cyan"],
+				[0, 1, "green"],
+				[1, 1, "blue"],
+			],
+		),
+		...isoFaceQuads(
+			[32, 32],
+			[17, -9.5],
+			[0, 19],
+			[
+				[0, 0, "coral"],
+				[1, 0, "green"],
+				[0, 1, "yellow"],
+			],
+		),
 	],
 };
 
 export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 	_default: PACKAGE_CUBE_SPEC,
 	brand: {
-		wire: [
-			`<rect x="14" y="14" width="36" height="36" rx="6"/>`,
-			`<path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>`,
-		],
+		wire: [`<rect x="14" y="14" width="36" height="36" rx="6"/>`, `<path d="M26 14V10M38 14V10M50 26H54M50 38H54"/>`],
 		groups: [
 			{
 				originX: 20,
@@ -777,8 +811,25 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			`<path d="m18 28 3 3 5-6M18 37l6 0"/>`,
 		],
 		groups: [
-			{ originX: 30, originY: 25, cellSize: 5, cells: [[0, 0, "green"], [0, 1, "green"], [0, 2, "cyan"]] },
-			{ originX: 30, originY: 34.5, cellSize: 5, cells: [[0, 0, "blue"], [0, 1, "blue"]] },
+			{
+				originX: 30,
+				originY: 25,
+				cellSize: 5,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "green"],
+					[0, 2, "cyan"],
+				],
+			},
+			{
+				originX: 30,
+				originY: 34.5,
+				cellSize: 5,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "blue"],
+				],
+			},
 		],
 	},
 	plan: {
@@ -931,10 +982,7 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 		],
 	},
 	subscriptions: {
-		wire: [
-			`<rect x="14" y="15" width="36" height="34" rx="4"/>`,
-			`<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>`,
-		],
+		wire: [`<rect x="14" y="15" width="36" height="34" rx="4"/>`, `<path d="M25 15V49M29 25H46M29 35H46M29 45H46"/>`],
 		groups: [
 			{
 				originX: 17.5,
@@ -1071,19 +1119,57 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 	drawio: {
 		wire: [`<path d="M32 23V34M21 34H43M21 34V39M43 34V39"/>`],
 		groups: [
-			{ originX: 26.5, originY: 14, cellSize: 5, cells: [[0, 0, "coral"], [0, 1, "coral"]] },
-			{ originX: 15.5, originY: 40, cellSize: 5, cells: [[0, 0, "yellow"], [0, 1, "yellow"]] },
-			{ originX: 37.5, originY: 40, cellSize: 5, cells: [[0, 0, "blue"], [0, 1, "cyan"]] },
+			{
+				originX: 26.5,
+				originY: 14,
+				cellSize: 5,
+				cells: [
+					[0, 0, "coral"],
+					[0, 1, "coral"],
+				],
+			},
+			{
+				originX: 15.5,
+				originY: 40,
+				cellSize: 5,
+				cells: [
+					[0, 0, "yellow"],
+					[0, 1, "yellow"],
+				],
+			},
+			{
+				originX: 37.5,
+				originY: 40,
+				cellSize: 5,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "cyan"],
+				],
+			},
 		],
 	},
 	kanban: {
-		wire: [
-			`<rect x="12" y="14" width="40" height="36" rx="4"/>`,
-			`<path d="M12 23H52M25 14V50M39 14V50"/>`,
-		],
+		wire: [`<rect x="12" y="14" width="40" height="36" rx="4"/>`, `<path d="M12 23H52M25 14V50M39 14V50"/>`],
 		groups: [
-			{ originX: 16, originY: 28, cellSize: 5, cells: [[0, 0, "blue"], [1, 0, "blue"], [2, 0, "blue"]] },
-			{ originX: 29.5, originY: 28, cellSize: 5, cells: [[0, 0, "coral"], [1, 0, "coral"]] },
+			{
+				originX: 16,
+				originY: 28,
+				cellSize: 5,
+				cells: [
+					[0, 0, "blue"],
+					[1, 0, "blue"],
+					[2, 0, "blue"],
+				],
+			},
+			{
+				originX: 29.5,
+				originY: 28,
+				cellSize: 5,
+				cells: [
+					[0, 0, "coral"],
+					[1, 0, "coral"],
+				],
+			},
 			{ originX: 43, originY: 28, cellSize: 5, cells: [[0, 0, "green"]] },
 		],
 	},
@@ -1153,7 +1239,17 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			`<circle cx="32" cy="32" r="5"/>`,
 			`<path d="M16 48L48 16"/>`,
 		],
-		groups: [{ originX: 27, originY: 27, cellSize: 4.5, cells: [[0, 0, "coral"], [1, 1, "blue"]] }],
+		groups: [
+			{
+				originX: 27,
+				originY: 27,
+				cellSize: 4.5,
+				cells: [
+					[0, 0, "coral"],
+					[1, 1, "blue"],
+				],
+			},
+		],
 	},
 	powertoys: {
 		wire: [
@@ -1257,11 +1353,27 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			`<path d="M16 38V43Q16 48 21 48H22.5M41.5 48H43Q48 48 48 43V38"/>`,
 		],
 		groups: [
-			{ originX: 25.5, originY: 13, cellSize: 6, cells: [[0, 0, "blue"], [0, 1, "blue"]] },
+			{
+				originX: 25.5,
+				originY: 13,
+				cellSize: 6,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "blue"],
+				],
+			},
 			{ originX: 13, originY: 29, cellSize: 6, cells: [[0, 0, "cyan"]] },
 			{ originX: 29, originY: 29, cellSize: 6, cells: [[0, 0, "coral"]] },
 			{ originX: 45, originY: 29, cellSize: 6, cells: [[0, 0, "cyan"]] },
-			{ originX: 25.5, originY: 45, cellSize: 6, cells: [[0, 0, "blue"], [0, 1, "blue"]] },
+			{
+				originX: 25.5,
+				originY: 45,
+				cellSize: 6,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "blue"],
+				],
+			},
 		],
 	},
 	hydra: {
@@ -1279,8 +1391,26 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			`<path d="M26 28L38 36M38 28L26 36"/>`,
 		],
 		groups: [
-			{ originX: 18, originY: 18.5, cellSize: 5, cells: [[0, 0, "coral"], [0, 1, "yellow"], [0, 2, "blue"]] },
-			{ originX: 18, originY: 40.5, cellSize: 5, cells: [[0, 0, "green"], [0, 1, "cyan"], [0, 2, "blue"]] },
+			{
+				originX: 18,
+				originY: 18.5,
+				cellSize: 5,
+				cells: [
+					[0, 0, "coral"],
+					[0, 1, "yellow"],
+					[0, 2, "blue"],
+				],
+			},
+			{
+				originX: 18,
+				originY: 40.5,
+				cellSize: 5,
+				cells: [
+					[0, 0, "green"],
+					[0, 1, "cyan"],
+					[0, 2, "blue"],
+				],
+			},
 		],
 	},
 	portainer: {
@@ -1348,7 +1478,17 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 			`<path d="M22 28V22a6 6 0 0 1 6-6h8a6 6 0 0 1 6 6v6"/>`,
 			`<rect x="14" y="28" width="36" height="20" rx="4"/>`,
 		],
-		groups: [{ originX: 23.5, originY: 35.5, cellSize: 5, cells: [[0, 0, "green"], [0, 2, "cyan"]] }],
+		groups: [
+			{
+				originX: 23.5,
+				originY: 35.5,
+				cellSize: 5,
+				cells: [
+					[0, 0, "green"],
+					[0, 2, "cyan"],
+				],
+			},
+		],
 	},
 	browser: {
 		wire: [
@@ -1432,14 +1572,20 @@ export const ICON_SPECS: Record<string, IconGeometrySpec> = {
 		],
 		groups: [
 			{ originX: 27, originY: 14, cellSize: 6, cells: [[0, 0, "coral"]] },
-			{ originX: 15.5, originY: 35, cellSize: 5, cells: [[0, 0, "blue"], [0, 1, "cyan"]] },
+			{
+				originX: 15.5,
+				originY: 35,
+				cellSize: 5,
+				cells: [
+					[0, 0, "blue"],
+					[0, 1, "cyan"],
+				],
+			},
 			{ originX: 37.75, originY: 37.75, cellSize: 4.5, cells: [[0, 0, "yellow"]] },
 		],
 	},
 	autoresearch: {
-		wire: [
-			`<path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>`,
-		],
+		wire: [`<path d="M26 14H38M29 14V23L19 43C18.2 44.8 19.5 47 21.5 47H42.5C44.5 47 45.8 44.8 45 43L35 23V14"/>`],
 		groups: [
 			{
 				originX: 24.2,

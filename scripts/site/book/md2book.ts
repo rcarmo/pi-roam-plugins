@@ -31,7 +31,7 @@ export async function stageBookMarkup(root: string, publicationLabel: string) {
 	}
 	const brand = meta.brand ?? meta.title!;
 	let body = raw.slice(fm[0].length);
-	body = body.replace(/<!--([\s\S]*?)-->/g, (all, inner: string) =>
+	body = body.replace(/<!--([\s\S]*?)-->/g, (all: string, inner: string) =>
 		/^\s*(\/?summary|\/?front|part |sec |fig |claims:)/.test(inner) ? all : "",
 	);
 
@@ -177,7 +177,7 @@ export async function stageBookMarkup(root: string, publicationLabel: string) {
 				if (/font-family: 'Niphra Serif Fallback'/.test(body) && /font-weight: 400;/.test(body)) {
 					const italic = /font-style: italic/.test(body);
 					out.push(
-						`@font-face{${body.replace(/src: ([^;]+);/, (_all, src: string) => `src: ${src}, url('fonts/${italic ? "NiphraSerif-Italic" : "NiphraSerif"}.woff2') format('woff2');`)}}`,
+						`@font-face{${body.replace(/src: ([^;]+);/, (_all: string, src: string) => `src: ${src}, url('fonts/${italic ? "NiphraSerif-Italic" : "NiphraSerif"}.woff2') format('woff2');`)}}`,
 					);
 				}
 			}

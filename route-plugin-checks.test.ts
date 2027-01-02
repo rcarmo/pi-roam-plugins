@@ -512,15 +512,15 @@ describe("publication workflow", () => {
 			Bun.spawnSync(["bash", "-c", run!], { env: { ...process.env, ...success, ...edits } }).exitCode;
 		expect(check({})).toBe(0);
 		expect(check({ SELECTED: "", PLUGIN_RESULT: "skipped", SITE_RESULT: "skipped", SITE_REQUIRED: "false" })).toBe(0);
-		for (const edits of [
+		const failures: Record<string, string>[] = [
 			{ ROUTES: "failure" },
 			{ REPOSITORY: "skipped" },
 			{ PLUGIN_RESULT: "skipped" },
 			{ SITE_RESULT: "skipped" },
 			{ SITE_REQUIRED: "" },
 			{ SELECTED: "" },
-		])
-			expect(check(edits)).not.toBe(0);
+		];
+		for (const edits of failures) expect(check(edits)).not.toBe(0);
 	});
 	test("the live main check skips obsolete publication and fails closed on lookup errors", async () => {
 		const { jobs } = await workflow();

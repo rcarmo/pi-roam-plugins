@@ -203,7 +203,8 @@ function bookInteractions() {
 			active = index;
 			rail[active]?.setAttribute("data-active", "true");
 			rail[active]?.setAttribute("aria-current", "location");
-			if (targets[active]?.id) track("set", "book_section", targets[active].id);
+			const selected = targets[active]?.id;
+			if (selected) track("set", "book_section", selected);
 		};
 		const observer = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
 		for (const target of targets) if (target) observer.observe(target);

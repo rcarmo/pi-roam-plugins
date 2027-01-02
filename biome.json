@@ -1,4 +1,52 @@
 {
 	"root": true,
-	"extends": ["@earendil-works/pi-roam/biome.plugin.json"]
+	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
+	"plugins": ["./rules/no-bare-empty-catch.grit"],
+	"overrides": [
+		{
+			"includes": ["plugins/**", "shared/**"],
+			"linter": {
+				"rules": {
+					"complexity": {
+						"noUselessCatch": "error"
+					},
+					"suspicious": {
+						"noConsole": "error",
+						"noExplicitAny": "error"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**", "!plugins/**", "!shared/**"],
+			"linter": {
+				"rules": {
+					"nursery": {
+						"noFloatingPromises": "off"
+					}
+				}
+			}
+		},
+		{
+			"includes": ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/preview/**", "**/scripts/**", "build.ts"],
+			"linter": {
+				"rules": {
+					"nursery": {
+						"noFloatingPromises": "off"
+					},
+					"suspicious": {
+						"noConsole": "off",
+						"noExplicitAny": "off"
+					}
+				}
+			}
+		}
+	],
+	"linter": {
+		"rules": {
+			"nursery": {
+				"noFloatingPromises": "error"
+			}
+		}
+	}
 }

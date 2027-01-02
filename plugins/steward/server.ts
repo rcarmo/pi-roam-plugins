@@ -399,7 +399,9 @@ async function listWorkspaces(ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId[]>
 		const root = await ctx.get(Workspace, { workspace: PI_WORKSPACE });
 		const info = await valueOnce(root.info, ctx);
 		if (info.workspace) ids.add(info.workspace);
-	} catch {}
+	} catch {
+		// The caller may not be admitted to the Pi workspace. List the places they can reach below.
+	}
 	try {
 		const places = await ctx.get(RolePlaces, {
 			under: PI_WORKSPACE,
@@ -409,7 +411,9 @@ async function listWorkspaces(ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId[]>
 			activity: false,
 		});
 		for (const row of (await valueOnce(places.list, ctx)).rows) if (row.workspace) ids.add(row.workspace);
-	} catch {}
+	} catch {
+		// If the caller cannot list role places, keep any Pi workspace discovered above.
+	}
 	return [...ids];
 }
 

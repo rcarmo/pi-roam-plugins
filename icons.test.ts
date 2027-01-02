@@ -43,7 +43,9 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 		expect(validateMosaicSvg(withId, "bad-id.svg", "light").some((e) => e.includes("id="))).toBe(true);
 
 		const withOffPaletteHex = validLight.replace(LIGHT_ICON_THEME.cells.coral, "#FF00FF");
-		expect(validateMosaicSvg(withOffPaletteHex, "bad-hex.svg", "light").some((e) => e.includes("#FF00FF"))).toBe(true);
+		expect(validateMosaicSvg(withOffPaletteHex, "bad-hex.svg", "light").some((e) => e.includes("#FF00FF"))).toBe(
+			true,
+		);
 
 		const darkPassedAsLight = renderMosaicIcon("sample", "dark");
 		expect(validateMosaicSvg(darkPassedAsLight, "wrong-scheme.svg", "light").length).toBeGreaterThan(0);
@@ -68,19 +70,27 @@ describe("Pi Mosaic & Wire dual-theme icon specification", () => {
 	test.each([
 		["kanban", 155, "view_column_2"],
 		["mindmap", 156, "call_split"],
-	] as const)("keeps %s linked to its Studio spec and dedicated icons", (slug, issueNumber, roamManifestIcon) => {
-		const item = ICON_ITEMS.find((entry) => entry.slug === slug);
-		expect(item).toMatchObject({ pluginName: `rcarmo.${slug}`, issueNumber, tierLabel: "STUDIO", roamManifestIcon });
-		for (const [scheme, path] of [
-			["adaptive", item?.assetPath],
-			["light", item?.lightAssetPath],
-			["dark", item?.darkAssetPath],
-		] as const) {
-			const svg = renderMosaicIcon(slug, scheme);
-			expect(svg).not.toBe(renderMosaicIcon("_default", scheme));
-			expect(readFileSync(resolve(import.meta.dir, path ?? ""), "utf8")).toBe(svg);
-		}
-	});
+	] as const)(
+		"keeps %s linked to its Studio spec and dedicated icons",
+		(slug: "kanban" | "mindmap", issueNumber: number, roamManifestIcon: string) => {
+			const item = ICON_ITEMS.find((entry) => entry.slug === slug);
+			expect(item).toMatchObject({
+				pluginName: `rcarmo.${slug}`,
+				issueNumber,
+				tierLabel: "STUDIO",
+				roamManifestIcon,
+			});
+			for (const [scheme, path] of [
+				["adaptive", item?.assetPath],
+				["light", item?.lightAssetPath],
+				["dark", item?.darkAssetPath],
+			] as const) {
+				const svg = renderMosaicIcon(slug, scheme);
+				expect(svg).not.toBe(renderMosaicIcon("_default", scheme));
+				expect(readFileSync(resolve(import.meta.dir, path ?? ""), "utf8")).toBe(svg);
+			}
+		},
+	);
 
 	test("Turnstile ships a two-pip lock tile and a monochrome native glyph", () => {
 		const item = ICON_ITEMS.find((entry) => entry.slug === "turnstile");

@@ -1,0 +1,19 @@
+id: no-bare-empty-catch
+valid:
+  - "try {} catch { /* teardown */ }"
+  - "try {} catch (error) { report(error); }"
+  - "work().catch(() => {});"
+  - "try {} catch { try {} catch { /* nested */ } }"
+invalid:
+  - "try {} catch {}"
+  - "try {} catch ({ field }) {} finally { cleanup(); }"
+---
+id: no-bare-empty-catch-tsx
+valid:
+  - "try {} catch { /* teardown */ }"
+  - "try {} catch (error) { report(error); }"
+  - "work().catch(() => {});"
+  - "try {} catch { try {} catch { /* nested */ } }"
+invalid:
+  - "try {} catch {}"
+  - "try {} catch ({ field }) {} finally { cleanup(); }"

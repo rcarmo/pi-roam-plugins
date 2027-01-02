@@ -55,7 +55,7 @@ describe("issue maintainer triage", () => {
 		});
 
 		expect(res.matched).toBe(true);
-		expect(res.top.plugin.slug).toBe("restic");
+		expect(res.top?.plugin.slug).toBe("restic");
 		expect(res.labelName).toBe("plugin:restic");
 		expect(res.ownerLogin).toBe("alice");
 		expect(res.comment).toContain("Notifying the plugin maintainer: @alice");

@@ -1,0 +1,19 @@
+id: no-raw-dom-assert
+valid:
+  - "assert.equal(document.querySelector(\"#x\")?.textContent, \"ready\");"
+  - "assert.equal(Boolean(document.querySelector(\"#x\")), true);"
+  - "assert.equal(node.parentElement === expected, true);"
+invalid:
+  - "assert.equal(document.querySelector(\"#x\"), null);"
+  - "assert.deepEqual(value, document.activeElement);"
+  - "assert.notEqual(document.querySelector(\"#x\")!, null);"
+---
+id: no-raw-dom-assert-tsx
+valid:
+  - "assert.equal(document.querySelector(\"#x\")?.textContent, \"ready\");"
+  - "assert.equal(Boolean(document.querySelector(\"#x\")), true);"
+  - "assert.equal(node.parentElement === expected, true);"
+invalid:
+  - "assert.equal(document.querySelector(\"#x\"), null);"
+  - "assert.deepEqual(value, document.activeElement);"
+  - "assert.notEqual(document.querySelector(\"#x\")!, null);"

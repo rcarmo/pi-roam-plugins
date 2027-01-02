@@ -1,0 +1,89 @@
+id: no-raw-dom-assert
+language: TypeScript
+severity: error
+message: Assert a primitive projection or boolean instead of inspecting DOM nodes.
+files: ["plugins/*/test/**/*", "plugins/**/*.test.ts", "plugins/**/*.test.tsx"]
+rule:
+  nthChild: '-n+2'
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        all:
+          - has:
+              field: object
+              regex: '^assert$'
+          - has:
+              field: property
+              regex: '^(?:strictEqual|equal|notEqual|notStrictEqual|deepEqual|deepStrictEqual)$'
+  any:
+    - matches: raw-node
+    - all:
+        - any:
+            - kind: non_null_expression
+            - kind: as_expression
+            - kind: parenthesized_expression
+        - has:
+            matches: raw-node
+utils:
+  raw-node:
+    any:
+      - kind: call_expression
+        has:
+          field: function
+          kind: member_expression
+          has:
+            field: property
+            regex: '^(?:querySelector|closest|getElementById)$'
+      - kind: member_expression
+        has:
+          field: property
+          regex: '^(?:parentElement|parentNode|nextElementSibling|previousElementSibling|firstElementChild|lastElementChild|activeElement)$'
+---
+id: no-raw-dom-assert-tsx
+language: Tsx
+severity: error
+message: Assert a primitive projection or boolean instead of inspecting DOM nodes.
+files: ["plugins/*/test/**/*", "plugins/**/*.test.ts", "plugins/**/*.test.tsx"]
+rule:
+  nthChild: '-n+2'
+  inside:
+    kind: arguments
+    inside:
+      kind: call_expression
+      has:
+        field: function
+        kind: member_expression
+        all:
+          - has:
+              field: object
+              regex: '^assert$'
+          - has:
+              field: property
+              regex: '^(?:strictEqual|equal|notEqual|notStrictEqual|deepEqual|deepStrictEqual)$'
+  any:
+    - matches: raw-node
+    - all:
+        - any:
+            - kind: non_null_expression
+            - kind: as_expression
+            - kind: parenthesized_expression
+        - has:
+            matches: raw-node
+utils:
+  raw-node:
+    any:
+      - kind: call_expression
+        has:
+          field: function
+          kind: member_expression
+          has:
+            field: property
+            regex: '^(?:querySelector|closest|getElementById)$'
+      - kind: member_expression
+        has:
+          field: property
+          regex: '^(?:parentElement|parentNode|nextElementSibling|previousElementSibling|firstElementChild|lastElementChild|activeElement)$'

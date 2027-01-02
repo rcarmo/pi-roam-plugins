@@ -15,6 +15,7 @@ import {
 	int,
 	type PersonId,
 	type PiRoamPrincipal,
+	reportError,
 	str,
 	until,
 	type WorkspaceId,
@@ -119,7 +120,7 @@ export default defineFacet((host, self) => {
 		part.onLive(async (ctx) => {
 			if (process.platform !== "linux" || !ctx.abortSignal) return;
 			await supervise(directory(runtime.value.dataDir), ctx.abortSignal, (reason) =>
-				console.warn(`Hydra: managed parent unavailable (${reason}); retrying.`),
+				reportError("Hydra: managed parent unavailable; retrying", reason, ctx),
 			);
 		});
 	});
