@@ -1,4 +1,4 @@
-import { Button, Stack } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
 	defineFacet,
 	forbidden,
@@ -13,6 +13,7 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
+	command,
 	ErrorLine,
 	Recommended,
 	type ThingViewProps,
@@ -40,6 +41,7 @@ import {
 } from "../../shared/workspace-finder/machine-picker.web.tsx";
 import { workspaceMachinePath } from "../../shared/workspace-finder/machine-target.ts";
 import { WorkspacePathFinder } from "../../shared/workspace-finder/path-typeahead.tsx";
+import { puckCommands } from "./commands.web.ts";
 import {
 	Canvas,
 	CanvasClose,
@@ -110,14 +112,12 @@ function FilePicker({
 	spot,
 	onOpen,
 	copy,
-	onCanvases,
 }: {
 	session: SessionId;
 	from: { machine: MachineId; folder: string } | undefined;
 	spot?: Extract<Spot, { kind: "file" }>;
 	onOpen: (spot: Spot) => void;
 	copy?: CopySource;
-	onCanvases: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const picker = useWorkspaceMachinePicker(session, spot?.machine ?? from?.machine);
@@ -160,9 +160,6 @@ function FilePicker({
 	return (
 		<div className={styles.fileHeader}>
 			<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
-				<Button hierarchy="tertiary" density="compact" onClick={onCanvases}>
-					{t("canvases")}
-				</Button>
 				<WorkspaceMachinePicker
 					picker={picker}
 					sessionMachine={from?.machine}
@@ -215,34 +212,41 @@ function PickerHeader({
 }) {
 	const { t } = useMessages(messages);
 	const [mode, setMode] = useState<"files" | "canvases">(spot?.kind === "file" ? "files" : "canvases");
-	if (mode === "files")
-		return (
-			<FilePicker
-				key={spot?.kind === "file" ? identity(spot) : "no-file"}
-				session={session}
-				from={from}
-				spot={spot?.kind === "file" ? spot : undefined}
-				onOpen={open}
-				copy={copy}
-				onCanvases={() => setMode("canvases")}
-			/>
-		);
 	return (
-		<div className={styles.fileHeader}>
-			<Stack direction="row" gap="xSmall" align="center" wrap="wrap">
-				<Button hierarchy="tertiary" density="compact" onClick={() => setMode("files")}>
-					{t("files")}
-				</Button>
-				<ThingEditorPicker
-					kind={Canvas}
-					workspace={session}
-					value={spot?.kind === "thing" ? spot.thing : undefined}
-					labels={{ pick: t("pickCanvas"), empty: t("noCanvas"), make: t("newCanvas"), name: t("canvas") }}
-					input={{}}
-					canSwitch={() => true}
-					onPick={open}
+		<div className={styles.pickerHeader}>
+			<SegmentedControl.Root
+				aria-label={t("designSource")}
+				density="compact"
+				value={[mode]}
+				onValueChange={([next]) => {
+					if (next === "files" || next === "canvases") setMode(next);
+				}}
+			>
+				<SegmentedControl.Item value="canvases">{t("canvases")}</SegmentedControl.Item>
+				<SegmentedControl.Item value="files">{t("files")}</SegmentedControl.Item>
+			</SegmentedControl.Root>
+			{mode === "files" ? (
+				<FilePicker
+					key={spot?.kind === "file" ? identity(spot) : "no-file"}
+					session={session}
+					from={from}
+					spot={spot?.kind === "file" ? spot : undefined}
+					onOpen={open}
+					copy={copy}
 				/>
-			</Stack>
+			) : (
+				<div className={styles.fileHeader}>
+					<ThingEditorPicker
+						kind={Canvas}
+						workspace={session}
+						value={spot?.kind === "thing" ? spot.thing : undefined}
+						labels={{ pick: t("pickCanvas"), empty: t("noCanvas"), make: t("newCanvas"), name: t("canvas") }}
+						input={{}}
+						canSwitch={() => true}
+						onPick={open}
+					/>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -417,6 +421,7 @@ function Screen({ workspace, thing }: ThingViewProps<typeof Canvas, typeof CONTE
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	for (const binding of Object.values(puckCommands)) command(self, binding);
 	switchesPage(self, PuckTools, {
 		makeRow: CheckRow,
 		title: messages.message("toolsTitle"),

@@ -1,4 +1,4 @@
-import { useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useCommandTakes, useMessages } from "@earendil-works/pi-roam/v1/web";
 import {
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
@@ -14,10 +14,13 @@ import { ZoomStrip } from "../../shared/navigation-controls/zoom-strip.tsx";
 import { CameraStore } from "../../shared/viewport/camera.ts";
 import { framed } from "../../shared/viewport/framing.ts";
 import { type Box as SceneBox, type ViewSize, viewOf } from "../../shared/viewport/geometry.ts";
+import { layoutOf } from "./layout.ts";
+import { PuckMark } from "./marks.web.tsx";
 import { messages } from "./messages.ts";
 import {
 	COORD,
 	type Design,
+	isContainer,
 	lookup,
 	MAX_EXTENT,
 	MIN_EXTENT,
@@ -27,6 +30,7 @@ import {
 } from "./model.ts";
 import styles from "./puck.module.css";
 import { RenderArtboard } from "./registry.web.tsx";
+import { type LayerSelection, type SelectLayers, sameLayer, scopedHit } from "./selection.ts";
 
 const limits = { min: 0.1, max: 4 };
 const fitOptions = { ...limits, closest: 1.35, insets: { left: 18, right: 18, top: 50, bottom: 56 } };
@@ -36,6 +40,16 @@ type Pointer = {
 	clientX: number;
 	clientY: number;
 	target: EventTarget | null;
+};
+type LayerClick = {
+	pick: Pick;
+	x: number;
+	y: number;
+	pointer: number;
+	at: number;
+	handled?: boolean;
+	toggle?: boolean;
+	resize?: boolean;
 };
 type Drag = {
 	pointer: number;
@@ -50,10 +64,17 @@ type Drag = {
 	zoom: number;
 };
 
+export type CanvasPlacement = { board: string; parent?: string; index?: number; x?: number; y?: number };
+
 export function DesignCanvas(props: {
 	design: Design;
 	selected?: Pick;
-	onSelect: (target: Pick) => void;
+	selection: LayerSelection;
+	onSelect: SelectLayers;
+	onDrill: (target: Pick) => void;
+	placing: boolean;
+	onPlace: (target: CanvasPlacement) => void;
+	cancelPlacement: () => void;
 	edit: (op: Operation) => void;
 	onDragDraft: (pending: boolean) => void;
 	writable: boolean;
@@ -61,8 +82,9 @@ export function DesignCanvas(props: {
 	mode: "select" | "pan" | "preview";
 	controls: ReactNode;
 }) {
-	const { design, selected, writable, shown, mode, controls } = props;
+	const { design, selected, selection, writable, shown, mode, controls, placing } = props;
 	const { t } = useMessages(messages);
+	const commandTakes = useCommandTakes();
 	const [camera] = useState(() => new CameraStore({ x: 0, y: 0, zoom: 1 }, limits));
 	const [view, setView] = useState(camera.value);
 	const [, setSize] = useState<ViewSize>(camera.size);
@@ -70,6 +92,12 @@ export function DesignCanvas(props: {
 	const drag = useRef<Drag | null>(null);
 	const [ghost, setGhost] = useState<SceneBox>();
 	const [selectionBox, setSelectionBox] = useState<SceneBox>();
+	const [others, setOthers] = useState<{ id: string; box: SceneBox }[]>([]);
+	const pointerType = useRef("");
+	const clickOrigin = useRef<LayerClick | undefined>(undefined);
+	const lastClick = useRef<LayerClick | undefined>(undefined);
+	const placementPress = useRef<Pointer | undefined>(undefined);
+	const [placementOutline, setPlacementOutline] = useState<SceneBox>();
 	const [locked, setLocked] = useState(false);
 	const fitted = useRef(false);
 	const latest = useRef(props);
@@ -124,13 +152,25 @@ export function DesignCanvas(props: {
 		if (el?.hasPointerCapture(active.pointer)) el.releasePointerCapture(active.pointer);
 		return true;
 	}, []);
-	const hit = useCallback((target: EventTarget | null): Pick | undefined => {
+	const rawHit = useCallback((target: EventTarget | null): Pick | undefined => {
 		if (!(target instanceof Element)) return undefined;
-		if (target.closest("[data-puck-resize]")) return latest.current.selected;
+
 		const board = target.closest<HTMLElement>("[data-puck-board]")?.dataset.puckBoard;
 		const node = target.closest<HTMLElement>("[data-puck-node]")?.dataset.puckNode;
+		const scope = latest.current.selection.scope;
+		if (scope && (scope.board !== board || (scope.node && !target.closest(`[data-puck-node="${scope.node}"]`))))
+			return undefined;
 		return board ? { board, ...(node ? { node } : {}) } : undefined;
 	}, []);
+	const hit = useCallback(
+		(target: EventTarget | null): Pick | undefined => {
+			if (!(target instanceof Element)) return undefined;
+			if (target.closest("[data-puck-resize]")) return latest.current.selected;
+			const raw = rawHit(target);
+			return raw && scopedHit(latest.current.design, raw, latest.current.selection.scope);
+		},
+		[rawHit],
+	);
 	const blocked = useCallback((el: Element | null | undefined, target: Pick) => {
 		const board = latest.current.design.artboards.find((item) => item.id === target.board);
 		if (!board) return true;
@@ -145,7 +185,7 @@ export function DesignCanvas(props: {
 	const start = useCallback(
 		(event: Pointer, hold = false) => {
 			const { mode, onSelect, writable, design } = latest.current;
-			if (mode !== "select" || drag.current) return false;
+			if (mode !== "select" || drag.current || latest.current.placing) return false;
 			const pick = hit(event.target);
 			if (!pick) return false;
 			onSelect(pick);
@@ -179,6 +219,51 @@ export function DesignCanvas(props: {
 		},
 		[blocked, camera, elementOf, hit, rectOf],
 	);
+	function placementFor(event: Pointer) {
+		const pick = rawHit(event.target);
+		const board = latest.current.design.artboards.find(({ id }) => id === pick?.board);
+		if (!board) return;
+		const found = pick?.node ? lookup(board.data.content, pick.node) : undefined;
+		const node = found && isContainer(found.node.type) ? found.node : found?.parent;
+		const outlinePick = { board: board.id, ...(node ? { node: node.props.id } : {}) };
+		const element = node
+			? stage.current?.querySelector<HTMLElement>(`[data-puck-slot="${node.props.id}"]`)
+			: elementOf(outlinePick);
+		if (!element || blocked(element, outlinePick)) return;
+		const rect = element.getBoundingClientRect();
+		if (
+			event.clientX < rect.left ||
+			event.clientX > rect.right ||
+			event.clientY < rect.top ||
+			event.clientY > rect.bottom
+		)
+			return;
+		const mode = layoutOf(node?.props);
+		const target: CanvasPlacement = { board: board.id, ...(node ? { parent: node.props.id } : {}) };
+		if (mode === "free") {
+			const { zoom } = camera.value;
+			target.x = Math.round((event.clientX - rect.left) / zoom);
+			target.y = Math.round((event.clientY - rect.top) / zoom);
+		} else {
+			const children = node?.props.children ?? [];
+			const visible = children.flatMap(({ props }, index) => {
+				const box = elementOf({ board: board.id, node: props.id })?.getBoundingClientRect();
+				return box?.width && box.height ? [{ box, index }] : [];
+			});
+			const horizontal = mode === "row";
+			const nearest = visible
+				.map(({ box, index }) => ({
+					index,
+					primary: horizontal
+						? box.left + box.width / 2 - event.clientX
+						: box.top + box.height / 2 - event.clientY,
+					cross: horizontal ? box.top + box.height / 2 - event.clientY : box.left + box.width / 2 - event.clientX,
+				}))
+				.sort((a, b) => Math.hypot(a.primary, a.cross) - Math.hypot(b.primary, b.cross))[0];
+			target.index = nearest ? nearest.index + (nearest.primary <= 0 ? 1 : 0) : children.length;
+		}
+		return { target, box: rectOf(outlinePick, view) };
+	}
 	function motion(active: Drag, event: Pointer) {
 		const dx = (event.clientX - active.x) / active.zoom,
 			dy = (event.clientY - active.y) / active.zoom;
@@ -191,6 +276,33 @@ export function DesignCanvas(props: {
 					x: box.x + clamp(originX + dx, -COORD, COORD) - originX,
 					y: box.y + clamp(originY + dy, -COORD, COORD) - originY,
 				};
+	}
+	function finishClick(event: ReactPointerEvent) {
+		const before = clickOrigin.current;
+		clickOrigin.current = undefined;
+		if (
+			!before ||
+			before.pointer !== event.pointerId ||
+			Math.hypot(before.x - event.clientX, before.y - event.clientY) >= 3
+		) {
+			lastClick.current = undefined;
+			return;
+		}
+		if (!before.handled) latest.current.onSelect(before.pick, before.toggle ? "toggle" : "only");
+		if (before.toggle || before.resize || !before.pick.node) {
+			lastClick.current = undefined;
+			return;
+		}
+		const previous = lastClick.current;
+		if (
+			previous &&
+			sameLayer(before.pick, previous.pick) &&
+			event.timeStamp - previous.at <= 450 &&
+			Math.hypot(previous.x - before.x, previous.y - before.y) <= 5
+		) {
+			lastClick.current = undefined;
+			latest.current.onDrill(before.pick);
+		} else lastClick.current = { ...before, at: event.timeStamp };
 	}
 	function move(event: ReactPointerEvent) {
 		const active = drag.current;
@@ -234,6 +346,7 @@ export function DesignCanvas(props: {
 			allowCtrlWheel: true,
 			pointerAccepts: (e) =>
 				latest.current.mode !== "preview" &&
+				!latest.current.placing &&
 				(e.button === 1 || latest.current.mode === "pan" || e.pointerType === "touch" || !hit(e.target)),
 			wheelAccepts: () => !drag.current && latest.current.mode !== "preview",
 			touchDrag: (e) => (hit(e.target) ? () => start(e, true) : undefined),
@@ -261,19 +374,39 @@ export function DesignCanvas(props: {
 			!design.artboards.some((b) => b.id === selected.board)
 		) {
 			setSelectionBox(undefined);
+			setOthers([]);
 			return;
 		}
 		const measure = () => {
 			setSelectionBox(rectOf(selected, view));
 			setLocked(blocked(target, selected));
+			setOthers(
+				selection.items.flatMap((pick) => {
+					const box = sameLayer(pick, selected) ? undefined : rectOf(pick, view);
+					return box ? [{ id: `${pick.board}/${pick.node ?? ""}`, box }] : [];
+				}),
+			);
 		};
 		measure();
 		const resize = new ResizeObserver(measure);
 		resize.observe(target);
 		resize.observe(previous);
+		for (const pick of selection.items) {
+			const layer = elementOf(pick);
+			if (layer && layer !== target) resize.observe(layer);
+		}
 		return () => resize.disconnect();
-	}, [design, selected, view, mode, blocked, elementOf, rectOf]);
+	}, [design, selected, selection.items, view, mode, blocked, elementOf, rectOf]);
+	useEffect(() => {
+		if (!placing) {
+			placementPress.current = undefined;
+			setPlacementOutline(undefined);
+		}
+	}, [placing]);
 	const box = ghost ?? selectionBox;
+	const board = design.artboards.find(({ id }) => id === selected?.board);
+	const selectedNode = selected?.node && board ? lookup(board.data.content, selected.node)?.node : undefined;
+	const grouped = selectedNode?.type === "Frame" && !!selectedNode.props.children?.length;
 	return (
 		<div className={styles.canvasArea}>
 			<section
@@ -285,18 +418,46 @@ export function DesignCanvas(props: {
 				className={styles.stage}
 				data-puck-stage=""
 				data-mode={mode}
+				data-placing={placing}
 				data-zoom={view.zoom}
 				style={{
 					backgroundPosition: `${-view.x * view.zoom}px ${-view.y * view.zoom}px`,
 					backgroundSize: `${Math.max(8, 18 * view.zoom)}px ${Math.max(8, 18 * view.zoom)}px`,
 				}}
+				onPointerDownCapture={(e) => {
+					pointerType.current = e.pointerType;
+					clickOrigin.current = undefined;
+					if (placing || e.pointerType !== "mouse" || e.button !== 0 || mode !== "select") return;
+					const pick = hit(e.target);
+					if (pick)
+						clickOrigin.current = {
+							pick,
+							pointer: e.pointerId,
+							x: e.clientX,
+							y: e.clientY,
+							at: e.timeStamp,
+							toggle: e.metaKey || e.ctrlKey,
+							resize: e.target instanceof Element && !!e.target.closest("[data-puck-resize]"),
+						};
+				}}
 				onPointerDown={(e) => {
-					if (e.pointerType !== "touch" && e.button === 0 && mode === "select") start(e);
+					if (placing && e.button === 0) {
+						placementPress.current = e;
+						setPlacementOutline(placementFor(e)?.box);
+						return;
+					}
+					if (e.pointerType === "touch" || e.button !== 0 || mode !== "select") return;
+					if (clickOrigin.current?.pointer === e.pointerId) clickOrigin.current.handled = true;
+					if (e.metaKey || e.ctrlKey) {
+						const pick = hit(e.target);
+						if (pick) props.onSelect(pick, "toggle");
+					} else start(e);
 				}}
 				onKeyDown={(e) => {
 					if (
 						e.target !== stage.current ||
 						e.defaultPrevented ||
+						commandTakes(e.nativeEvent) ||
 						e.ctrlKey ||
 						e.metaKey ||
 						e.altKey ||
@@ -311,15 +472,52 @@ export function DesignCanvas(props: {
 					e.preventDefault();
 					e.stopPropagation();
 				}}
-				onPointerMove={move}
-				onPointerUp={(e) => end(e, true)}
-				onPointerCancel={(e) => end(e, false)}
-				onLostPointerCapture={(e) => end(e, false)}
+				onPointerMove={(e) => {
+					if (placing) setPlacementOutline(placementFor(e)?.box);
+					else move(e);
+				}}
+				onPointerLeave={() => {
+					placementPress.current = undefined;
+					if (placing) setPlacementOutline(undefined);
+				}}
+				onPointerUpCapture={(e) => {
+					if (!placing) finishClick(e);
+				}}
+				onPointerUp={(e) => {
+					if (!placing) {
+						end(e, true);
+						return;
+					}
+					const at = placementPress.current;
+					placementPress.current = undefined;
+					if (
+						!at ||
+						at.pointerId !== e.pointerId ||
+						Math.hypot(at.clientX - e.clientX, at.clientY - e.clientY) > 8
+					)
+						return;
+					const place = placementFor(e);
+					if (place) props.onPlace(place.target);
+				}}
+				onPointerCancel={(e) => {
+					clickOrigin.current = lastClick.current = undefined;
+					if (placing) props.cancelPlacement();
+					else end(e, false);
+				}}
+				onLostPointerCapture={(e) => {
+					if (placing) props.cancelPlacement();
+					else end(e, false);
+				}}
 				onClick={(e) => {
-					if (mode === "select" && !drag.current) {
+					if (!placing && mode === "select" && !drag.current && pointerType.current === "touch") {
 						const pick = hit(e.target);
 						if (pick) props.onSelect(pick);
 					}
+				}}
+				onDoubleClick={(e) => {
+					if (placing || mode !== "select" || pointerType.current === "mouse") return;
+					const pick = hit(e.target) ?? hit(e.currentTarget.ownerDocument.elementFromPoint(e.clientX, e.clientY));
+					if (pick?.node) props.onDrill(pick);
 				}}
 			>
 				<div
@@ -353,11 +551,39 @@ export function DesignCanvas(props: {
 						</section>
 					))}
 				</div>
+				{placing && placementOutline && (
+					<div
+						className={styles.placementOutline}
+						data-puck-placement=""
+						style={{
+							left: (placementOutline.x - view.x) * view.zoom,
+							top: (placementOutline.y - view.y) * view.zoom,
+							width: placementOutline.w * view.zoom,
+							height: placementOutline.h * view.zoom,
+						}}
+					/>
+				)}
+
+				{mode !== "preview" &&
+					others.map(({ id, box: area }) => (
+						<div
+							className={styles.selection}
+							key={id}
+							data-puck-additional-selection=""
+							style={{
+								left: (area.x - view.x) * view.zoom,
+								top: (area.y - view.y) * view.zoom,
+								width: area.w * view.zoom,
+								height: area.h * view.zoom,
+							}}
+						/>
+					))}
 				{box && mode !== "preview" && (
 					<div
 						className={styles.selection}
 						data-puck-selection=""
 						data-locked={locked}
+						data-grouped={grouped}
 						style={{
 							left: (box.x - view.x) * view.zoom,
 							top: (box.y - view.y) * view.zoom,
@@ -365,6 +591,11 @@ export function DesignCanvas(props: {
 							height: box.h * view.zoom,
 						}}
 					>
+						{grouped && (
+							<span className={styles.groupMark}>
+								<PuckMark name="group" />
+							</span>
+						)}
 						{writable && !locked && <span className={styles.resize} aria-hidden="true" data-puck-resize="" />}
 					</div>
 				)}
@@ -392,7 +623,7 @@ export function DesignCanvas(props: {
 					canZoomOut={view.zoom > limits.min}
 				/>
 			</div>
-			<div className={styles.minimap}>
+			<div className={styles.minimap} data-puck-overview="">
 				<OverviewMap
 					grid
 					marks={marks}

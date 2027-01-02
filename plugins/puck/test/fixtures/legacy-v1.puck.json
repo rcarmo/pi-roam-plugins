@@ -1,0 +1,288 @@
+{
+	"format": "pi.roam.puck",
+	"version": 1,
+	"name": "Frozen v1 layout",
+	"note": "Frozen synthetic legacy fixture",
+	"tokens": [
+		{
+			"name": "sea",
+			"color": "#22558880"
+		}
+	],
+	"artboards": [
+		{
+			"id": "board-1",
+			"name": "Frozen board",
+			"x": 0,
+			"y": 0,
+			"width": 760,
+			"height": 540,
+			"data": {
+				"root": {
+					"props": {}
+				},
+				"content": [
+					{
+						"type": "Card",
+						"props": {
+							"id": "card",
+							"name": "Card",
+							"x": 12,
+							"y": 20,
+							"width": 380,
+							"height": 340,
+							"children": [
+								{
+									"type": "Frame",
+									"props": {
+										"id": "frame",
+										"name": "Frame",
+										"x": 20,
+										"y": 22,
+										"width": 310,
+										"height": 280,
+										"children": [
+											{
+												"type": "Stack",
+												"props": {
+													"id": "stack",
+													"name": "Stack",
+													"x": 14,
+													"y": 18,
+													"width": 268,
+													"height": 240,
+													"children": [
+														{
+															"type": "Grid",
+															"props": {
+																"id": "grid",
+																"name": "Grid",
+																"x": 16,
+																"y": 16,
+																"width": 210,
+																"height": 126,
+																"children": [
+																	{
+																		"type": "Heading",
+																		"props": {
+																			"id": "heading",
+																			"name": "Heading",
+																			"x": 16,
+																			"y": 16,
+																			"width": 87,
+																			"height": 30,
+																			"text": "Weather"
+																		}
+																	},
+																	{
+																		"type": "Text",
+																		"props": {
+																			"id": "text",
+																			"name": "Text",
+																			"x": 16,
+																			"y": 16,
+																			"width": 97,
+																			"height": 32,
+																			"text": "Dry & bright",
+																			"ink": "$sea"
+																		}
+																	}
+																],
+																"layout": "grid",
+																"gap": 7,
+																"padding": 8,
+																"columns": 2,
+																"align": "center"
+															}
+														}
+													],
+													"layout": "row",
+													"gap": 5,
+													"padding": 9,
+													"wrap": true
+												}
+											}
+										],
+										"layout": "free",
+										"gap": 8,
+										"padding": 7
+									}
+								}
+							],
+							"layout": "free",
+							"gap": 8,
+							"padding": 12,
+							"fill": "$sea",
+							"border": "#99aacccc",
+							"borderWidth": 2,
+							"opacity": 0.9
+						}
+					},
+					{
+						"type": "Rectangle",
+						"props": {
+							"id": "rectangle",
+							"name": "Rectangle",
+							"x": 426,
+							"y": 40,
+							"width": 88,
+							"height": 64,
+							"fill": "$sea",
+							"opacity": 0.62
+						}
+					},
+					{
+						"type": "Ellipse",
+						"props": {
+							"id": "ellipse",
+							"name": "Ellipse",
+							"x": 534,
+							"y": 40,
+							"width": 64,
+							"height": 64,
+							"fill": "#88aacc66"
+						}
+					},
+					{
+						"type": "Divider",
+						"props": {
+							"id": "divider",
+							"name": "Divider",
+							"x": 426,
+							"y": 127,
+							"width": 168,
+							"height": 12
+						}
+					},
+					{
+						"type": "Svg",
+						"props": {
+							"id": "svg",
+							"name": "Svg",
+							"x": 426,
+							"y": 156,
+							"width": 100,
+							"height": 60,
+							"svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 24\"><defs><linearGradient id=\"wash\"><stop offset=\"0%\" stop-color=\"#334466\" stop-opacity=\"0.5\"/><stop offset=\"100%\" stop-color=\"#aaccee\"/></linearGradient></defs><rect x=\"1\" y=\"1\" width=\"38\" height=\"22\" rx=\"3\" fill=\"url(#wash)\"/></svg>"
+						}
+					},
+					{
+						"type": "Button",
+						"props": {
+							"id": "button",
+							"name": "Button",
+							"x": 426,
+							"y": 230,
+							"width": 138,
+							"height": 36,
+							"text": "Apply",
+							"hierarchy": "primary"
+						}
+					},
+					{
+						"type": "Input",
+						"props": {
+							"id": "input",
+							"name": "Input",
+							"x": 426,
+							"y": 280,
+							"width": 180,
+							"height": 64,
+							"text": "Name",
+							"detail": "Example"
+						}
+					},
+					{
+						"type": "Switch",
+						"props": {
+							"id": "switch",
+							"name": "Switch",
+							"x": 426,
+							"y": 355,
+							"width": 150,
+							"height": 36,
+							"text": "Switch",
+							"checked": true
+						}
+					},
+					{
+						"type": "Checkbox",
+						"props": {
+							"id": "checkbox",
+							"name": "Checkbox",
+							"x": 426,
+							"y": 400,
+							"width": 150,
+							"height": 36,
+							"text": "Checkbox",
+							"checked": false
+						}
+					},
+					{
+						"type": "Sparkline",
+						"props": {
+							"id": "sparkline",
+							"name": "Sparkline",
+							"x": 52,
+							"y": 398,
+							"width": 220,
+							"height": 55,
+							"values": "3, 9, 2, 11"
+						}
+					},
+					{
+						"type": "MetricGrid",
+						"props": {
+							"id": "metric-grid",
+							"name": "MetricGrid",
+							"x": 52,
+							"y": 456,
+							"width": 220,
+							"height": 75,
+							"text": "Temperature",
+							"detail": "18°"
+						}
+					},
+					{
+						"type": "TargetPicker",
+						"props": {
+							"id": "target-picker",
+							"name": "TargetPicker",
+							"x": 608,
+							"y": 40,
+							"width": 132,
+							"height": 38,
+							"text": "Machine"
+						}
+					},
+					{
+						"type": "ZoomStrip",
+						"props": {
+							"id": "zoom-strip",
+							"name": "ZoomStrip",
+							"x": 608,
+							"y": 105,
+							"width": 132,
+							"height": 38
+						}
+					}
+				]
+			},
+			"background": "#101b3055"
+		},
+		{
+			"id": "alternate",
+			"name": "Alternate board",
+			"x": 814,
+			"y": -18,
+			"width": 300,
+			"height": 320,
+			"data": {
+				"root": {
+					"props": {}
+				},
+				"content": []
+			}
+		}
+	]
+}

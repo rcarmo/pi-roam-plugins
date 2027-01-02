@@ -393,6 +393,10 @@ function updater(patch: object, keys: readonly string[]) {
 	if (!record(patch) || !allowed(patch, keys)) fail("unknown patch fields");
 	return patch;
 }
+/** Shared local/wire field guard; it does not edit a document or bypass validation. */
+export function patchLayer(node: Node, patch: Patch): void {
+	Object.assign(node.props, updater(patch, propKeys));
+}
 export function apply(design: Design, operations: Operation[]): Design {
 	if (!Array.isArray(operations) || operations.length === 0 || operations.length > MAX_OPS)
 		return fail(`expected 1–${MAX_OPS} operations`);
@@ -462,7 +466,7 @@ export function apply(design: Design, operations: Operation[]): Design {
 				if (isLocked(sourceBoard, op.node, false)) fail("parent layer is locked");
 				if (node.props.locked && (op.op !== "set" || Object.keys(op.patch).some((key) => key !== "locked")))
 					fail("layer is locked");
-				if (op.op === "set") Object.assign(node.props, updater(op.patch, propKeys));
+				if (op.op === "set") patchLayer(node, op.patch);
 				if (op.op === "remove") list.splice(position, 1);
 				if (op.op === "duplicate") {
 					let i = 0;

@@ -1,6 +1,6 @@
 {
 	"name": "@rcarmo/pi-roam-plugin-puck",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Build component-based designs in a Pi Roam session.",
 	"type": "module",
 	"license": "MIT",

@@ -986,7 +986,7 @@
       "pluginName": "rcarmo.puck",
       "packageName": "@rcarmo/pi-roam-plugin-puck",
       "title": "Puck",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Build component-based designs in a Pi Roam session.",
       "icon": "dock_to_right",
       "iconSvg": "plugins/puck/icon.svg",
@@ -1000,11 +1000,13 @@
       "requires": [
         "pi.chrome",
         "pi.coding",
+        "pi.commands",
         "pi.environments",
         "pi.files",
         "pi.harness",
         "pi.layout",
         "pi.mentions",
+        "pi.preferences",
         "pi.sessions",
         "pi.transcript"
       ],

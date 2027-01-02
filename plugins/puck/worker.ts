@@ -83,6 +83,7 @@ import {
 	SPEC,
 } from "./model.ts";
 import { puckPlugin } from "./plugin.ts";
+import { RECIPE_IDS, RECIPES, recipeOperations, recipeTitle } from "./recipes.ts";
 import { formatSpot, identity, type Spot } from "./spot.ts";
 
 const targetFields = { canvas: opt(CanvasId), path: opt(Path), machine: opt(str({ min: 1, max: 250 })) };
@@ -356,6 +357,45 @@ export default defineFacet((host, self) => {
 										maximumDepth: MAX_DEPTH,
 										maximumLayers: MAX_NODES,
 									};
+								}, context),
+							),
+					}),
+				],
+				[
+					"inspect",
+					defineTool({
+						name: "rcarmo__puck__design__templates",
+						namespace: group,
+						description:
+							"List editable component recipes or expand one into ordinary add operations. Does not read or write a design.",
+						parameters: obj({
+							recipe: opt(oneOf(...RECIPE_IDS)),
+							board: opt(LayerId),
+							id: opt(LayerId),
+							parent: opt(LayerId),
+						}),
+						structuredOutputSchema: obj({
+							recipes: arr(obj({ id: str(), title: str(), category: oneOf("shared", "blueprints") })),
+							operations: union([Operations, nul()]),
+						}),
+						replay: "safe",
+						execute: async ({ recipe, board, id, parent }, _api, context) =>
+							answered(
+								await chord(async (ctx) => {
+									await check("inspect", ctx);
+									if (!recipe) {
+										if (board || id || parent) throw invalid("args", "Pass a recipe to expand it.");
+										return {
+											recipes: RECIPE_IDS.map((key) => ({
+												id: key,
+												title: recipeTitle(key),
+												category: RECIPES[key].group,
+											})),
+											operations: null,
+										};
+									}
+									if (!board || !id) throw invalid("args", "Pass the exact artboard and a fresh layer ID.");
+									return { recipes: [], operations: recipeOperations(recipe, { board, id, parent }) };
 								}, context),
 							),
 					}),

@@ -513,6 +513,7 @@ describe("static catalog site layout & copy hygiene", () => {
 		expect(index.find((item: { name: string }) => item.name === "shortcut-reference")?.users).toEqual([
 			"kanban",
 			"mindmap",
+			"puck",
 		]);
 	});
 

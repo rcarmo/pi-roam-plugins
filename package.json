@@ -33,7 +33,7 @@
     "check:site": "bun scripts/source-format.ts",
     "check:repo": "bun run check:icons && bun run check:catalog && bun scripts/check-plugins.ts --repository",
     "check": "bun run check:icons && bun run check:catalog && bun scripts/check-plugins.ts",
-    "test:repo": "bun test catalog-contrast.test.ts icons.test.ts sync-catalog.test.ts route-plugin-checks.test.ts triage-issue.test.ts catalog-source.test.ts catalog-markdown.test.ts shared/pane-read-cache/cache.test.ts shared/sunburst/sunburst.test.ts shared/file-revision/file-revision.test.ts shared/model-allowlist/model-allowlist.test.ts shared/model-order/model-order.test.ts check-source-quality.test.ts source-quality-rules.test.ts vendor-inventory.test.ts",
+    "test:repo": "bun test catalog-contrast.test.ts icons.test.ts sync-catalog.test.ts route-plugin-checks.test.ts triage-issue.test.ts catalog-source.test.ts catalog-markdown.test.ts shared/pane-read-cache/cache.test.ts shared/sunburst/sunburst.test.ts shared/file-revision/file-revision.test.ts shared/model-allowlist/model-allowlist.test.ts shared/model-order/model-order.test.ts check-source-quality.test.ts source-quality-rules.test.ts vendor-inventory.test.ts puck-coverage.test.ts",
     "test:site": "bun test site-layout.test.ts",
     "test:shared": "bun scripts/test-shared-components.ts",
     "test:plugins": "bun scripts/run-plugin-tests.ts",

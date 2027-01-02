@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
@@ -7,7 +8,7 @@ import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendi
 import { PuckTools } from "../contract.ts";
 import { stagePuck } from "./stage.ts";
 
-it("uses actual Code Mode to create, inspect, preview, render and change a canvas", { timeout: 100_000 }, async (t) => {
+it("uses actual Code Mode to create, inspect, preview, render and change a canvas", { timeout: 180_000 }, async (t) => {
 	const staged = await stagePuck();
 	t.after(staged.close);
 	const server = await testServer({ plugins: [staged.root, TEST_MODEL_PROVIDER] }, ctx);
@@ -20,6 +21,38 @@ it("uses actual Code Mode to create, inspect, preview, render and change a canva
 					fauxAssistantMessage("Done."),
 				]);
 			}
+			const fixture = (name: string) => readFile(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+			const legacyThing = JSON.parse(await fixture("legacy-v1-thing-input.json"));
+			const legacyPayloads = JSON.parse(await fixture("legacy-v1-agent-payloads.json"));
+			respond(`
+const expected = ${JSON.stringify(legacyPayloads)};
+const legacy = await tools.rcarmo__puck__canvas__make(${JSON.stringify(legacyThing)});
+const canvas = legacy.canvas;
+const cat = await tools.rcarmo__puck__design__catalogue({});
+const first = await tools.rcarmo__puck__design__inspect({canvas});
+const entries = [...first.entries];
+for (let offset=first.next; offset !== undefined;) {
+ const page = await tools.rcarmo__puck__design__inspect({canvas,offset});
+ entries.push(...page.entries); offset = page.next;
+}
+const art = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:"svg",includeSvg:true});
+const preview = await tools.rcarmo__puck__design__preview({canvas,expectedRevision:first.revision,operations:expected.operations});
+const saved = await tools.rcarmo__puck__design__export({canvas,format:"json"});
+const keys = (value) => Array.isArray(value) ? value.map(keys) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,keys(value[k])])) : value;
+const same = (a,b) => JSON.stringify(keys(a))===JSON.stringify(keys(b));
+return {catalogue:same(cat,expected.catalogue), inspect:same(entries,expected.inspect), rawSvg:art.svg===expected.svg,
+ saved:saved.content===${JSON.stringify(legacyThing.content)}, preview:same({changedIds:preview.changedIds,bytes:preview.bytes,artboards:preview.artboards},expected.preview)};
+`);
+			assert.equal((await h.ask("Check frozen v1 Puck payloads", ctx)).status, "done");
+			const legacyResult = h.results().at(-1)?.text ?? "";
+			assert.deepEqual(JSON.parse(legacyResult.slice(legacyResult.indexOf("{"))), {
+				catalogue: true,
+				inspect: true,
+				rawSvg: true,
+				saved: true,
+				preview: true,
+			});
+
 			respond(`
 const { canvas } = await tools.rcarmo__puck__canvas__make({name:"Mock trail"});
 const info = await tools.rcarmo__puck__design__inspect({canvas});
@@ -75,6 +108,40 @@ return {canvas, info, preview, change, stale, mixed, first:initial.changed, othe
 			assert.equal(data.artboard.background, "#ABCDEF");
 			assert.equal(data.privateSvg, false);
 			assert.deepEqual(data.artwork, ["art", "cover"]);
+			respond(`
+const list = await tools.rcarmo__puck__design__templates({});
+let recipes=0, nodes=0, editable=0, copied=0;
+const used = list.recipes.map(({id})=>id);
+for (const recipe of used) {
+ const {canvas} = await tools.rcarmo__puck__canvas__make({name:"Recipe fixture"});
+ const before = await tools.rcarmo__puck__design__inspect({canvas});
+ const {operations} = await tools.rcarmo__puck__design__templates({recipe,board:"board-1",id:"fixture"});
+ const plan = {canvas, expectedRevision:before.revision,operations};
+ await tools.rcarmo__puck__design__preview(plan);
+ const unchanged = await tools.rcarmo__puck__design__inspect({canvas});
+ if (before.revision!==unchanged.revision) throw new Error("Preview mutated a recipe Thing");
+ await tools.rcarmo__puck__design__change(plan);
+ const after = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:"fixture"});
+ const child = after.entries.find(entry=>entry.parent==="fixture");
+ if (!child) continue;
+ await tools.rcarmo__puck__design__change({canvas, expectedRevision:after.revision,operations:[{op:"set",board:"board-1",node:child.node,patch:{name:"Changed recipe child"}},{op:"duplicate",board:"board-1",node:"fixture",id:"copy"}]});
+ const verified = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:child.node});
+ if (verified.entries[0].name==="Changed recipe child") editable++;
+ const duplicate = await tools.rcarmo__puck__design__inspect({canvas,board:"board-1",node:"copy"});
+ if (duplicate.total===after.total && duplicate.entries.some(entry=>entry.parent==="copy" && entry.node!==child.node && entry.name==="Changed recipe child")) copied++;
+ recipes++; nodes+=after.total;
+}
+return {catalogue:list.recipes.length, recipes, nodes, editable, copied};
+`);
+			assert.equal((await h.ask("Expand and edit ordinary recipe layers", ctx)).status, "done");
+			const recipeResult = h.results().at(-1)?.text ?? "";
+			const tested = JSON.parse(recipeResult.slice(recipeResult.indexOf("{")));
+			assert.ok(tested.catalogue >= 51);
+			assert.equal(tested.recipes, tested.catalogue);
+			assert.equal(tested.editable, tested.catalogue);
+			assert.equal(tested.copied, tested.catalogue);
+			assert.ok(tested.nodes > 60);
+
 			const admin = await owner(server, ctx);
 			const { thing } = await server.host.root(
 				async (call) =>
