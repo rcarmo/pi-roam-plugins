@@ -363,6 +363,10 @@ function* buildChunks(index: VaultIndex, attachments: readonly string[]): Genera
 			const key = stem(value).toLowerCase();
 			return { id: unique(names.get(key) ?? aliases.get(key)), ...(safePath(value) ? { missing: value } : {}) };
 		}
+		if (ref.wiki && qualified && !named && !value.startsWith("./") && !value.startsWith("../")) {
+			if (!safePath(value)) return {};
+			return { id: byPath(value), missing: value };
+		}
 		const local = posix.normalize(posix.join(posix.dirname(source), value));
 		if (!safePath(local)) return {};
 		const direct = byPath(local);

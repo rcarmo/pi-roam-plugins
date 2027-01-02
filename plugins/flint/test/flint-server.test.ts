@@ -495,6 +495,26 @@ it("builds the web facet and runs vault operations through the native machine", 
 					}
 				}, ctx);
 
+				const densePath = join(graphVault, "Dense.md");
+				await writeFile(densePath, `${"[[Unrelated]]\n".repeat(2051)}[[B]]\n`);
+				await admin.root(async (call) => {
+					const flint = await call.get(FlintService, {});
+					const scope = { workspace: harness.workspace, machine, folder: graphVault, exactFolder: true };
+					const backlinks = await flint.backlinks({ ...scope, path: join(graphVault, "B.md") }, call);
+					assert.equal(backlinks.truncated, true);
+					const plan = await flint.renameEntry(
+						{ ...scope, from: "B.md", to: "Renamed B.md", planOnly: true, updateLinks: true },
+						call,
+					);
+					assert.equal(plan.truncated, false);
+					assert.equal(
+						plan.changes.find(({ path }) => path === densePath)?.replacements,
+						1,
+						"rename reads uncapped saved text",
+					);
+				}, ctx);
+				await rm(densePath);
+
 				await writeFile(join(root, "AgentTemplate.md"), "# {{title}}\nflint-agent-marker\n");
 				await writeFile(join(root, "AgentLink.md"), "[[AgentDraft]]");
 				if (process.platform !== "win32")

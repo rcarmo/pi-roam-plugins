@@ -178,7 +178,7 @@ export class VaultIndex {
 
 	backlinks(targetPath: string, limit = 200): { hits: BacklinkHit[]; truncated: boolean } {
 		const hits: BacklinkHit[] = [];
-		let truncated = this.truncated;
+		let truncated = this.truncated || this.referencesTruncated;
 		for (const entry of this.notes.values()) {
 			if (entry.path === targetPath) continue;
 			for (const link of entry.links) {

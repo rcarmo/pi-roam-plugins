@@ -81,6 +81,7 @@ import { folderOf, uniqueFileName } from "./note-model.ts";
 import { parseTypesJson, serializeTypesJson } from "./obsidian-model.ts";
 import { flintPlugin } from "./plugin.ts";
 import { VaultIndex } from "./vault-index.ts";
+import { patchVaultFiles } from "./vault-refresh.ts";
 
 async function valueOnce<T>(member: Watchable<T>, ctx: Context): Promise<T> {
 	const watched = await member.watch(ctx);
@@ -240,15 +241,22 @@ export default defineFacet((host, self) => {
 			}
 		});
 	});
-	const markIndexesDirty = (machine: MachineId, ...paths: readonly string[]) => {
+	const markIndexesDirty = (machine: MachineId, paths: readonly string[], subtree = false) => {
 		for (const pooled of indexPool.values()) {
-			if (
-				pooled.machine === machine &&
-				paths.some(
-					(path) => pathBelow(pooled.root, path) !== undefined || pathBelow(path, pooled.root) !== undefined,
-				)
-			)
-				invalidate(pooled, true);
+			if (pooled.machine !== machine) continue;
+			let changed = false;
+			let full = false;
+			for (const path of paths) {
+				const subpath = pathBelow(pooled.root, path);
+				if (subpath === undefined && pathBelow(path, pooled.root) === undefined) continue;
+				changed = true;
+				if (subtree || !subpath?.length || pooled.paths.size >= DIRTY_PATHS_MAX) {
+					full = true;
+					break;
+				}
+				pooled.paths.add(path);
+			}
+			if (changed) invalidate(pooled, full);
 		}
 	};
 
@@ -368,7 +376,7 @@ export default defineFacet((host, self) => {
 			};
 			const commit = (attachments: string[], graphAttachments: string[], truncated: boolean) => {
 				ctx.abortSignal?.throwIfAborted();
-				index.truncated = truncated || index.referencesTruncated;
+				index.truncated = truncated;
 				index.builtAtMs = Date.now();
 				pooled.index = index;
 				pooled.generation++;
@@ -378,57 +386,30 @@ export default defineFacet((host, self) => {
 				delete pooled.graphBuilding;
 			};
 			if (!full && paths.size && !existing.truncated) {
-				const assets = new Set(pooled.graphAttachments);
-				let bytes = existing.entries().reduce((total, entry) => total + entry.size, 0);
-				let fallback = false;
-				for (const path of [...paths].sort()) {
-					const names = pathBelow(root, path);
-					if (!names?.length || !names.every(graphVisibleName)) {
-						fallback = true;
-						break;
-					}
-					const info = await inspectVaultEntry(env, root, path, ctx)
-						.then((entry) => entry.info)
-						.catch(() => null);
-					const former = index.get(path);
-					if (
-						info === null ||
-						info?.kind === "directory" ||
-						(info === undefined && !former && !assets.has(path))
-					) {
-						fallback = true;
-						break;
-					}
-					if (former) bytes -= former.size;
-					if (info?.kind === "file" && graphNote(path)) {
-						if (
-							(!former && index.size >= INDEX_MAX_FILES) ||
-							info.size > FLINT_MAX_BYTES ||
-							bytes + info.size > INDEX_MAX_BYTES ||
-							!(await read({ path, size: info.size, mtimeMs: info.mtimeMs }, true))
-						) {
-							fallback = true;
-							break;
-						}
-						bytes += info.size;
-					} else index.remove(path);
-					if (info?.kind === "file" && graphAttachment(path)) assets.add(path);
-					else assets.delete(path);
-					if (assets.size > INDEX_MAX_FILES * 2) {
-						fallback = true;
-						break;
-					}
-				}
-				if (!fallback) {
-					const all = [...assets].sort();
+				const assets = await patchVaultFiles({
+					index,
+					root,
+					paths,
+					attachments: pooled.graphAttachments,
+					noteLimit: INDEX_MAX_FILES,
+					noteBytes: FLINT_MAX_BYTES,
+					totalBytes: INDEX_MAX_BYTES,
+					inspect: (path) =>
+						inspectVaultEntry(env, root, path, ctx)
+							.then((entry) => entry.info)
+							.catch(() => null),
+					read: (file) => read(file, true),
+				});
+				if (assets) {
 					commit(
-						all.filter((path) => inferMarkdownImageMime(path) || /\.pdf$/i.test(path)),
-						all,
+						assets.filter((path) => inferMarkdownImageMime(path) || /\.pdf$/i.test(path)),
+						assets,
 						false,
 					);
 					return;
 				}
 			}
+
 			const seen = new Set<string>();
 			const attachments: string[] = [];
 			const graphAttachments: string[] = [];
@@ -1263,7 +1244,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty(resolvedMachine, resolvedPath);
+						markIndexesDirty(resolvedMachine, [resolvedPath]);
 					}
 				},
 
@@ -1383,7 +1364,7 @@ export default defineFacet((host, self) => {
 						return { path: resolvedPath, size: bytes.byteLength, sha256: computeContentSha256(bytes) };
 					} finally {
 						saving.delete(key);
-						markIndexesDirty(resolvedMachine, resolvedPath);
+						markIndexesDirty(resolvedMachine, [resolvedPath]);
 					}
 				},
 
@@ -1428,7 +1409,7 @@ export default defineFacet((host, self) => {
 						};
 					} finally {
 						saving.delete(key);
-						markIndexesDirty(machine, resolvedPath);
+						markIndexesDirty(machine, [resolvedPath]);
 					}
 				},
 
@@ -1802,7 +1783,11 @@ export default defineFacet((host, self) => {
 						}
 					} finally {
 						for (const lock of locks) saving.delete(lock);
-						markIndexesDirty(machine, fromPath, toPath, ...plan.changes.map(({ path }) => path));
+						markIndexesDirty(
+							machine,
+							[fromPath, toPath, ...plan.changes.map(({ path }) => path)],
+							kind === "directory",
+						);
 					}
 					return { ...preview, skipped, applied: true };
 				},
@@ -1861,7 +1846,7 @@ export default defineFacet((host, self) => {
 						return { machine, path: resolvedPath };
 					} finally {
 						saving.delete(lock);
-						markIndexesDirty(machine, resolvedPath);
+						markIndexesDirty(machine, [resolvedPath], info.kind === "directory");
 					}
 				},
 
@@ -1880,7 +1865,7 @@ export default defineFacet((host, self) => {
 					if (info) throw invalid("args", `"${resolvedPath}" already exists.`);
 					const created = await machineHost.env.createDir(resolvedPath, { recursive: true }, callCtx);
 					if (!created.ok) throw invalid("args", `Failed to create folder: ${created.error.message}`);
-					markIndexesDirty(machine, resolvedPath);
+					markIndexesDirty(machine, [resolvedPath], true);
 					return { machine, path: resolvedPath };
 				},
 			};

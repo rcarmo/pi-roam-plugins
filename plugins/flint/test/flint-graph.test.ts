@@ -14,6 +14,7 @@ import { retainedPick, retainedTransform } from "../graph-motion.ts";
 import { compileGraphQuery } from "../graph-query.ts";
 import { DEFAULT_FILTERS, DEFAULT_FORCES, GraphLayout, graphScene } from "../graph-scene.ts";
 import { VaultIndex } from "../vault-index.ts";
+import { patchVaultFiles } from "../vault-refresh.ts";
 
 const input = { query: "", exclude: "", groups: [], refresh: false };
 function synthetic(entries: Record<string, string>) {
@@ -207,4 +208,51 @@ it("cuts a large projection at the wire limit without publishing dangling edges"
 	assert.ok(data.nodes.length < 2300);
 	assert.ok(Buffer.byteLength(JSON.stringify(data)) < 12 * 1024 * 1024);
 	assert.deepEqual(data.edges, []);
+});
+
+it("file save refresh inspects and rereads only one changed note, even with unchanged metadata", async () => {
+	const first = synthetic(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`N${i}.md`, "[[AA]]"] as const)));
+	const index = first.fork();
+	const path = "/vault/N12.md";
+	const info: string[] = [];
+	const reads: string[] = [];
+	const assets = await patchVaultFiles({
+		index,
+		root: index.root,
+		paths: new Set([path]),
+		attachments: [],
+		noteLimit: 20_000,
+		noteBytes: 4 * 1024 * 1024,
+		totalBytes: 128 * 1024 * 1024,
+		inspect: async (path) => {
+			info.push(path);
+			return { kind: "file", size: 6, mtimeMs: 1234 };
+		},
+		read: async (file) => {
+			reads.push(file.path);
+			index.upsert(file.path, "[[BB]]", file.size, file.mtimeMs);
+			return true;
+		},
+	});
+	assert.deepEqual(assets, []);
+	assert.deepEqual(info, [path]);
+	assert.deepEqual(reads, [path]);
+	assert.equal(index.entries().length, 50);
+	assert.equal(index.get(path)?.content, "[[BB]]");
+});
+
+it("qualified wiki links prefer the vault root while Markdown stays source-relative", () => {
+	const index = synthetic({
+		"src/A.md": "[[Projects/B]] [B](Projects/B.md)",
+		"Projects/B.md": "",
+		"src/Projects/B.md": "",
+	});
+	const graph = projectVaultGraph(buildVaultGraph(index, []), 1, input);
+	assert.deepEqual(
+		graph.edges.map(({ to, count }) => [to, count]),
+		[
+			["note:Projects/B.md", 1],
+			["note:src/Projects/B.md", 1],
+		],
+	);
 });

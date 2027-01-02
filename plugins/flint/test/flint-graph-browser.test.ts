@@ -8,25 +8,29 @@ import {
 	type FolderPath,
 	idOf,
 	PI_WORKSPACE,
+	sessionOf,
 	ThingsList,
 	type ViewId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
-	builtInPlugin,
+	callAnswer,
 	DESKTOP,
+	ids,
 	openPage,
 	owner,
 	PHONE,
+	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
 	TEST_PLACES,
 	targetPath,
-	testHarness,
+	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
-import { CODEMODE_TOOL_NAME, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { CODEMODE_TOOL_NAME } from "@earendil-works/pi-roam/v1/worker";
 import { stagePlugin } from "../../../scripts/lib/stage-plugin.ts";
 import { FlintAutosavePreference, FlintVaultPreference } from "../contract.ts";
 
@@ -36,7 +40,7 @@ it(
 	async (test) => {
 		const dir = await mkdtemp(join(tmpdir(), "flint-graph-browser-"));
 		test.after(() => rm(dir, { recursive: true, force: true }));
-		const plugin = await stagePlugin(dir, "flint", [
+		await stagePlugin(dir, "flint", [
 			"@codemirror",
 			"@lezer",
 			"@marijn",
@@ -77,19 +81,41 @@ it(
 				const pref = await call.get(MyPreferences, { key: FlintVaultPreference.name });
 				await pref.set({ version: FlintVaultPreference.version, value: { machine, folder: vault } }, call);
 			}, ctx);
-			const harness = await testHarness(
+			const provider = await testModelProvider(
 				server,
 				{
-					plugins: [plugin, TEST_PLACES, builtInPlugin("environments")],
-					settings: "agent thing",
-					location: { machine, folder: vault as FolderPath },
+					workspace: pi,
+					by: page.as,
+					script: [
+						callAnswer(CODEMODE_TOOL_NAME, { code: "return await tools.rcarmo__flint__graph__close({});" }),
+						"Graph close requested.",
+					],
 				},
 				ctx,
 			);
-			try {
+			const { workspace } = await server.host.root(
+				async (call) =>
+					makeWorkspace(
+						await call.get(Things, {}),
+						SessionWorkspace,
+						{
+							workspace: pi,
+							name: "Flint graph test",
+							by: { kind: "person", person: page.as.person },
+							input: {
+								model: { provider, model: ids.model("faux-1"), thinking: "off" },
+								location: { kind: "folder", location: { machine, folder: vault as FolderPath } },
+							},
+						},
+						call,
+					),
+				ctx,
+			);
+			const session = sessionOf(workspace);
+			{
 				const route = targetPath(
-					[pi, harness.workspace],
-					{ kind: "workspace", workspace: harness.workspace },
+					[pi, workspace],
+					{ kind: "workspace", workspace: workspace },
 					{ kind: "app", app: "pi.coding.app" as ViewId },
 					["~side", "rcarmo.flint.graph"],
 				);
@@ -179,20 +205,26 @@ it(
 				await browser.wait(
 					`!!${graphTab} && ${graph}?.querySelector('button[aria-pressed=true]')?.textContent==='Local'`,
 				);
-				harness.respond([
-					fauxAssistantMessage(
-						fauxToolCall(CODEMODE_TOOL_NAME, { code: "return await tools.rcarmo__flint__graph__close({});" }),
-						{ stopReason: "toolUse" },
-					),
-					fauxAssistantMessage("Graph close requested."),
-				]);
-				assert.equal((await harness.ask("Close the graph", ctx)).status, "done");
+				const noteTab = `[...document.querySelectorAll('[data-pane-tab]')].find(el=>el.getAttribute('data-pane-tab').startsWith('side:rcarmo.flint.pane/'))`;
+				await browser.wait(`!!${noteTab}`);
+				await browser.evaluate(`${noteTab}.click()`);
+				await browser.wait(`!!${graphTab} && ${cm}?.textContent.includes('UNSAVED GRAPH DRAFT')`);
+				await admin.root(async (call) => {
+					const conversation = await call.get(AgentConversation, { session, conversation: ROOT_CONVERSATION });
+					try {
+						assert.ok(conversation.submit);
+						await conversation.submit(
+							{ parts: ["Close the background graph"], whenBusy: "followUp", requestId: "graph-close" },
+							call,
+						);
+					} finally {
+						conversation.release();
+					}
+				}, ctx);
 				await browser.wait(`!${graphTab} && ${cm}?.textContent.includes('UNSAVED GRAPH DRAFT')`);
 				assert.doesNotMatch(await readFile(join(vault, "A.md"), "utf8"), /UNSAVED GRAPH DRAFT/);
 
 				assert.deepEqual(server.errors, []);
-			} finally {
-				await harness.close(ctx);
 			}
 		} finally {
 			await page.close(ctx);

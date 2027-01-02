@@ -190,7 +190,12 @@ function makeFlintSidePart(inMenu: boolean): SessionPart {
 }
 
 const graphHandled = new WeakMap<object, { id: number; at: number }>();
-function FlintGraphTab({ session }: SideTabNameProps<undefined>) {
+function FlintGraphTab({ session, onName }: SideTabNameProps<undefined>) {
+	const { t } = useMessages(graphMessages);
+	const title = t("graph");
+	useLayoutEffect(() => {
+		onName(title);
+	}, [onName, title]);
 	const tabs = useSessionTabs();
 	const hold = useHeld(FlintGraphClose, tabs ? { session } : undefined, CLOSE_READ);
 	useEvents(hold.kind === "ready" ? hold.held.can.read?.requested : undefined, ({ value, at }) => {
